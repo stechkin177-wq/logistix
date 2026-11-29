@@ -235,3 +235,20 @@ class TelegramWebhookView(APIView):
 
             logging.getLogger(__name__).exception("Ошибка обработки обновления Telegram")
         return Response({"ok": True})
+
+
+class CronRemindersView(APIView):
+    """Ежедневный запуск напоминаний водителям об отчёте. Планировщик Vercel присылает
+    Authorization: Bearer <CRON_SECRET>; без секрета адрес закрыт."""
+
+    authentication_classes: list = []
+    permission_classes: list = []
+
+    def get(self, request):
+        from django.conf import settings
+
+        secret = getattr(settings, "CRON_SECRET", "")
+        given = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        if not secret or not hmac.compare_digest(given.encode(), secret.encode()):
+            return Response({"detail": "Нет доступа"}, status=status.HTTP_403_FORBIDDEN)
+        return Response({"sent": services.send_report_reminders()})

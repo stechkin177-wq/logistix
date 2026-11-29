@@ -182,6 +182,7 @@ urlpatterns = [
     path("api/notifications/preferences/", notifications_api.PreferenceView.as_view()),
     path("api/notifications/rules/", notifications_api.RulesView.as_view()),
     path("api/notifications/telegram/", notifications_api.TelegramLinkView.as_view()),
+    path("api/notifications/cron/reminders/", notifications_api.CronRemindersView.as_view()),
     path("api/platform/telegram/", notifications_api.PlatformTelegramView.as_view()),
     path("api/telegram/webhook/<str:secret>/", notifications_api.TelegramWebhookView.as_view()),
     path("api/ocr/settings/", OcrSettingsView.as_view()),

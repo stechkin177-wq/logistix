@@ -86,3 +86,44 @@ def test_rules_need_manage_permission_and_module(nc):
     trip_for(api, company, driver)  # без модуля ничего не создаётся и ничего не падает
     with tenant_context(company.id):
         assert Notification.objects.count() == 0
+
+
+def test_daily_reminder_for_completed_trip_without_report(nc):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.forwarding.models import Trip
+    from apps.notifications import services as notifications
+
+    company, api, driver, drv_api = nc
+    trip = trip_for(api, company, driver)
+    done = trip_status_id(company, "Завершён")
+    api.post(status_url(trip["id"]), {"status": done}, format="json")
+    with tenant_context(company.id):
+        assert notifications.send_report_reminders() == 0  # завершён только что: рано
+        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now() - timedelta(hours=8))
+        assert notifications.send_report_reminders() == 1
+        assert notifications.send_report_reminders() == 0  # одно напоминание на рейс
+    assert "report.reminder" in events_of(drv_api)
+    # рейс с отчётом напоминания не получает
+    second = trip_for(api, company, driver)
+    api.post(status_url(second["id"]), {"status": done}, format="json")
+    send(drv_api, trip=second["id"])
+    with tenant_context(company.id):
+        Trip.objects.filter(pk=second["id"]).update(
+            completed_at=timezone.now() - timedelta(hours=8)
+        )
+        assert notifications.send_report_reminders() == 0
+
+
+def test_cron_reminders_need_secret(nc, settings):
+    from rest_framework.test import APIClient
+
+    anon = APIClient()
+    settings.CRON_SECRET = ""
+    assert anon.get(f"{BASE}cron/reminders/").status_code == 403
+    settings.CRON_SECRET = "s3cret"
+    assert anon.get(f"{BASE}cron/reminders/", HTTP_AUTHORIZATION="Bearer bad").status_code == 403
+    ok = anon.get(f"{BASE}cron/reminders/", HTTP_AUTHORIZATION="Bearer s3cret")
+    assert ok.status_code == 200 and "sent" in ok.json()

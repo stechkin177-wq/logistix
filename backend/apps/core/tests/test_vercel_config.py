@@ -56,8 +56,11 @@ def test_backend_vercel_json():
         assert pat in fn["excludeFiles"]
     # миграции и collectstatic не запускаются при сборке
     assert "buildCommand" not in cfg
-    # единственная задача по расписанию: ежедневная очистка фото из архива (раз в сутки)
-    assert cfg["crons"] == [{"path": "/api/ocr/cron/purge/", "schedule": "30 3 * * *"}]
+    # задачи по расписанию (раз в сутки): очистка фото архива и напоминания водителям об отчёте
+    assert cfg["crons"] == [
+        {"path": "/api/ocr/cron/purge/", "schedule": "30 3 * * *"},
+        {"path": "/api/notifications/cron/reminders/", "schedule": "0 5 * * *"},
+    ]
     _no_secrets(path.read_text())
 
 

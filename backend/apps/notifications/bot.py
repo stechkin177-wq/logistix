@@ -20,6 +20,7 @@ from .models import (
     TelegramBot,
     TelegramChat,
     TelegramLinkCode,
+    TelegramPending,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,7 +157,12 @@ def link_chat(chat_id: int, code: str, display_name: str = "") -> str:
             return "Код недействителен."
         TelegramChat.objects.filter(chat_id=chat_id).exclude(user=user).delete()
         TelegramChat.objects.update_or_create(
-            user=user, defaults={"chat_id": chat_id, "display_name": display_name[:120]}
+            user=user,
+            defaults={
+                "chat_id": chat_id,
+                "display_name": display_name[:120],
+                "company": row.company,
+            },
         )
         row.used_at = timezone.now()
         row.save(update_fields=["used_at"])
@@ -182,6 +188,12 @@ def send(chat_id: int, text: str, link_url: str = "") -> None:
 
 def handle_update(update: dict) -> None:
     """Обработка одного обновления. Реагирует только на личные сообщения; сбои не поднимаются."""
+    if update.get("callback_query"):
+        try:
+            handle_callback(update["callback_query"])
+        except Exception:  # noqa: BLE001 - сбой одной кнопки не должен вызывать повтор доставки
+            logger.exception("Ошибка обработки кнопки Telegram")
+        return
     message = update.get("message") or {}
     chat = message.get("chat") or {}
     if chat.get("type") != "private" or "id" not in chat:
@@ -190,6 +202,14 @@ def handle_update(update: dict) -> None:
     text = (message.get("text") or "").strip()
     name = " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x)
     linked = TelegramChat.objects.filter(chat_id=chat_id).exists()
+    if message.get("photo") or _image_document(message):
+        try:
+            handle_photo(chat_id, message)
+        except telegram.TelegramError:
+            logger.warning("Приём фото из Telegram не удался (chat %s)", chat_id)
+        except Exception:  # noqa: BLE001
+            logger.exception("Ошибка приёма фото из Telegram")
+        return
     if text.startswith("/start"):
         code = text[len("/start") :].strip()
         reply = (
@@ -228,3 +248,174 @@ def deliver(user, event_code: str, title: str, body: str, link: str) -> None:
         DeliveryLog.objects.create(user=user, event=event_code, ok=False, error=str(exc)[:300])
     except Exception:  # noqa: BLE001 - доставка не должна ронять основное действие
         logger.exception("Доставка в Telegram не удалась")
+
+
+# --- приём фото документов от водителя --------------------------------------------------------
+
+MAX_PENDING_PER_HOUR = 10
+PENDING_TTL = timedelta(hours=24)
+REQUIRED_MODULES = {"ocr", "driver_app", "notifications"}
+
+
+def _image_document(message: dict) -> dict | None:
+    doc = message.get("document") or {}
+    return doc if str(doc.get("mime_type", "")).startswith("image/") else None
+
+
+def _reply(chat_id: int, text: str, markup: dict | None = None) -> dict:
+    payload: dict = {"chat_id": chat_id, "text": text[:4000]}
+    if markup:
+        payload["reply_markup"] = markup
+    return telegram.api_call(token(), "sendMessage", payload, timeout=SEND_TIMEOUT)
+
+
+def _driver_of(user):
+    from apps.drivers.models import Driver
+
+    return Driver.objects.filter(user=user).exclude(status=Driver.INACTIVE).first()
+
+
+def _pick_photo(message: dict, limit: int) -> tuple[str, int]:
+    """Файл-картинка либо самое крупное фото, которое помещается в лимит (иначе самое мелкое)."""
+    document = _image_document(message)
+    if document:
+        return document["file_id"], int(document.get("file_size") or 0)
+    photos = message["photo"]
+    fitting = [p for p in photos if int(p.get("file_size") or 0) <= limit]
+    best = fitting[-1] if fitting else photos[0]
+    return best["file_id"], int(best.get("file_size") or 0)
+
+
+def handle_photo(chat_id: int, message: dict) -> None:
+    """Фото (или файл-картинка) от привязанного водителя: выбор типа кнопками и отправка отчёта."""
+    from apps.core.tenancy import tenant_context
+    from apps.forwarding.trips.resources import effective_modules
+    from apps.ocr import services as ocr_services
+
+    chat = TelegramChat.objects.select_related("user", "company").filter(chat_id=chat_id).first()
+    if chat is None or chat.company_id is None:
+        _reply(chat_id, "Сначала привяжите Telegram: отправьте сюда код привязки из приложения.")
+        return
+    file_id, size = _pick_photo(message, ocr_services.MAX_BYTES)
+    if size > ocr_services.MAX_BYTES:
+        _reply(chat_id, "Файл больше 4 МБ. Отправьте фото как обычное изображение (не файлом).")
+        return
+    with tenant_context(chat.company_id):
+        if not REQUIRED_MODULES <= effective_modules(chat.company_id):
+            _reply(chat_id, "Приём документов через Telegram не подключён в вашей компании.")
+            return
+        if _driver_of(chat.user) is None:
+            _reply(chat_id, "Приём фото документов доступен водителям.")
+            return
+        hour_ago = timezone.now() - timedelta(hours=1)
+        if TelegramPending.objects.filter(chat_id=chat_id, created_at__gt=hour_ago).count() >= (
+            MAX_PENDING_PER_HOUR
+        ):
+            _reply(chat_id, "Слишком много фото за час. Попробуйте позже.")
+            return
+        types = [t for t in ocr_services.ensure_doc_types() if t.is_active and t.driver_visible]
+    if not types:
+        _reply(chat_id, "Типы документов для водителей не настроены. Обратитесь в офис.")
+        return
+    pending = TelegramPending.objects.create(
+        user=chat.user, company=chat.company, chat_id=chat_id, file_id=file_id
+    )
+    if len(types) == 1:
+        _reply(chat_id, process_pending(pending.pk, types[0].code, chat_id))
+        return
+    rows = [[{"text": t.name[:30], "callback_data": f"d:{pending.pk}:{t.code}"}] for t in types]
+    _reply(chat_id, "Что это за документ?", {"inline_keyboard": rows})
+
+
+def handle_callback(cb: dict) -> None:
+    """Нажатие кнопки типа документа: скачивание фото, распознавание, ответ водителю."""
+    data = str(cb.get("data") or "")
+    message = cb.get("message") or {}
+    chat_id = int((message.get("chat") or {}).get("id") or 0)
+    parts = data.split(":", 2)
+    answer = {"callback_query_id": cb.get("id")}
+    if len(parts) != 3 or parts[0] != "d" or not parts[1].isdigit() or not chat_id:
+        telegram.api_call(token(), "answerCallbackQuery", answer)
+        return
+    telegram.api_call(token(), "answerCallbackQuery", {**answer, "text": "Принято, читаю..."})
+    result = process_pending(int(parts[1]), parts[2], chat_id)
+    if message.get("message_id"):
+        try:  # убираем кнопки под сообщением, чтобы не нажимали повторно
+            telegram.api_call(
+                token(),
+                "editMessageReplyMarkup",
+                {
+                    "chat_id": chat_id,
+                    "message_id": message["message_id"],
+                    "reply_markup": {"inline_keyboard": []},
+                },
+            )
+        except telegram.TelegramError:
+            pass
+    _reply(chat_id, result)
+
+
+def _summary(doc, doc_type, trip) -> str:
+    from apps.ocr.models import ScannedDocument
+
+    head = f"Отправлено в офис: {doc_type.name}" + (f", рейс {trip.number}" if trip else "")
+    if doc.status == ScannedDocument.FAILED:
+        return f"{head}.\nРаспознать не удалось, офис увидит фото и разберёт вручную."
+    if doc_type.handler == "sheet":
+        flagged = len((doc.sheet or {}).get("flags") or {})
+        return head + (f".\nЗначений для проверки: {flagged}." if flagged else ".")
+    labels = (("amount", "Сумма"), ("liters", "Литры"))
+    parts = [f"{label}: {doc.fields[key]}" for key, label in labels if doc.fields.get(key)]
+    return head + (".\n" + ", ".join(parts) if parts else ".")
+
+
+def process_pending(pending_id: int, type_code: str, chat_id: int) -> str:
+    """Отправляет ожидающее фото как отчёт водителя; возвращает текст ответа боту."""
+    from apps.core.tenancy import tenant_context
+    from apps.drivers import mobile
+    from apps.ocr import services as ocr_services
+    from apps.ocr.models import ScannedDocument
+
+    with transaction.atomic():
+        pending = (
+            TelegramPending.objects.select_for_update()
+            .select_related("user", "company")
+            .filter(pk=pending_id, chat_id=chat_id)
+            .first()
+        )
+        if pending is None or pending.created_at < timezone.now() - PENDING_TTL:
+            return "Фото устарело. Отправьте его ещё раз."
+        if pending.done:
+            return "Это фото уже отправлено."
+        pending.done = True
+        pending.save(update_fields=["done"])
+    user = pending.user
+    with tenant_context(pending.company_id):
+        driver = _driver_of(user)
+        doc_type = ocr_services.doc_type_or_none(type_code, for_driver=True)
+        if driver is None or doc_type is None:
+            return "Этот тип документа недоступен."
+        try:
+            data = telegram.download(token(), pending.file_id, ocr_services.MAX_BYTES)
+        except telegram.TelegramError as exc:
+            return f"Не удалось получить фото: {exc}"
+        content_type = ocr_services.sniff(data)
+        if content_type is None:
+            return "Нужна картинка JPEG или PNG."
+        trip = (
+            mobile.my_trips(driver)
+            .filter(status__code__in=mobile.ACTIVE_CODES)
+            .order_by("-id")
+            .first()
+        )
+        try:
+            with transaction.atomic():
+                doc = ocr_services.scan(
+                    data, content_type, "telegram.jpg", doc_type.code, user,
+                    driver=driver, trip=trip, source=ScannedDocument.DRIVER_APP,
+                    vehicle=trip.vehicle if trip else None, route=mobile._route_of(trip),
+                )  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 - лимит тарифа и прочие отказы - текстом водителю
+            detail = getattr(exc, "detail", None) or str(exc)
+            return f"Не удалось отправить: {str(detail)[:200]}"
+    return _summary(doc, doc_type, trip)

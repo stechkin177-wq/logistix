@@ -107,6 +107,7 @@ if STEP == "M6":
         "notifications_notificationpreference",
         "notifications_notification",
         "notifications_deliverylog",
+        "notifications_sentmarker",
         "ocr_ocrsettings",
         "ocr_scanneddocument",
         "finance_fxrevaluation",

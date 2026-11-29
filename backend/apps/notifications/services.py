@@ -4,6 +4,7 @@
 в журнал. Модуль должен быть включён у компании, иначе ничего не делается."""
 
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -12,7 +13,7 @@ from apps.core.models import Membership
 from apps.core.tenancy import get_current_company_id
 
 from . import events
-from .models import Notification, NotificationPreference, NotificationRule
+from .models import Notification, NotificationPreference, NotificationRule, SentMarker
 
 logger = logging.getLogger(__name__)
 
@@ -156,3 +157,51 @@ def mark_read(user, ids=None) -> int:
     if ids is not None:
         qs = qs.filter(pk__in=ids)
     return qs.update(read_at=timezone.now())
+
+
+# --- ежедневные напоминания (вызывает планировщик) ---------------------------------------------
+
+REMINDER_AFTER = timedelta(hours=6)  # рейс завершён не менее 6 часов назад
+REMINDER_WINDOW = timedelta(days=7)  # и не старше недели
+
+
+def send_report_reminders(now=None) -> int:
+    """Водителям завершённых рейсов без отчёта: одно напоминание на рейс. Возвращает число
+    отправленных. Выполняется по всем компаниям, где включён модуль уведомлений."""
+    from apps.core.models import Company
+    from apps.core.tenancy import tenant_context
+    from apps.forwarding.models import Trip
+    from apps.ocr.models import ScannedDocument
+
+    now = now or timezone.now()
+    sent = 0
+    for company_id in Company.objects.values_list("id", flat=True):
+        with tenant_context(company_id):
+            if not module_enabled(company_id):
+                continue
+            trips = (
+                Trip.objects.filter(
+                    status__code="COMPLETED",
+                    completed_at__lte=now - REMINDER_AFTER,
+                    completed_at__gte=now - REMINDER_WINDOW,
+                    driver__user__isnull=False,
+                )
+                .select_related("driver__user", "status", "vehicle")
+                .order_by("id")
+            )
+            for trip in trips:
+                key = f"report.reminder:{trip.pk}"
+                if SentMarker.objects.filter(key=key).exists():
+                    continue
+                has_report = ScannedDocument.objects.filter(
+                    trip=trip, source=ScannedDocument.DRIVER_APP
+                ).exists()
+                if has_report:
+                    continue
+                SentMarker.objects.create(key=key)
+                notify(
+                    "report.reminder", [trip.driver.user],
+                    {"number": trip.number, "trip_id": trip.pk}, link="/driver/report",
+                )  # fmt: skip
+                sent += 1
+    return sent

@@ -35,6 +35,11 @@ EVENTS: dict[str, Event] = {
             title="{driver}: {doc_type}", body="{trip_line}",
         ),
         Event(
+            "report.reminder", "Напоминание водителю: нет отчёта по завершённому рейсу", DRIVER,
+            title="Отправьте отчёт по рейсу {number}",
+            body="Сфотографируйте отчётный лист и чеки",
+        ),
+        Event(
             "report.reviewed", "Офис проверил документ водителя", DRIVER,
             title="Документ проверен: {doc_type}", body="{trip_line}",
         ),

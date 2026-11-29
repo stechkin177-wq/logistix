@@ -42,3 +42,20 @@ def api_call(token: str, method: str, payload: dict | None = None, timeout: floa
     if not body.get("ok"):
         raise TelegramError(body.get("description") or "Telegram отклонил запрос")
     return body.get("result") or {}
+
+
+def download(token: str, file_id: str, max_bytes: int, timeout: float = 15) -> bytes:
+    """Скачивает файл из Telegram по file_id (getFile + загрузка); больше max_bytes - ошибка."""
+    info = api_call(token, "getFile", {"file_id": file_id}, timeout=timeout)
+    path = info.get("file_path") or ""
+    if not path or info.get("file_size", 0) > max_bytes:
+        raise TelegramError("Файл слишком большой или недоступен")
+    request = urllib.request.Request(f"{API}/file/bot{token}/{path}")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            data = response.read(max_bytes + 1)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise TelegramError("Не удалось скачать файл из Telegram") from None
+    if len(data) > max_bytes:
+        raise TelegramError("Файл слишком большой")
+    return data

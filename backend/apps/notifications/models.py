@@ -88,6 +88,10 @@ class TelegramChat(models.Model):
     )
     chat_id = models.BigIntegerField(unique=True)
     display_name = models.CharField(max_length=120, blank=True)
+    # компания, в которой выпущен код привязки: в ней принимаются фото документов
+    company = models.ForeignKey(
+        "core.Company", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     linked_at = models.DateTimeField(auto_now_add=True)
 
 
@@ -112,3 +116,29 @@ class DeliveryLog(TenantModel):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+
+
+class TelegramPending(models.Model):
+    """Фото из Telegram, ожидающее выбора типа документа (кнопки под сообщением бота)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    company = models.ForeignKey("core.Company", on_delete=models.CASCADE, related_name="+")
+    chat_id = models.BigIntegerField()
+    file_id = models.CharField(max_length=255)
+    done = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["chat_id", "-created_at"], name="tgpending_chat_time_idx")]
+
+
+class SentMarker(TenantModel):
+    """Метка «уже отправлено» для разовых уведомлений (напоминание по рейсу не повторяется)."""
+
+    key = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "key"], name="sentmarker_company_key_uniq")
+        ]

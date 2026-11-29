@@ -17,7 +17,7 @@ export function useRenderNotification() {
   const { t } = useTranslation()
   return (n: AppNotification) => {
     const title = t(`notifications.events.${n.event}.title`, { ...n.params, defaultValue: n.title })
-    const hasTrip = n.event.startsWith('report.') ? Boolean(n.params.number) : true
+    const hasTrip = n.event === 'report.uploaded' || n.event === 'report.reviewed' ? Boolean(n.params.number) : true
     const body = hasTrip ? t(`notifications.events.${n.event}.body`, { ...n.params, defaultValue: n.body }) : ''
     return { title, body }
   }

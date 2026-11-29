@@ -206,3 +206,91 @@ def test_blocked_bot_unlinks_chat_and_logs_failure(platform_api, nc, tg):
         row = DeliveryLog.objects.get()
     assert row.ok is False and "blocked" in row.error
     assert User.objects.filter(pk=driver.user_id).exists()
+
+
+# --- приём фото документов ---
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
+
+
+@pytest.fixture
+def photo_bot(platform_api, tg, monkeypatch):
+    monkeypatch.setattr(telegram, "download", lambda token, file_id, max_bytes, timeout=15: JPEG)
+    connect(platform_api)
+
+
+def post_photo(client, chat_id=555, size=1000):
+    url, header = webhook_url()
+    message = {
+        "chat": {"id": chat_id, "type": "private"},
+        "photo": [{"file_id": "f1", "file_size": size}],
+    }
+    return client.post(
+        url, {"message": message}, format="json", HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=header
+    )
+
+
+def press(client, data, chat_id=555):
+    url, header = webhook_url()
+    cb = {"id": "cb1", "data": data, "message": {"message_id": 7, "chat": {"id": chat_id}}}
+    return client.post(
+        url,
+        {"callback_query": cb},
+        format="json",
+        HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=header,
+    )
+
+
+def test_photo_from_unlinked_chat_asks_to_link(photo_bot, tg):
+    from rest_framework.test import APIClient
+
+    post_photo(APIClient(), chat_id=4242)
+    assert "привяжите Telegram" in tg.sent()[-1]["text"]
+
+
+def test_driver_photo_becomes_report_for_active_trip(photo_bot, nc, tg):
+    from rest_framework.test import APIClient
+
+    from apps.ocr.models import ScannedDocument
+
+    company, api, driver, drv_api = nc
+    anon = APIClient()
+    link_driver(drv_api, anon)
+    trip = trip_for(api, company, driver)
+    drv_api.post(f"/api/driver/trips/{trip['id']}/action/", {"action": "start"}, format="json")
+    post_photo(anon)
+    keyboard = tg.sent()[-1]["reply_markup"]["inline_keyboard"]
+    assert tg.sent()[-1]["text"] == "Что это за документ?" and len(keyboard) >= 2
+    data = next(b[0]["callback_data"] for b in keyboard if "fuel_receipt" in b[0]["callback_data"])
+    press(anon, data)
+    result = tg.sent()[-1]["text"]
+    assert "Отправлено в офис" in result and trip["number"] in result
+    with tenant_context(company.id):
+        doc = ScannedDocument.objects.get()
+    assert doc.source == "driver_app" and doc.driver_id == driver.pk and doc.trip_id == trip["id"]
+    assert doc.doc_type == "fuel_receipt" and doc.status == "done"
+    events = [n["event"] for n in api.get("/api/notifications/").json()["results"]]
+    assert "report.uploaded" in events  # офис получил уведомление об отчёте
+    press(anon, data)  # повторное нажатие
+    assert "уже отправлено" in tg.sent()[-1]["text"]
+    with tenant_context(company.id):
+        assert ScannedDocument.objects.count() == 1
+
+
+def test_photo_rules_driver_only_and_size_limit(photo_bot, nc, tg):
+    from rest_framework.test import APIClient
+
+    company, api, driver, drv_api = nc
+    anon = APIClient()
+    link_driver(drv_api, anon)
+    post_photo(anon, size=50_000_000)
+    assert "больше 4 МБ" in tg.sent()[-1]["text"]
+    # офисный сотрудник (не водитель) привязывается, но фото не принимается
+    code = api.post(LINK).json()["code"]
+    post_update(anon, code, chat_id=888)
+    post_photo(anon, chat_id=888)
+    assert "доступен водителям" in tg.sent()[-1]["text"]
+    # кнопка с чужим/устаревшим номером
+    press(anon, "d:999999:fuel_receipt")
+    assert "устарело" in tg.sent()[-1]["text"]
+    press(anon, "garbage")
