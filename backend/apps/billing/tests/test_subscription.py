@@ -151,6 +151,8 @@ def test_default_plans_seeded():
     }
     for plan in plans.values():
         expected = ["forwarding", "fleet", "finance", "documents", "logistics", "drivers"]
+        if plan.code == "business":  # billing 0011: центр уведомлений в тарифе Бизнес
+            expected = [*expected, "notifications"]
         assert plan.modules == expected
         assert plan.is_active
     assert plans["start"].features == {}
