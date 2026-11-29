@@ -17,7 +17,7 @@ export function PreferencesCard() {
   return (
     <Card>
       <CardHeader title={t('notifications.prefsTitle')} />
-      <div className="space-y-2 p-4">
+      <div className="flex flex-col items-start gap-2 p-4">
         {prefs.isPending ? <Spinner /> : null}
         {prefs.isError ? <Banner kind="error">{errorMessage(prefs.error, t)}</Banner> : null}
         {prefs.data ? (
