@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getPreferences, getUnreadCount, listNotifications, listRules, markAllNotificationsRead, markNotificationRead, savePreferences, saveRule } from './api'
+import { createTelegramLink, getPreferences, getTelegram, unlinkTelegram, getUnreadCount, listNotifications, listRules, markAllNotificationsRead, markNotificationRead, savePreferences, saveRule } from './api'
 
 const KEY = ['notifications'] as const
 
@@ -30,4 +30,13 @@ export function useSavePreferences() {
 export function useSaveRule() {
   const invalidate = useInvalidate()
   return useMutation({ mutationFn: saveRule, onSuccess: invalidate })
+}
+
+/** Состояние привязки; пока ждём привязку по коду (pending), опрашиваем каждые 3 секунды. */
+export const useTelegram = (pending: boolean) =>
+  useQuery({ queryKey: [...KEY, 'telegram'], queryFn: ({ signal }) => getTelegram(signal), refetchInterval: pending ? 3000 : false })
+export const useCreateTelegramLink = () => useMutation({ mutationFn: createTelegramLink })
+export function useUnlinkTelegram() {
+  const invalidate = useInvalidate()
+  return useMutation({ mutationFn: unlinkTelegram, onSuccess: invalidate })
 }

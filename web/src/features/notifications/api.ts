@@ -10,3 +10,9 @@ export const getPreferences = (signal?: AbortSignal) => api.get<NotificationPref
 export const savePreferences = (body: NotificationPreferences) => api.put<NotificationPreferences>('/notifications/preferences/', body)
 export const listRules = (signal?: AbortSignal) => api.get<{ results: NotificationRule[] }>('/notifications/rules/', undefined, { signal })
 export const saveRule = (body: Partial<NotificationRule> & { event: string }) => api.patch<{ results: NotificationRule[] }>('/notifications/rules/', body)
+
+export interface TelegramState { available: boolean; bot_username: string; linked: boolean; linked_at: string | null }
+export interface TelegramLinkCode { code: string; expires_at: string; bot_username: string; link: string }
+export const getTelegram = (signal?: AbortSignal) => api.get<TelegramState>('/notifications/telegram/', undefined, { signal })
+export const createTelegramLink = () => api.post<TelegramLinkCode>('/notifications/telegram/')
+export const unlinkTelegram = () => api.delete<TelegramState>('/notifications/telegram/')

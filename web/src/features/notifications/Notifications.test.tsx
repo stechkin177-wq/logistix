@@ -74,4 +74,36 @@ describe('Уведомления', () => {
     expect(await screen.findByLabelText('Показывать уведомления в приложении (колокольчик)')).toBeInTheDocument()
     expect(screen.queryByText('Какие события отправлять')).not.toBeInTheDocument()
   })
+
+  it('Telegram: без бота платформы - подсказка; с ботом - код привязки и статус', async () => {
+    const m = loggedIn(
+      [
+        ['GET', '/api/notifications/unread-count/', { body: { count: 0 } }],
+        ['GET', '/api/notifications/preferences/', { body: { channel_app: true, channel_telegram: true } }],
+        ['GET', '/api/notifications/telegram/', { body: { available: true, bot_username: 'logistix_bot', linked: false, linked_at: null } }],
+        ['POST', '/api/notifications/telegram/', { status: 201, body: { code: '123456', expires_at: '2026-11-29T12:10:00Z', bot_username: 'logistix_bot', link: 'https://t.me/logistix_bot?start=123456' } }],
+      ],
+      { session: { ...MODULES, permissions: [] } },
+    )
+    renderApp('/settings/notifications')
+    await userEvent.click(await screen.findByRole('button', { name: 'Привязать Telegram' }))
+    const box = await screen.findByTestId('telegram-code')
+    expect(box).toHaveTextContent('123456')
+    expect(within(box).getByRole('link', { name: /@logistix_bot/ })).toHaveAttribute('href', 'https://t.me/logistix_bot?start=123456')
+    expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/notifications/telegram/')).toBe(true)
+  })
+
+  it('Telegram: бот платформы не подключён', async () => {
+    loggedIn(
+      [
+        ['GET', '/api/notifications/unread-count/', { body: { count: 0 } }],
+        ['GET', '/api/notifications/preferences/', { body: { channel_app: true, channel_telegram: true } }],
+        ['GET', '/api/notifications/telegram/', { body: { available: false, bot_username: '', linked: false, linked_at: null } }],
+      ],
+      { session: { ...MODULES, permissions: [] } },
+    )
+    renderApp('/settings/notifications')
+    expect(await screen.findByText(/Telegram-бот ещё не подключён платформой/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Привязать Telegram' })).not.toBeInTheDocument()
+  })
 })

@@ -74,14 +74,17 @@ def notify(event_code: str, recipients, params: dict, *, link: str = "", actor=N
                 if user is None or user.pk in seen or (actor is not None and user.pk == actor.pk):
                     continue
                 seen.add(user.pk)
-                app, _telegram = _channels_for(user, rule)  # Telegram - отдельным этапом
-                if not app:
-                    continue
-                Notification.objects.create(
-                    user=user, event=event_code, title=title[:255], body=body[:500],
-                    params=params, link=link[:200],
-                )  # fmt: skip
-                created += 1
+                app, telegram = _channels_for(user, rule)
+                if app:
+                    Notification.objects.create(
+                        user=user, event=event_code, title=title[:255], body=body[:500],
+                        params=params, link=link[:200],
+                    )  # fmt: skip
+                    created += 1
+                if telegram:
+                    from . import bot
+
+                    bot.deliver(user, event_code, title, body, link)
             return created
     except Exception:  # noqa: BLE001 - уведомление не должно ронять основное действие
         logger.exception("Уведомление %s не создано", event_code)

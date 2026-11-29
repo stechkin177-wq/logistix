@@ -305,4 +305,19 @@ describe('Панель платформы', () => {
     await userEvent.click((await screen.findAllByRole('link', { name: /Logistix/ }))[0]!)
     await waitFor(() => { expect(router.state.location.pathname).toBe('/platform/dashboard') })
   })
+
+  it('Telegram-бот платформы: токен вводится и отправляется, обратно не показывается', async () => {
+    const m = platformLoggedIn([
+      ...base,
+      ['GET', '/api/platform/telegram/', { body: { configured: false, bot_username: '', webhook_ok: false, last_error: '' } }],
+      ['PUT', '/api/platform/telegram/', { body: { configured: true, bot_username: 'logistix_bot', webhook_ok: true, last_error: '' } }],
+    ])
+    renderApp('/platform/telegram')
+    expect(await screen.findByText('Не подключён')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Токен бота'), '123456:ABC')
+    await userEvent.click(screen.getByRole('button', { name: 'Подключить' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PUT')?.body).toEqual({ token: '123456:ABC' }) })
+    expect(await screen.findByText('Бот подключён.')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('123456:ABC')).not.toBeInTheDocument()
+  })
 })

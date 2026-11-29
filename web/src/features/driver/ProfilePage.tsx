@@ -12,6 +12,7 @@ import { ThemeToggle } from '../../shared/ui/ThemeToggle'
 import { LogOut } from '../../shared/ui/icons'
 import { useDriverMe } from './hooks'
 import { PreferencesCard } from '../notifications/NotificationSettingsPage'
+import { TelegramCard } from '../notifications/TelegramCard'
 import { clearDriverCache } from './pwa'
 
 /** Профиль водителя: данные карточки, язык, тема, выход (с очисткой кэша на устройстве). */
@@ -45,7 +46,7 @@ export function ProfilePage() {
         <span className="text-sm">{t('driver.appearance')}</span>
         <span className="flex items-center gap-1"><LanguageSwitch /><ThemeToggle /></span>
       </Card>
-      {session?.modules.includes('notifications') ? <PreferencesCard /> : null}
+      {session?.modules.includes('notifications') ? <><PreferencesCard /><TelegramCard /></> : null}
       <Button className="h-12! w-full" icon={LogOut} onClick={() => { void clearDriverCache().finally(logout) }}>{t('driver.logout')}</Button>
     </div>
   )

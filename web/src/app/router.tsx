@@ -5,6 +5,7 @@ import { CompaniesPage } from '../features/platform/CompaniesPage'
 import { HistoryPage } from '../features/platform/HistoryPage'
 import { PlatformDashboardPage } from '../features/platform/PlatformDashboardPage'
 import { PlansPage } from '../features/platform/PlansPage'
+import { TelegramPage } from '../features/platform/TelegramPage'
 import { DocumentTypesPage } from '../features/doctypes/DocumentTypesPage'
 import { DriversPage } from '../features/drivers/DriversPage'
 import { VehiclesPage } from '../features/fleet/VehiclesPage'
@@ -155,6 +156,7 @@ export function createRoutes(): RouteObject[] {
                 { path: 'plans', element: <PlansPage /> },
                 { path: 'companies', element: <CompaniesPage /> },
                 { path: 'history', element: <HistoryPage /> },
+                { path: 'telegram', element: <TelegramPage /> },
                 { path: '*', element: <NotFoundPage /> },
               ],
             },

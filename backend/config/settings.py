@@ -275,6 +275,9 @@ OCR_GEMINI_KEY = env("OCR_GEMINI_KEY", "")
 # срок хранения фото из архива и секрет планировщика очистки (Vercel Cron шлёт его в Authorization)
 OCR_ARCHIVE_FILE_DAYS = int(env("OCR_ARCHIVE_FILE_DAYS", "180"))
 CRON_SECRET = env("CRON_SECRET", "")
+# адреса для Telegram: публичный адрес API (вебхук) и сайта (ссылки); пусто - берётся из запроса
+PUBLIC_API_URL = env("PUBLIC_API_URL", "")
+WEB_BASE_URL = env("WEB_BASE_URL", "")
 # Запасные модели Gemini (через запятую): подменяют основные, когда те заняты или недоступны
 OCR_GEMINI_FALLBACK_MODELS = env("OCR_GEMINI_FALLBACK_MODELS", "auto")
 # Месячный порог Google Vision (бесплатно 1000 страниц): дальше распознаёт запасной движок

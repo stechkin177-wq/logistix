@@ -7,6 +7,7 @@ import { Checkbox } from '../../shared/ui/Checkbox'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Bell } from '../../shared/ui/icons'
+import { TelegramCard } from './TelegramCard'
 import { usePreferences, useRules, useSavePreferences, useSaveRule } from './hooks'
 
 /** Личные настройки: какими каналами получать уведомления (у каждого пользователя свои). */
@@ -69,6 +70,7 @@ export function NotificationSettingsPage() {
     <div className="space-y-3">
       <PageHeader icon={Bell} title={t('notifications.settingsTitle')} />
       <PreferencesCard />
+      <TelegramCard />
       {canManage ? <RulesCard /> : null}
     </div>
   )

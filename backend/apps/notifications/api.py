@@ -1,13 +1,17 @@
+import hmac
+
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.billing.permissions import ModuleRequired
+from apps.core import platform
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
 
-from . import events, services
+from . import bot, events, services, telegram
 from .models import Notification, NotificationPreference
 
 
@@ -128,3 +132,106 @@ class RulesView(APIView):
         if changed:
             rule.save(update_fields=changed)
         return Response({"results": self._payload(rules)})
+
+
+# --- Telegram -------------------------------------------------------------------------------
+
+
+class PlatformTelegramView(APIView):
+    """Общий бот платформы (владелец платформы): токен пишется, но не читается."""
+
+    permission_classes = [IsAuthenticated, platform.PlatformAccess]
+    platform_write = platform.TELEGRAM
+
+    @staticmethod
+    def _state():
+        row = bot.get_bot()
+        return {
+            "configured": bool(row.token_enc),
+            "bot_username": row.bot_username,
+            "webhook_ok": row.webhook_ok,
+            "last_error": row.last_error,
+        }
+
+    def get(self, request):
+        return Response(self._state())
+
+    def put(self, request):
+        value = request.data.get("token")
+        if not isinstance(value, str) or not value.strip():
+            raise ValidationError({"token": "Введите токен бота"})
+        try:
+            bot.connect(value, request.build_absolute_uri("/"))
+        except telegram.TelegramError as exc:
+            raise ValidationError({"token": str(exc)}) from None
+        return Response(self._state())
+
+    def delete(self, request):
+        bot.disconnect()
+        return Response(self._state())
+
+
+class TelegramLinkView(_OwnView):
+    """Привязка Telegram текущего пользователя: статус, новый код, отвязка."""
+
+    @staticmethod
+    def _state(user):
+        row = bot.get_bot()
+        try:
+            chat = user.telegram_chat
+        except Exception:  # noqa: BLE001 - нет связанной записи
+            chat = None
+        return {
+            "available": bot.configured(),
+            "bot_username": row.bot_username,
+            "linked": chat is not None,
+            "linked_at": chat.linked_at if chat else None,
+        }
+
+    def get(self, request):
+        return Response(self._state(request.user))
+
+    def post(self, request):
+        if not bot.configured():
+            raise ValidationError({"detail": "Telegram-бот ещё не подключён платформой"})
+        code, row = bot.create_link_code(request.user, request.membership.company)
+        username = bot.get_bot().bot_username
+        return Response(
+            {
+                "code": code,
+                "expires_at": row.expires_at,
+                "bot_username": username,
+                "link": f"https://t.me/{username}?start={code}" if username else "",
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    def delete(self, request):
+        bot.unlink(request.user)
+        return Response(self._state(request.user))
+
+
+class TelegramWebhookView(APIView):
+    """Вебхук Telegram: секрет в адресе и заголовке X-Telegram-Bot-Api-Secret-Token. Валидный
+    запрос всегда получает 200 (иначе Telegram повторяет доставку)."""
+
+    authentication_classes: list = []
+    permission_classes: list = []
+    throttle_classes: list = []
+
+    def post(self, request, secret):
+        row = bot.get_bot()
+        header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if (
+            not row.webhook_path
+            or not hmac.compare_digest(secret.encode(), row.webhook_path.encode())
+            or not hmac.compare_digest(header.encode(), row.webhook_secret.encode())
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        try:
+            bot.handle_update(request.data if isinstance(request.data, dict) else {})
+        except Exception:  # noqa: BLE001 - сбой обработки не должен вызывать повтор доставки
+            import logging
+
+            logging.getLogger(__name__).exception("Ошибка обработки обновления Telegram")
+        return Response({"ok": True})

@@ -17,7 +17,7 @@ import { OtpDialog } from './OtpDialog'
 
 /** Дашборд и «Управление» (подписки, тарифы, история - вкладки внутри раздела). */
 const HOME = '/platform/dashboard'
-const MANAGE = { to: '/platform/companies', labelKey: 'platformShell.manage', icon: Settings, match: ['/platform/companies', '/platform/plans', '/platform/history'] }
+const MANAGE = { to: '/platform/companies', labelKey: 'platformShell.manage', icon: Settings, match: ['/platform/companies', '/platform/plans', '/platform/history', '/platform/telegram'] }
 const LINKS = [MANAGE]  // главная (дашборд) открывается по умолчанию и по нажатию на «Logistix»
 const matches = (link: (typeof LINKS)[number], pathname: string) => link.match.some((m) => pathname.startsWith(m))
 

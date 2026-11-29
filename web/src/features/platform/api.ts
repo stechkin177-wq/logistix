@@ -27,3 +27,8 @@ export const listHistory = (kind: string, q: string, page: number, pageSize: num
 
 export const getDashboard = (range: { date_from: string; date_to: string } | null, signal?: AbortSignal) =>
   api.get<PlatformDashboard>('/platform/dashboard/', range ?? undefined, { signal })
+
+export interface TelegramBotState { configured: boolean; bot_username: string; webhook_ok: boolean; last_error: string }
+export const getTelegramBot = (signal?: AbortSignal) => api.get<TelegramBotState>('/platform/telegram/', undefined, { signal })
+export const connectTelegramBot = (token: string) => api.put<TelegramBotState>('/platform/telegram/', { token })
+export const disconnectTelegramBot = () => api.delete<TelegramBotState>('/platform/telegram/')

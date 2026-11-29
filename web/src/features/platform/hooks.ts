@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  changePlan, createPlan, deletePlan, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
+  changePlan, connectTelegramBot, createPlan, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
 
@@ -49,4 +49,14 @@ export function useChangePlan(company: number) {
 export function useRenew(company: number) {
   const invalidate = useInvalidate()
   return useMutation({ mutationFn: (periods: number) => renew(company, periods), onSuccess: invalidate })
+}
+
+export const useTelegramBot = () => useQuery({ queryKey: ['platform', 'telegram'], queryFn: ({ signal }) => getTelegramBot(signal) })
+export function useConnectTelegramBot() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: connectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
+}
+export function useDisconnectTelegramBot() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: disconnectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
 }

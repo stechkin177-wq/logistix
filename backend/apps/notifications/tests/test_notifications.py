@@ -2,34 +2,15 @@
 
 import pytest
 
-from apps.billing.models import Plan
 from apps.core.module_services import set_company_modules
 from apps.core.tenancy import tenant_context
-from apps.drivers.tests.test_mobile import (  # noqa: F401 - fake_ocr используется как фикстура
-    TRIPS,
-    fake_ocr,
-    report_company,
-    send,
-    trip_for,
-)
+from apps.drivers.tests.test_mobile import TRIPS, send, trip_for
 from apps.forwarding.tests.test_trips import status_url, trip_status_id
 from apps.notifications.models import Notification
 
 pytestmark = pytest.mark.django_db
 
 BASE = "/api/notifications/"
-
-
-@pytest.fixture
-def nc(make_company, fake_ocr):  # noqa: F811
-    """Компания с включёнными уведомлениями: (company, офис-клиент, водитель, клиент водителя)."""
-    company, api, driver, drv_api = report_company(make_company, "Notify")
-    plan = Plan.objects.get(code="start")
-    Plan.objects.filter(code="start").update(modules=[*plan.modules, "notifications"])
-    set_company_modules(
-        company, ["logistics", "drivers", "driver_app", "documents", "ocr", "notifications"]
-    )
-    return company, api, driver, drv_api
 
 
 def events_of(client):
