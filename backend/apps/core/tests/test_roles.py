@@ -74,7 +74,8 @@ def test_catalog_has_72_unique_codes():
     # пять прав финансовой архитектуры, company.manage_modules, consignments.transfer,
     # audit.view и labels.manage) + права почты (3) + права GPS (gps.view, gps.manage)
     # + распознавание: раздел ocr (4 действия) и ocr.manage; + driver.use (мобильная версия)
-    assert len(ALL_PERMISSIONS) == 83 == len(set(ALL_PERMISSIONS))
+    # + notifications.manage (правила уведомлений компании)
+    assert len(ALL_PERMISSIONS) == 84 == len(set(ALL_PERMISSIONS))
     assert "orders.create" in ALL_PERMISSIONS and "numbering.delete" in ALL_PERMISSIONS
     assert "trips.revert_completed" in ALL_PERMISSIONS
 
