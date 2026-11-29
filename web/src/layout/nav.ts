@@ -1,6 +1,6 @@
 import type { Session } from '../shared/api/types'
 import {
-  Blocks, BookOpen, Boxes, Building, Building2, CarFront, FileCog, FileStack, FileText, Hash, LayoutDashboard, Network,
+  Bell, Blocks, BookOpen, Boxes, Building, Building2, CarFront, FileCog, FileStack, FileText, Hash, LayoutDashboard, Network,
   KeyRound, Mail, MapPin, Package, Palette, Route, ScanText, Settings, Tag, ShieldCheck, SlidersHorizontal, Trash2, Truck, UserRound, Users, Wallet,
   type LucideIcon,
 } from '../shared/ui/icons'
@@ -64,6 +64,7 @@ export const NAV: NavItem[] = [
       { key: 'modules', labelKey: 'nav.modules', path: '/settings/modules', permission: 'company.manage_modules', icon: Blocks, section: 'organization' },
       { key: 'gpssettings', labelKey: 'nav.gpsSettings', path: '/settings/gps', permission: 'gps.manage', module: 'gps', icon: MapPin, section: 'data' },
       { key: 'ocrsettings', labelKey: 'nav.ocrSettings', path: '/settings/ocr', permission: 'ocr.manage', module: 'ocr', icon: ScanText, section: 'data' },
+      { key: 'notifsettings', labelKey: 'nav.notificationSettings', path: '/settings/notifications', module: 'notifications', icon: Bell, section: 'data' },
       { key: 'mailsettings', labelKey: 'nav.mailSettings', path: '/settings/mail', permission: 'mail.manage_account', icon: Mail, section: 'data' },
       { key: 'labels', labelKey: 'nav.labels', path: '/settings/labels', permission: 'labels.manage', icon: Tag, section: 'data' },
       { key: 'handbooks', labelKey: 'nav.handbooks', path: '/settings/handbooks', permission: 'handbooks.view', icon: BookOpen, section: 'data' },

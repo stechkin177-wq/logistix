@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router'
 import { useSession } from '../../shared/auth/useSession'
+import { NotificationBell } from '../notifications/NotificationBell'
 import { Toaster } from '../../shared/ui/Toaster'
 import { Camera, Route, UserRound } from '../../shared/ui/icons'
 import { useDriverPwa } from './pwa'
@@ -19,7 +20,8 @@ export function DriverLayout() {
   return (
     <div className="fixed inset-0 flex flex-col overscroll-none bg-canvas text-ink">
       <header className="flex h-12 shrink-0 items-center border-b border-line bg-surface px-4 pt-[env(safe-area-inset-top)]">
-        <span className="truncate text-sm font-semibold">{session?.company.name ?? 'Logistix'}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{session?.company.name ?? 'Logistix'}</span>
+        <NotificationBell />
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto p-3">
         <Outlet />

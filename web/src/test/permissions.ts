@@ -29,5 +29,6 @@ export const ALL_PERMISSIONS: string[] = [
   'ocr.update',
   'ocr.delete',
   'ocr.manage',
+  'notifications.manage',
   'driver.use',
 ]

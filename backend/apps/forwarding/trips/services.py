@@ -528,4 +528,7 @@ def change_trip_status(
     from apps.finance import hooks  # признание дохода (только engine=new; ошибка откатывает)
 
     hooks.after_trip_changed(locked, user, perms=perms, reason=adjust_reason or reason)
+    from apps.notifications import services as notifications  # водителю: статус его рейса изменён
+
+    notifications.trip_status_changed(locked, user)
     return locked

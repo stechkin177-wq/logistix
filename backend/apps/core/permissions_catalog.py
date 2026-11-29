@@ -72,6 +72,10 @@ GPS_PERMISSIONS = ["gps.view", "gps.manage"]
 # отдельное право - настройка движков и ключей компании.
 OCR_PERMISSIONS = ["ocr.manage"]
 
+# Уведомления (apps.notifications): правила компании по событиям. Свои уведомления и личные
+# настройки видит каждый пользователь без отдельного права.
+NOTIFICATION_PERMISSIONS = ["notifications.manage"]
+
 # Мобильная версия водителя (модуль driver_app): одно право - вход в интерфейс водителя; рейсы
 # водитель видит только свои (проверка по привязке Driver.user), офисные разделы ему не даются.
 DRIVER_APP_PERMISSIONS = ["driver.use"]
@@ -86,6 +90,7 @@ ALL_PERMISSIONS: list[str] = (
     + MAIL_PERMISSIONS
     + GPS_PERMISSIONS
     + OCR_PERMISSIONS
+    + NOTIFICATION_PERMISSIONS
     + DRIVER_APP_PERMISSIONS
 )
 

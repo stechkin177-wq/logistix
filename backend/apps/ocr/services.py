@@ -259,4 +259,8 @@ def scan(
             )
     doc.processed_at = timezone.now()
     doc.save()
+    if doc.source == ScannedDocument.DRIVER_APP:
+        from apps.notifications import services as notifications  # офису: пришёл отчёт водителя
+
+        notifications.report_uploaded(doc, doc_type_names().get(doc.doc_type, doc.doc_type))
     return doc

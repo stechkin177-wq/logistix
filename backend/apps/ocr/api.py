@@ -86,6 +86,17 @@ class DocumentSerializer(serializers.ModelSerializer):
         return clean
 
 
+def notify_reviewed(doc, actor) -> None:
+    """Водителю: офис проверил его документ (только для документов из приложения водителя)."""
+    if doc.source != ScannedDocument.DRIVER_APP:
+        return
+    from apps.notifications import services as notifications
+
+    notifications.report_reviewed(
+        doc, services.doc_type_names().get(doc.doc_type, doc.doc_type), actor
+    )
+
+
 def documents_queryset():
     """Документы компании без байтов фото; has_db_file - есть ли копия для просмотра."""
     return ScannedDocument.objects.select_related(
@@ -234,9 +245,12 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         """Отметка «проверено офисом» ({"reviewed": true|false}; по умолчанию true)."""
         doc = self.get_object()
         reviewed = request.data.get("reviewed", True) not in (False, "false", "0", 0)
+        was_reviewed = doc.reviewed_at is not None
         doc.reviewed_at = timezone.now() if reviewed else None
         doc.reviewed_by = request.user if reviewed else None
         doc.save(update_fields=["reviewed_at", "reviewed_by"])
+        if reviewed and not was_reviewed:
+            notify_reviewed(doc, request.user)
         return Response(self.get_serializer(doc).data)
 
     @action(detail=True, methods=["post"], url_path="save-review")
@@ -246,10 +260,14 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         doc = self.get_object()
         doc.review = clean_review(request.data)
         fields_ = ["review"]
+        newly_reviewed = False
         if request.data.get("done") in (True, "true", 1, "1"):
+            newly_reviewed = doc.reviewed_at is None
             doc.reviewed_at, doc.reviewed_by = timezone.now(), request.user
             fields_ += ["reviewed_at", "reviewed_by"]
         doc.save(update_fields=fields_)
+        if newly_reviewed:
+            notify_reviewed(doc, request.user)
         return Response(self.get_serializer(doc).data)
 
     @action(detail=True, methods=["post"], url_path="archive")

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { useAuth } from '../../shared/auth/useAuth'
+import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
@@ -10,6 +11,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { ThemeToggle } from '../../shared/ui/ThemeToggle'
 import { LogOut } from '../../shared/ui/icons'
 import { useDriverMe } from './hooks'
+import { PreferencesCard } from '../notifications/NotificationSettingsPage'
 import { clearDriverCache } from './pwa'
 
 /** Профиль водителя: данные карточки, язык, тема, выход (с очисткой кэша на устройстве). */
@@ -18,6 +20,7 @@ export function ProfilePage() {
   const { date } = useFormat()
   const { logout } = useAuth()
   const me = useDriverMe()
+  const { session } = useSession()
   const rows = me.data
     ? [
         [t('driver.phone'), me.data.driver.phone],
@@ -42,6 +45,7 @@ export function ProfilePage() {
         <span className="text-sm">{t('driver.appearance')}</span>
         <span className="flex items-center gap-1"><LanguageSwitch /><ThemeToggle /></span>
       </Card>
+      {session?.modules.includes('notifications') ? <PreferencesCard /> : null}
       <Button className="h-12! w-full" icon={LogOut} onClick={() => { void clearDriverCache().finally(logout) }}>{t('driver.logout')}</Button>
     </div>
   )

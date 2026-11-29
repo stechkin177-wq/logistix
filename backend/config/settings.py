@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.mail",
     "apps.gps",
     "apps.ocr",
+    "apps.notifications",
 ]
 
 # Админка Django: в продакшене выключается DJANGO_ADMIN_ENABLED=false (или закрывается по IP

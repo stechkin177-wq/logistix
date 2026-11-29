@@ -1,0 +1,55 @@
+"""Каталог событий уведомлений. Список событий фиксирован в коде; компания настраивает, какие из
+них включены и по каким каналам идут (правила NotificationRule)."""
+
+from dataclasses import dataclass
+
+DRIVER = "driver"
+OFFICE = "office"
+
+
+@dataclass(frozen=True)
+class Event:
+    code: str
+    name: str  # для настроек
+    audience: str  # DRIVER - водитель рейса/документа, OFFICE - сотрудники с правом permission
+    permission: str = ""  # для OFFICE: право, которое нужно получателю
+    title: str = ""  # шаблоны на русском (Telegram и запасной текст); поля берутся из params
+    body: str = ""
+    default_app: bool = True
+    default_telegram: bool = True
+
+
+EVENTS: dict[str, Event] = {
+    e.code: e
+    for e in [
+        Event(
+            "trip.assigned", "Водителю назначен рейс", DRIVER,
+            title="Вам назначен рейс {number}", body="{route}",
+        ),
+        Event(
+            "trip.status_changed", "Статус рейса водителя изменён", DRIVER,
+            title="Рейс {number}: {status}", body="{route}",
+        ),
+        Event(
+            "report.uploaded", "Водитель отправил отчёт или документ", OFFICE, "ocr.update",
+            title="{driver}: {doc_type}", body="{trip_line}",
+        ),
+        Event(
+            "report.reviewed", "Офис проверил документ водителя", DRIVER,
+            title="Документ проверен: {doc_type}", body="{trip_line}",
+        ),
+    ]
+}  # fmt: skip
+
+
+def render(event: Event, params: dict) -> tuple[str, str]:
+    """Заголовок и текст на русском; недостающие поля заменяются пустой строкой."""
+
+    class Safe(dict):
+        def __missing__(self, key):
+            return ""
+
+    return (
+        event.title.format_map(Safe(params)).strip(),
+        event.body.format_map(Safe(params)).strip(),
+    )

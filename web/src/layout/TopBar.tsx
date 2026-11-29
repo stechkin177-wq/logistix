@@ -5,6 +5,7 @@ import { ChevronRight, UserRound } from '../shared/ui/icons'
 import { ThemeToggle } from '../shared/ui/ThemeToggle'
 import { LanguageSwitch } from '../shared/ui/LanguageSwitch'
 import { flattenNav, visibleNav, type NavItem } from './nav'
+import { NotificationBell } from '../features/notifications/NotificationBell'
 import { ProfileMenu } from './ProfileMenu'
 
 /** Раздел меню, которому принадлежит адрес: самый длинный совпавший путь (карточки заказов и рейсов - в своём разделе). */
@@ -53,6 +54,7 @@ export function TopBar() {
         </p>
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-2">
+        <NotificationBell />
         <LanguageSwitch />
         <ThemeToggle />
         <ProfileMenu />

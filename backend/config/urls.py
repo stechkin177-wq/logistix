@@ -118,6 +118,7 @@ from apps.mail.api import AccountView as MailAccountView
 from apps.mail.api import MessageViewSet as MailMessageViewSet
 from apps.mail.api import StatusView as MailStatusView
 from apps.mail.api import TemplateViewSet as MailTemplateViewSet
+from apps.notifications import api as notifications_api
 from apps.ocr.api import CronPurgeView as OcrCronPurgeView
 from apps.ocr.api import DocTypeViewSet as OcrDocTypeViewSet
 from apps.ocr.api import DocumentViewSet as OcrDocumentViewSet
@@ -174,6 +175,12 @@ router.register("documents/issued", IssuedViewSet, basename="document-issued")
 
 urlpatterns = [
     path("api/health/", health),
+    path("api/notifications/", notifications_api.NotificationListView.as_view()),
+    path("api/notifications/unread-count/", notifications_api.UnreadCountView.as_view()),
+    path("api/notifications/read-all/", notifications_api.ReadView.as_view()),
+    path("api/notifications/<int:pk>/read/", notifications_api.ReadView.as_view()),
+    path("api/notifications/preferences/", notifications_api.PreferenceView.as_view()),
+    path("api/notifications/rules/", notifications_api.RulesView.as_view()),
     path("api/ocr/settings/", OcrSettingsView.as_view()),
     path("api/ocr/settings/test/", OcrSettingsTestView.as_view()),
     path("api/ocr/cron/purge/", OcrCronPurgeView.as_view()),

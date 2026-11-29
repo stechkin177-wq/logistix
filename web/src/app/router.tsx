@@ -34,6 +34,7 @@ import { ProfilePage as DriverProfilePage } from '../features/driver/ProfilePage
 import { ReportPage as DriverReportPage } from '../features/driver/ReportPage'
 import { TripPage as DriverTripPage } from '../features/driver/TripPage'
 import { TripsPage as DriverTripsPage } from '../features/driver/TripsPage'
+import { NotificationSettingsPage } from '../features/notifications/NotificationSettingsPage'
 import { OcrPage } from '../features/ocr/OcrPage'
 import { OcrSettingsPage } from '../features/ocr/OcrSettingsPage'
 import { MailPage } from '../features/mail/MailPage'
@@ -85,6 +86,7 @@ const PAGES: Record<string, () => ReactElement> = {
   '/settings/gps': GpsSettingsPage,
   '/ocr': OcrPage,
   '/settings/ocr': OcrSettingsPage,
+  '/settings/notifications': NotificationSettingsPage,
   '/mail': MailPage,
   '/settings/mail': MailSettingsPage,
   '/settings/modules': ModulesPage,
