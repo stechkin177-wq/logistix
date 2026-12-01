@@ -6,7 +6,7 @@ import { ALL_PERMISSIONS } from '../../../test/permissions'
 import { renderApp } from '../../../test/renderApp'
 import { logoProblem } from './BrandingBlock'
 
-const settings = { name: 'Альфа', timezone: 'Asia/Almaty', language: 'ru', accounting_start: null, login_audit_retention_days: 90 }
+const settings = { name: 'Альфа', timezone: 'Asia/Almaty', language: 'ru', accounting_start: null, require_odometer: true, login_audit_retention_days: 90 }
 const branding = { app_name: 'Logistix', logo_url: null, primary_color: '#2563EB', theme: 'system' }
 const sub = { plan: { code: 'start', name: 'Старт' }, status: 'active', is_free_period: true, ends_at: '2026-12-31T00:00:00Z', days_left: 30 }
 const base: MockRoutes = [
@@ -58,7 +58,7 @@ describe('Настройки компании', () => {
     renderApp('/settings/company')
     await screen.findByDisplayValue('Альфа')
     await userEvent.click(within(screen.getByLabelText(/^Название компании/).closest('form')!).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'Альфа', timezone: 'Asia/Almaty', language: 'ru', accounting_start: null, login_audit_retention_days: 90 }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'Альфа', timezone: 'Asia/Almaty', language: 'ru', accounting_start: null, require_odometer: true, login_audit_retention_days: 90 }) })
     await waitFor(() => { expect(m.count('GET', '/api/session/')).toBeGreaterThan(1) })
   })
 

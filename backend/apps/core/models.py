@@ -162,6 +162,8 @@ class Company(models.Model):
         blank=True,
         help_text="Начало учёта: раньше этой даты финансы и завершённые не считаются",
     )
+    # водитель обязан вводить пробег машины при завершении рейса (если есть автопарк и техника)
+    require_odometer = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

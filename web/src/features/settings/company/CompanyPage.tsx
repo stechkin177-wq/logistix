@@ -8,6 +8,7 @@ import { NO_ERRORS, serverErrors, type FormErrors } from '../../../shared/forms/
 import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
+import { Checkbox } from '../../../shared/ui/Checkbox'
 import { DateInput } from '../../../shared/ui/DateInput'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Spinner } from '../../../shared/ui/Spinner'
@@ -28,6 +29,8 @@ interface CompanySettings {
   timezone: string
   language: 'ru' | 'kk'
   accounting_start: string | null
+  /** Водитель обязан вводить пробег при завершении рейса. */
+  require_odometer: boolean
   /** Срок хранения событий входа, дней (30-1095). */
   login_audit_retention_days: number
 }
@@ -42,6 +45,7 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
     timezone: settings.timezone,
     language: settings.language,
     accounting_start: settings.accounting_start ?? '',
+    require_odometer: settings.require_odometer,
     retention: String(settings.login_audit_retention_days),
   })
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
@@ -54,7 +58,7 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
       await Promise.all([qc.invalidateQueries({ queryKey: ['session'] }), qc.invalidateQueries({ queryKey: ['company'] })])
       pushToast('info', t('company.saved'))
     },
-    onError: (error) => { setErrors(serverErrors(error, t, (p) => ['name', 'timezone', 'language', 'accounting_start', 'login_audit_retention_days'].includes(p))) },
+    onError: (error) => { setErrors(serverErrors(error, t, (p) => ['name', 'timezone', 'language', 'accounting_start', 'require_odometer', 'login_audit_retention_days'].includes(p))) },
   })
   const submit = () => {
     if (!form.name.trim()) {
@@ -67,7 +71,7 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
       return
     }
     setErrors(NO_ERRORS)
-    save.mutate({ name: form.name.trim(), timezone: form.timezone.trim(), language: form.language, accounting_start: form.accounting_start || null, login_audit_retention_days: days })
+    save.mutate({ name: form.name.trim(), timezone: form.timezone.trim(), language: form.language, accounting_start: form.accounting_start || null, require_odometer: form.require_odometer, login_audit_retention_days: days })
   }
   const f = errors.fields
   return (
@@ -81,6 +85,10 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
         </div>
         <TextField label={t('company.loginAuditRetention')} type="number" min={30} max={1095} inputMode="numeric" value={form.retention} disabled={!canSave} error={f.login_audit_retention_days} hint={t('company.loginAuditRetentionHint')} onChange={(e) => { setForm((s) => ({ ...s, retention: e.target.value })) }} />
         <DateInput label={t('company.accountingStart')} value={form.accounting_start} disabled={!canSave} error={f.accounting_start} onChange={(v) => { setForm((s) => ({ ...s, accounting_start: v })) }} />
+        <div className="sm:col-span-2">
+          <Checkbox label={t('company.requireOdometer')} checked={form.require_odometer} disabled={!canSave} onChange={(e) => { setForm((s) => ({ ...s, require_odometer: e.target.checked })) }} />
+          <p className="mt-1 text-xs text-muted">{t('company.requireOdometerHint')}</p>
+        </div>
       </div>
       <div className="flex justify-end">
         <WriteButton permission="company.update" variant="primary" type="submit" disabled={save.isPending}>{save.isPending ? t('common.saving') : t('common.save')}</WriteButton>

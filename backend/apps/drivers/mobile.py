@@ -62,11 +62,16 @@ def _fleet_on(trip: Trip) -> bool:
     return "fleet" in effective_modules(trip.company_id)
 
 
-def odometer_required(trip: Trip) -> bool:
-    """Пробег машины обязателен при ЗАВЕРШЕНИИ рейса, если есть автопарк и назначена техника
-    (иначе записать показание некуда). При выезде водитель пробег не вводит: берётся последнее
-    официальное показание машины (пробег завершения прошлого рейса)."""
+def odometer_available(trip: Trip) -> bool:
+    """Есть куда записать пробег: автопарк включён и назначена техника."""
     return trip.vehicle_id is not None and _fleet_on(trip)
+
+
+def odometer_required(trip: Trip) -> bool:
+    """Пробег обязателен при ЗАВЕРШЕНИИ рейса, если есть автопарк и техника, а компания не
+    отключила обязательность (настройка компании). При выезде водитель пробег не вводит: берётся
+    последнее официальное показание машины (пробег завершения прошлого рейса)."""
+    return odometer_available(trip) and trip.company.require_odometer
 
 
 def refrigerated_units(trip: Trip) -> list:

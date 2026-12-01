@@ -426,3 +426,33 @@ def test_reports_require_ocr_module_and_driver_role(make_company, fake_ocr):
     assert api.get(REPORTS).status_code == 403  # у администратора нет карточки водителя
     set_company_modules(company, ["logistics", "drivers", "driver_app"])
     assert drv_api.get(REPORTS).status_code == 403  # модуль распознавания выключен
+
+
+def test_odometer_not_required_when_company_turns_it_off(make_company):
+    from apps.core.models import Company
+    from apps.fleet.models import MileageReading, Vehicle
+
+    company, admin, api = app_company(make_company, "OdoOff")
+    set_company_modules(company, ["logistics", "drivers", "driver_app", "fleet"])
+    driver, drv_api = driver_with_login(company)
+    with tenant_context(company.id):
+        vehicle = Vehicle.objects.create(plate="777AAA01", kind="tractor", initial_odometer_km=5000)
+    # настройка компании: GET отдаёт по умолчанию «да», PATCH выключает
+    assert api.get("/api/company/settings/").json()["require_odometer"] is True
+    r = api.patch("/api/company/settings/", {"require_odometer": False}, format="json")
+    assert r.status_code == 200 and r.json()["require_odometer"] is False
+    assert Company.objects.get(pk=company.pk).require_odometer is False
+    trip = trip_for(api, company, driver, vehicle=vehicle.pk)
+    url = f"{TRIPS}{trip['id']}/action/"
+    assert drv_api.get(f"{TRIPS}{trip['id']}/").json()["odometer_required"] is False
+    assert drv_api.post(url, {"action": "start"}, format="json").status_code == 200
+    done = drv_api.post(url, {"action": "complete"}, format="json")  # без пробега
+    assert done.status_code == 200, done.content
+    with tenant_context(company.id):
+        assert MileageReading.objects.filter(trip_id=trip["id"], source="trip_end").count() == 0
+    # включили обратно: снова обязателен
+    api.patch("/api/company/settings/", {"require_odometer": True}, format="json")
+    second = trip_for(api, company, driver, vehicle=vehicle.pk)
+    url2 = f"{TRIPS}{second['id']}/action/"
+    drv_api.post(url2, {"action": "start"}, format="json")
+    assert drv_api.post(url2, {"action": "complete"}, format="json").status_code == 400
