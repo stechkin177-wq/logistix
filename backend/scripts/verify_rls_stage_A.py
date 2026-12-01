@@ -44,6 +44,14 @@ from apps.core.tenancy import tenant_context
 from apps.forwarding.models import Carrier, Client, Trip
 from apps.forwarding.orders.services import create_order
 from apps.core import services as core_services
+# состояние ДО core.0038: колонки Company.require_odometer ещё нет - модель временно без неё
+from django.db import connection as _shim_conn
+from apps.core.models import Company as _ShimCompany
+with _shim_conn.cursor() as _shim_cur:
+    _shim_cur.execute("select 1 from information_schema.columns where table_name = 'core_company' and column_name = 'require_odometer'")
+    if not _shim_cur.fetchone():
+        _ShimCompany._meta.local_fields.remove(_ShimCompany._meta.get_field("require_odometer"))
+        _ShimCompany._meta._expire_cache()
 
 # состояние ДО CompanyModule (core.0016): модули пишутся только в Company.modules
 def _legacy_modules(company, modules, **kwargs):

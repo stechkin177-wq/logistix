@@ -43,6 +43,14 @@ from apps.core.handbooks import defaults
 from apps.core.models import User
 from apps.core.services import create_company_with_defaults
 from apps.core.signals import company_created
+# состояние ДО core.0038: колонки Company.require_odometer ещё нет - модель временно без неё
+from django.db import connection as _shim_conn
+from apps.core.models import Company as _ShimCompany
+with _shim_conn.cursor() as _shim_cur:
+    _shim_cur.execute("select 1 from information_schema.columns where table_name = 'core_company' and column_name = 'require_odometer'")
+    if not _shim_cur.fetchone():
+        _ShimCompany._meta.local_fields.remove(_ShimCompany._meta.get_field("require_odometer"))
+        _ShimCompany._meta._expire_cache()
 
 # состояние ДО подзадачи: нет справочника категорий, нет обработчика настроек
 defaults.DEFAULTS.pop("expense_category", None)

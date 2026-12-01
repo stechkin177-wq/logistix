@@ -52,6 +52,14 @@ from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Membership, User
 from apps.core.services import create_company_with_defaults
 from apps.core.signals import company_created
+# состояние ДО core.0038: колонки Company.require_odometer ещё нет - модель временно без неё
+from django.db import connection as _shim_conn
+from apps.core.models import Company as _ShimCompany
+with _shim_conn.cursor() as _shim_cur:
+    _shim_cur.execute("select 1 from information_schema.columns where table_name = 'core_company' and column_name = 'require_odometer'")
+    if not _shim_cur.fetchone():
+        _ShimCompany._meta.local_fields.remove(_ShimCompany._meta.get_field("require_odometer"))
+        _ShimCompany._meta._expire_cache()
 from apps.core.tenancy import tenant_context
 from apps.forwarding.models import Carrier, Client, Trip
 from apps.forwarding.orders.services import create_order
