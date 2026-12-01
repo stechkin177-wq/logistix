@@ -50,6 +50,7 @@ from apps.core.views import health
 from apps.documents.api.capabilities import CapabilitiesView, KindsView
 from apps.documents.api.issued import IssuedViewSet
 from apps.documents.api.templates import TemplateViewSet
+from apps.drivers import pocket
 from apps.drivers.api import DriverDocumentViewSet, DriverRemindersView, DriverViewSet
 from apps.drivers.mobile import MeView as DriverMeView
 from apps.drivers.mobile import ReportArchiveView as DriverReportArchiveView
@@ -203,6 +204,15 @@ urlpatterns = [
     path("api/driver/me/", DriverMeView.as_view()),
     path("api/driver/reports/", DriverReportListView.as_view()),
     path("api/driver/report-types/", DriverReportTypesView.as_view()),
+    path("api/pocket/meta/", pocket.MetaView.as_view()),
+    path("api/pocket/trips/", pocket.QuickTripView.as_view()),
+    path("api/pocket/trips/recent/", pocket.RecentTripsView.as_view()),
+    path("api/pocket/expenses/", pocket.ExpenseView.as_view()),
+    path("api/pocket/expenses/receipt/", pocket.ReceiptView.as_view()),
+    path("api/pocket/expenses/<int:pk>/", pocket.ExpenseDetailView.as_view()),
+    path("api/pocket/vehicle/", pocket.VehicleView.as_view()),
+    path("api/pocket/vehicle/service/", pocket.ServiceView.as_view()),
+    path("api/pocket/summary/", pocket.SummaryView.as_view()),
     path("api/driver/reports/<int:pk>/archive/", DriverReportArchiveView.as_view()),
     path("api/driver/reports/<int:pk>/image/", DriverReportImageView.as_view()),
     path("api/driver/trips/", DriverTripListView.as_view()),
