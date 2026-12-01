@@ -57,6 +57,10 @@ import { TripDetailPage } from '../features/trips/pages/TripDetailPage'
 import { TripsPage } from '../features/trips/pages/TripsPage'
 import { AppLayout } from '../layout/AppLayout'
 import { NAV, flattenNav, type NavItem } from '../layout/nav'
+import { ExpensesPage as PocketExpensesPage } from '../features/pocket/ExpensesPage'
+import { NewTripPage as PocketNewTripPage } from '../features/pocket/NewTripPage'
+import { SummaryPage as PocketSummaryPage } from '../features/pocket/SummaryPage'
+import { VehiclePage as PocketVehiclePage } from '../features/pocket/VehiclePage'
 import { PlatformLayout } from '../features/platform/PlatformLayout'
 import { RequirePlatform } from '../shared/auth/RequirePlatform'
 import { RequireAuth } from '../shared/auth/RequireAuth'
@@ -176,6 +180,10 @@ export function createRoutes(): RouteObject[] {
                     { index: true, element: <DriverTripsPage /> },
                     { path: 'trips/:id', element: <DriverTripPage /> },
                     { path: 'report', element: <DriverReportPage /> },
+                    { path: 'new', element: <PocketNewTripPage /> },
+                    { path: 'expenses', element: <PocketExpensesPage /> },
+                    { path: 'vehicle', element: <PocketVehiclePage /> },
+                    { path: 'summary', element: <PocketSummaryPage /> },
                     { path: 'profile', element: <DriverProfilePage /> },
                     { path: '*', element: <NotFoundPage /> },
                   ],

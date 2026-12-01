@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { useFormat } from '../../shared/format/useFormat'
@@ -8,7 +8,9 @@ import { Banner } from '../../shared/ui/Banner'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { Spinner } from '../../shared/ui/Spinner'
-import { Truck } from '../../shared/ui/icons'
+import { Button } from '../../shared/ui/Button'
+import { Plus, Truck } from '../../shared/ui/icons'
+import { usePocket } from '../pocket/usePocket'
 import { useDriverTrips } from './hooks'
 import { DRIVER_SCOPES, type DriverTrip } from './types'
 
@@ -39,9 +41,12 @@ export function TripsPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA)
   const list = useDriverTrips(state.scope)
+  const pocket = usePocket()
+  const navigate = useNavigate()
   return (
     <div className="space-y-3">
       <h1 className="text-lg font-semibold">{t('driver.tabs.trips')}</h1>
+      {pocket.quickTrip ? <Button variant="primary" icon={Plus} className="h-12! w-full" onClick={() => { void navigate('/driver/new') }}>{t('pocket.newTrip.button')}</Button> : null}
       <SegmentedControl
         label={t('driver.scopeLabel')}
         value={state.scope}

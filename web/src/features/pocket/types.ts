@@ -1,0 +1,41 @@
+import type { DriverTrip } from '../driver/types'
+
+export interface PocketMeta {
+  categories: { code: string; name: string }[]
+  currencies: string[]
+  base_currency: string
+  vehicle: { id: number; plate: string; kind: string } | null
+  trailer: { id: number; plate: string; kind: string } | null
+  trips: { id: number; number: string }[]
+}
+export interface RecentTrip { from_city: string; to_city: string; client_name: string; rate: string; currency: string }
+export interface QuickTripBody { from_city: string; to_city: string; client_name: string; rate: string; currency: string; starts_at?: string }
+export type QuickTripResult = DriverTrip
+
+export interface PocketExpense { id: number; title: string; category: string; amount: string; currency: string; expense_date: string; trip_number: string }
+export interface ExpensesMonth { month: string; currency: string; total: string; shares: { category: string; amount: string; percent: number }[]; results: PocketExpense[] }
+export interface ExpenseBody { category: string; amount: string; title?: string; date?: string; trip?: number | null }
+export interface ReceiptResult { document: number; status: string; fields: Record<string, string>; error: string; expense: { id: number; amount: string; title: string } | null }
+
+export interface VehicleState {
+  vehicle: { id: number; plate: string; kind: string; make?: string; model?: string } | null
+  odometer_km?: number | null
+  next_service?: { title: string; due_km: number; km_left: number | null; due_date: string | null } | null
+  documents?: { title: string; expires_at: string; days_left: number | null }[]
+  history?: { id: number; title: string; kind: string; done_date: string; odometer_km: number | null; amount: string | null }[]
+}
+export interface ServiceBody { kind: string; title: string; done_date?: string; odometer_km?: string; amount?: string; next_due_km?: string }
+
+export interface Summary {
+  month: string
+  currency: string
+  trips_count: number
+  income: string
+  expenses: string
+  profit: string
+  km: number
+  liters: string
+  fuel_per_100km: string | null
+  cost_per_km: string | null
+  trips: { id: number; number: string; route: string; income: string; expenses: string; profit: string }[]
+}

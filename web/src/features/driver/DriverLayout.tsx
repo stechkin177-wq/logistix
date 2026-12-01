@@ -3,20 +3,27 @@ import { NavLink, Outlet } from 'react-router'
 import { useSession } from '../../shared/auth/useSession'
 import { NotificationBell } from '../notifications/NotificationBell'
 import { Toaster } from '../../shared/ui/Toaster'
-import { Camera, Route, UserRound } from '../../shared/ui/icons'
+import { Camera, ChartColumn, Route, UserRound, Wallet, Wrench } from '../../shared/ui/icons'
+import { usePocket } from '../pocket/usePocket'
 import { useDriverPwa } from './pwa'
 
 const TABS = [
-  { to: '/driver', end: true, icon: Route, key: 'trips', module: null },
-  { to: '/driver/report', end: false, icon: Camera, key: 'report', module: 'ocr' },
-  { to: '/driver/profile', end: false, icon: UserRound, key: 'profile', module: null },
+  { to: '/driver', end: true, icon: Route, key: 'trips', show: () => true },
+  { to: '/driver/report', end: false, icon: Camera, key: 'report', show: (m: Modules) => m.ocr && !m.pocket },
+  { to: '/driver/expenses', end: false, icon: Wallet, key: 'expenses', show: (m: Modules) => m.pocket },
+  { to: '/driver/vehicle', end: false, icon: Wrench, key: 'vehicle', show: (m: Modules) => m.vehicle },
+  { to: '/driver/summary', end: false, icon: ChartColumn, key: 'summary', show: (m: Modules) => m.pocket },
+  { to: '/driver/profile', end: false, icon: UserRound, key: 'profile', show: () => true },
 ] as const
+interface Modules { ocr: boolean; pocket: boolean; vehicle: boolean }
 
 /** Оболочка водителя: название компании сверху, содержимое, нижняя панель с крупными вкладками. */
 export function DriverLayout() {
   const { t } = useTranslation()
   const { session } = useSession()
   useDriverPwa()
+  const pocket = usePocket()
+  const modules: Modules = { ocr: Boolean(session?.modules.includes('ocr')), pocket: pocket.pocket, vehicle: pocket.vehicle }
   return (
     <div className="fixed inset-0 flex flex-col overscroll-none bg-canvas text-ink">
       <header className="flex h-12 shrink-0 items-center border-b border-line bg-surface px-4 pt-[env(safe-area-inset-top)]">
@@ -27,7 +34,7 @@ export function DriverLayout() {
         <Outlet />
       </main>
       <nav aria-label={t('driver.navLabel')} className="flex shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-        {TABS.filter((tab) => tab.module === null || session?.modules.includes(tab.module)).map(({ to, end, icon: Icon, key }) => (
+        {TABS.filter((tab) => tab.show(modules)).map(({ to, end, icon: Icon, key }) => (
           <NavLink
             key={key}
             to={to}
