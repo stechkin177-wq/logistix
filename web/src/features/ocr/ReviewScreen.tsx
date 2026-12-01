@@ -9,7 +9,9 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { Check } from '../../shared/ui/icons'
 import { getOcrImage } from './api'
 import { RemoteImage } from './ImageViewer'
+import { TransferDialog } from './TransferDialog'
 import { useSaveOcrReview } from './hooks'
+import { useSession } from '../../shared/auth/useSession'
 import { flattenSheet, rowLabel, sumOf } from './sheet'
 import type { OcrDocument, ReviewData } from './types'
 
@@ -19,6 +21,9 @@ import type { OcrDocument, ReviewData } from './types'
 export function ReviewScreen({ doc, onClose }: { doc: OcrDocument; onClose: () => void }) {
   const { t } = useTranslation()
   const save = useSaveOcrReview()
+  const { session } = useSession()
+  const [transferring, setTransferring] = useState(false)
+  const canTransfer = Boolean(session?.modules.includes('finance') && session.permissions.includes('finance.create'))
   const flags = doc.sheet.flags ?? {}
   const alt = doc.sheet.alt ?? {}
   const rows = useMemo(() => flattenSheet(doc.sheet.raw ?? {}), [doc.sheet.raw])
@@ -80,6 +85,7 @@ export function ReviewScreen({ doc, onClose }: { doc: OcrDocument; onClose: () =
       footer={
         <>
           <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
+          {canTransfer ? <WriteButton permission="ocr.update" disabled={save.isPending} onClick={() => { save.mutate({ id: doc.id, review: { edits, checked: [...checked] }, done: false }, { onSuccess: () => { setTransferring(true) } }) }}>{t('ocr.transfer.button')}</WriteButton> : null}
           <WriteButton permission="ocr.update" disabled={save.isPending} onClick={() => { persist(false) }}>{t('ocr.review_.saveDraft')}</WriteButton>
           <WriteButton permission="ocr.update" variant="primary" disabled={save.isPending || flaggedRows.length > 0} title={flaggedRows.length > 0 ? t('ocr.review_.needConfirm') : undefined} onClick={() => { persist(true) }}>
             {t('ocr.review_.done')}
@@ -113,6 +119,7 @@ export function ReviewScreen({ doc, onClose }: { doc: OcrDocument; onClose: () =
           {save.isError ? <Banner kind="error">{errorMessage(save.error, t)}</Banner> : null}
         </div>
       </div>
+      {transferring ? <TransferDialog doc={doc} onClose={() => { setTransferring(false) }} /> : null}
     </Dialog>
   )
 }

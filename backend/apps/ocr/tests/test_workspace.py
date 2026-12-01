@@ -107,3 +107,77 @@ def test_cron_purge_requires_secret(oco, settings):
     assert anon.get(f"{BASE}cron/purge/", HTTP_AUTHORIZATION="Bearer wrong").status_code == 403
     ok = anon.get(f"{BASE}cron/purge/", HTTP_AUTHORIZATION="Bearer s3cret")
     assert ok.status_code == 200 and "purged" in ok.json()
+
+
+def _sheet_doc(company, trip=None):
+    sheet = {
+        "raw": {
+            "fuel_tractor": [{"date": "20.11", "liters": 120, "amount": "37355", "currency": None}],
+            "main_expenses": [{"category": "Платные дороги", "amount": "2000+200"},
+                              {"category": "Парковка", "amount": None}],
+            "car_costs": [{"description": "Мойка", "amount": 2500}],
+            "expenses": {"RUB": [{"amount": 900, "description": "Стоянка"}], "KZT": []},
+        }
+    }  # fmt: skip
+    with tenant_context(company.id):
+        return ScannedDocument.objects.create(
+            doc_type="report_sheet", status="done", sheet=sheet, trip=trip,
+            source="driver_app",
+        )  # fmt: skip
+
+
+def test_transfer_sheet_to_expenses_with_edits_and_no_duplicates(oco):
+    from apps.billing.models import Plan
+    from apps.core.module_services import set_company_modules
+    from apps.finance.models import Expense
+
+    company, _, api = oco
+    plan = Plan.objects.get(code="start")
+    Plan.objects.filter(code="start").update(modules=sorted({*plan.modules, "finance"}))
+    set_company_modules(company, ["documents", "ocr", "finance"])
+    doc = _sheet_doc(company)
+    url = f"{BASE}documents/{doc.pk}/"
+    # правки сверки учитываются в предложении
+    api.post(
+        f"{url}save-review/",
+        {"edits": {"fuel_tractor[0].amount": "37 000"}, "checked": []},
+        format="json",
+    )
+    got = api.get(f"{url}expense-lines/").json()
+    lines = {line["key"]: line for line in got["lines"]}
+    assert set(lines) == {
+        "fuel_tractor[0]", "main_expenses[0]", "car_costs[0]", "expenses.RUB[0]",
+    }  # fmt: skip
+    assert lines["fuel_tractor[0]"]["amount"] == "37000.00"
+    assert (
+        lines["fuel_tractor[0]"]["category"] == "FUEL"
+        and "120 л" in lines["fuel_tractor[0]"]["title"]
+    )
+    assert (
+        lines["main_expenses[0]"]["amount"] == "2200.00"
+        and lines["main_expenses[0]"]["category"] == "ROAD"
+    )
+    assert lines["expenses.RUB[0]"]["currency"] == "RUB"
+    # подтверждение: создаются расходы, повторный перенос дублей не даёт
+    pick = [lines["fuel_tractor[0]"], lines["main_expenses[0]"]]
+    r = api.post(f"{url}to-expenses/", {"lines": pick}, format="json")
+    assert r.status_code == 200 and len(r.json()["created"]) == 2, r.content
+    with tenant_context(company.id):
+        assert Expense.objects.filter(status="active").count() == 2
+    again = api.post(f"{url}to-expenses/", {"lines": pick}, format="json").json()
+    assert again["created"] == []
+    left = api.get(f"{url}expense-lines/").json()["lines"]
+    assert {line["key"] for line in left} == {"car_costs[0]", "expenses.RUB[0]"}
+    # сохранение сверки перенос не сбрасывает
+    api.post(f"{url}save-review/", {"edits": {}, "checked": []}, format="json")
+    assert len(api.get(f"{url}expense-lines/").json()["lines"]) == 2
+    bad = api.post(f"{url}to-expenses/", {"lines": [{**left[0], "amount": "abc"}]}, format="json")
+    assert bad.status_code == 400
+    assert api.post(f"{url}to-expenses/", {"lines": []}, format="json").status_code == 400
+
+
+def test_transfer_needs_finance_module(oco):
+    company, _, api = oco
+    doc = _sheet_doc(company)
+    r = api.post(f"{BASE}documents/{doc.pk}/to-expenses/", {"lines": [{"key": "x"}]}, format="json")
+    assert r.status_code == 400

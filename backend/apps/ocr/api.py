@@ -2,6 +2,7 @@ import hmac
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 from django.conf import settings
 from django.db.models import Count, Exists, OuterRef, Q
@@ -9,7 +10,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
@@ -17,9 +18,10 @@ from rest_framework.views import APIView
 
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import SectionPermissionMixin, permission_required
+from apps.core.handbooks.models import HandbookValue
 from apps.core.pagination import StandardPagination
 
-from . import crypto, engines, handwriting, services, storage
+from . import crypto, engines, expenses_transfer, handwriting, services, storage
 from .models import OcrDocType, OcrFile, OcrSettings, ScannedDocument
 
 FIELD_KEYS = ("date", "amount", "liters", "price_per_liter", "fuel_type", "plate", "note")
@@ -150,6 +152,8 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         "save_review": "update",
         "image": "view",
         "groups": "view",
+        "expense_lines": "update",
+        "to_expenses": "update",
     }
 
     def get_throttles(self):
@@ -258,7 +262,10 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         """Сохранение сверки с фото: правки и подтверждённые значения; done=true - ещё и отметить
         документ проверенным."""
         doc = self.get_object()
-        doc.review = clean_review(request.data)
+        review = clean_review(request.data)
+        if transferred := (doc.review or {}).get("transferred"):
+            review["transferred"] = transferred  # перенос в расходы не сбрасывается
+        doc.review = review
         fields_ = ["review"]
         newly_reviewed = False
         if request.data.get("done") in (True, "true", 1, "1"):
@@ -269,6 +276,69 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         if newly_reviewed:
             notify_reviewed(doc, request.user)
         return Response(self.get_serializer(doc).data)
+
+    @action(detail=True, methods=["get"], url_path="expense-lines")
+    def expense_lines(self, request, pk=None):
+        """Предложение строк для переноса проверенного листа в расходы рейса."""
+        doc = self.get_object()
+        return Response(
+            {
+                "trip": {"id": doc.trip_id, "number": doc.trip.number} if doc.trip_id else None,
+                "categories": expenses_transfer.categories(),
+                "lines": expenses_transfer.proposed_lines(doc),
+            }
+        )
+
+    @action(detail=True, methods=["post"], url_path="to-expenses")
+    def to_expenses(self, request, pk=None):
+        """Создаёт расходы по подтверждённым строкам (категория, сумма, валюта, дата, название);
+        перенесённые строки запоминаются, повторно не создаются."""
+        from apps.billing.permissions import company_enabled_modules
+        from apps.finance import expenses as expense_service
+        from apps.finance import periods
+
+        if "finance" not in company_enabled_modules(request):
+            raise ValidationError({"detail": "Модуль финансов не подключён"})
+        if "finance.create" not in periods.request_perms(request):
+            raise PermissionDenied("Нет права вносить расходы")
+        doc = self.get_object()
+        lines = request.data.get("lines")
+        if not isinstance(lines, list) or not lines or len(lines) > MAX_REVIEW_ITEMS:
+            raise ValidationError({"lines": "Выберите строки для переноса"})
+        done = set((doc.review or {}).get("transferred") or [])
+        created = []
+        for item in lines:
+            key = str(item.get("key") or "")
+            if not key or key in done:
+                continue
+            amount = expenses_transfer.amount_of(item.get("amount"))
+            category = HandbookValue.objects.filter(
+                handbook__code="expense_category", code=item.get("category"), is_active=True
+            ).first()
+            currency = HandbookValue.objects.filter(
+                handbook__code="currency", code=item.get("currency"), is_active=True
+            ).first()
+            if amount is None or category is None or currency is None:
+                raise ValidationError(
+                    {"lines": f"Строка {key}: проверьте сумму, категорию и валюту"}
+                )
+            try:
+                when = date.fromisoformat(str(item.get("date") or ""))
+            except ValueError:
+                raise ValidationError({"lines": f"Строка {key}: формат даты ГГГГ-ММ-ДД"}) from None
+            expense = expense_service.create_expense(
+                request.membership.company,
+                title=str(item.get("title") or category.name)[:255],
+                category=category, amount=amount, currency=currency, expense_date=when,
+                user=request.user, perms=periods.request_perms(request), trip=doc.trip,
+            )  # fmt: skip
+            created.append(expense.pk)
+            done.add(key)
+        review = dict(doc.review or {})
+        review["transferred"] = sorted(done)
+        doc.review = review
+        doc.save(update_fields=["review"])
+        return Response({"created": created, "transferred": sorted(done)})
 
     @action(detail=True, methods=["post"], url_path="archive")
     def archive(self, request, pk=None):

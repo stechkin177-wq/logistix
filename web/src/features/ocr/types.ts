@@ -89,3 +89,6 @@ export interface OcrSettingsForm {
   handwriting_check_model: string
 }
 export type OcrTestResult = Record<string, { ok: boolean; error: string }>
+
+export interface ExpenseLine { key: string; title: string; category: string; amount: string; currency: string; date: string }
+export interface ExpenseLines { trip: { id: number; number: string } | null; categories: { code: string; name: string }[]; lines: ExpenseLine[] }

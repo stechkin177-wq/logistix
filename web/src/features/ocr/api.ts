@@ -1,6 +1,6 @@
 import { api } from '../../shared/api/client'
 import type { Paginated } from '../../shared/ui/Pagination'
-import type { OcrDocType, OcrDocTypeRow, OcrDocument, OcrFieldKey, OcrGroup, OcrSettings, OcrSettingsForm, OcrTestResult, ReviewData } from './types'
+import type { ExpenseLine, ExpenseLines, OcrDocType, OcrDocTypeRow, OcrDocument, OcrFieldKey, OcrGroup, OcrSettings, OcrSettingsForm, OcrTestResult, ReviewData } from './types'
 
 export interface OcrFilters {
   page: number
@@ -46,3 +46,6 @@ export const deleteOcrDocType = (id: number) => api.delete<{ deactivated: boolea
 export const getOcrSettings = (signal?: AbortSignal) => api.get<OcrSettings>('/ocr/settings/', undefined, { signal })
 export const saveOcrSettings = (body: Partial<OcrSettingsForm>) => api.put<OcrSettings>('/ocr/settings/', body)
 export const testOcrSettings = () => api.post<{ results: OcrTestResult }>('/ocr/settings/test/', {})
+
+export const getExpenseLines = (id: number, signal?: AbortSignal) => api.get<ExpenseLines>(`/ocr/documents/${String(id)}/expense-lines/`, undefined, { signal })
+export const transferToExpenses = (id: number, lines: ExpenseLine[]) => api.post<{ created: number[]; transferred: string[] }>(`/ocr/documents/${String(id)}/to-expenses/`, { lines })

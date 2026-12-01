@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  archiveOcrDocument, createOcrDocType, deleteOcrDocType, deleteOcrDocument, getOcrImage, getOcrSettings, listOcrDocTypes, listOcrDocuments,
+  getExpenseLines, transferToExpenses, archiveOcrDocument, createOcrDocType, deleteOcrDocType, deleteOcrDocument, getOcrImage, getOcrSettings, listOcrDocTypes, listOcrDocuments,
   listOcrGroups, reviewOcrDocument, saveOcrReview, saveOcrSettings, testOcrSettings, updateOcrDocType, updateOcrDocument, uploadOcrDocument, type OcrFilters,
 } from './api'
 import type { OcrDocType } from './types'
@@ -57,4 +57,10 @@ export function useUpdateOcrDocType() {
 export function useDeleteOcrDocType() {
   const invalidate = useInvalidateOcr()
   return useMutation({ mutationFn: deleteOcrDocType, onSuccess: invalidate })
+}
+
+export const useExpenseLines = (id: number) => useQuery({ queryKey: ['ocr', 'expense-lines', id], queryFn: ({ signal }) => getExpenseLines(id, signal) })
+export function useTransferExpenses() {
+  const invalidate = useInvalidateOcr()
+  return useMutation({ mutationFn: ({ id, lines }: { id: number; lines: Parameters<typeof transferToExpenses>[1] }) => transferToExpenses(id, lines), onSuccess: invalidate })
 }

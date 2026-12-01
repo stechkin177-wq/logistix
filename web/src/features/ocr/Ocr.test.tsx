@@ -7,6 +7,7 @@ import { renderApp } from '../../test/renderApp'
 import { shrinkImage } from './image'
 
 const MODULES = { modules: ['documents', 'ocr'] }
+const ALL_OCR_AND_FINANCE = ['ocr.view', 'ocr.create', 'ocr.update', 'ocr.delete', 'ocr.manage', 'finance.view', 'finance.create']
 const TYPES = [
   { id: 1, code: 'fuel_receipt', name: 'Чек АЗС', handler: 'receipt', driver_visible: true, is_active: true, sort_order: 10, used: 1 },
   { id: 2, code: 'report_sheet', name: 'Рукописный отчётный лист', handler: 'sheet', driver_visible: true, is_active: true, sort_order: 20, used: 0 },
@@ -232,5 +233,38 @@ describe('Рукописный лист', () => {
     await userEvent.type(cash, '2500')
     await userEvent.click(done)
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/ocr/documents/9/save-review/')?.body).toEqual({ edits: { 'cash_received[0].amount': '2500' }, checked: ['fuel_tractor[0].liters'], done: true }) })
+  })
+
+  it('перенос в расходы: строки листа, правка категории и суммы, подтверждение', async () => {
+    const SHEET_DOC = {
+      ...DOC, id: 9, doc_type: 'report_sheet', doc_type_name: 'Рукописный отчётный лист', engine: 'gemini', original_name: 'sheet.jpg', fields: {}, text: '', trip: 4, trip_number: 'ORD-1-1',
+      sheet: { page_type: 'main', models: ['g'], notes: [], raw: { fuel_tractor: [{ liters: '120', amount: '37355' }] }, flags: {}, alt: {} },
+    }
+    const m = loggedIn(
+      [
+        TYPES_ROUTE,
+        ['GET', '/api/ocr/documents/9/image/', { body: 'x' }],
+        ['POST', '/api/ocr/documents/9/save-review/', { body: SHEET_DOC }],
+        ['GET', '/api/ocr/documents/9/expense-lines/', { body: { trip: { id: 4, number: 'ORD-1-1' }, categories: [{ code: 'FUEL', name: 'Топливо' }, { code: 'ROAD', name: 'Дороги и сборы' }], lines: [{ key: 'fuel_tractor[0]', title: 'Заправка тягача, 120 л', category: 'FUEL', amount: '37355.00', currency: 'KZT', date: '2026-11-20' }, { key: 'main_expenses[0]', title: 'Платные дороги', category: 'ROAD', amount: '2200.00', currency: 'KZT', date: '2026-11-21' }] } }],
+        ['POST', '/api/ocr/documents/9/to-expenses/', { body: { created: [1], transferred: ['fuel_tractor[0]'] } }],
+        ['GET', /^\/api\/ocr\/documents\//, { body: page([SHEET_DOC]) }],
+      ],
+      { session: { modules: ['documents', 'ocr', 'finance'], permissions: ALL_OCR_AND_FINANCE } },
+    )
+    renderApp('/ocr?by=all')
+    await userEvent.click(await screen.findByRole('button', { name: 'Рукописный отчётный лист' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Сверить с фото' }))
+    const review = await screen.findByRole('dialog', { name: /Сверка с фото/ })
+    await userEvent.click(within(review).getByRole('button', { name: 'Перенести в расходы' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Перенос в расходы рейса' })
+    expect(await within(dialog).findByText(/рейс ORD-1-1/)).toBeInTheDocument()
+    const lines = await within(dialog).findAllByTestId('transfer-line')
+    expect(lines).toHaveLength(2)
+    await userEvent.click(within(lines[1] as HTMLElement).getByRole('checkbox')) // вторую строку не переносим
+    const amount = within(lines[0] as HTMLElement).getByLabelText('Сумма')
+    await userEvent.clear(amount)
+    await userEvent.type(amount, '37000')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Перенести (1)' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/ocr/documents/9/to-expenses/')?.body).toEqual({ lines: [{ key: 'fuel_tractor[0]', title: 'Заправка тягача, 120 л', category: 'FUEL', amount: '37000', currency: 'KZT', date: '2026-11-20' }] }) })
   })
 })
