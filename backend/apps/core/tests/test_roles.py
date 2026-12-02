@@ -74,8 +74,8 @@ def test_catalog_has_72_unique_codes():
     # пять прав финансовой архитектуры, company.manage_modules, consignments.transfer,
     # audit.view и labels.manage) + права почты (3) + права GPS (gps.view, gps.manage)
     # + распознавание: раздел ocr (4 действия) и ocr.manage; + driver.use (мобильная версия)
-    # + notifications.manage (правила уведомлений компании)
-    assert len(ALL_PERMISSIONS) == 84 == len(set(ALL_PERMISSIONS))
+    # + notifications.manage (правила уведомлений компании) + права доски (board.view, board.publish)
+    assert len(ALL_PERMISSIONS) == 86 == len(set(ALL_PERMISSIONS))
     assert "orders.create" in ALL_PERMISSIONS and "numbering.delete" in ALL_PERMISSIONS
     assert "trips.revert_completed" in ALL_PERMISSIONS
 
@@ -100,7 +100,7 @@ def test_system_roles_content():
     assert SYSTEM_ROLES["Водитель"] == ["driver.use"]
     # наблюдатель видит всё, кроме журнала аудита и переписки (audit.view, mail.view - отдельно)
     assert sorted(SYSTEM_ROLES["Наблюдатель"]) == sorted(
-        p for p in ALL_PERMISSIONS if p.endswith(".view") and p not in ("audit.view", "mail.view")
+        p for p in ALL_PERMISSIONS if p.endswith(".view") and p not in ("audit.view", "mail.view", "board.view")
     )
     assert "labels.manage" in SYSTEM_ROLES["Менеджер"]
     assert "labels.manage" in SYSTEM_ROLES["Диспетчер"]
