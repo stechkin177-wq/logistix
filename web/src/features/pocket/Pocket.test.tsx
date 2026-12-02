@@ -28,6 +28,12 @@ describe('Карман владельца-водителя', () => {
     expect(within(nav).queryByText('Отчёт')).not.toBeInTheDocument()
   })
 
+  it('владелец-водитель со стартовой страницы попадает в приложение водителя', async () => {
+    loggedIn([...TRIPS_EMPTY], { session: OWNER })
+    renderApp('/')
+    expect(await screen.findByRole('navigation', { name: 'Разделы приложения водителя' })).toBeInTheDocument()
+  })
+
   it('обычный водитель кармана не видит', async () => {
     loggedIn([...TRIPS_EMPTY], { session: PLAIN })
     renderApp('/driver')
