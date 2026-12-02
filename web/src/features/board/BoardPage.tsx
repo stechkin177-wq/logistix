@@ -10,8 +10,10 @@ import { PageHeader } from '../../shared/ui/PageHeader'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextField } from '../../shared/ui/TextField'
-import { Phone, Radar } from '../../shared/ui/icons'
-import { useListings, useOpenContact } from './hooks'
+import { WriteButton } from '../../shared/ui/WriteButton'
+import { Phone, Plus, Radar } from '../../shared/ui/icons'
+import { CityField } from './CityField'
+import { useAddToCarriers, useListings, useOpenContact } from './hooks'
 import { listingTitle, ListingFacts } from './ListingFacts'
 import { MyListings } from './MyListings'
 import type { ContactInfo, Listing, ListingFilters } from './types'
@@ -19,12 +21,14 @@ import type { ContactInfo, Listing, ListingFilters } from './types'
 function ListingCard({ listing }: { listing: Listing }) {
   const { t } = useTranslation()
   const open = useOpenContact()
+  const add = useAddToCarriers()
   const [contact, setContact] = useState<ContactInfo | null>(null)
+  const canAdd = contact !== null || listing.contact_opened
   return (
     <Card className="space-y-2 p-3" data-testid="listing">
       <div>
         <p className="font-semibold">{listingTitle(listing)}</p>
-        <p className="text-sm text-muted">{listing.company_name}</p>
+        <p className="text-sm text-muted">{listing.company_name}{listing.distance_km !== undefined ? ` · ${t('board.distance', { km: listing.distance_km })}` : ''}</p>
       </div>
       <ListingFacts listing={listing} />
       {contact ? (
@@ -35,7 +39,12 @@ function ListingCard({ listing }: { listing: Listing }) {
       ) : (
         <Button icon={Phone} disabled={open.isPending} onClick={() => { open.mutate(listing.id, { onSuccess: setContact }) }}>{t('board.contact.show')}</Button>
       )}
+      {canAdd ? (
+        add.data ? <p className="text-sm text-emerald-700 dark:text-emerald-300">{add.data.created ? t('board.carrier.added', { name: add.data.name }) : t('board.carrier.exists', { name: add.data.name })}</p>
+          : <WriteButton permission="carriers.create" icon={Plus} disabled={add.isPending} onClick={() => { add.mutate(listing.id) }}>{t('board.carrier.add')}</WriteButton>
+      ) : null}
       {open.isError ? <Banner kind="error">{errorMessage(open.error, t)}</Banner> : null}
+      {add.isError ? <Banner kind="error">{errorMessage(add.error, t)}</Banner> : null}
     </Card>
   )
 }
@@ -49,8 +58,15 @@ function Showcase() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">{t('board.showcase.intro')}</p>
-      <div className="grid gap-2 sm:grid-cols-4">
-        <TextField label={t('board.fields.city')} value={filters.city ?? ''} onChange={(e) => { set({ city: e.target.value }) }} />
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <CityField label={t('board.fields.city')} value={filters.city ?? ''} onChange={(v) => { set({ city: v, ...(v.trim() === '' ? { radius_km: '' } : {}) }) }} />
+        <label className="block text-sm">
+          <span className="mb-1 block font-medium">{t('board.filters.radius')}</span>
+          <select className="w-full rounded-md border border-line bg-surface px-3 py-2" value={filters.radius_km ?? ''} onChange={(e) => { set({ radius_km: e.target.value }) }}>
+            <option value="">{t('board.filters.radiusAny')}</option>
+            {[50, 100, 200, 300, 500, 1000].map((km) => <option key={km} value={String(km)}>{t('board.filters.radiusKm', { km })}</option>)}
+          </select>
+        </label>
         <TextField label={t('board.fields.bodyType')} value={filters.body_type ?? ''} onChange={(e) => { set({ body_type: e.target.value }) }} />
         <TextField label={t('board.filters.minCapacity')} inputMode="numeric" value={filters.min_capacity_kg ?? ''} onChange={(e) => { set({ min_capacity_kg: e.target.value.replace(/\D/g, '') }) }} />
         <TextField label={t('board.filters.date')} type="date" value={filters.date ?? ''} onChange={(e) => { set({ date: e.target.value }) }} />

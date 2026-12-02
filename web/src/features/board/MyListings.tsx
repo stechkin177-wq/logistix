@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { useFormat } from '../../shared/format/useFormat'
@@ -13,7 +13,8 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { Plus, Radar } from '../../shared/ui/icons'
-import { useExtend, useMyListings, usePublish, useWithdraw } from './hooks'
+import { CityField } from './CityField'
+import { useExtend, useMyListings, usePublish, useSuggestion, useWithdraw } from './hooks'
 import { listingTitle, ListingFacts } from './ListingFacts'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -23,6 +24,24 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
   const publish = usePublish()
   const [form, setForm] = useState({ city: '', region: '', body_type: '', capacity_t: '', volume_m3: '', available_from: today(), available_to: '', directions: '', comment: '', consent: false })
   const set = (patch: Partial<typeof form>) => { setForm({ ...form, ...patch }) }
+  // автозаполнение из рейса и машины: один раз, и только пустые поля (то, что уже ввёл пользователь, не затираем)
+  const suggestion = useSuggestion()
+  const filled = useRef(false)
+  const [hint, setHint] = useState('')
+  useEffect(() => {
+    const s = suggestion.data
+    if (!s || filled.current || s.source === 'none') return
+    filled.current = true
+    setForm((f) => ({
+      ...f,
+      city: f.city || s.city,
+      available_from: s.available_from && s.available_from > f.available_from ? s.available_from : f.available_from,
+      body_type: f.body_type || s.vehicle?.body_type || '',
+      capacity_t: f.capacity_t || (s.vehicle?.capacity_kg ? String(s.vehicle.capacity_kg / 1000).replace('.', ',') : ''),
+      volume_m3: f.volume_m3 || s.vehicle?.volume_m3 || '',
+    }))
+    setHint(s.source === 'trip' ? t('board.publish.filledTrip', { number: s.trip_number }) : t('board.publish.filledVehicle'))
+  }, [suggestion.data, t])
   const ready = form.city.trim() !== '' && form.available_from !== '' && form.consent
   const submit = () => {
     const kg = form.capacity_t.trim() ? Math.round(Number(form.capacity_t.replace(',', '.')) * 1000) : undefined
@@ -38,7 +57,8 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
     <Dialog open title={t('board.publish.title')} onClose={onClose} busy={publish.isPending} footer={<><Button onClick={onClose} disabled={publish.isPending}>{t('common.cancel')}</Button><Button variant="primary" disabled={!ready || publish.isPending} onClick={submit}>{publish.isPending ? t('common.saving') : t('board.publish.submit')}</Button></>}>
       <div className="space-y-2">
         <p className="text-xs text-muted">{t('board.publish.hint')}</p>
-        <TextField label={t('board.fields.city')} required value={form.city} maxLength={120} onChange={(e) => { set({ city: e.target.value }) }} />
+        {hint ? <Banner kind="info">{hint}</Banner> : null}
+        <CityField label={t('board.fields.city')} required value={form.city} onChange={(v) => { set({ city: v }) }} />
         <TextField label={t('board.fields.region')} value={form.region} maxLength={120} onChange={(e) => { set({ region: e.target.value }) }} />
         <TextField label={t('board.fields.bodyType')} hint={t('board.fields.bodyTypeHint')} value={form.body_type} maxLength={64} onChange={(e) => { set({ body_type: e.target.value }) }} />
         <div className="grid grid-cols-2 gap-2">

@@ -40,3 +40,9 @@ export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' 
 export interface BoardSettings { enabled: boolean; ttl_hours: number; contact_views_per_day: number; max_active_per_company: number; active_count: number }
 export const getBoardSettings = (signal?: AbortSignal) => api.get<BoardSettings>('/platform/board/', undefined, { signal })
 export const saveBoardSettings = (body: Partial<Omit<BoardSettings, 'active_count'>>) => api.patch<BoardSettings>('/platform/board/', body)
+
+export interface BoardCity { id: number; name: string; region: string; lat: number; lon: number }
+export type BoardCityBody = Omit<BoardCity, 'id'>
+export const listBoardCities = (q: string, signal?: AbortSignal) => api.get<{ total: number; results: BoardCity[] }>('/platform/board/cities/', q ? { q } : undefined, { signal })
+export const createBoardCity = (body: BoardCityBody) => api.post<BoardCity>('/platform/board/cities/', body)
+export const deleteBoardCity = (id: number) => api.delete(`/platform/board/cities/${String(id)}/`)

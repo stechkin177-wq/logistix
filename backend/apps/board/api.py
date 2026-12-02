@@ -139,8 +139,9 @@ class ListingsView(APIView):
         rows = rows[:200]
         opened = set(
             ContactView.objects.filter(
-                viewer=request.user, listing__in=rows, created_at__gte=timezone.now()
-                - timedelta(days=1)
+                viewer=request.user,
+                listing__in=rows,
+                created_at__gte=timezone.now() - timedelta(days=1),
             ).values_list("listing_id", flat=True)
         )
         data = PublicListingSerializer(rows, many=True, context={"opened": opened}).data
@@ -314,7 +315,9 @@ class PlatformCitiesView(APIView):
         return Response(
             {
                 "total": City.objects.count(),
-                "results": list(qs.order_by("name").values("id", "name", "region", "lat", "lon")[:200]),
+                "results": list(
+                    qs.order_by("name").values("id", "name", "region", "lat", "lon")[:200]
+                ),
             }
         )
 
@@ -346,7 +349,13 @@ class PlatformCityView(APIView):
 
 
 def _city_json(city):
-    return {"id": city.id, "name": city.name, "region": city.region, "lat": city.lat, "lon": city.lon}
+    return {
+        "id": city.id,
+        "name": city.name,
+        "region": city.region,
+        "lat": city.lat,
+        "lon": city.lon,
+    }
 
 
 def _city_data(raw) -> dict:

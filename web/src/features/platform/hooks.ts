@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
+  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
 
@@ -72,3 +72,11 @@ export function useSaveBoardSettings() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: saveBoardSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'board'], data) } })
 }
+
+export const useBoardCities = (q: string) => useQuery({ queryKey: ['platform', 'board', 'cities', q], queryFn: ({ signal }) => listBoardCities(q, signal), placeholderData: keepPreviousData })
+function useCityMutation<T>(fn: (v: T) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'board', 'cities'] }) })
+}
+export const useCreateBoardCity = () => useCityMutation(createBoardCity)
+export const useDeleteBoardCity = () => useCityMutation(deleteBoardCity)
