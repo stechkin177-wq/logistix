@@ -7,6 +7,7 @@ import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { PageHeader } from '../../shared/ui/PageHeader'
+import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextField } from '../../shared/ui/TextField'
@@ -60,13 +61,7 @@ function Showcase() {
       <p className="text-sm text-muted">{t('board.showcase.intro')}</p>
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <CityField label={t('board.fields.city')} value={filters.city ?? ''} onChange={(v) => { set({ city: v, ...(v.trim() === '' ? { radius_km: '' } : {}) }) }} />
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium">{t('board.filters.radius')}</span>
-          <select className="w-full rounded-md border border-line bg-surface px-3 py-2" value={filters.radius_km ?? ''} onChange={(e) => { set({ radius_km: e.target.value }) }}>
-            <option value="">{t('board.filters.radiusAny')}</option>
-            {[50, 100, 200, 300, 500, 1000].map((km) => <option key={km} value={String(km)}>{t('board.filters.radiusKm', { km })}</option>)}
-          </select>
-        </label>
+        <Select label={t('board.filters.radius')} value={filters.radius_km ?? ''} placeholder={t('board.filters.radiusAny')} options={[50, 100, 200, 300, 500, 1000].map((km) => ({ value: String(km), label: t('board.filters.radiusKm', { km }) }))} onChange={(v) => { set({ radius_km: v }) }} />
         <TextField label={t('board.fields.bodyType')} value={filters.body_type ?? ''} onChange={(e) => { set({ body_type: e.target.value }) }} />
         <TextField label={t('board.filters.minCapacity')} inputMode="numeric" value={filters.min_capacity_kg ?? ''} onChange={(e) => { set({ min_capacity_kg: e.target.value.replace(/\D/g, '') }) }} />
         <TextField label={t('board.filters.date')} type="date" value={filters.date ?? ''} onChange={(e) => { set({ date: e.target.value }) }} />
