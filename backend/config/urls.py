@@ -15,6 +15,7 @@ from apps.billing.api import (
     SubscriptionView,
     UsageView,
 )
+from apps.core.api import signup as signup_api
 from apps.core.api.auth import (
     LoginView,
     LogoutView,
@@ -244,6 +245,8 @@ urlpatterns = [
     path("api/orders/<int:pk>/finance/", OrderFinanceView.as_view()),
     path("api/trips/<int:pk>/finance/", TripFinanceView.as_view()),
     path("api/auth/login/", LoginView.as_view()),
+    path("api/auth/signup/", signup_api.SignupView.as_view()),
+    path("api/platform/signup/", signup_api.PlatformSignupView.as_view()),
     path("api/auth/refresh/", RefreshView.as_view()),
     path("api/auth/switch-company/", SwitchCompanyView.as_view()),
     path("api/auth/me/", MeView.as_view()),

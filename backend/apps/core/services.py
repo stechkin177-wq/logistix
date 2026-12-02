@@ -24,6 +24,8 @@ def create_company_with_defaults(
     owner,
     modules: list[str],
     bin: str = "",  # noqa: A002 - поле модели называется bin
+    plan=None,
+    owner_role: tuple[str, list[str]] | None = None,
 ) -> Company:
     """Компания + модули + системные роли + юрлицо + членство владельца (Администратор).
 
@@ -34,7 +36,9 @@ def create_company_with_defaults(
     modules = list(modules)
     if not modules or not set(modules) <= VALID_MODULES:
         raise ValueError(f"modules должен быть непустым подмножеством {sorted(VALID_MODULES)}")
-    start_plan = default_plan()  # тариф по умолчанию задаёт администратор платформы (данные)
+    start_plan = (
+        plan or default_plan()
+    )  # тариф по умолчанию задаёт администратор платформы (данные)
     modules = with_default_companions(
         modules, allowed=set(start_plan.modules or [])
     )  # logistics/forwarding включают finance и documents, если они есть в тарифе
@@ -51,6 +55,10 @@ def create_company_with_defaults(
             for role_name, perms in SYSTEM_ROLES.items()
         }
         LegalEntity.all_objects.create(company=company, name=name, is_default=True)
+        if owner_role is not None:  # одиночка: владелец получает свою роль вместо «Администратора»
+            roles[ADMIN_ROLE_NAME] = Role.all_objects.create(
+                company=company, name=owner_role[0], is_system=True, permissions=list(owner_role[1])
+            )
     Membership.objects.create(
         user=owner, company=company, role=roles[ADMIN_ROLE_NAME], is_active=True
     )

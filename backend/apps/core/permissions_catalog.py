@@ -141,3 +141,14 @@ SYSTEM_ROLES: dict[str, list[str]] = {
 }
 
 ADMIN_ROLE_NAME = "Администратор"
+
+
+# Одиночка (владелец-водитель): роль создаётся при самостоятельной регистрации и не входит
+# в SYSTEM_ROLES (обычные компании её не получают). Права: приложение водителя, рейсы,
+# финансы кармана, парк, распознавание.
+SOLO_ROLE_NAME = "Владелец-водитель"
+SOLO_PERMISSIONS = [
+    "driver.use", "orders.view", "orders.create", "trips.view", "trips.create", "trips.update",
+    "finance.view", "finance.create", "finance.update", "fleet.view", "fleet.create", "ocr.view",
+    "ocr.create",
+]  # fmt: skip

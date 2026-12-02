@@ -159,6 +159,8 @@ REST_FRAMEWORK = {
         # вход: по нормализованному логину, а не по IP (за внешним прокси IP общий)
         "login": env("THROTTLE_LOGIN", "10/minute"),
         "totp": env("THROTTLE_TOTP", "5/minute"),
+        # регистрация одиночки: на телефон (лимиты на IP и платформу - в настройках платформы)
+        "signup": env("THROTTLE_SIGNUP", "5/hour"),
         "password_setup": env("THROTTLE_PASSWORD_SETUP", "10/minute"),
         # исходящая почта: на пользователя (защита от рассылки)
         "mail_send": env("MAIL_SEND_THROTTLE_RATE", "30/hour"),

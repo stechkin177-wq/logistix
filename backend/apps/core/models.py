@@ -523,3 +523,27 @@ class CompanyAuditSettings(TenantModel):
         constraints = [
             models.UniqueConstraint(fields=["company"], name="companyauditsettings_company_uniq"),
         ]
+
+
+class SignupSettings(models.Model):
+    """Самостоятельная регистрация одиночек (единственная строка; настраивает владелец платформы).
+
+    Таблица платформенная, без company_id: регистрация идёт до появления компании. По умолчанию
+    регистрация выключена."""
+
+    enabled = models.BooleanField(default=False)
+    plan_code = models.CharField(
+        max_length=64, default="solo", help_text="Код опубликованного тарифа для новых одиночек"
+    )
+    per_ip_per_day = models.PositiveSmallIntegerField(default=3)
+    per_day_total = models.PositiveSmallIntegerField(default=100)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SignupLog(models.Model):
+    """Успешные регистрации: для ограничения частоты (хэши, без исходных IP и телефонов)."""
+
+    ip_hash = models.CharField(max_length=64, db_index=True)
+    phone_hash = models.CharField(max_length=64)
+    company = models.ForeignKey("Company", null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
