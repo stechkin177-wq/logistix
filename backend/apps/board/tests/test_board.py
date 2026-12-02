@@ -257,3 +257,27 @@ def test_suggest_from_trip_and_vehicle(carrier):
     assert got["available_from"] >= timezone.localdate().isoformat()
     assert got["vehicle"]["body_type"] == "тент"  # единственная машина компании
 
+
+
+# --- Д-2.3: «Добавить в мои перевозчики» ----------------------------------------------------------
+
+
+def test_add_to_carriers_needs_contact_and_has_no_duplicates(carrier, forwarder):
+    from apps.core.tenancy import tenant_context
+    from apps.forwarding.models import Carrier, Contact
+
+    _, _, cclient = carrier
+    fcompany, _, fclient = forwarder
+    lid = _publish(cclient)["id"]
+    url = f"/api/board/listings/{lid}/add-carrier/"
+    assert fclient.post(url).status_code == 400  # контакт ещё не открывали
+    assert fclient.post(f"/api/board/listings/{lid}/contact/").status_code == 200
+    first = fclient.post(url)
+    assert first.status_code == 201 and first.json()["created"] is True
+    again = fclient.post(url)
+    assert again.status_code == 200 and again.json()["carrier_id"] == first.json()["carrier_id"]
+    with tenant_context(fcompany.id):
+        assert Carrier.objects.filter(name="ИП Перевозчик").count() == 1
+        contact = Contact.objects.get(carrier_id=first.json()["carrier_id"])
+        assert contact.phone == "+77001112233"
+    assert cclient.post(url).status_code == 404  # своё объявление

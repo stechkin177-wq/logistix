@@ -178,6 +178,24 @@ class ContactOpenView(APIView):
         )
 
 
+class AddCarrierView(APIView):
+    """Перенос автора объявления в справочник «Перевозчики» экспедитора."""
+
+    def get_permissions(self):
+        return [ModuleRequired("forwarding")(), permission_required("carriers.create")()]
+
+    def post(self, request, pk):
+        listing = get_object_or_404(
+            services.active_listings().exclude(company=_company(request)).select_related("company"),
+            pk=pk,
+        )
+        carrier, created = services.add_to_carriers(listing=listing, user=request.user)
+        return Response(
+            {"carrier_id": carrier.pk, "name": carrier.name, "created": created},
+            status=201 if created else 200,
+        )
+
+
 class MineView(APIView):
     """Мои публикации (перевозчик) и создание новой."""
 

@@ -254,6 +254,7 @@ urlpatterns = [
     path("api/board/cities/", board_api.CitiesView.as_view()),
     path("api/board/listings/", board_api.ListingsView.as_view()),
     path("api/board/listings/<int:pk>/contact/", board_api.ContactOpenView.as_view()),
+    path("api/board/listings/<int:pk>/add-carrier/", board_api.AddCarrierView.as_view()),
     path("api/board/mine/", board_api.MineView.as_view()),
     path("api/board/suggest/", board_api.SuggestView.as_view()),
     path("api/board/mine/<int:pk>/extend/", board_api.MineActionView.as_view(action="extend")),

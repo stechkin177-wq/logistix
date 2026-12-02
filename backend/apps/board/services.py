@@ -159,3 +159,29 @@ def suggest_listing(*, user, company) -> dict:
             "capacity_kg": vehicle.capacity_kg, "volume_m3": vehicle.volume_m3,
         }  # fmt: skip
     return out
+
+
+def add_to_carriers(*, listing: FleetListing, user) -> tuple:
+    """«Добавить в мои перевозчики»: карточка перевозчика и контакт в компании экспедитора.
+    Только после того, как пользователь сам открыл контакт кнопкой (иначе лимит обходится).
+    Повтор не плодит дубли: тот же перевозчик возвращается (created=False)."""
+    from apps.core.audit import services as audit
+    from apps.forwarding.models import Carrier, Contact
+
+    if not ContactView.objects.filter(listing=listing, viewer=user).exists():
+        raise ValidationError({"detail": "Сначала откройте контакт кнопкой «Показать контакт»"})
+    name = listing.company.name
+    with transaction.atomic():
+        carrier = Carrier.objects.filter(name__iexact=name).first()
+        created = carrier is None
+        if created:
+            carrier = Carrier.objects.create(
+                name=name, notes="Добавлен с доски свободного транспорта"
+            )
+            audit.log("create", carrier, user, audit.diff({}, audit.snapshot(carrier)))
+        if not Contact.objects.filter(carrier=carrier, phone=listing.contact_phone).exists():
+            Contact.objects.create(
+                carrier=carrier, name=name, phone=listing.contact_phone,
+                email=listing.contact_email,
+            )  # fmt: skip
+    return carrier, created
