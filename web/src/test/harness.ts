@@ -35,7 +35,7 @@ export function platformLoggedIn(routes: Routes = [], opts: { role?: 'owner' | '
         body: {
           context: 'platform',
           user: { id: 1, email: 'owner@x.kz', phone: null, full_name: 'Владелец', platform_role: role },
-          permissions: role === 'owner' ? ['platform.read', 'platform.subscriptions.manage', 'platform.plans.manage', 'platform.companies.manage', 'platform.telegram.manage'] : ['platform.read', 'platform.subscriptions.manage'],
+          permissions: role === 'owner' ? ['platform.read', 'platform.subscriptions.manage', 'platform.plans.manage', 'platform.companies.manage', 'platform.telegram.manage', 'platform.signup.manage'] : ['platform.read', 'platform.subscriptions.manage'],
           companies: opts.companies ?? [],
         } satisfies PlatformSession,
       },

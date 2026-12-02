@@ -168,8 +168,8 @@ describe('вход', () => {
     const before = m.calls.length
     await userEvent.setup().click(screen.getByRole('button', { name: 'Выйти' }))
     await screen.findByLabelText('Email или телефон')
-    // выход не обращается к API
-    expect(m.calls.slice(before).filter((c) => c.path.startsWith('/api/auth')).length).toBe(0)
+    // выход не обращается к API (кроме публичной проверки «открыта ли регистрация» на странице входа)
+    expect(m.calls.slice(before).filter((c) => c.path.startsWith('/api/auth') && c.path !== '/api/auth/signup/').length).toBe(0)
   })
 
   it('403 subscription_blocked в любой момент работы блокирует интерфейс', async () => {

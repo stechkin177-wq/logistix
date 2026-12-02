@@ -1,6 +1,6 @@
 import { useEffect, useState, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/errors'
 import { safeRedirect } from '../../shared/auth/redirect'
 import { useAuth } from '../../shared/auth/useAuth'
@@ -10,6 +10,7 @@ import { useBranding } from '../../shared/branding/useBranding'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Input } from '../../shared/ui/Input'
+import { useSignupOpen } from './RegisterPage'
 import { TotpStep } from './TotpStep'
 
 function loginErrorKey(error: unknown): string {
@@ -30,6 +31,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const branding = useBranding()
+  const signupOpen = useSignupOpen()
   const [loginValue, setLoginValue] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -133,6 +135,7 @@ export function LoginPage() {
           <Button type="submit" variant="primary" className="w-full" disabled={busy || !loginValue || !password}>
             {busy ? t('common.loading') : t('auth.submit')}
           </Button>
+          {signupOpen.data?.open ? <p className="text-center text-sm"><Link className="text-brand-700 underline" to="/register">{t('register.link')}</Link></p> : null}
         </form>
       )}
     </div>

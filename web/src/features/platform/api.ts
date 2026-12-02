@@ -32,3 +32,7 @@ export interface TelegramBotState { configured: boolean; bot_username: string; w
 export const getTelegramBot = (signal?: AbortSignal) => api.get<TelegramBotState>('/platform/telegram/', undefined, { signal })
 export const connectTelegramBot = (token: string) => api.put<TelegramBotState>('/platform/telegram/', { token })
 export const disconnectTelegramBot = () => api.delete<TelegramBotState>('/platform/telegram/')
+
+export interface SignupSettings { enabled: boolean; plan_code: string; per_ip_per_day: number; per_day_total: number; plan_found: boolean; plans: { code: string; name: string }[] }
+export const getSignupSettings = (signal?: AbortSignal) => api.get<SignupSettings>('/platform/signup/', undefined, { signal })
+export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' | 'plan_code' | 'per_ip_per_day' | 'per_day_total'>>) => api.patch<SignupSettings>('/platform/signup/', body)

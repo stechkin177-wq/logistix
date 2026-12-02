@@ -6,6 +6,7 @@ import { HistoryPage } from '../features/platform/HistoryPage'
 import { PlatformDashboardPage } from '../features/platform/PlatformDashboardPage'
 import { PlansPage } from '../features/platform/PlansPage'
 import { TelegramPage } from '../features/platform/TelegramPage'
+import { SignupPage } from '../features/platform/SignupPage'
 import { DocumentTypesPage } from '../features/doctypes/DocumentTypesPage'
 import { DriversPage } from '../features/drivers/DriversPage'
 import { VehiclesPage } from '../features/fleet/VehiclesPage'
@@ -16,6 +17,7 @@ import { OrdersPage } from '../features/orders/pages/OrdersPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { SetupPasswordPage } from '../features/auth/SetupPasswordPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { RegisterPage } from '../features/auth/RegisterPage'
 import { RouteErrorPage } from '../features/errors/RouteErrorPage'
 import { NotFoundPage } from '../features/errors/NotFoundPage'
 import { RequireAccess } from '../features/errors/RequireAccess'
@@ -146,6 +148,7 @@ export function createRoutes(): RouteObject[] {
       errorElement: <RouteErrorPage />,
       children: [
         { path: '/login', element: <LoginPage /> },
+        { path: '/register', element: <RegisterPage /> },
         { path: '/setup-password', element: <SetupPasswordPage /> },
         {
           // Центр управления платформы: отдельный контекст, свои маршруты и оболочка
@@ -161,6 +164,7 @@ export function createRoutes(): RouteObject[] {
                 { path: 'companies', element: <CompaniesPage /> },
                 { path: 'history', element: <HistoryPage /> },
                 { path: 'telegram', element: <TelegramPage /> },
+                { path: 'signup', element: <SignupPage /> },
                 { path: '*', element: <NotFoundPage /> },
               ],
             },
