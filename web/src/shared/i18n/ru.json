@@ -2305,6 +2305,8 @@
       "rate": "Ставка",
       "currency": "Валюта",
       "units": "Машина: {{units}}",
+      "vehicle": "Машина",
+      "trailer": "Прицеп",
       "create": "Создать рейс"
     },
     "expenses": {

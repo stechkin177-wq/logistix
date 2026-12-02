@@ -27,17 +27,19 @@ export function NewTripPage() {
   const meta = usePocketMeta()
   const recent = useRecentTrips()
   const create = useCreateQuickTrip()
-  const [form, setForm] = useState({ from_city: '', to_city: '', client_name: '', rate: '', currency: '', starts: defaultStart() })
+  const [form, setForm] = useState({ from_city: '', to_city: '', client_name: '', rate: '', currency: '', starts: defaultStart(), vehicle: '', trailer: '' })
   const currency = form.currency || meta.data?.base_currency || 'KZT'
   const fill = (r: RecentTrip) => { setForm((f) => ({ ...f, from_city: r.from_city, to_city: r.to_city, client_name: r.client_name, rate: r.rate.replace(/\.00$/, ''), currency: r.currency })) }
   const clients = [...new Set((recent.data?.results ?? []).map((r) => r.client_name))].slice(0, 5)
   const ready = form.from_city.trim() !== '' && form.to_city.trim() !== '' && form.client_name.trim() !== ''
   const submit = () => {
     create.mutate(
-      { from_city: form.from_city.trim(), to_city: form.to_city.trim(), client_name: form.client_name.trim(), rate: form.rate.trim() || '0', currency, starts_at: form.starts ? new Date(form.starts).toISOString() : undefined },
+      { from_city: form.from_city.trim(), to_city: form.to_city.trim(), client_name: form.client_name.trim(), rate: form.rate.trim() || '0', currency, starts_at: form.starts ? new Date(form.starts).toISOString() : undefined, ...(form.vehicle ? { vehicle: Number(form.vehicle) } : {}), ...(form.trailer ? { trailer: Number(form.trailer) } : {}) },
       { onSuccess: (trip) => { void navigate(`/driver/trips/${String(trip.id)}`) } },
     )
   }
+  const pickVehicle = !meta.data?.vehicle && (meta.data?.vehicles.length ?? 0) > 0
+  const pickTrailer = !meta.data?.trailer && (meta.data?.trailers.length ?? 0) > 0
   const units = [meta.data?.vehicle?.plate, meta.data?.trailer?.plate].filter(Boolean).join(' + ')
   return (
     <div className="space-y-3">
@@ -68,6 +70,8 @@ export function NewTripPage() {
             <TextField label={t('pocket.newTrip.rate')} inputMode="decimal" value={form.rate} onChange={(e) => { setForm({ ...form, rate: e.target.value }) }} />
             <Select label={t('pocket.newTrip.currency')} value={currency} options={(meta.data?.currencies ?? [currency]).map((c) => ({ value: c, label: c }))} onChange={(v) => { setForm({ ...form, currency: v }) }} />
           </div>
+          {pickVehicle ? <Select label={t('pocket.newTrip.vehicle')} value={form.vehicle} options={[{ value: '', label: '-' }, ...(meta.data?.vehicles ?? []).map((v) => ({ value: String(v.id), label: v.plate }))]} onChange={(v) => { setForm({ ...form, vehicle: v }) }} /> : null}
+          {pickTrailer ? <Select label={t('pocket.newTrip.trailer')} value={form.trailer} options={[{ value: '', label: '-' }, ...(meta.data?.trailers ?? []).map((v) => ({ value: String(v.id), label: v.plate }))]} onChange={(v) => { setForm({ ...form, trailer: v }) }} /> : null}
           {units ? <p className="text-xs text-muted">{t('pocket.newTrip.units', { units })}</p> : null}
           {create.isError ? <Banner kind="error">{errorMessage(create.error, t)}</Banner> : null}
           <Button type="submit" variant="primary" className="h-12! w-full" disabled={!ready || create.isPending}>{create.isPending ? t('common.saving') : t('pocket.newTrip.create')}</Button>

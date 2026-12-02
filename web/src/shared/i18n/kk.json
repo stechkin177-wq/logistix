@@ -2305,6 +2305,8 @@
       "rate": "Бағасы",
       "currency": "Валюта",
       "units": "Көлік: {{units}}",
+      "vehicle": "Көлік",
+      "trailer": "Тіркеме",
       "create": "Рейс жасау"
     },
     "expenses": {

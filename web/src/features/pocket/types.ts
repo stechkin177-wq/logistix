@@ -6,10 +6,12 @@ export interface PocketMeta {
   base_currency: string
   vehicle: { id: number; plate: string; kind: string } | null
   trailer: { id: number; plate: string; kind: string } | null
+  vehicles: { id: number; plate: string; kind: string }[]
+  trailers: { id: number; plate: string; kind: string }[]
   trips: { id: number; number: string }[]
 }
 export interface RecentTrip { from_city: string; to_city: string; client_name: string; rate: string; currency: string }
-export interface QuickTripBody { from_city: string; to_city: string; client_name: string; rate: string; currency: string; starts_at?: string }
+export interface QuickTripBody { from_city: string; to_city: string; client_name: string; rate: string; currency: string; starts_at?: string; vehicle?: number; trailer?: number | null }
 export type QuickTripResult = DriverTrip
 
 export interface PocketExpense { id: number; title: string; category: string; amount: string; currency: string; expense_date: string; trip_number: string }

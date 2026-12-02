@@ -125,6 +125,17 @@ def _vehicle_card(vehicle) -> dict | None:
     return {"id": vehicle.pk, "plate": vehicle.plate, "kind": vehicle.kind}
 
 
+def _fleet_choices(request) -> dict:
+    """Списки техники для выбора в форме рейса (только при праве видеть автопарк)."""
+    if "fleet.view" not in periods.request_perms(request):
+        return {"vehicles": [], "trailers": []}
+    active = Vehicle.objects.exclude(status=Vehicle.INACTIVE).order_by("plate")
+    return {
+        "vehicles": [_vehicle_card(v) for v in active.exclude(kind=Vehicle.TRAILER)[:30]],
+        "trailers": [_vehicle_card(v) for v in active.filter(kind=Vehicle.TRAILER)[:30]],
+    }
+
+
 class MetaView(APIView):
     """Справочные данные для форм: категории, валюты, техника по умолчанию, открытые рейсы."""
 
@@ -153,6 +164,7 @@ class MetaView(APIView):
                 "base_currency": base,
                 "vehicle": _vehicle_card(vehicle),
                 "trailer": _vehicle_card(trailer),
+                **_fleet_choices(request),
                 "trips": [{"id": t.pk, "number": t.number} for t in trips.order_by("-id")[:20]],
             }
         )
