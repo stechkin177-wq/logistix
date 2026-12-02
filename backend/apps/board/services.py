@@ -115,3 +115,47 @@ def open_contact(*, listing: FleetListing, user, company) -> dict:
         raise ContactLimited()
     ContactView.objects.create(listing=listing, viewer=user, viewer_company=company)
     return {"phone": listing.contact_phone, "email": listing.contact_email}
+
+
+def suggest_listing(*, user, company) -> dict:
+    """Подсказка для формы публикации: где и когда освободится машина (по последней остановке
+    рейса) и параметры кузова из карточки техники. Ничего не создаёт и закрытых данных наружу
+    не отдаёт: только то, что перевозчик сам увидит в форме и сможет поправить."""
+    from apps.drivers.mobile import _stops_of
+    from apps.fleet.models import Vehicle
+    from apps.forwarding.models import Trip
+
+    out = {
+        "source": "none", "city": "", "available_from": None, "trip_number": "",
+        "vehicle": None,
+    }  # fmt: skip
+    trips = Trip.objects.filter(
+        status__code__in=("PLANNED", "ASSIGNED", "IN_PROGRESS", "UNLOADING")
+    ).select_related("vehicle", "status")
+    mine = trips.filter(driver__user=user)
+    best = None  # (момент освобождения, рейс, город выгрузки)
+    for trip in (mine if mine.exists() else trips).order_by("-id")[:20]:
+        stops = [s for s in _stops_of(trip) if s["city"]]
+        if not stops:
+            continue
+        last = stops[-1]
+        free_at = last["window_to"] or last["window_from"]
+        if best is None or free_at > best[0]:
+            best = (free_at, trip, last["city"])
+    vehicle = None
+    if best:
+        free_at, trip, city = best
+        out.update(source="trip", city=city, trip_number=trip.number)
+        out["available_from"] = max(timezone.localtime(free_at).date(), timezone.localdate())
+        vehicle = trip.vehicle
+    if vehicle is None:
+        own = list(Vehicle.objects.all()[:2])  # единственная машина компании - очевидный выбор
+        vehicle = own[0] if len(own) == 1 else None
+        if vehicle and out["source"] == "none":
+            out["source"] = "vehicle"
+    if vehicle is not None:
+        out["vehicle"] = {
+            "plate": vehicle.plate, "body_type": vehicle.body_type,
+            "capacity_kg": vehicle.capacity_kg, "volume_m3": vehicle.volume_m3,
+        }  # fmt: skip
+    return out

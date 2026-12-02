@@ -223,3 +223,37 @@ def test_cities_suggest_and_platform_crud(carrier, platform_api):
     assert pc.patch(f"/api/platform/board/cities/{cid}/", {"lat": 999}, format="json").status_code == 400
     assert pc.delete(f"/api/platform/board/cities/{cid}/").status_code == 204
     assert client.post("/api/platform/board/cities/", {}, format="json").status_code in (401, 403)
+
+
+# --- Д-2.2: автозаполнение из рейса и машины ------------------------------------------------------
+
+
+def test_suggest_from_trip_and_vehicle(carrier):
+    from apps.core.tenancy import tenant_context
+    from apps.fleet.models import Vehicle
+    from apps.forwarding.consignments.models import ConsignmentPoint
+    from apps.forwarding.tests.test_trips import make_cargos, new_trip
+
+    company, _, client = carrier
+    empty = client.get("/api/board/suggest/").json()
+    assert empty["source"] == "none" and empty["vehicle"] is None
+
+    with tenant_context(company.id):
+        Vehicle.objects.create(
+            plate="123ABC01", body_type="тент", capacity_kg=20000, volume_m3="82"
+        )
+    one = client.get("/api/board/suggest/").json()
+    assert one["source"] == "vehicle" and one["vehicle"]["capacity_kg"] == 20000
+
+    _, ids = make_cargos(company, 1)
+    trip = new_trip(client, ids)
+    with tenant_context(company.id):
+        last = ConsignmentPoint.objects.filter(consignment_id=ids[0]).order_by("seq").last()
+        last.city = "Шымкент"
+        last.save()
+    got = client.get("/api/board/suggest/").json()
+    assert got["source"] == "trip" and got["city"] == "Шымкент"
+    assert got["trip_number"] == trip["number"]
+    assert got["available_from"] >= timezone.localdate().isoformat()
+    assert got["vehicle"]["body_type"] == "тент"  # единственная машина компании
+

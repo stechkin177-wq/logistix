@@ -208,6 +208,20 @@ class MineView(APIView):
         return Response(MineSerializer(listing).data, status=201)
 
 
+class SuggestView(APIView):
+    """Автозаполнение формы «Готов к погрузке» из рейса и машины."""
+
+    def get_permissions(self):
+        return [ModuleRequired("fleet")(), permission_required("board.publish")()]
+
+    def get(self, request):
+        data = services.suggest_listing(user=request.user, company=_company(request))
+        vehicle = data.get("vehicle")
+        if vehicle and vehicle["volume_m3"] is not None:
+            vehicle["volume_m3"] = str(vehicle["volume_m3"])
+        return Response(data)
+
+
 class MineActionView(APIView):
     action = ""
 
