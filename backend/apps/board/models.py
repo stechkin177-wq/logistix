@@ -24,6 +24,23 @@ class BoardSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class City(models.Model):
+    """Справочник городов с координатами (платформенный; правит владелец платформы).
+    Нужен для поиска «в радиусе N км» и подсказки города при публикации."""
+
+    name = models.CharField(max_length=120, unique=True)
+    region = models.CharField(max_length=120, blank=True)
+    lat = models.FloatField()
+    lon = models.FloatField()
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "cities"
+
+    def __str__(self):
+        return self.name
+
+
 class FleetListing(models.Model):
     """Публикация «готов к погрузке». Живёт ограниченное время, затем гаснет сама."""
 
@@ -36,6 +53,9 @@ class FleetListing(models.Model):
     # публичные поля (копии, не ссылки на закрытые данные)
     city = models.CharField(max_length=120)
     region = models.CharField(max_length=120, blank=True)
+    # координаты города на момент публикации (из справочника City; пусто, если города нет в нём)
+    lat = models.FloatField(null=True, blank=True)
+    lon = models.FloatField(null=True, blank=True)
     body_type = models.CharField(max_length=64, blank=True)
     capacity_kg = models.PositiveIntegerField(null=True, blank=True)
     volume_m3 = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)

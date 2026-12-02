@@ -1,10 +1,11 @@
+import math
 from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
-from .models import BoardSettings, ContactView, FleetListing
+from .models import BoardSettings, City, ContactView, FleetListing
 
 
 class BoardClosed(APIException):
@@ -35,6 +36,20 @@ def active_listings():
     return FleetListing.objects.filter(withdrawn_at__isnull=True, expires_at__gt=now)
 
 
+def find_city(name: str) -> City | None:
+    """Город из справочника по названию без учёта регистра (None, если его там нет)."""
+    name = (name or "").strip()
+    return City.objects.filter(name__iexact=name).first() if name else None
+
+
+def distance_km(lat1, lon1, lat2, lon2) -> float:
+    """Расстояние по дуге большого круга (формула гаверсинусов)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(a))
+
+
 def publish(*, user, company, data: dict) -> FleetListing:
     row = ensure_open()
     if not data.get("consent"):
@@ -50,11 +65,15 @@ def publish(*, user, company, data: dict) -> FleetListing:
                 {"detail": f"Не больше {row.max_active_per_company} активных публикаций"}
             )
         now = timezone.now()
+        known = find_city(data["city"])
         return FleetListing.objects.create(
             company=company,
             published_by=user,
-            city=data["city"],
-            region=data.get("region", ""),
+            # известный город: каноническое название и область из справочника, плюс координаты
+            city=known.name if known else data["city"],
+            region=(known.region if known else data.get("region", "")),
+            lat=known.lat if known else None,
+            lon=known.lon if known else None,
             body_type=data.get("body_type", ""),
             capacity_kg=data.get("capacity_kg"),
             volume_m3=data.get("volume_m3"),

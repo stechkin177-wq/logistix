@@ -14,7 +14,7 @@ from apps.core import platform
 from apps.core.api_permissions import permission_required
 
 from . import services
-from .models import ContactView, FleetListing
+from .models import City, ContactView, FleetListing
 
 
 class PublicListingSerializer(serializers.ModelSerializer):
@@ -90,7 +90,19 @@ class ListingsView(APIView):
         company = _company(request)
         qs = services.active_listings().exclude(company=company).select_related("company")
         p = request.query_params
-        if p.get("city"):
+        radius = None
+        center = None
+        if p.get("radius_km"):
+            try:
+                radius = float(p["radius_km"])
+            except ValueError:
+                raise ValidationError({"radius_km": "Введите число"}) from None
+            if not 0 < radius <= 3000:
+                raise ValidationError({"radius_km": "От 1 до 3000 км"})
+            center = services.find_city(p.get("city", ""))
+            if center is None:
+                raise ValidationError({"city": "Для поиска по радиусу выберите город из списка"})
+        elif p.get("city"):
             qs = qs.filter(city__icontains=p["city"].strip())
         if p.get("region"):
             qs = qs.filter(region__icontains=p["region"].strip())
@@ -109,7 +121,22 @@ class ListingsView(APIView):
             qs = qs.filter(available_from__lte=day).filter(
                 Q(available_to__isnull=True) | Q(available_to__gte=day)
             )
-        rows = list(qs.order_by("-created_at")[:200])
+        rows = list(qs.order_by("-created_at")[:500])
+        distances = {}
+        if center is not None:
+            kept = []
+            for row in rows:
+                if row.lat is not None and row.lon is not None:
+                    dist = services.distance_km(center.lat, center.lon, row.lat, row.lon)
+                elif row.city.lower() == center.name.lower():
+                    dist = 0.0  # города нет в справочнике координат, но название совпало
+                else:
+                    continue
+                if dist <= radius:
+                    distances[row.id] = round(dist)
+                    kept.append(row)
+            rows = sorted(kept, key=lambda r: (distances[r.id], -r.created_at.timestamp()))
+        rows = rows[:200]
         opened = set(
             ContactView.objects.filter(
                 viewer=request.user, listing__in=rows, created_at__gte=timezone.now()
@@ -117,7 +144,25 @@ class ListingsView(APIView):
             ).values_list("listing_id", flat=True)
         )
         data = PublicListingSerializer(rows, many=True, context={"opened": opened}).data
+        if distances:
+            for item in data:
+                item["distance_km"] = distances.get(item["id"])
         return Response({"results": data})
+
+
+class CitiesView(APIView):
+    """Подсказка города (справочник с координатами) для публикации и поиска по радиусу."""
+
+    permission_classes = [IsAuthenticated]  # справочник не содержит закрытых данных
+
+    def get(self, request):
+        q = (request.query_params.get("q") or "").strip()
+        qs = City.objects.all()
+        if q:
+            qs = qs.filter(name__icontains=q)
+        return Response(
+            {"results": list(qs.order_by("name").values("id", "name", "region", "lat", "lon")[:20])}
+        )
 
 
 class ContactOpenView(APIView):
@@ -221,3 +266,68 @@ class PlatformBoardView(APIView):
                 setattr(row, key, value)
         row.save()
         return Response(self._state())
+
+
+class PlatformCitiesView(APIView):
+    """Справочник городов в Центре управления: список и добавление."""
+
+    permission_classes = [IsAuthenticated, platform.PlatformAccess]
+    platform_write = platform.BOARD
+
+    def get(self, request):
+        q = (request.query_params.get("q") or "").strip()
+        qs = City.objects.all()
+        if q:
+            qs = qs.filter(name__icontains=q)
+        return Response(
+            {
+                "total": City.objects.count(),
+                "results": list(qs.order_by("name").values("id", "name", "region", "lat", "lon")[:200]),
+            }
+        )
+
+    def post(self, request):
+        data = _city_data(request.data)
+        if City.objects.filter(name__iexact=data["name"]).exists():
+            raise ValidationError({"name": "Такой город уже есть"})
+        city = City.objects.create(**data)
+        return Response(_city_json(city), status=201)
+
+
+class PlatformCityView(APIView):
+    permission_classes = [IsAuthenticated, platform.PlatformAccess]
+    platform_write = platform.BOARD
+
+    def patch(self, request, pk):
+        city = get_object_or_404(City, pk=pk)
+        data = _city_data({**_city_json(city), **request.data})
+        if City.objects.filter(name__iexact=data["name"]).exclude(pk=pk).exists():
+            raise ValidationError({"name": "Такой город уже есть"})
+        for key, value in data.items():
+            setattr(city, key, value)
+        city.save()
+        return Response(_city_json(city))
+
+    def delete(self, request, pk):
+        get_object_or_404(City, pk=pk).delete()
+        return Response(status=204)
+
+
+def _city_json(city):
+    return {"id": city.id, "name": city.name, "region": city.region, "lat": city.lat, "lon": city.lon}
+
+
+def _city_data(raw) -> dict:
+    name = str(raw.get("name") or "").strip()
+    if not name:
+        raise ValidationError({"name": "Укажите название"})
+    out = {"name": name[:120], "region": str(raw.get("region") or "").strip()[:120]}
+    for key, low, high in (("lat", -90, 90), ("lon", -180, 180)):
+        try:
+            value = float(raw.get(key))
+        except (TypeError, ValueError):
+            raise ValidationError({key: "Введите число"}) from None
+        if not low <= value <= high:
+            raise ValidationError({key: f"От {low} до {high}"})
+        out[key] = value
+    return out

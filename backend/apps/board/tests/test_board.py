@@ -162,3 +162,64 @@ def test_yesterday_ok_but_older_rejected(carrier):
     day = lambda n: (timezone.localdate() - timedelta(days=n)).isoformat()  # noqa: E731
     assert client.post("/api/board/mine/", {**BODY, "available_from": day(1)}, format="json").status_code == 201
     assert client.post("/api/board/mine/", {**BODY, "available_from": day(3)}, format="json").status_code == 400
+
+
+# --- Д-2.1: справочник городов и радиус -----------------------------------------------------------
+
+
+def _publish(client, **over):
+    resp = client.post("/api/board/mine/", {**BODY, **over}, format="json")
+    assert resp.status_code == 201, resp.content
+    return resp.json()
+
+
+def test_city_seeded_and_listing_gets_coordinates(carrier):
+    from apps.board.models import City
+
+    assert City.objects.count() >= 90
+    _, _, client = carrier
+    _publish(client, city="алматы", region="")
+    row = FleetListing.objects.get()
+    assert row.city == "Алматы" and row.region == "Алматы" and row.lat and row.lon
+
+
+def test_unknown_city_still_publishes_without_coordinates(carrier):
+    _, _, client = carrier
+    _publish(client, city="Село Дальнее")
+    row = FleetListing.objects.get()
+    assert row.city == "Село Дальнее" and row.lat is None
+
+
+def test_radius_search(carrier, forwarder):
+    _, _, cclient = carrier
+    _publish(cclient, city="Талгар")  # ~25 км от Алматы
+    _publish(cclient, city="Шымкент")  # далеко
+    _publish(cclient, city="Село Дальнее")  # без координат
+    _, _, fclient = forwarder
+    rows = fclient.get("/api/board/listings/?city=Алматы&radius_km=100").json()["results"]
+    assert [r["city"] for r in rows] == ["Талгар"]
+    assert 10 <= rows[0]["distance_km"] <= 60
+    wide = fclient.get("/api/board/listings/?city=Алматы&radius_km=1000").json()["results"]
+    assert {r["city"] for r in wide} == {"Талгар", "Шымкент"}  # ближний первым
+    assert wide[0]["city"] == "Талгар"
+    assert fclient.get("/api/board/listings/?city=Неизвестно&radius_km=50").status_code == 400
+    assert fclient.get("/api/board/listings/?city=Алматы&radius_km=-5").status_code == 400
+
+
+def test_cities_suggest_and_platform_crud(carrier, platform_api):
+    _, _, client = carrier
+    rows = client.get("/api/board/cities/?q=шымк").json()["results"]
+    assert rows and rows[0]["name"] == "Шымкент"
+    pc = platform_api
+    made = pc.post(
+        "/api/platform/board/cities/",
+        {"name": "Новый город", "region": "Тест", "lat": 50, "lon": 70}, format="json",
+    )
+    assert made.status_code == 201, made.content
+    cid = made.json()["id"]
+    assert pc.post("/api/platform/board/cities/", {"name": "новый город", "lat": 1, "lon": 1},
+                   format="json").status_code == 400
+    assert pc.patch(f"/api/platform/board/cities/{cid}/", {"lat": 51}, format="json").json()["lat"] == 51
+    assert pc.patch(f"/api/platform/board/cities/{cid}/", {"lat": 999}, format="json").status_code == 400
+    assert pc.delete(f"/api/platform/board/cities/{cid}/").status_code == 204
+    assert client.post("/api/platform/board/cities/", {}, format="json").status_code in (401, 403)
