@@ -43,6 +43,15 @@ EVENTS: dict[str, Event] = {
             "report.reviewed", "Офис проверил документ водителя", DRIVER,
             title="Документ проверен: {doc_type}", body="{trip_line}",
         ),
+        Event(
+            "board.still_free", "Доска: «Всё ещё свободен?» перед снятием публикации", DRIVER,
+            title="Всё ещё свободны в {city}?",
+            body="Публикация на доске скоро погаснет. Продлите её или снимите",
+        ),
+        Event(
+            "board.contact_opened", "Доска: у вашей публикации открыли контакт", DRIVER,
+            title="Ваш контакт на доске открыли", body="{company} · {city}",
+        ),
     ]
 }  # fmt: skip
 

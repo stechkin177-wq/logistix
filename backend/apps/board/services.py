@@ -114,6 +114,9 @@ def open_contact(*, listing: FleetListing, user, company) -> dict:
     if not already and seen.values("listing_id").distinct().count() >= row.contact_views_per_day:
         raise ContactLimited()
     ContactView.objects.create(listing=listing, viewer=user, viewer_company=company)
+    from .reminders import contact_opened
+
+    contact_opened(listing, company)
     return {"phone": listing.contact_phone, "email": listing.contact_email}
 
 

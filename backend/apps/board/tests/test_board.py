@@ -281,3 +281,55 @@ def test_add_to_carriers_needs_contact_and_has_no_duplicates(carrier, forwarder)
         contact = Contact.objects.get(carrier_id=first.json()["carrier_id"])
         assert contact.phone == "+77001112233"
     assert cclient.post(url).status_code == 404  # своё объявление
+
+
+# --- Д-2.4: уведомления автору ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def notified_carrier(make_company):
+    from apps.billing.models import Plan
+    from apps.core.module_services import set_company_modules
+
+    plan = Plan.objects.get(code="start")
+    Plan.objects.filter(code="start").update(modules=[*plan.modules, "notifications"])
+    company, admin, client = make_company("ИП Уведомляемый", MODS)
+    set_company_modules(company, [*MODS, "notifications"])
+    admin.phone = "+77005556677"
+    admin.save()
+    return company, admin, client
+
+
+def _events(client):
+    return [n["event"] for n in client.get("/api/notifications/").json()["results"]]
+
+
+def test_author_is_told_once_when_contact_opened(notified_carrier, forwarder):
+    _, _, cclient = notified_carrier
+    _, _, fclient = forwarder
+    lid = _publish(cclient)["id"]
+    assert _events(cclient) == []
+    fclient.post(f"/api/board/listings/{lid}/contact/")
+    fclient.post(f"/api/board/listings/{lid}/contact/")  # повтор не дублирует сигнал
+    assert _events(cclient) == ["board.contact_opened"]
+    body = cclient.get("/api/notifications/").json()["results"][0]
+    assert "ТОО Экспедитор" in body["body"]
+
+
+def test_still_free_reminder_once_per_term_and_again_after_extend(notified_carrier):
+    from apps.board.models import FleetListing as FL
+    from apps.board.reminders import send_still_free_reminders
+
+    _, _, cclient = notified_carrier
+    lid = _publish(cclient)["id"]
+    ends = FL.objects.get(pk=lid).expires_at
+    assert send_still_free_reminders(ends - timedelta(hours=30)) == 0  # до конца больше суток
+    soon = ends - timedelta(hours=18)
+    assert send_still_free_reminders(soon) == 1
+    assert send_still_free_reminders(soon) == 0
+    assert "board.still_free" in _events(cclient)
+    cclient.post(f"/api/board/mine/{lid}/extend/")
+    later = FL.objects.get(pk=lid).expires_at - timedelta(hours=18)
+    assert send_still_free_reminders(later) == 1  # новый срок — новое напоминание
+    cclient.post(f"/api/board/mine/{lid}/withdraw/")
+    assert send_still_free_reminders(later) == 0
