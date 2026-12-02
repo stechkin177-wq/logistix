@@ -155,3 +155,10 @@ def test_platform_settings(platform_api, admin_client):
     assert out.json()["ttl_hours"] == 24 and out.json()["enabled"] is False
     assert platform_api.patch("/api/platform/board/", {"ttl_hours": 0}, format="json").status_code == 400
     assert admin_client.get("/api/platform/board/").status_code in (401, 403)
+
+
+def test_yesterday_ok_but_older_rejected(carrier):
+    _, _, client = carrier
+    day = lambda n: (timezone.localdate() - timedelta(days=n)).isoformat()  # noqa: E731
+    assert client.post("/api/board/mine/", {**BODY, "available_from": day(1)}, format="json").status_code == 201
+    assert client.post("/api/board/mine/", {**BODY, "available_from": day(3)}, format="json").status_code == 400
