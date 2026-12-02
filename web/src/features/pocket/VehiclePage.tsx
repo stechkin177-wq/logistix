@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { useSession } from '../../shared/auth/useSession'
 import { errorMessage } from '../../shared/api/errors'
 import { useFormat } from '../../shared/format/useFormat'
 import { Badge } from '../../shared/ui/Badge'
@@ -11,7 +13,7 @@ import { EmptyState } from '../../shared/ui/EmptyState'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
-import { Plus, Truck } from '../../shared/ui/icons'
+import { Plus, Radar, Truck } from '../../shared/ui/icons'
 import { useAddService, useVehicle } from './hooks'
 
 const KINDS = ['maintenance', 'oil', 'filters', 'tires', 'repair', 'inspection', 'other'] as const
@@ -42,11 +44,15 @@ function ServiceDialog({ onClose }: { onClose: () => void }) {
 export function VehiclePage() {
   const { t } = useTranslation()
   const { date, money } = useFormat()
+  const { hasPermission } = useSession()
   const state = useVehicle()
   const [adding, setAdding] = useState(false)
   const data = state.data
   return (
     <div className="space-y-3">
+      {hasPermission('board.publish') ? (
+        <Link to="/driver/board" className="flex items-center gap-2 rounded-lg border border-line bg-surface p-3 text-sm font-medium"><Radar className="size-4 text-brand-600" aria-hidden="true" />{t('board.pocketLink')}</Link>
+      ) : null}
       <h1 className="text-lg font-semibold">{data?.vehicle ? `${t('driver.tabs.vehicle')} · ${data.vehicle.plate}` : t('driver.tabs.vehicle')}</h1>
       {state.isPending ? <Spinner /> : null}
       {state.isError ? <Banner kind="error">{errorMessage(state.error, t)}</Banner> : null}

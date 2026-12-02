@@ -15,6 +15,7 @@ from apps.billing.api import (
     SubscriptionView,
     UsageView,
 )
+from apps.board import api as board_api
 from apps.core.api import signup as signup_api
 from apps.core.api.auth import (
     LoginView,
@@ -247,6 +248,12 @@ urlpatterns = [
     path("api/auth/login/", LoginView.as_view()),
     path("api/auth/signup/", signup_api.SignupView.as_view()),
     path("api/platform/signup/", signup_api.PlatformSignupView.as_view()),
+    path("api/platform/board/", board_api.PlatformBoardView.as_view()),
+    path("api/board/listings/", board_api.ListingsView.as_view()),
+    path("api/board/listings/<int:pk>/contact/", board_api.ContactOpenView.as_view()),
+    path("api/board/mine/", board_api.MineView.as_view()),
+    path("api/board/mine/<int:pk>/extend/", board_api.MineActionView.as_view(action="extend")),
+    path("api/board/mine/<int:pk>/withdraw/", board_api.MineActionView.as_view(action="withdraw")),
     path("api/auth/refresh/", RefreshView.as_view()),
     path("api/auth/switch-company/", SwitchCompanyView.as_view()),
     path("api/auth/me/", MeView.as_view()),

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
+  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
 
@@ -65,4 +65,10 @@ export const useSignupSettings = () => useQuery({ queryKey: ['platform', 'signup
 export function useSaveSignupSettings() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: saveSignupSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'signup'], data) } })
+}
+
+export const useBoardSettings = () => useQuery({ queryKey: ['platform', 'board'], queryFn: ({ signal }) => getBoardSettings(signal) })
+export function useSaveBoardSettings() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: saveBoardSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'board'], data) } })
 }

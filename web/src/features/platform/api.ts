@@ -36,3 +36,7 @@ export const disconnectTelegramBot = () => api.delete<TelegramBotState>('/platfo
 export interface SignupSettings { enabled: boolean; plan_code: string; per_ip_per_day: number; per_day_total: number; plan_found: boolean; plans: { code: string; name: string }[] }
 export const getSignupSettings = (signal?: AbortSignal) => api.get<SignupSettings>('/platform/signup/', undefined, { signal })
 export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' | 'plan_code' | 'per_ip_per_day' | 'per_day_total'>>) => api.patch<SignupSettings>('/platform/signup/', body)
+
+export interface BoardSettings { enabled: boolean; ttl_hours: number; contact_views_per_day: number; max_active_per_company: number; active_count: number }
+export const getBoardSettings = (signal?: AbortSignal) => api.get<BoardSettings>('/platform/board/', undefined, { signal })
+export const saveBoardSettings = (body: Partial<Omit<BoardSettings, 'active_count'>>) => api.patch<BoardSettings>('/platform/board/', body)

@@ -31,4 +31,6 @@ export const ALL_PERMISSIONS: string[] = [
   'ocr.manage',
   'notifications.manage',
   'driver.use',
+  'board.view',
+  'board.publish',
 ]

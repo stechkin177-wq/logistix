@@ -80,6 +80,10 @@ NOTIFICATION_PERMISSIONS = ["notifications.manage"]
 # водитель видит только свои (проверка по привязке Driver.user), офисные разделы ему не даются.
 DRIVER_APP_PERMISSIONS = ["driver.use"]
 
+# Доска свободного транспорта (apps.board): просмотр объявлений и контактов (экспедитор) и
+# публикация своего свободного транспорта (перевозчик). Наблюдателю не выдаётся.
+BOARD_PERMISSIONS = ["board.view", "board.publish"]
+
 ALL_PERMISSIONS: list[str] = (
     [f"{s}.{a}" for s in SECTIONS for a in ACTIONS]
     + EXTRA_PERMISSIONS
@@ -92,6 +96,7 @@ ALL_PERMISSIONS: list[str] = (
     + OCR_PERMISSIONS
     + NOTIFICATION_PERMISSIONS
     + DRIVER_APP_PERMISSIONS
+    + BOARD_PERMISSIONS
 )
 
 
@@ -105,6 +110,7 @@ _VCU = ["view", "create", "update"]
 SYSTEM_ROLES: dict[str, list[str]] = {
     "Администратор": list(ALL_PERMISSIONS),
     "Менеджер": _codes(_OPERATIONS, _VCU)
+    + BOARD_PERMISSIONS[:1]
     + LABEL_PERMISSIONS
     + MAIL_PERMISSIONS[:2]
     + TRANSFER_PERMISSIONS
@@ -119,6 +125,7 @@ SYSTEM_ROLES: dict[str, list[str]] = {
     + _codes(["ocr"], _VCU)
     + _codes(["documents"], ["view", "create"]),
     "Диспетчер": _codes(["orders", "consignments", "trips"], _VCU)
+    + BOARD_PERMISSIONS[:1]
     + LABEL_PERMISSIONS
     + MAIL_PERMISSIONS[:2]
     + TRANSFER_PERMISSIONS
@@ -135,7 +142,10 @@ SYSTEM_ROLES: dict[str, list[str]] = {
     "Наблюдатель": [
         p
         for p in ALL_PERMISSIONS
-        if p.endswith(".view") and p not in AUDIT_PERMISSIONS and p != "mail.view"
+        if p.endswith(".view")
+        and p not in AUDIT_PERMISSIONS
+        and p not in BOARD_PERMISSIONS
+        and p != "mail.view"
     ],
     "Водитель": list(DRIVER_APP_PERMISSIONS),
 }
@@ -150,5 +160,5 @@ SOLO_ROLE_NAME = "Владелец-водитель"
 SOLO_PERMISSIONS = [
     "driver.use", "orders.view", "orders.create", "trips.view", "trips.create", "trips.update",
     "finance.view", "finance.create", "finance.update", "fleet.view", "fleet.create", "ocr.view",
-    "ocr.create",
+    "ocr.create", "board.publish",
 ]  # fmt: skip

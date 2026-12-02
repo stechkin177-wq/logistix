@@ -1,11 +1,13 @@
 import type { ReactElement } from 'react'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
+import { BoardPage } from '../features/board/BoardPage'
 import { CarriersPage } from '../features/carriers/CarriersPage'
 import { CompaniesPage } from '../features/platform/CompaniesPage'
 import { HistoryPage } from '../features/platform/HistoryPage'
 import { PlatformDashboardPage } from '../features/platform/PlatformDashboardPage'
 import { PlansPage } from '../features/platform/PlansPage'
 import { TelegramPage } from '../features/platform/TelegramPage'
+import { BoardSettingsPage } from '../features/platform/BoardSettingsPage'
 import { SignupPage } from '../features/platform/SignupPage'
 import { DocumentTypesPage } from '../features/doctypes/DocumentTypesPage'
 import { DriversPage } from '../features/drivers/DriversPage'
@@ -59,6 +61,7 @@ import { TripDetailPage } from '../features/trips/pages/TripDetailPage'
 import { TripsPage } from '../features/trips/pages/TripsPage'
 import { AppLayout } from '../layout/AppLayout'
 import { NAV, flattenNav, type NavItem } from '../layout/nav'
+import { BoardPage as PocketBoardPage } from '../features/pocket/BoardPage'
 import { ExpensesPage as PocketExpensesPage } from '../features/pocket/ExpensesPage'
 import { NewTripPage as PocketNewTripPage } from '../features/pocket/NewTripPage'
 import { SummaryPage as PocketSummaryPage } from '../features/pocket/SummaryPage'
@@ -72,6 +75,7 @@ const PAGES: Record<string, () => ReactElement> = {
   '/': DashboardPage,
   '/clients': ClientsPage,
   '/carriers': CarriersPage,
+  '/board': BoardPage,
   '/orders': OrdersPage,
   '/consignments': ConsignmentsPage,
   '/trips': TripsPage,
@@ -165,6 +169,7 @@ export function createRoutes(): RouteObject[] {
                 { path: 'history', element: <HistoryPage /> },
                 { path: 'telegram', element: <TelegramPage /> },
                 { path: 'signup', element: <SignupPage /> },
+                { path: 'board', element: <BoardSettingsPage /> },
                 { path: '*', element: <NotFoundPage /> },
               ],
             },
@@ -187,6 +192,7 @@ export function createRoutes(): RouteObject[] {
                     { path: 'new', element: <PocketNewTripPage /> },
                     { path: 'expenses', element: <PocketExpensesPage /> },
                     { path: 'vehicle', element: <PocketVehiclePage /> },
+                    { path: 'board', element: <PocketBoardPage /> },
                     { path: 'summary', element: <PocketSummaryPage /> },
                     { path: 'profile', element: <DriverProfilePage /> },
                     { path: '*', element: <NotFoundPage /> },

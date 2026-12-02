@@ -23,9 +23,10 @@ PLANS = "platform.plans.manage"
 COMPANIES = "platform.companies.manage"  # блокировка/возврат компании
 TELEGRAM = "platform.telegram.manage"  # общий Telegram-бот платформы (токен)
 SIGNUP = "platform.signup.manage"  # самостоятельная регистрация одиночек
+BOARD = "platform.board.manage"  # доска свободного транспорта
 
 ROLE_PERMISSIONS = {
-    PLATFORM_OWNER: {READ, SUBSCRIPTIONS, PLANS, COMPANIES, TELEGRAM, SIGNUP},
+    PLATFORM_OWNER: {READ, SUBSCRIPTIONS, PLANS, COMPANIES, TELEGRAM, SIGNUP, BOARD},
     # администратор платформы: просмотр и работа с подписками компаний; без тарифов и блокировок
     PLATFORM_ADMIN: {READ, SUBSCRIPTIONS},
 }
