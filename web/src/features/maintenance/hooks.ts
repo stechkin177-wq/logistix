@@ -35,3 +35,12 @@ export const useSendInspection = () => {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (body: InspectionPayload) => sendInspection(body), onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'inspection'] }) })
 }
+
+import { createTire, getTire, getTires, getTireScheme, saveTireSettings, tireAction } from './api'
+import type { TirePayload } from './types'
+export const useTires = (status: string) => useQuery({ queryKey: [...KEY, 'tires', status], queryFn: ({ signal }) => getTires(status, signal) })
+export const useTire = (id: number | null) => useQuery({ queryKey: [...KEY, 'tire', id], queryFn: ({ signal }) => getTire(id ?? 0, signal), enabled: id !== null })
+export const useTireScheme = (vehicle: number | null) => useQuery({ queryKey: [...KEY, 'tire-scheme', vehicle], queryFn: ({ signal }) => getTireScheme(vehicle ?? 0, signal), enabled: vehicle !== null })
+export const useCreateTire = () => useM((body: TirePayload) => createTire(body))
+export const useTireAction = () => useM(({ id, action, body }: { id: number; action: 'mount' | 'dismount' | 'move' | 'measure' | 'scrap'; body: Record<string, unknown> }) => tireAction(id, action, body))
+export const useSaveTireSettings = () => useM(saveTireSettings)

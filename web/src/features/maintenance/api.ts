@@ -43,3 +43,11 @@ export const uploadPhoto = (target: PhotoTarget, file: Blob, name: string) => ap
 export const uploadDriverPhoto = (inspection: number, file: Blob, name: string) => api.upload<PhotoRow>('/driver/inspection/photos/', targetForm({ inspection }, file, name))
 export const deletePhoto = (id: number) => api.delete(`/fleet/photos/${String(id)}/`)
 export const getPhotoImage = async (id: number) => (await api.download(`/fleet/photos/${String(id)}/`)).blob
+
+import type { Tire, TireEvent, TirePayload, TireScheme, TiresData } from './types'
+export const getTires = (status: string, signal?: AbortSignal) => api.get<TiresData>('/tires/', status ? { status } : undefined, { signal })
+export const getTire = (id: number, signal?: AbortSignal) => api.get<Tire & { events: TireEvent[] }>(`/tires/${String(id)}/`, undefined, { signal })
+export const getTireScheme = (vehicle: number, signal?: AbortSignal) => api.get<TireScheme>(`/tires/vehicle/${String(vehicle)}/`, undefined, { signal })
+export const createTire = (body: TirePayload) => api.post<Tire>('/tires/', body)
+export const tireAction = (id: number, action: 'mount' | 'dismount' | 'move' | 'measure' | 'scrap', body: Record<string, unknown>) => api.post<Tire>(`/tires/${String(id)}/${action}/`, body)
+export const saveTireSettings = (body: { min_tread_mm: string; max_km: number }) => api.patch<{ min_tread_mm: string; max_km: number }>('/tires/settings/', body)

@@ -11,6 +11,7 @@ export interface Overview {
   open_requests: number
   open_repairs: number
   warranty_soon: { id: number; title: string; plate: string; warranty_until: string }[]
+  tires_attention?: TireAttention[]
 }
 export interface Rule {
   id: number; title: string; vehicle: number | null; plate: string; vehicle_kind: string
@@ -64,3 +65,16 @@ export interface InspectionPayload {
 
 export interface PhotoRow { id: number; name: string; size: number; content_type: string; created_at: string; inspection: number | null; repair: number | null }
 export type PhotoTarget = { inspection: number } | { repair: number }
+
+export type TireStatus = 'stock' | 'mounted' | 'scrapped'
+export type TireState = 'ok' | 'worn' | 'mileage' | 'scrapped'
+export interface Tire {
+  id: number; number: string; brand: string; model: string; size: string; season: 'summer' | 'winter' | 'all'
+  status: TireStatus; vehicle: number | null; plate: string; position: string; mounted_at: string | null
+  tread_mm: string | null; km: number; note: string; state: TireState
+}
+export interface TireEvent { id: number; kind: string; date: string; plate: string; position: string; odometer_km: number | null; tread_mm: string | null; note: string }
+export interface TiresData { results: Tire[]; vehicles: { id: number; plate: string; kind: string }[]; min_tread_mm: string; max_km: number }
+export interface TireScheme { vehicle: { id: number; plate: string; kind: string }; positions: { code: string; label: string; tire: Tire | null }[] }
+export interface TirePayload { number?: string; brand?: string; model?: string; size?: string; season?: string; tread_mm?: string; km_before?: number; note?: string }
+export interface TireAttention { id: number; number: string; plate: string; position: string; state: TireState; tread_mm: string | null; km: number }

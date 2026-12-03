@@ -90,6 +90,17 @@ export function OverviewTab({ goTo }: { goTo: (tab: string) => void }) {
           <Button onClick={() => { goTo('stock') }}>{t('maintenance.tabs.stock')}</Button>
         </section>
       ) : null}
+      {o.tires_attention?.length ? (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">{t('maintenance.tires.attention')}</h2>
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+            {o.tires_attention.map((x) => (
+              <li key={x.id} className="flex justify-between gap-2 p-2 text-sm" data-testid="tire-attention"><span>{x.plate} · {x.number}</span><span className="text-muted">{t(`maintenance.tires.state.${x.state}`)}{x.tread_mm ? ` · ${x.tread_mm} ${t('maintenance.tires.mm')}` : ''}</span></li>
+            ))}
+          </ul>
+          <Button onClick={() => { goTo('tires') }}>{t('maintenance.tabs.tires')}</Button>
+        </section>
+      ) : null}
       {o.warranty_soon.length ? (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">{t('maintenance.warranty')}</h2>

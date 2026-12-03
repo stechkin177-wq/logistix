@@ -34,6 +34,16 @@ def _base() -> str:
     return settings.OCR_STORAGE_URL.rstrip("/") + "/storage/v1"
 
 
+def _auth() -> dict:
+    """Старый ключ service_role - JWT (идёт и в Authorization); новый secret-ключ (sb_secret_...)
+    не JWT и передаётся только в заголовке apikey."""
+    key = settings.OCR_STORAGE_KEY
+    headers = {"apikey": key}
+    if key.count(".") == 2:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
 def _call(
     method: str, path: str, *, data: bytes | None = None, headers: dict | None = None
 ) -> bytes:
@@ -41,11 +51,7 @@ def _call(
         _base() + path,
         data=data,
         method=method,
-        headers={
-            "Authorization": f"Bearer {settings.OCR_STORAGE_KEY}",
-            "apikey": settings.OCR_STORAGE_KEY,
-            **(headers or {}),
-        },
+        headers={**_auth(), **(headers or {})},
     )
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310

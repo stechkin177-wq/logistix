@@ -133,3 +133,10 @@ def test_storage_failure_falls_back_to_database(ctx, monkeypatch):  # noqa: F811
     with tenant_context(company.id):
         assert PhotoBlob.objects.filter(photo_id=r.json()["id"]).exists()
         assert Inspection.objects.get(pk=insp["id"]).photos.count() == 1
+
+
+def test_storage_auth_headers_for_old_and_new_keys():
+    with override_settings(OCR_STORAGE_KEY="a.b.c"):
+        assert storage._auth() == {"apikey": "a.b.c", "Authorization": "Bearer a.b.c"}
+    with override_settings(OCR_STORAGE_KEY="sb_secret_xyz"):
+        assert storage._auth() == {"apikey": "sb_secret_xyz"}
