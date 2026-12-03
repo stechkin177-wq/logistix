@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getDriverReportForm, getReport, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { ReportField, ReportStatus } from './types'
+import { addAdvance, deleteAdvance, getAdvances, getPayroll, getRates, getRating, getTripCosts, saveRate, saveRatingSettings } from './api'
+import type { Period } from './types'
 
 export const useDriverReportForm = (trip: number) => useQuery({ queryKey: ['driver', 'trip-report', trip], networkMode: 'offlineFirst', queryFn: ({ signal }) => getDriverReportForm(trip, signal) })
 export function useSaveDriverReport(trip: number, submit: boolean) {
@@ -25,3 +27,13 @@ export const useSaveReportForm = () => {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (fields: ReportField[]) => saveReportForm(fields), onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
 }
+
+export const useTripCosts = (p: Period) => useQuery({ queryKey: ['trip-reports', 'costs', p], queryFn: ({ signal }) => getTripCosts(p, signal) })
+export const usePayroll = (p: Period) => useQuery({ queryKey: ['trip-reports', 'payroll', p], queryFn: ({ signal }) => getPayroll(p, signal) })
+export const useRates = () => useQuery({ queryKey: ['trip-reports', 'rates'], queryFn: ({ signal }) => getRates(signal) })
+export const useAdvances = (p: Period) => useQuery({ queryKey: ['trip-reports', 'advances', p], queryFn: ({ signal }) => getAdvances(p, signal) })
+export const useRating = (p: Period) => useQuery({ queryKey: ['trip-reports', 'rating', p], queryFn: ({ signal }) => getRating(p, signal) })
+export const useSaveRate = () => useReportMutation(saveRate)
+export const useAddAdvance = () => useReportMutation(addAdvance)
+export const useDeleteAdvance = () => useReportMutation(deleteAdvance)
+export const useSaveRatingSettings = () => useReportMutation(saveRatingSettings)

@@ -15,6 +15,7 @@ import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { ClipboardList } from '../../shared/ui/icons'
 import { FormBuilder } from './FormBuilder'
+import { CostsTab, PayrollTab, RatingTab } from './MoneyTabs'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
 import type { Report, ReportStatus } from './types'
@@ -96,13 +97,25 @@ function ReportsList() {
 export function ReportsPage() {
   const { t } = useTranslation()
   const { session } = useSession()
-  const [tab, setTab] = useState('list')
-  const canWrite = Boolean(session?.permissions.includes('ocr.update'))
+  const has = (p: string) => Boolean(session?.permissions.includes(p))
+  const finance = Boolean(session?.modules.includes('finance')) && has('finance.view')
+  const tabs = [
+    ...(has('ocr.view') ? [{ key: 'list', label: t('reports.tabs.list') }] : []),
+    ...(finance ? [{ key: 'costs', label: t('reports.tabs.costs') }, { key: 'payroll', label: t('reports.tabs.payroll') }] : []),
+    ...(has('drivers.view') ? [{ key: 'rating', label: t('reports.tabs.rating') }] : []),
+    ...(has('ocr.view') ? [{ key: 'form', label: t('reports.tabs.form') }] : []),
+  ]
+  const [tab, setTab] = useState<string | null>(null)
+  const active = tab ?? tabs[0]?.key ?? 'list'
   return (
     <div className="space-y-3">
       <PageHeader icon={ClipboardList} title={t('reports.title')} />
-      <Tabs label={t('reports.tabsLabel')} active={tab} onChange={setTab} tabs={[{ key: 'list', label: t('reports.tabs.list') }, { key: 'form', label: t('reports.tabs.form') }]} />
-      {tab === 'list' ? <ReportsList /> : <FormBuilder canWrite={canWrite} />}
+      <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />
+      {active === 'list' ? <ReportsList /> : null}
+      {active === 'costs' ? <CostsTab /> : null}
+      {active === 'payroll' ? <PayrollTab /> : null}
+      {active === 'rating' ? <RatingTab /> : null}
+      {active === 'form' ? <FormBuilder canWrite={has('ocr.update')} /> : null}
     </div>
   )
 }

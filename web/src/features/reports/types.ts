@@ -53,3 +53,23 @@ export interface DriverReportData {
 }
 
 export interface ReportList { results: Report[]; counts: Partial<Record<ReportStatus, number>> }
+
+export interface Period { from: string; to: string }
+export type Money = Record<string, number>
+
+export interface TripCost {
+  trip_id: number; trip_number: string; driver_name: string
+  expenses: Money; pending: Money; categories: Money; km: number
+  per_km: { currency: string; value: number } | null
+}
+export interface PayrollRow {
+  driver_id: number; driver_name: string; trips: number; km: number; days: number
+  currency: string | null; accrued: number | null; advances: Money; to_pay: number | null
+}
+export interface DriverRate { driver_id: number; driver_name: string; per_km: string; per_day: string; per_trip: string; currency: string }
+export interface Advance { id: number; driver_id: number; driver_name: string; trip_id: number | null; trip_number: string; amount: string; currency: string; given_on: string; note: string }
+export interface RatingRow {
+  driver_id: number; driver_name: string; trips: number; km: number; evaluated: number; on_time: number; clean: number
+  score: number | null; l_per_100km: number | null
+}
+export interface RatingSettings { report_due_days: number; weight_on_time: number; weight_clean: number }

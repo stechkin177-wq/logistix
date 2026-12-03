@@ -57,4 +57,37 @@ describe('Отчётность', () => {
     await waitFor(() => { expect(body?.values).toEqual({ cargo_intact: true }) })
     expect(body?.lines?.[0]).toMatchObject({ kind: 'fuel', liters: '40', amount: '20000', currency: 'KZT' })
   })
+
+  it('бухгалтер видит зарплату к выплате и выдаёт аванс', async () => {
+    let advance: unknown
+    loggedIn([
+      ['GET', /^\/api\/payroll\//, { body: { results: [{ driver_id: 1, driver_name: 'Иван', trips: 2, km: 1200, days: 5, currency: 'KZT', accrued: 90000, advances: { KZT: 20000 }, to_pay: 70000 }] } }],
+      ['GET', /^\/api\/driver-advances\//, { body: { results: [] } }],
+      ['GET', '/api/driver-rates/', { body: { results: [{ driver_id: 1, driver_name: 'Иван', per_km: '50', per_day: '3000', per_trip: '0', currency: 'KZT' }], currencies: [{ code: 'KZT', name: 'Тенге' }] } }],
+      ['POST', '/api/driver-advances/', (call: { body?: unknown }) => { advance = call.body; return { status: 201, body: {} } }],
+    ] as never, { session: { modules: ['drivers', 'finance'], permissions: ['finance.view', 'finance.create', 'finance.update'] } })
+    renderApp('/reports')
+    await userEvent.click(await screen.findByRole('tab', { name: 'Зарплаты и авансы' }))
+    expect(await screen.findByText(/70[\s\u00a0]000 KZT/)).toBeInTheDocument()
+    expect(screen.getByText(/50 \/ км/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Выдать аванс/ }))
+    await userEvent.type(await screen.findByLabelText(/Сумма/), '15000')
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(advance).toMatchObject({ driver: 1, amount: '15000', currency: 'KZT' }) })
+  })
+
+  it('рейтинг: оценка и настройка весов', async () => {
+    let saved: unknown
+    loggedIn([
+      ['GET', /^\/api\/driver-rating\//, { body: { results: [{ driver_id: 1, driver_name: 'Иван', trips: 3, km: 0, evaluated: 2, on_time: 2, clean: 1, score: 75, l_per_100km: null }], settings: { report_due_days: 3, weight_on_time: 50, weight_clean: 50 } } }],
+      ['PUT', '/api/driver-rating/settings/', (call: { body?: unknown }) => { saved = call.body; return { body: {} } }],
+    ] as never, { session: { modules: ['drivers'], permissions: ['drivers.view', 'drivers.update'] } })
+    renderApp('/reports')
+    expect(await screen.findByText('75')).toBeInTheDocument()
+    expect(screen.getByText('100%')).toBeInTheDocument() // в срок: 2 из 2
+    await userEvent.clear(screen.getByLabelText('Срок сдачи отчёта, дней'))
+    await userEvent.type(screen.getByLabelText('Срок сдачи отчёта, дней'), '5')
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(saved).toEqual({ report_due_days: 5, weight_on_time: 50, weight_clean: 50 }) })
+  })
 })
