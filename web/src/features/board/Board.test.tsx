@@ -9,7 +9,7 @@ const LISTING = {
   available_from: '2026-12-10', available_to: null, directions: 'Астана', comment: '', created_at: '2026-12-02T10:00:00Z', expires_at: '2026-12-04T10:00:00Z', contact_opened: false,
 }
 const MINE = { ...LISTING, views_count: 2, active: true, withdrawn_at: null }
-const CITIES = ['GET', /^\/api\/board\/cities\//, { body: { results: [{ id: 1, name: 'Алматы', region: 'Алматы', lat: 43.2, lon: 76.9 }] } }] as const
+const CITIES = ['GET', /^\/api\/board\/cities\//, { body: { results: [{ id: 1, name: 'Алматы', region: 'Алматы', lat: 43.2, lon: 76.9 }] } }] as [string, RegExp, { body: unknown }]
 const FORWARDER = { modules: ['logistics', 'forwarding'], permissions: ['board.view', 'carriers.view'] }
 
 describe('Доска свободного транспорта', () => {
