@@ -46,6 +46,7 @@ describe('Осмотр техники', () => {
       ['GET', '/api/maintenance/overview/', { body: { rules: [], in_repair: [], low_stock: [], open_requests: 0, open_repairs: 0, warranty_soon: [] } }],
       ['GET', /^\/api\/inspections\/\?|^\/api\/inspections\/$/, { body: { results: [row] } }],
       ['GET', '/api/inspections/9/', { body: { ...row, results: [{ id: 1, title: 'Тормоза', is_critical: true, ok: false, comment: 'Педаль проваливается', repair: 4, repair_status: 'planned' }] } }],
+      ['GET', /^\/api\/fleet\/photos\/\?inspection=9/, { body: { results: [{ id: 3, name: 'a.jpg', size: 10, content_type: 'image/jpeg', created_at: '2026-12-03T08:00:00Z', inspection: 9, repair: null }] } }],
       ['GET', '/api/inspections/checklist/', { body: checklist }],
       ['PUT', '/api/inspections/checklist/', (call: { body?: unknown }) => { saved = call.body as typeof saved; return { body: { ...checklist, block_on_critical: true } } }],
     ] as never, { session: OFFICE })
@@ -55,6 +56,7 @@ describe('Осмотр техники', () => {
     const result = await screen.findByTestId('inspection-result')
     expect(within(result).getByText('Педаль проваливается')).toBeInTheDocument()
     expect(within(result).getByText('Критично')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Фото 1' })).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Закрыть' }).slice(-1)[0] ?? screen.getByRole('dialog'))
     await userEvent.click(screen.getByRole('tab', { name: 'Чек-лист осмотра' }))
     await userEvent.click(await screen.findByLabelText('Запрещать выезд при открытой критичной неисправности'))
@@ -62,5 +64,21 @@ describe('Осмотр техники', () => {
     await waitFor(() => { expect(saved?.block_on_critical).toBe(true) })
     expect(saved?.items?.[0]?.title).toBe('Тормоза')
     expect(await screen.findByText('Чек-лист сохранён')).toBeInTheDocument()
+  })
+
+  it('водитель: после отправки осмотра можно приложить фото', async () => {
+    let uploaded: FormData | undefined
+    loggedIn([
+      ['GET', /^\/api\/driver\/inspection\/\?/, { body: { ...FORM, blocking: [] } }],
+      ['POST', '/api/driver/inspection/', { status: 201, body: { id: 7, defects: 0 } }],
+      ['POST', '/api/driver/inspection/photos/', (call: { body?: unknown }) => { uploaded = call.body as FormData; return { status: 201, body: { id: 1 } } }],
+    ] as never, { session: DRIVER })
+    renderApp('/driver/trips/3/inspection')
+    await screen.findAllByTestId('inspection-item')
+    for (const el of screen.getAllByTestId('inspection-item')) await userEvent.click(within(el).getByRole('button', { name: 'Норма' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить осмотр' }))
+    await userEvent.upload(await screen.findByTestId('photo-file'), new File(['x'], 'p.jpg', { type: 'image/jpeg' }))
+    expect(await screen.findByText('Фото добавлено: 1')).toBeInTheDocument()
+    expect(uploaded?.get('inspection')).toBe('7')
   })
 })

@@ -13,6 +13,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { Plus, Trash2 } from '../../shared/ui/icons'
+import { PhotoPanel } from './Photos'
 import { useChecklist, useInspection, useInspections, useSaveChecklist } from './hooks'
 import type { Checklist, InspectionItemDef, InspectionRow } from './types'
 
@@ -35,6 +36,7 @@ function InspectionDialog({ id, onClose }: { id: number; onClose: () => void }) 
               </li>
             ))}
           </ul>
+          <PhotoPanel target={{ inspection: id }} />
         </div>
       ) : null}
     </Dialog>

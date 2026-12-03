@@ -61,3 +61,6 @@ export interface InspectionPayload {
   trip: number; vehicle: number; kind: 'pre' | 'post'; odometer_km?: number | null; lat?: number | null; lon?: number | null
   note?: string; client_id: string; results: { item: number; ok: boolean; comment: string }[]
 }
+
+export interface PhotoRow { id: number; name: string; size: number; content_type: string; created_at: string; inspection: number | null; repair: number | null }
+export type PhotoTarget = { inspection: number } | { repair: number }

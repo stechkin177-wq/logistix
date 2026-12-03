@@ -29,3 +29,17 @@ export const getChecklist = (signal?: AbortSignal) => api.get<Checklist>('/inspe
 export const saveChecklist = (body: { items: Checklist['items']; block_on_critical: boolean }) => api.put<Checklist>('/inspections/checklist/', body)
 export const getInspectionForm = (trip: number, vehicle: number | null, signal?: AbortSignal) => api.get<InspectionForm>('/driver/inspection/', { trip, vehicle: vehicle ?? undefined }, { signal })
 export const sendInspection = (body: InspectionPayload) => api.post<InspectionRow>('/driver/inspection/', body)
+
+import type { PhotoRow, PhotoTarget } from './types'
+const targetForm = (target: PhotoTarget, file: Blob, name: string) => {
+  const form = new FormData()
+  form.append('file', file, name)
+  if ('inspection' in target) form.append('inspection', String(target.inspection))
+  else form.append('repair', String(target.repair))
+  return form
+}
+export const getPhotos = (target: PhotoTarget, signal?: AbortSignal) => api.get<{ results: PhotoRow[] }>('/fleet/photos/', target, { signal })
+export const uploadPhoto = (target: PhotoTarget, file: Blob, name: string) => api.upload<PhotoRow>('/fleet/photos/', targetForm(target, file, name))
+export const uploadDriverPhoto = (inspection: number, file: Blob, name: string) => api.upload<PhotoRow>('/driver/inspection/photos/', targetForm({ inspection }, file, name))
+export const deletePhoto = (id: number) => api.delete(`/fleet/photos/${String(id)}/`)
+export const getPhotoImage = async (id: number) => (await api.download(`/fleet/photos/${String(id)}/`)).blob

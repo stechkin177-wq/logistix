@@ -11,6 +11,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { ArrowLeft } from '../../shared/ui/icons'
 import { newId } from '../driver/offline/store'
+import { DriverPhotoAdd } from './Photos'
 import { useInspectionForm, useSendInspection } from './hooks'
 import type { InspectionForm } from './types'
 
@@ -26,19 +27,26 @@ function Form({ trip, form }: { trip: number; form: InspectionForm }) {
   const [km, setKm] = useState('')
   const [note, setNote] = useState('')
   const [clientId] = useState(newId)
-  const [done, setDone] = useState<number | null>(null)
+  const [done, setDone] = useState<{ id: number; defects: number } | null>(null)
   const set = (id: number, a: Answer) => { setAnswers({ ...answers, [id]: a }) }
   const complete = form.items.every((i) => { const a = answers[i.id]; return a !== undefined && (a.ok || a.comment.trim() !== '') })
   const defects = form.items.filter((i) => answers[i.id]?.ok === false).length
   const submit = () => {
     const finish = (lat: number | null, lon: number | null) => {
-      send.mutate({ trip, vehicle: form.vehicle.id, kind, odometer_km: km === '' ? null : Number(km), lat, lon, note, client_id: clientId, results: form.items.map((i) => ({ item: i.id, ok: answers[i.id]?.ok ?? true, comment: answers[i.id]?.comment ?? '' })) }, { onSuccess: (r) => { setDone(r.defects) } })
+      send.mutate({ trip, vehicle: form.vehicle.id, kind, odometer_km: km === '' ? null : Number(km), lat, lon, note, client_id: clientId, results: form.items.map((i) => ({ item: i.id, ok: answers[i.id]?.ok ?? true, comment: answers[i.id]?.comment ?? '' })) }, { onSuccess: (r) => { setDone({ id: r.id, defects: r.defects }) } })
     }
     // место осмотра по GPS телефона; без разрешения осмотр всё равно отправляется
     if ('geolocation' in navigator) navigator.geolocation.getCurrentPosition((p) => { finish(p.coords.latitude, p.coords.longitude) }, () => { finish(null, null) }, { timeout: 4000 })
     else finish(null, null)
   }
-  if (done !== null) return <Banner kind="info">{done ? t('maintenance.inspection.sentDefects', { n: done }) : t('maintenance.inspection.sentClean')}</Banner>
+  if (done !== null) {
+    return (
+      <div className="space-y-3">
+        <Banner kind="info">{done.defects ? t('maintenance.inspection.sentDefects', { n: done.defects }) : t('maintenance.inspection.sentClean')}</Banner>
+        <DriverPhotoAdd inspection={done.id} />
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
       {form.vehicles.length > 1 ? <Select label={t('maintenance.vehicle')} value={String(form.vehicle.id)} options={form.vehicles.map((v) => ({ value: String(v.id), label: v.plate }))} onChange={(v) => { setParams({ vehicle: v }); setAnswers({}) }} /> : <p className="text-sm font-medium">{form.vehicle.plate}</p>}

@@ -14,7 +14,8 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Stat } from '../../shared/ui/Stat'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Check, Pencil, Plus, Trash2 } from '../../shared/ui/icons'
+import { Camera, Check, Pencil, Plus, Trash2 } from '../../shared/ui/icons'
+import { PhotoPanel } from './Photos'
 import { useCompleteRule, useCreateRepair, useDeleteRule, useOverview, useRepairs, useRules, useSaveRule, useUpdateRepair } from './hooks'
 import type { Repair, RepairStatus, Rule, RuleState, RuleStatus } from './types'
 
@@ -202,12 +203,14 @@ export function RepairsTab() {
   const update = useUpdateRepair()
   const [adding, setAdding] = useState(false)
   const [warranty, setWarranty] = useState<Repair | null>(null)
+  const [photos, setPhotos] = useState<Repair | null>(null)
   const columns: Column<Repair>[] = [
     { key: 'plate', header: t('maintenance.vehicle'), cell: (r) => <span className="font-medium">{r.plate}</span> },
     { key: 'title', header: t('maintenance.what'), cell: (r) => <span>{r.title}{r.reported_by ? <span className="block text-xs text-muted">{t('maintenance.reportedBy', { name: r.reported_by })}</span> : null}</span> },
     { key: 'cat', header: t('maintenance.category'), cell: (r) => r.category_name || '-' },
     { key: 'status', header: t('maintenance.state'), cell: (r) => <Badge tone={REPAIR_TONE[r.status]}>{t(`maintenance.repairStatus.${r.status}`)}</Badge> },
     { key: 'date', header: t('maintenance.date'), cell: (r) => { const d = r.done_date ?? r.planned_date; return d ? date(d) : '-' } },
+    { key: 'photos', header: '', align: 'right', cell: (r) => <Button icon={Camera} aria-label={t('maintenance.photos.title')} onClick={() => { setPhotos(r) }} /> },
     { key: 'act', header: '', align: 'right', cell: (r) => { const next = REPAIR_NEXT[r.status]; return next ? <WriteButton permission="fleet.update" disabled={update.isPending} onClick={() => { update.mutate({ id: r.id, body: { status: next } }, { onSuccess: () => { if (next === 'done') setWarranty(r) } }) }}>{t(`maintenance.to.${next}`)}</WriteButton> : null } },
   ]
   return (
@@ -219,6 +222,7 @@ export function RepairsTab() {
       {update.isError ? <Banner kind="error">{errorMessage(update.error, t)}</Banner> : null}
       <DataTable caption={t('maintenance.tabs.repairs')} columns={columns} rows={q.data?.results} rowKey={(r) => r.id} loading={q.isPending} error={q.isError ? errorMessage(q.error, t) : undefined} empty={<p className="p-6 text-center text-sm text-muted">{t('maintenance.noRepairs')}</p>} />
       {adding && q.data ? <RepairDialog vehicles={q.data.vehicles} categories={q.data.categories} onClose={() => { setAdding(false) }} /> : null}
+      {photos ? <Dialog open title={t('maintenance.photos.title') + ' · ' + photos.title} onClose={() => { setPhotos(null) }} footer={<Button onClick={() => { setPhotos(null) }}>{t('common.close')}</Button>}><PhotoPanel target={{ repair: photos.id }} /></Dialog> : null}
       {warranty ? <WarrantyDialog repair={warranty} onClose={() => { setWarranty(null) }} /> : null}
     </div>
   )
