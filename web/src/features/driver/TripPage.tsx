@@ -1,3 +1,4 @@
+import { BreakdownButton } from '../maintenance/Breakdown'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -103,6 +104,7 @@ export function TripPage() {
       </div>
       <ActionBar trip={trip} />
       <Link to={`/driver/trips/${String(trip.id)}/report`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardList className="size-4" aria-hidden="true" />{t('reports.driver.open')}</Link>
+      {trip.vehicle_plate ? <BreakdownButton trip={trip.id} /> : null}
       <section aria-label={t('driver.route')}>
         <h2 className="mb-2 text-sm font-semibold">{t('driver.route')}</h2>
         <ol className="space-y-2">

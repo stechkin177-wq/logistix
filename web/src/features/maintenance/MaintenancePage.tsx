@@ -1,0 +1,25 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { PageHeader } from '../../shared/ui/PageHeader'
+import { Tabs } from '../../shared/ui/Tabs'
+import { Wrench } from '../../shared/ui/icons'
+import { OverviewTab, RepairsTab, RulesTab } from './Tabs1'
+import { StockTab, SuppliersTab } from './Tabs2'
+
+/** Раздел «Техобслуживание»: обзор парка, регламенты ТО, ремонты и заявки, склад запчастей, поставщики. */
+export function MaintenancePage() {
+  const { t } = useTranslation()
+  const [tab, setTab] = useState('overview')
+  const tabs = ['overview', 'rules', 'repairs', 'stock', 'suppliers'].map((key) => ({ key, label: t(`maintenance.tabs.${key}`) }))
+  return (
+    <div className="space-y-3">
+      <PageHeader icon={Wrench} title={t('maintenance.title')} />
+      <Tabs label={t('maintenance.tabsLabel')} active={tab} onChange={setTab} tabs={tabs} />
+      {tab === 'overview' ? <OverviewTab goTo={setTab} /> : null}
+      {tab === 'rules' ? <RulesTab /> : null}
+      {tab === 'repairs' ? <RepairsTab /> : null}
+      {tab === 'stock' ? <StockTab /> : null}
+      {tab === 'suppliers' ? <SuppliersTab /> : null}
+    </div>
+  )
+}
