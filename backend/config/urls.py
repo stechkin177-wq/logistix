@@ -92,6 +92,7 @@ from apps.finance.api.trips import TripExpenseLinesView
 from apps.fleet import api_inspections as insp_api
 from apps.fleet import api_maintenance as maint_api
 from apps.fleet import api_photos as photo_api
+from apps.fleet import api_tires as tire_api
 from apps.fleet.api import (
     FleetSettingsView,
     FuelFillViewSet,
@@ -243,6 +244,11 @@ urlpatterns = [
     path("api/inspections/checklist/", insp_api.ChecklistView.as_view()),
     path("api/inspections/<int:pk>/", insp_api.InspectionDetailView.as_view()),
     path("api/driver/inspection/", insp_api.DriverInspectionView.as_view()),
+    path("api/tires/", tire_api.TiresView.as_view()),
+    path("api/tires/settings/", tire_api.TireSettingsView.as_view()),
+    path("api/tires/vehicle/<int:pk>/", tire_api.VehicleTiresView.as_view()),
+    path("api/tires/<int:pk>/", tire_api.TireDetailView.as_view()),
+    path("api/tires/<int:pk>/<str:action>/", tire_api.TireActionView.as_view()),
     path("api/fleet/photos/", photo_api.PhotosView.as_view()),
     path("api/fleet/photos/<int:pk>/", photo_api.PhotoDetailView.as_view()),
     path("api/driver/inspection/photos/", photo_api.DriverInspectionPhotosView.as_view()),

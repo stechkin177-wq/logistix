@@ -10,7 +10,7 @@ from decimal import Decimal
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
-from . import services
+from . import services, tires
 from .models import MaintenanceRule, Part, ServiceRecord, StockMovement, Vehicle
 
 DONE = ServiceRecord.DONE
@@ -192,6 +192,7 @@ def overview(days: int = 30, km_margin: int = 1000) -> dict:
         "rules": rules,
         "in_repair": in_repair,
         "low_stock": low,
+        "tires_attention": tires.attention(),
         "open_requests": open_repairs.filter(status=ServiceRecord.PLANNED).count(),
         "open_repairs": open_repairs.filter(status=ServiceRecord.IN_PROGRESS).count(),
         "warranty_soon": [

@@ -249,6 +249,10 @@ class FleetSettings(TenantModel):
     gps_mismatch_km = models.PositiveIntegerField(default=100)
     # критичная неисправность из осмотра не даёт водителю выехать, пока заявка на ремонт не закрыта
     block_on_critical = models.BooleanField(default=False)
+    # шины: предупреждение при остаточном протекторе не больше этого значения (мм) и при пробеге
+    # шины не меньше tire_max_km (0 - не проверять)
+    tire_min_tread_mm = models.DecimalField(max_digits=4, decimal_places=1, default=3)
+    tire_max_km = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [
@@ -602,3 +606,74 @@ class Photo(TenantModel):
 class PhotoBlob(TenantModel):
     photo = models.OneToOneField(Photo, on_delete=models.CASCADE, related_name="blob")
     data = models.BinaryField()
+
+
+class Tire(TenantModel):
+    """Шина: склад, установка на технику, пробег и остаточный протектор. Деньги не хранятся."""
+
+    STOCK = "stock"
+    MOUNTED = "mounted"
+    SCRAPPED = "scrapped"
+    STATUSES = [(STOCK, "На складе"), (MOUNTED, "Установлена"), (SCRAPPED, "Списана")]
+    SEASONS = [("summer", "Лето"), ("winter", "Зима"), ("all", "Всесезонная")]
+
+    number = models.CharField(max_length=64)
+    brand = models.CharField(max_length=64, blank=True)
+    model_name = models.CharField(max_length=64, blank=True)
+    size = models.CharField(max_length=32, blank=True)
+    season = models.CharField(max_length=8, choices=SEASONS, default="all")
+    status = models.CharField(max_length=8, choices=STATUSES, default=STOCK)
+    vehicle = models.ForeignKey(
+        Vehicle, null=True, blank=True, on_delete=models.SET_NULL, related_name="tires"
+    )
+    position = models.CharField(max_length=16, blank=True, default="")
+    mounted_at = models.DateField(null=True, blank=True)
+    mounted_km = models.PositiveIntegerField(null=True, blank=True)
+    km_before = models.PositiveIntegerField(default=0)  # пробег на прошлых установках
+    tread_mm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="tire_company_number_uniq"),
+            models.UniqueConstraint(
+                fields=["company", "vehicle", "position"],
+                condition=Q(status="mounted"),
+                name="tire_position_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["stock", "mounted", "scrapped"]), name="tire_status_valid"
+            ),
+        ]
+
+
+class TireEvent(TenantModel):
+    """История шины: покупка, установка, снятие, перестановка, замер, списание."""
+
+    ADD, MOUNT, DISMOUNT, MOVE, MEASURE, SCRAP = (
+        "add", "mount", "dismount", "move", "measure", "scrap",
+    )  # fmt: skip
+    KINDS = [
+        (ADD, "Принята"), (MOUNT, "Установлена"), (DISMOUNT, "Снята"),
+        (MOVE, "Переставлена"), (MEASURE, "Замер"), (SCRAP, "Списана"),
+    ]  # fmt: skip
+
+    tire = models.ForeignKey(Tire, on_delete=models.CASCADE, related_name="events")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    vehicle = models.ForeignKey(
+        Vehicle, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    position = models.CharField(max_length=16, blank=True, default="")
+    on_date = models.DateField()
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    tread_mm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    user = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-on_date", "-id"]
