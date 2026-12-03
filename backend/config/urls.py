@@ -128,6 +128,7 @@ from apps.ocr.api import DocumentViewSet as OcrDocumentViewSet
 from apps.ocr.api import SettingsTestView as OcrSettingsTestView
 from apps.ocr.api import SettingsView as OcrSettingsView
 from apps.reports import api as reports_api
+from apps.reports import api_money as money_api
 
 router = SimpleRouter()
 router.register("roles", RoleViewSet, basename="role")
@@ -223,6 +224,13 @@ urlpatterns = [
     path("api/driver/trips/<int:pk>/report/", reports_api.DriverReportView.as_view()),
     path("api/driver/trips/<int:pk>/report/submit/", reports_api.DriverReportSubmitView.as_view()),
     path("api/trip-reports/", reports_api.ReportListView.as_view()),
+    path("api/trip-costs/", money_api.TripCostsView.as_view()),
+    path("api/payroll/", money_api.PayrollView.as_view()),
+    path("api/driver-rates/", money_api.RatesView.as_view()),
+    path("api/driver-advances/", money_api.AdvancesView.as_view()),
+    path("api/driver-advances/<int:pk>/", money_api.AdvanceDetailView.as_view()),
+    path("api/driver-rating/", money_api.RatingView.as_view()),
+    path("api/driver-rating/settings/", money_api.ReportingSettingsView.as_view()),
     path("api/trip-reports/form/", reports_api.ReportFormView.as_view()),
     path("api/trip-reports/<int:pk>/", reports_api.ReportDetailView.as_view()),
     path("api/trip-reports/<int:pk>/review/", reports_api.ReportReviewView.as_view()),

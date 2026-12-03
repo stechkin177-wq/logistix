@@ -254,6 +254,8 @@ def review(report: TripReport, *, accept: bool, user, note: str = "") -> TripRep
     if not accept and not note:
         raise ValidationError({"note": "Укажите, что исправить"})
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
+    if not accept:
+        report.returns_count += 1
     report.reviewed_by, report.reviewed_at, report.review_note = user, timezone.now(), note
     report.save()
     return report

@@ -153,3 +153,104 @@ def test_driver_cannot_touch_foreign_trip_or_office_endpoints(rc, make_company):
     assert other_api.get(url(trip)).status_code == 404
     assert drv.get("/api/trip-reports/").status_code == 403
     assert drv.put("/api/trip-reports/form/", {"fields": []}, format="json").status_code == 403
+
+
+def _complete(company, trip):
+    from django.utils import timezone
+
+    from apps.core.tenancy import tenant_context
+    from apps.forwarding.models import Trip
+
+    with tenant_context(company.id):
+        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now())
+
+
+def test_payroll_rates_advances_and_permissions(rc):
+    company, api, driver, drv, trip = rc
+    _complete(company, trip)
+    # ставки: валюта из справочника, отрицательные значения запрещены
+    bad = api.put("/api/driver-rates/", {"driver": driver.pk, "currency": "XXX"}, format="json")
+    assert bad.status_code == 400
+    neg = {"driver": driver.pk, "currency": "KZT", "per_trip": "-1"}
+    assert api.put("/api/driver-rates/", neg, format="json").status_code == 400
+    ok = {"driver": driver.pk, "currency": "KZT", "per_trip": "1000", "per_day": "500"}
+    assert api.put("/api/driver-rates/", ok, format="json").status_code == 200
+    adv = {"driver": driver.pk, "trip": trip["id"], "amount": "700", "currency": "KZT"}
+    assert (
+        api.post("/api/driver-advances/", {**adv, "given_on": "x"}, format="json").status_code
+        == 400
+    )
+    assert (
+        api.post(
+            "/api/driver-advances/", {**adv, "amount": "0", "given_on": "2026-12-01"}, format="json"
+        ).status_code
+        == 400
+    )
+    from django.utils import timezone
+
+    today = timezone.localdate().isoformat()
+    made = api.post("/api/driver-advances/", {**adv, "given_on": today}, format="json")
+    assert made.status_code == 201, made.content
+    row = api.get("/api/payroll/").json()["results"][0]
+    assert row["trips"] == 1 and row["days"] == 1 and row["km"] == 0
+    assert row["accrued"] == 1500.0 and row["advances"] == {"KZT": 700.0} and row["to_pay"] == 800.0
+    assert len(api.get("/api/driver-advances/").json()["results"]) == 1
+    assert api.delete(f"/api/driver-advances/{made.json()['id']}/").status_code == 204
+    assert api.get("/api/payroll/").json()["results"][0]["to_pay"] == 1500.0
+    # водитель к деньгам доступа не имеет
+    for path in (
+        "/api/payroll/",
+        "/api/driver-rates/",
+        "/api/driver-advances/",
+        "/api/trip-costs/",
+    ):
+        assert drv.get(path).status_code == 403
+    assert api.get("/api/payroll/?from=2026-12-05&to=2026-12-01").status_code == 400
+
+
+def test_rating_uses_deadline_returns_and_weights(rc):
+    company, api, driver, drv, trip = rc
+    _complete(company, trip)
+    # отчёт ещё не сдан, срок не вышел: водитель не оценивается
+    row = api.get("/api/driver-rating/").json()["results"][0]
+    assert row["trips"] == 1 and row["evaluated"] == 0 and row["score"] is None
+    drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    row = api.get("/api/driver-rating/").json()["results"][0]
+    assert (
+        row["evaluated"] == 1 and row["on_time"] == 1 and row["clean"] == 1 and row["score"] == 100
+    )
+    rid = api.get("/api/trip-reports/").json()["results"][0]["id"]
+    api.post(
+        f"/api/trip-reports/{rid}/review/", {"decision": "reject", "note": "чек"}, format="json"
+    )
+    drv.post(url(trip, "submit/"), {}, format="json")
+    row = api.get("/api/driver-rating/").json()["results"][0]
+    assert row["clean"] == 0 and row["score"] == 50  # веса 50/50: в срок да, с первого раза нет
+    new = api.put(
+        "/api/driver-rating/settings/", {"weight_on_time": 100, "weight_clean": 0}, format="json"
+    )
+    assert new.status_code == 200
+    assert api.get("/api/driver-rating/").json()["results"][0]["score"] == 100
+    zero = {"weight_on_time": 0, "weight_clean": 0}
+    assert api.put("/api/driver-rating/settings/", zero, format="json").status_code == 400
+    assert (
+        api.put("/api/driver-rating/settings/", {"report_due_days": 0}, format="json").status_code
+        == 400
+    )
+    assert drv.get("/api/driver-rating/").status_code == 403
+
+
+def test_trip_costs_show_expenses_and_pending_report_lines(rc):
+    company, api, driver, drv, trip = rc
+    drv.put(url(trip), {"values": {"cargo_intact": True}, "lines": [EXPENSE, FUEL]}, format="json")
+    drv.post(url(trip, "submit/"))
+    rid = api.get("/api/trip-reports/").json()["results"][0]["id"]
+    api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept"}, format="json")
+    period = "?from=2026-11-01&to=2026-11-30"
+    row = api.get(f"/api/trip-costs/{period}").json()["results"][0]
+    assert row["trip_number"] == trip["number"] and row["expenses"] == {}
+    assert row["pending"] == {"KZT": 42500.0}  # ещё не перенесено в расходы
+    api.post(f"/api/trip-reports/{rid}/to-expenses/")
+    row = api.get(f"/api/trip-costs/{period}").json()["results"][0]
+    assert row["expenses"] == {"KZT": 42500.0} and row["pending"] == {}
+    assert set(row["categories"]) >= {"Дороги и сборы", "Топливо"}

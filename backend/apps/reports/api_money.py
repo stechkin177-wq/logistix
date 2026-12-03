@@ -1,0 +1,188 @@
+"""API рейсового учёта: расходы рейсов, зарплаты, авансы, ставки, рейтинг, настройки отчётности."""
+
+from datetime import date
+
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.billing.permissions import ModuleRequired
+from apps.core.api_permissions import permission_required
+from apps.core.handbooks.models import HandbookValue
+from apps.drivers.models import Driver
+from apps.forwarding.models import Trip
+
+from . import accounting as acc
+from .models import DriverAdvance, DriverRate
+
+
+class FinanceBase(APIView):
+    """Деньги по водителям и рейсам: модуль финансов и права finance.*."""
+
+    write_permission = "finance.update"
+
+    def get_permissions(self):
+        perm = (
+            self.write_permission if self.request.method not in ("GET", "HEAD") else "finance.view"
+        )
+        return [ModuleRequired("finance")(), permission_required(perm)()]
+
+
+class DriversBase(APIView):
+    write_permission = "drivers.update"
+
+    def get_permissions(self):
+        perm = (
+            self.write_permission if self.request.method not in ("GET", "HEAD") else "drivers.view"
+        )
+        return [ModuleRequired("drivers")(), permission_required(perm)()]
+
+
+def _period(request) -> dict:
+    start, end = acc.parse_period(request.query_params)
+    return {"from": start.isoformat(), "to": end.isoformat()}, start, end
+
+
+def _currency(code) -> HandbookValue:
+    value = HandbookValue.objects.filter(
+        handbook__code="currency", code=str(code or ""), is_active=True
+    ).first()
+    if value is None:
+        raise ValidationError({"currency": "Выберите валюту"})
+    return value
+
+
+def _decimal(data, key, *, positive=False):
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        v = Decimal(
+            str(data.get(key) if data.get(key) not in (None, "") else "0").replace(",", ".")
+        )
+    except InvalidOperation:
+        raise ValidationError({key: "Неверное число"}) from None
+    if v < 0 or (positive and v <= 0) or v > Decimal("999999999"):
+        raise ValidationError({key: "Неверное значение"})
+    return v
+
+
+class TripCostsView(FinanceBase):
+    def get(self, request):
+        period, start, end = _period(request)
+        return Response({"period": period, "results": acc.trip_costs(start, end)})
+
+
+class PayrollView(FinanceBase):
+    def get(self, request):
+        period, start, end = _period(request)
+        return Response({"period": period, "results": acc.payroll(start, end)})
+
+
+class RatesView(FinanceBase):
+    """GET - все активные водители со ставками; PUT - сохранить ставки одного водителя."""
+
+    def get(self, request):
+        rates = {r.driver_id: r for r in DriverRate.objects.select_related("currency")}
+        drivers = Driver.objects.exclude(status=Driver.INACTIVE).order_by("full_name")
+        currencies = [
+            {"code": v.code, "name": v.name}
+            for v in HandbookValue.objects.filter(
+                handbook__code="currency", is_active=True
+            ).order_by("order")
+        ]
+        return Response(
+            {
+                "results": [acc.rate_json(d, rates.get(d.pk)) for d in drivers],
+                "currencies": currencies,
+            }
+        )
+
+    def put(self, request):
+        driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        rate, _ = DriverRate.objects.get_or_create(
+            driver=driver, defaults={"currency": _currency(request.data.get("currency"))}
+        )
+        rate.currency = _currency(request.data.get("currency"))
+        rate.per_km = _decimal(request.data, "per_km")
+        rate.per_day = _decimal(request.data, "per_day")
+        rate.per_trip = _decimal(request.data, "per_trip")
+        rate.save()
+        return Response(acc.rate_json(driver, rate))
+
+
+class AdvancesView(FinanceBase):
+    write_permission = "finance.create"
+
+    def get(self, request):
+        period, start, end = _period(request)
+        qs = DriverAdvance.objects.filter(given_on__gte=start, given_on__lte=end).select_related(
+            "driver", "trip", "currency"
+        )
+        return Response({"period": period, "results": [acc.advance_json(a) for a in qs]})
+
+    def post(self, request):
+        driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        trip = None
+        if request.data.get("trip"):
+            trip = get_object_or_404(Trip, pk=request.data["trip"])
+        try:
+            given_on = date.fromisoformat(str(request.data.get("given_on") or ""))
+        except ValueError:
+            raise ValidationError({"given_on": "Формат даты ГГГГ-ММ-ДД"}) from None
+        a = DriverAdvance.objects.create(
+            driver=driver, trip=trip, amount=_decimal(request.data, "amount", positive=True),
+            currency=_currency(request.data.get("currency")), given_on=given_on,
+            note=str(request.data.get("note") or "")[:255], created_by=request.user,
+        )  # fmt: skip
+        return Response(acc.advance_json(a), status=201)
+
+
+class AdvanceDetailView(FinanceBase):
+    write_permission = "finance.create"
+
+    def delete(self, request, pk):
+        get_object_or_404(DriverAdvance, pk=pk).delete()
+        return Response(status=204)
+
+
+class RatingView(DriversBase):
+    def get(self, request):
+        period, start, end = _period(request)
+        cfg = acc.get_settings()
+        return Response(
+            {
+                "period": period,
+                "results": acc.rating(start, end),
+                "settings": {
+                    "report_due_days": cfg.report_due_days,
+                    "weight_on_time": cfg.weight_on_time,
+                    "weight_clean": cfg.weight_clean,
+                },
+            }
+        )
+
+
+class ReportingSettingsView(DriversBase):
+    def put(self, request):
+        cfg = acc.get_settings()
+        for key, lo, hi in (
+            ("report_due_days", 1, 60),
+            ("weight_on_time", 0, 100),
+            ("weight_clean", 0, 100),
+        ):
+            if key in request.data:
+                try:
+                    v = int(request.data[key])
+                except (TypeError, ValueError):
+                    raise ValidationError({key: "Нужно целое число"}) from None
+                if not lo <= v <= hi:
+                    raise ValidationError({key: f"От {lo} до {hi}"})
+                setattr(cfg, key, v)
+        if cfg.weight_on_time + cfg.weight_clean == 0:
+            raise ValidationError({"weight_on_time": "Хотя бы один вес должен быть больше нуля"})
+        cfg.save()
+        return Response(
+            {"report_due_days": cfg.report_due_days, "weight_on_time": cfg.weight_on_time,
+             "weight_clean": cfg.weight_clean}
+        )  # fmt: skip

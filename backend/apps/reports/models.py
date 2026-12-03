@@ -68,6 +68,7 @@ class TripReport(TenantModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    returns_count = models.PositiveSmallIntegerField(default=0)  # сколько раз возвращался водителю
     review_note = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -114,4 +115,58 @@ class ReportLine(TenantModel):
             models.CheckConstraint(
                 condition=Q(kind__in=["expense", "fuel"]), name="reportline_kind_valid"
             ),
+        ]
+
+
+class ReportingSettings(TenantModel):
+    """Настройки отчётности компании (одна запись): срок сдачи отчёта и веса рейтинга водителей."""
+
+    report_due_days = models.PositiveSmallIntegerField(default=3, help_text="Дней после рейса")
+    weight_on_time = models.PositiveSmallIntegerField(default=50)
+    weight_clean = models.PositiveSmallIntegerField(default=50)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["company"], name="reportingsettings_one")]
+
+
+class DriverRate(TenantModel):
+    """Ставки водителя для расчёта зарплаты за закрытые рейсы: за километр, за день, за рейс."""
+
+    driver = models.ForeignKey("drivers.Driver", on_delete=models.CASCADE, related_name="+")
+    per_km = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    per_day = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    per_trip = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    currency = models.ForeignKey("core.HandbookValue", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "driver"], name="driverrate_company_driver"),
+            models.CheckConstraint(
+                condition=Q(per_km__gte=0, per_day__gte=0, per_trip__gte=0),
+                name="driverrate_gte_0",
+            ),
+        ]
+
+
+class DriverAdvance(TenantModel):
+    """Аванс водителю (на рейс или в целом): вычитается из начисленной зарплаты за период.
+    Это расчёты с водителем, а не расход: в расходы деньги попадают отдельно."""
+
+    driver = models.ForeignKey("drivers.Driver", on_delete=models.PROTECT, related_name="+")
+    trip = models.ForeignKey(
+        "forwarding.Trip", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.ForeignKey("core.HandbookValue", on_delete=models.PROTECT, related_name="+")
+    given_on = models.DateField()
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-given_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="driveradvance_amount_gt_0")
         ]
