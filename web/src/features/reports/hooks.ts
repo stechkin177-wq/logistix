@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getDriverReportForm, getReport, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { ReportField, ReportStatus } from './types'
 
-export const useDriverReportForm = (trip: number) => useQuery({ queryKey: ['driver', 'trip-report', trip], queryFn: ({ signal }) => getDriverReportForm(trip, signal) })
+export const useDriverReportForm = (trip: number) => useQuery({ queryKey: ['driver', 'trip-report', trip], networkMode: 'offlineFirst', queryFn: ({ signal }) => getDriverReportForm(trip, signal) })
 export function useSaveDriverReport(trip: number, submit: boolean) {
   const qc = useQueryClient()
   return useMutation({
+    networkMode: 'always', // без связи не «пауза», а сразу ошибка сети: отчёт уходит в офлайн-очередь
     mutationFn: (body: ReportDraft) => (submit ? submitDriverReport(trip, body) : saveDriverReport(trip, body)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'trip-report', trip] }),
   })

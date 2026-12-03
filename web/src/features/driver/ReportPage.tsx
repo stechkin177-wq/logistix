@@ -14,7 +14,10 @@ import { Archive, ArchiveRestore, Camera, Eye } from '../../shared/ui/icons'
 import { PhotoDialog } from '../ocr/ImageViewer'
 import { shrinkImage } from '../ocr/image'
 import type { OcrDocument } from '../ocr/types'
+import { useSession } from '../../shared/auth/useSession'
 import { getDriverReportImage } from './api'
+import { useOffline } from './offline/context'
+import { enqueuePhoto, isOffline } from './offline/queue'
 import { useArchiveReport, useDriverReportTypes, useDriverReports, useDriverTrips, useSendReport } from './hooks'
 
 function ReportCard({ doc, archived }: { doc: OcrDocument; archived: boolean }) {
@@ -51,6 +54,9 @@ export function ReportPage() {
   const { t } = useTranslation()
   const gallery = useRef<HTMLInputElement>(null)
   const send = useSendReport()
+  const { session } = useSession()
+  const offline = useOffline()
+  const [queued, setQueued] = useState(false)
   const types = useDriverReportTypes()
   const [tab, setTab] = useState<'send' | 'archive'>('send')
   const reports = useDriverReports(tab === 'archive')
@@ -67,11 +73,18 @@ export function ReportPage() {
   const onFile = async (file: File | undefined) => {
     if (!file || effectiveType === '') return
     setError(undefined)
+    setQueued(false)
+    let shrunk: { blob: Blob; name: string } | undefined
     try {
-      const { blob, name } = await shrinkImage(file)
-      await send.mutateAsync({ file: blob, name, docType: effectiveType, trip: effectiveTrip !== '' ? Number(effectiveTrip) : null })
+      shrunk = await shrinkImage(file)
+      await send.mutateAsync({ file: shrunk.blob, name: shrunk.name, docType: effectiveType, trip: effectiveTrip !== '' ? Number(effectiveTrip) : null })
     } catch (e) {
-      setError(e instanceof Error && e.message === 'image_too_large' ? t('ocr.tooLarge') : errorMessage(e, t))
+      if (shrunk && isOffline(e) && session) {
+        // нет связи: фото сжато и сохранено на телефоне, уйдёт само
+        await enqueuePhoto(session.user.id, shrunk.blob, shrunk.name, effectiveType, effectiveTrip !== '' ? Number(effectiveTrip) : null)
+        await offline.refresh()
+        setQueued(true)
+      } else setError(e instanceof Error && e.message === 'image_too_large' ? t('ocr.tooLarge') : errorMessage(e, t))
     } finally {
       if (gallery.current) gallery.current.value = ''
     }
@@ -89,6 +102,7 @@ export function ReportPage() {
             {send.isPending ? t('driver.report.reading') : t('driver.report.take')}
           </Button>
           <p className="text-xs text-muted">{handler === 'sheet' ? t('driver.report.sheetHint') : t('driver.report.hint')}</p>
+          {queued ? <Banner kind="info">{t('driver.offline.photoQueued')}</Banner> : null}
           {error ? <Banner kind="error">{error}</Banner> : null}
         </Card>
       ) : <p className="text-xs text-muted">{t('driver.report.archiveHint', { days: 180 })}</p>}

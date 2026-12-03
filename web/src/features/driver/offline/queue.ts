@@ -1,0 +1,68 @@
+import { ApiError } from '../../../shared/api/errors'
+import { getDriverReportForm, saveDriverReport, submitDriverReport } from '../../reports/api'
+import { sendDriverReport } from '../api'
+import type { ReportDraft } from '../../reports/api'
+import { allItems, deleteItem, newId, putItem, type QueueItem } from './store'
+
+export const isOffline = (error: unknown): boolean => error instanceof ApiError && (error.status === 0 || error.status >= 502)
+
+/** Отчёт по рейсу: в очереди хранится последнее состояние формы; новая правка заменяет прежнюю, «отправить» не теряется. */
+export async function enqueueReport(userId: number, tripId: number, tripNumber: string, draft: ReportDraft, submit: boolean): Promise<void> {
+  const prev = (await allItems(userId)).find((i) => i.kind === 'report' && i.tripId === tripId)
+  await putItem({
+    id: prev?.id ?? newId(), userId, createdAt: prev?.createdAt ?? Date.now(), attempts: 0,
+    kind: 'report', tripId, tripNumber, draft, submit: submit || (prev?.kind === 'report' && prev.submit),
+  })
+}
+
+export async function enqueuePhoto(userId: number, blob: Blob, name: string, docType: string, tripId: number | null): Promise<void> {
+  await putItem({ id: newId(), userId, createdAt: Date.now(), attempts: 0, kind: 'photo', tripId, docType, name, blob })
+}
+
+export const queuedReport = async (userId: number, tripId: number) =>
+  (await allItems(userId)).find((i): i is Extract<QueueItem, { kind: 'report' }> => i.kind === 'report' && i.tripId === tripId)
+
+async function sendOne(item: QueueItem): Promise<void> {
+  if (item.kind === 'photo') {
+    // id элемента служит меткой отправки: если ответ потерялся, повтор не создаст второй документ
+    await sendDriverReport(item.blob, item.name, item.docType, item.tripId, item.id)
+    return
+  }
+  try {
+    if (item.submit) await submitDriverReport(item.tripId, item.draft)
+    else await saveDriverReport(item.tripId, item.draft)
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) throw error
+    // отчёт уже подан раньше (ответ потерялся) - повторять нечего
+    const state = await getDriverReportForm(item.tripId).then((d) => d.report.status).catch(() => null)
+    if (state === 'submitted' || state === 'accepted') return
+    throw error
+  }
+}
+
+export interface FlushResult { sent: number; failed: number; pending: number; offline: boolean }
+
+/** Отправляет очередь по порядку. Нет связи - останавливается, всё остаётся; отказ сервера помечает элемент ошибкой. */
+export async function flushQueue(userId: number): Promise<FlushResult> {
+  let sent = 0
+  let failed = 0
+  let offline = false
+  for (const item of await allItems(userId)) {
+    if (item.error) continue
+    try {
+      await sendOne(item)
+      await deleteItem(item.id)
+      sent += 1
+    } catch (error) {
+      if (isOffline(error) || (error instanceof ApiError && error.status >= 500)) { offline = true; await putItem({ ...item, attempts: item.attempts + 1 }); break }
+      failed += 1
+      await putItem({ ...item, attempts: item.attempts + 1, error: error instanceof ApiError ? error.detail || error.code : 'error' })
+    }
+  }
+  const pending = (await allItems(userId)).filter((i) => !i.error).length
+  return { sent, failed, pending, offline }
+}
+
+export const listQueue = allItems
+export const discardItem = deleteItem
+export const retryItem = async (item: QueueItem) => { await putItem({ ...item, error: undefined }) }

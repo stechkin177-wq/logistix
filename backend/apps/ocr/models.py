@@ -138,6 +138,8 @@ class ScannedDocument(TenantModel):
         "fleet.Vehicle", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )  # техника рейса на момент отправки (для группировки по машинам)
     route = models.CharField(max_length=255, blank=True)  # «откуда → куда» рейса на момент отправки
+    # метка отправки с телефона: повтор из офлайн-очереди не создаёт второй документ
+    client_id = models.CharField(max_length=40, blank=True, default="")
     archived_at = models.DateTimeField(null=True, blank=True)  # архив офиса
     driver_archived_at = models.DateTimeField(null=True, blank=True)  # архив водителя
     # результат сверки с фото: {"edits": {путь: значение}, "checked": [пути]}
@@ -156,6 +158,11 @@ class ScannedDocument(TenantModel):
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["company", "-created_at"], name="scandoc_company_time_idx")]
         constraints = [
+            models.UniqueConstraint(
+                fields=["company", "uploaded_by", "client_id"],
+                condition=~Q(client_id=""),
+                name="scandoc_client_id_uniq",
+            ),
             models.CheckConstraint(
                 condition=Q(source__in=["office", "driver_app"]), name="scandoc_source_valid"
             ),

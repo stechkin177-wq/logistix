@@ -350,6 +350,12 @@ class ReportListView(APIView):
 
     def post(self, request):
         driver = current_driver(request)
+        client_id = str(request.data.get("client_id") or "")[:40]
+        if client_id:  # повтор из офлайн-очереди: документ уже принят
+            seen = _own_reports(driver).filter(client_id=client_id).first()
+            if seen is not None:
+                context = {"type_names": ocr_services.doc_type_names()}
+                return Response(DocumentSerializer(seen, context=context).data, status=200)
         upload = request.FILES.get("file")
         if upload is None:
             raise serializers.ValidationError({"file": "Выберите файл"})
@@ -376,6 +382,8 @@ class ReportListView(APIView):
             driver=driver, trip=trip, source=ScannedDocument.DRIVER_APP,
             vehicle=trip.vehicle if trip else None, route=_route_of(trip),
         )  # fmt: skip
+        if client_id:
+            ScannedDocument.objects.filter(pk=doc.pk).update(client_id=client_id)
         doc = _own_reports(driver).get(pk=doc.pk)
         context = {"type_names": ocr_services.doc_type_names()}
         return Response(DocumentSerializer(doc, context=context).data, status=201)

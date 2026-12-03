@@ -15,10 +15,11 @@ export const listDriverReportTypes = (signal?: AbortSignal) =>
   api.get<{ results: { code: string; name: string; handler: string }[] }>('/driver/report-types/', undefined, { signal })
 export const archiveDriverReport = (id: number, archived: boolean) => api.post<OcrDocument>(`/driver/reports/${String(id)}/archive/`, { archived })
 export const getDriverReportImage = async (id: number) => (await api.download(`/driver/reports/${String(id)}/image/`)).blob
-export const sendDriverReport = (file: Blob, name: string, docType: OcrDocType, trip: number | null) => {
+export const sendDriverReport = (file: Blob, name: string, docType: OcrDocType, trip: number | null, clientId?: string) => {
   const form = new FormData()
   form.append('file', file, name)
   form.append('doc_type', docType)
   if (trip !== null) form.append('trip', String(trip))
+  if (clientId) form.append('client_id', clientId)
   return api.upload<OcrDocument>('/driver/reports/', form)
 }

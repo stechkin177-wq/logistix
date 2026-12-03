@@ -456,3 +456,17 @@ def test_odometer_not_required_when_company_turns_it_off(make_company):
     url2 = f"{TRIPS}{second['id']}/action/"
     drv_api.post(url2, {"action": "start"}, format="json")
     assert drv_api.post(url2, {"action": "complete"}, format="json").status_code == 400
+
+
+def test_offline_queue_retry_does_not_duplicate_document(make_company, fake_ocr):
+    """Повтор отправки из офлайн-очереди с тем же client_id возвращает уже принятый документ."""
+    company, api, driver, drv_api = report_company(make_company)
+    first = send(drv_api, client_id="c1-uuid")
+    assert first.status_code == 201
+    again = send(drv_api, client_id="c1-uuid")
+    assert again.status_code == 200 and again.json()["id"] == first.json()["id"]
+    assert len(drv_api.get(REPORTS).json()["results"]) == 1
+    # другой клиентский номер - новый документ; чужой водитель с тем же номером не видит чужой
+    assert send(drv_api, client_id="c2-uuid").status_code == 201
+    other, other_api = driver_with_login(company, "Петров", "+77002223344")
+    assert send(other_api, client_id="c1-uuid").status_code == 201

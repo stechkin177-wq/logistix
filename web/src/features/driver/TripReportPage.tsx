@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
+import { useSession } from '../../shared/auth/useSession'
 import { errorMessage } from '../../shared/api/errors'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
@@ -10,6 +12,8 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { ArrowLeft, Plus, Trash2 } from '../../shared/ui/icons'
+import { useOffline } from './offline/context'
+import { enqueueReport, isOffline, queuedReport } from './offline/queue'
 import { useDriverReportForm, useSaveDriverReport } from '../reports/hooks'
 import { ReportView, StatusBadge } from '../reports/ReportView'
 import type { DriverReportData, ReportField, ReportLine, ReportValues } from '../reports/types'
@@ -56,12 +60,18 @@ function LineEditor({ line, data, onChange, onRemove }: { line: ReportLine; data
   )
 }
 
-function Editor({ tripId, data }: { tripId: number; data: DriverReportData }) {
+function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportData; queued?: { draft: { values: ReportValues; lines: ReportLine[] }; submit: boolean } }) {
   const { t } = useTranslation()
+  const { session } = useSession()
+  const offline = useOffline()
   const report = data.report
-  const [values, setValues] = useState<ReportValues>(report.values ?? {})
-  const [lines, setLines] = useState<ReportLine[]>(report.lines ?? [])
+  // сохранённое на телефоне новее серверного: оно и показывается
+  const [values, setValues] = useState<ReportValues>(queued?.draft.values ?? report.values ?? {})
+  const [lines, setLines] = useState<ReportLine[]>(queued?.draft.lines ?? report.lines ?? [])
   const [saved, setSaved] = useState(false)
+  const mine = offline.items.find((i) => i.kind === 'report' && i.tripId === tripId && !i.error)
+  const waiting = mine !== undefined
+  const submitQueued = mine?.kind === 'report' && mine.submit
   const save = useSaveDriverReport(tripId, false)
   const submit = useSaveDriverReport(tripId, true)
   const busy = save.isPending || submit.isPending
@@ -71,11 +81,25 @@ function Editor({ tripId, data }: { tripId: number; data: DriverReportData }) {
   }
   const missing = data.fields.some((f) => f.required && (values[f.code] === undefined || values[f.code] === ''))
   const body = { values, lines }
-  const error = save.isError ? save.error : submit.isError ? submit.error : null
+  const rawError = save.isError ? save.error : submit.isError ? submit.error : null
+  const error = rawError && !isOffline(rawError) ? rawError : null
+  // нет связи: состояние формы сохраняется на телефоне, очередь отправит его сама
+  const run = (send: boolean) => {
+    setSaved(false)
+    const mutation = send ? submit : save
+    mutation.mutate(body, {
+      onSuccess: () => { setSaved(!send) },
+      onError: (e) => {
+        if (!isOffline(e) || !session) return
+        void enqueueReport(session.user.id, tripId, report.trip_number, body, send).then(() => offline.refresh())
+      },
+    })
+  }
   return (
     <div className="space-y-3">
       {report.status === 'rejected' && report.review_note ? <Banner kind="error">{t('reports.driver.returned', { note: report.review_note })}</Banner> : null}
       {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
+      {waiting ? <Banner kind="info">{t(submitQueued ? 'reports.driver.queuedSubmit' : 'reports.driver.queuedDraft')}</Banner> : null}
       {saved && !error ? <Banner kind="info">{t('reports.driver.saved')}</Banner> : null}
       <div className="grid gap-2">
         {data.fields.map((f) => <FieldInput key={f.code} field={f} value={values[f.code]} onChange={(v) => { setValues({ ...values, [f.code]: v }) }} />)}
@@ -91,8 +115,8 @@ function Editor({ tripId, data }: { tripId: number; data: DriverReportData }) {
         </div>
       </section>
       <div className="grid gap-2">
-        <Button disabled={busy} onClick={() => { setSaved(false); save.mutate(body, { onSuccess: () => { setSaved(true) } }) }}>{save.isPending ? t('common.saving') : t('reports.driver.saveDraft')}</Button>
-        <Button variant="primary" className="h-14! text-base!" disabled={busy || missing} onClick={() => { setSaved(false); submit.mutate(body) }}>{submit.isPending ? t('common.saving') : t('reports.driver.submit')}</Button>
+        <Button disabled={busy || submitQueued} onClick={() => { run(false) }}>{save.isPending ? t('common.saving') : t('reports.driver.saveDraft')}</Button>
+        <Button variant="primary" className="h-14! text-base!" disabled={busy || missing || submitQueued} onClick={() => { run(true) }}>{submit.isPending ? t('common.saving') : t('reports.driver.submit')}</Button>
         {missing ? <p className="text-xs text-muted">{t('reports.driver.requiredHint')}</p> : null}
       </div>
     </div>
@@ -104,10 +128,13 @@ export function TripReportPage() {
   const { t } = useTranslation()
   const tripId = Number(useParams().id)
   const query = useDriverReportForm(tripId)
+  const { session } = useSession()
+  const userId = session?.user.id ?? 0
+  const local = useQuery({ queryKey: ['driver', 'queued-report', userId, tripId], queryFn: () => queuedReport(userId, tripId), gcTime: 0, staleTime: 0 })
   return (
     <div className="space-y-3">
       <Link to={`/driver/trips/${String(tripId)}`} className="inline-flex items-center gap-1 text-sm text-brand-700 dark:text-brand-300"><ArrowLeft className="size-4" aria-hidden="true" />{t('reports.driver.back')}</Link>
-      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : (
+      {query.isPending || local.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : (
         <>
           <div className="flex items-start justify-between gap-2">
             <h1 className="text-lg font-semibold">{t('reports.driver.title', { number: query.data.report.trip_number })}</h1>
@@ -120,7 +147,7 @@ export function TripReportPage() {
                 <ReportView report={query.data.report} />
               </>
             )
-            : <Editor tripId={tripId} data={query.data} />}
+            : <Editor tripId={tripId} data={query.data} queued={local.data} />}
         </>
       )}
     </div>

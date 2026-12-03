@@ -5,6 +5,8 @@ import { NotificationBell } from '../notifications/NotificationBell'
 import { Toaster } from '../../shared/ui/Toaster'
 import { Camera, ChartColumn, Route, UserRound, Wallet, Wrench } from '../../shared/ui/icons'
 import { usePocket } from '../pocket/usePocket'
+import { OfflineBanner } from './offline/OfflineBanner'
+import { OfflineProvider } from './offline/OfflineProvider'
 import { useDriverPwa } from './pwa'
 
 const TABS = [
@@ -25,11 +27,13 @@ export function DriverLayout() {
   const pocket = usePocket()
   const modules: Modules = { ocr: Boolean(session?.modules.includes('ocr')), pocket: pocket.pocket, vehicle: pocket.vehicle }
   return (
+    <OfflineProvider>
     <div className="fixed inset-0 flex flex-col overscroll-none bg-canvas text-ink">
       <header className="flex h-12 shrink-0 items-center border-b border-line bg-surface px-4 pt-[env(safe-area-inset-top)]">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">{session?.company.name ?? 'Logistix'}</span>
         <NotificationBell />
       </header>
+      <OfflineBanner />
       <main className="min-h-0 flex-1 overflow-y-auto p-3">
         <Outlet />
       </main>
@@ -48,5 +52,6 @@ export function DriverLayout() {
       </nav>
       <Toaster />
     </div>
+    </OfflineProvider>
   )
 }
