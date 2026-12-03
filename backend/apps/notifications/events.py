@@ -61,6 +61,10 @@ EVENTS: dict[str, Event] = {
             title="Поломка: {plate}", body="{driver}: {text}",
         ),
         Event(
+            "fleet.defect", "Осмотр: водитель отметил неисправность", OFFICE, "fleet.update",
+            title="Осмотр {plate}: {count} неисправн.", body="{driver}: {items}",
+        ),
+        Event(
             "fleet.low_stock", "Запчасть заканчивается на складе", OFFICE, "fleet.update",
             title="Мало на складе: {part}", body="Остаток {stock} {unit}, минимум {min_stock}",
         ),

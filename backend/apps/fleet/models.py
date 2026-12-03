@@ -247,6 +247,8 @@ class FleetSettings(TenantModel):
 
     # допустимое расхождение официального пробега и GPS, км; больше - предупреждение
     gps_mismatch_km = models.PositiveIntegerField(default=100)
+    # критичная неисправность из осмотра не даёт водителю выехать, пока заявка на ремонт не закрыта
+    block_on_critical = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -486,3 +488,80 @@ class StockMovement(TenantModel):
             ),
             models.CheckConstraint(condition=~Q(quantity=0), name="stockmovement_qty_not_zero"),
         ]
+
+
+class InspectionItem(TenantModel):
+    """Пункт чек-листа осмотра: настраивается компанией по виду техники (пусто - для всех)."""
+
+    title = models.CharField(max_length=255)
+    vehicle_kind = models.CharField(max_length=16, blank=True, default="")
+    is_critical = models.BooleanField(default=False)
+    order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "title", "vehicle_kind"], name="inspectionitem_uniq"
+            ),
+        ]
+
+
+class Inspection(TenantModel):
+    """Осмотр техники водителем: перед рейсом или после него."""
+
+    PRE = "pre"
+    POST = "post"
+    KINDS = [(PRE, "Перед рейсом"), (POST, "После рейса")]
+    OK = "ok"
+    DEFECTS = "defects"
+    STATUSES = [(OK, "Без замечаний"), (DEFECTS, "Есть неисправности")]
+
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="inspections")
+    driver = models.ForeignKey(
+        "drivers.Driver", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    trip = models.ForeignKey(
+        "forwarding.Trip", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    kind = models.CharField(max_length=8, choices=KINDS, default=PRE)
+    status = models.CharField(max_length=8, choices=STATUSES, default=OK)
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    lon = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    client_id = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(kind__in=["pre", "post"]), name="inspection_kind_valid"
+            ),
+            models.UniqueConstraint(
+                fields=["company", "driver", "client_id"],
+                condition=~models.Q(client_id=""),
+                name="inspection_client_id_uniq",
+            ),
+        ]
+
+
+class InspectionResult(TenantModel):
+    """Результат по пункту: название и критичность копируются, чтобы история не менялась."""
+
+    inspection = models.ForeignKey(Inspection, on_delete=models.CASCADE, related_name="results")
+    item = models.ForeignKey(
+        InspectionItem, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    title = models.CharField(max_length=255)
+    is_critical = models.BooleanField(default=False)
+    ok = models.BooleanField(default=True)
+    comment = models.CharField(max_length=500, blank=True)
+    repair = models.ForeignKey(
+        ServiceRecord, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["id"]

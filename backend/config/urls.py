@@ -89,6 +89,7 @@ from apps.finance.api.payments import PaymentViewSet
 from apps.finance.api.rates import RateViewSet
 from apps.finance.api.reports import CarrierDebtsView, ClientDebtsView, SummaryView
 from apps.finance.api.trips import TripExpenseLinesView
+from apps.fleet import api_inspections as insp_api
 from apps.fleet import api_maintenance as maint_api
 from apps.fleet.api import (
     FleetSettingsView,
@@ -237,6 +238,10 @@ urlpatterns = [
     path("api/maintenance/parts/", maint_api.PartsView.as_view()),
     path("api/maintenance/parts/<int:pk>/", maint_api.PartDetailView.as_view()),
     path("api/maintenance/parts/<int:pk>/movements/", maint_api.PartMovementsView.as_view()),
+    path("api/inspections/", insp_api.InspectionListView.as_view()),
+    path("api/inspections/checklist/", insp_api.ChecklistView.as_view()),
+    path("api/inspections/<int:pk>/", insp_api.InspectionDetailView.as_view()),
+    path("api/driver/inspection/", insp_api.DriverInspectionView.as_view()),
     path("api/driver/breakdown/", maint_api.BreakdownView.as_view()),
     path("api/trip-costs/", money_api.TripCostsView.as_view()),
     path("api/payroll/", money_api.PayrollView.as_view()),

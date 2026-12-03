@@ -250,6 +250,13 @@ class TripActionView(APIView):
         code, allowed = ACTIONS[action]
         if trip.status.code not in allowed:
             raise serializers.ValidationError({"action": "Это действие сейчас недоступно"})
+        if action == "start" and _fleet_on(trip):
+            from apps.fleet import inspections
+
+            if inspections.start_blocked(trip.vehicle) or inspections.start_blocked(trip.trailer):
+                raise serializers.ValidationError(
+                    {"action": "Критичная неисправность по технике: выезд запрещён до ремонта"}
+                )
         if action == "unloading" and ("vehicle_km" in data or "engine_hours" in data):
             raise serializers.ValidationError(
                 {"vehicle_km": "Пробег вносится при завершении, моточасы - при выезде и завершении"}
