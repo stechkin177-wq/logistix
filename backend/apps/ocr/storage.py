@@ -56,8 +56,10 @@ def _call(
         raise StorageError(f"Хранилище недоступно: {type(exc).__name__}") from None
 
 
-def new_key(company_id: int, content_type: str) -> str:
-    return f"{company_id}/{uuid.uuid4().hex}.{EXT.get(content_type, 'bin')}"
+def new_key(company_id: int, content_type: str, prefix: str = "") -> str:
+    """Ключ [prefix/]<компания>/<uuid>.<расширение>; prefix разделяет разделы (fleet и т.д.)."""
+    head = f"{prefix}/" if prefix else ""
+    return f"{head}{company_id}/{uuid.uuid4().hex}.{EXT.get(content_type, 'bin')}"
 
 
 def put(key: str, data: bytes, content_type: str) -> None:

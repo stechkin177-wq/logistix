@@ -223,7 +223,14 @@ class FleetSettingsView(APIView):
         return [ModuleRequired("fleet")(), permission_required(code)()]
 
     def get(self, request):
-        return Response({"gps_mismatch_km": services.fleet_settings().gps_mismatch_km})
+        from apps.ocr import storage
+
+        return Response(
+            {
+                "gps_mismatch_km": services.fleet_settings().gps_mismatch_km,
+                "photo_storage": "external" if storage.configured() else "database",
+            }
+        )
 
     def patch(self, request):
         value = request.data.get("gps_mismatch_km") if hasattr(request.data, "get") else None

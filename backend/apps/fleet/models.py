@@ -565,3 +565,40 @@ class InspectionResult(TenantModel):
 
     class Meta:
         ordering = ["id"]
+
+
+class Photo(TenantModel):
+    """Фото к осмотру (дефект, одометр) или к ремонту (акт, детали). Байты лежат во внешнем
+    хранилище (file_key) либо, если оно не настроено, в PhotoBlob - отдельно от записи."""
+
+    inspection = models.ForeignKey(
+        Inspection, null=True, blank=True, on_delete=models.CASCADE, related_name="photos"
+    )
+    repair = models.ForeignKey(
+        ServiceRecord, null=True, blank=True, on_delete=models.CASCADE, related_name="photos"
+    )
+    content_type = models.CharField(max_length=32)
+    size = models.PositiveIntegerField(default=0)
+    original_name = models.CharField(max_length=255, blank=True)
+    file_key = models.CharField(max_length=255, blank=True, default="")
+    uploaded_by = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(inspection__isnull=False, repair__isnull=True)
+                    | Q(inspection__isnull=True, repair__isnull=False)
+                ),
+                name="photo_one_target",
+            ),
+        ]
+
+
+class PhotoBlob(TenantModel):
+    photo = models.OneToOneField(Photo, on_delete=models.CASCADE, related_name="blob")
+    data = models.BinaryField()

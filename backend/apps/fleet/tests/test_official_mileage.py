@@ -168,7 +168,10 @@ def test_gps_check_is_independent_setting_of_vehicle(co):
 
 def test_fleet_settings_validation_and_rights(co):
     company, _, api = co
-    assert api.get("/api/fleet/settings/").json() == {"gps_mismatch_km": 100}
+    assert api.get("/api/fleet/settings/").json() == {
+        "gps_mismatch_km": 100,
+        "photo_storage": "database",
+    }
     for bad in (-1, "x", True, 10**7, None):
         r = api.patch("/api/fleet/settings/", {"gps_mismatch_km": bad}, format="json")
         assert r.status_code == 400, bad

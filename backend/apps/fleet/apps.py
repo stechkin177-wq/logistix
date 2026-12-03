@@ -33,3 +33,11 @@ class FleetConfig(AppConfig):
         post_delete.connect(
             _sync, sender=ServiceRecord, dispatch_uid="fleet_repair_vehicle_status_del"
         )
+
+        from .models import Photo
+        from .photos import forget_file
+
+        def _forget(sender, instance, **kwargs):
+            forget_file(instance)
+
+        post_delete.connect(_forget, sender=Photo, dispatch_uid="fleet_photo_forget_file")

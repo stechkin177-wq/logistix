@@ -13,7 +13,7 @@ from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 
 from . import maintenance as m
-from . import services
+from . import photos, services
 from .models import MaintenanceRule, Part, ServiceRecord, StockMovement, Supplier, Vehicle
 
 
@@ -296,6 +296,7 @@ class RepairDetailView(Base):
         return Response(
             {
                 **repair_json(r),
+                "photos": [photos.photo_json(p) for p in r.photos.all()],
                 "parts": [
                     {
                         "id": x.pk,

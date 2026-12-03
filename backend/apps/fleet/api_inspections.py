@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from apps.billing.permissions import ModuleRequired
 
-from . import inspections, services
+from . import inspections, photos, services
 from .api_maintenance import Base
 from .models import Inspection, InspectionItem, Vehicle
 
@@ -35,6 +35,7 @@ def inspection_json(i: Inspection, *, detail=False) -> dict:
         out["results"] = [result_json(r) for r in i.results.all()]
         out["lat"] = str(i.lat) if i.lat is not None else None
         out["lon"] = str(i.lon) if i.lon is not None else None
+        out["photos"] = [photos.photo_json(p) for p in i.photos.all()]
     return out
 
 
@@ -57,7 +58,7 @@ class InspectionDetailView(Base):
     def get(self, request, pk):
         i = get_object_or_404(
             Inspection.objects.select_related("vehicle", "driver", "trip").prefetch_related(
-                "results__repair"
+                "results__repair", "photos"
             ),
             pk=pk,
         )
