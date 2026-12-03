@@ -41,3 +41,23 @@ export interface Part { id: number; name: string; sku: string; unit: string; min
 export interface PartPayload { name: string; sku?: string; unit?: string; min_stock?: string; supplier?: number | null }
 export interface Movement { id: number; kind: 'receipt' | 'writeoff' | 'inventory'; quantity: string; moved_on: string; plate: string; service: number | null; note: string }
 export interface MovementPayload { kind: Movement['kind']; quantity: string; vehicle?: number | null; note?: string }
+
+export interface InspectionItemDef { id: number | null; title: string; vehicle_kind: string; is_critical: boolean; is_active: boolean }
+export interface Checklist { items: InspectionItemDef[]; block_on_critical: boolean; vehicle_kinds: { code: string; name: string }[] }
+export interface InspectionRow {
+  id: number; vehicle: number; plate: string; kind: 'pre' | 'post'; status: 'ok' | 'defects'; driver_name: string; trip_number: string
+  odometer_km: number | null; created_at: string; note: string; defects: number; critical: boolean
+  results?: { id: number; title: string; is_critical: boolean; ok: boolean; comment: string; repair: number | null; repair_status: string }[]
+}
+export interface InspectionForm {
+  vehicle: { id: number; plate: string; kind: string }
+  vehicles: { id: number; plate: string; kind: string }[]
+  items: { id: number; title: string; is_critical: boolean }[]
+  last: { created_at: string; status: 'ok' | 'defects' } | null
+  blocking: string[]
+  block_enabled: boolean
+}
+export interface InspectionPayload {
+  trip: number; vehicle: number; kind: 'pre' | 'post'; odometer_km?: number | null; lat?: number | null; lon?: number | null
+  note?: string; client_id: string; results: { item: number; ok: boolean; comment: string }[]
+}

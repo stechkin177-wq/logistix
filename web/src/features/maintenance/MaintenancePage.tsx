@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Tabs } from '../../shared/ui/Tabs'
 import { Wrench } from '../../shared/ui/icons'
+import { ChecklistTab, InspectionsTab } from './InspectionTabs'
 import { OverviewTab, RepairsTab, RulesTab } from './Tabs1'
 import { StockTab, SuppliersTab } from './Tabs2'
 
@@ -10,7 +11,7 @@ import { StockTab, SuppliersTab } from './Tabs2'
 export function MaintenancePage() {
   const { t } = useTranslation()
   const [tab, setTab] = useState('overview')
-  const tabs = ['overview', 'rules', 'repairs', 'stock', 'suppliers'].map((key) => ({ key, label: t(`maintenance.tabs.${key}`) }))
+  const tabs = ['overview', 'rules', 'repairs', 'inspections', 'checklist', 'stock', 'suppliers'].map((key) => ({ key, label: t(`maintenance.tabs.${key}`) }))
   return (
     <div className="space-y-3">
       <PageHeader icon={Wrench} title={t('maintenance.title')} />
@@ -18,6 +19,8 @@ export function MaintenancePage() {
       {tab === 'overview' ? <OverviewTab goTo={setTab} /> : null}
       {tab === 'rules' ? <RulesTab /> : null}
       {tab === 'repairs' ? <RepairsTab /> : null}
+      {tab === 'inspections' ? <InspectionsTab /> : null}
+      {tab === 'checklist' ? <ChecklistTab /> : null}
       {tab === 'stock' ? <StockTab /> : null}
       {tab === 'suppliers' ? <SuppliersTab /> : null}
     </div>

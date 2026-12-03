@@ -10,7 +10,7 @@ import { Button } from '../../shared/ui/Button'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
-import { ArrowLeft, ClipboardList, Phone } from '../../shared/ui/icons'
+import { ArrowLeft, ClipboardCheck, ClipboardList, Phone } from '../../shared/ui/icons'
 import { useDriverTrip, useTripAction } from './hooks'
 import type { DriverAction, DriverTripDetail } from './types'
 
@@ -104,6 +104,7 @@ export function TripPage() {
       </div>
       <ActionBar trip={trip} />
       <Link to={`/driver/trips/${String(trip.id)}/report`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardList className="size-4" aria-hidden="true" />{t('reports.driver.open')}</Link>
+      {trip.vehicle_plate ? <Link to={`/driver/trips/${String(trip.id)}/inspection`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardCheck className="size-4" aria-hidden="true" />{t('maintenance.inspection.open')}</Link> : null}
       {trip.vehicle_plate ? <BreakdownButton trip={trip.id} /> : null}
       <section aria-label={t('driver.route')}>
         <h2 className="mb-2 text-sm font-semibold">{t('driver.route')}</h2>

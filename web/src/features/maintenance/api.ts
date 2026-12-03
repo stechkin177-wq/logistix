@@ -21,3 +21,11 @@ export const getMovements = (id: number, signal?: AbortSignal) => api.get<{ resu
 export const addMovement = (id: number, body: MovementPayload) => api.post<{ id: number; stock: string }>(`${B}/parts/${String(id)}/movements/`, body)
 
 export const reportBreakdown = (text: string, trip?: number) => api.post<{ id: number; plate: string }>('/driver/breakdown/', { text, trip })
+
+import type { Checklist, InspectionForm, InspectionPayload, InspectionRow } from './types'
+export const getInspections = (status: string, signal?: AbortSignal) => api.get<{ results: InspectionRow[] }>('/inspections/', status ? { status } : undefined, { signal })
+export const getInspection = (id: number, signal?: AbortSignal) => api.get<InspectionRow>(`/inspections/${String(id)}/`, undefined, { signal })
+export const getChecklist = (signal?: AbortSignal) => api.get<Checklist>('/inspections/checklist/', undefined, { signal })
+export const saveChecklist = (body: { items: Checklist['items']; block_on_critical: boolean }) => api.put<Checklist>('/inspections/checklist/', body)
+export const getInspectionForm = (trip: number, vehicle: number | null, signal?: AbortSignal) => api.get<InspectionForm>('/driver/inspection/', { trip, vehicle: vehicle ?? undefined }, { signal })
+export const sendInspection = (body: InspectionPayload) => api.post<InspectionRow>('/driver/inspection/', body)

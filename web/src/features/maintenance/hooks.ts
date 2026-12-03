@@ -23,3 +23,15 @@ export const useSaveSupplier = () => useM(({ id, body }: { id: number | null; bo
 export const useSavePart = () => useM(({ id, body }: { id: number | null; body: PartPayload }) => savePart(id, body))
 export const useAddMovement = () => useM(({ id, body }: { id: number; body: MovementPayload }) => addMovement(id, body))
 export const useBreakdown = () => useMutation({ mutationFn: ({ text, trip }: { text: string; trip?: number }) => reportBreakdown(text, trip) })
+
+import { getChecklist, getInspection, getInspectionForm, getInspections, saveChecklist, sendInspection } from './api'
+import type { Checklist, InspectionPayload } from './types'
+export const useInspections = (status: string) => useQuery({ queryKey: [...KEY, 'inspections', status], queryFn: ({ signal }) => getInspections(status, signal) })
+export const useInspection = (id: number | null) => useQuery({ queryKey: [...KEY, 'inspection', id], queryFn: ({ signal }) => getInspection(id ?? 0, signal), enabled: id !== null })
+export const useChecklist = () => useQuery({ queryKey: [...KEY, 'checklist'], queryFn: ({ signal }) => getChecklist(signal) })
+export const useSaveChecklist = () => useM((body: { items: Checklist['items']; block_on_critical: boolean }) => saveChecklist(body))
+export const useInspectionForm = (trip: number, vehicle: number | null) => useQuery({ queryKey: ['driver', 'inspection', trip, vehicle], queryFn: ({ signal }) => getInspectionForm(trip, vehicle, signal) })
+export const useSendInspection = () => {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (body: InspectionPayload) => sendInspection(body), onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'inspection'] }) })
+}

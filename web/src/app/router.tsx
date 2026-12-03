@@ -41,6 +41,7 @@ import { TripReportPage as DriverTripReportPage } from '../features/driver/TripR
 import { TripPage as DriverTripPage } from '../features/driver/TripPage'
 import { TripsPage as DriverTripsPage } from '../features/driver/TripsPage'
 import { NotificationSettingsPage } from '../features/notifications/NotificationSettingsPage'
+import { InspectionPage as DriverInspectionPage } from '../features/maintenance/InspectionPage'
 import { MaintenancePage } from '../features/maintenance/MaintenancePage'
 import { ReportsPage } from '../features/reports/ReportsPage'
 import { OcrPage } from '../features/ocr/OcrPage'
@@ -194,6 +195,7 @@ export function createRoutes(): RouteObject[] {
                     { index: true, element: <DriverTripsPage /> },
                     { path: 'trips/:id', element: <DriverTripPage /> },
                     { path: 'trips/:id/report', element: <DriverTripReportPage /> },
+                    { path: 'trips/:id/inspection', element: <DriverInspectionPage /> },
                     { path: 'report', element: <DriverReportPage /> },
                     { path: 'new', element: <PocketNewTripPage /> },
                     { path: 'expenses', element: <PocketExpensesPage /> },
