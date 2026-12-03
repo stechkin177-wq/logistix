@@ -232,6 +232,10 @@ def record_event(vehicle: Vehicle, geofence: Geofence, event_type: str, at) -> b
         else:
             state.is_inside = inside
             state.save(update_fields=["is_inside", "updated_at"])
+    if inside:
+        from .arrivals import notify_arrivals
+
+        notify_arrivals(vehicle, geofence, at)  # справочно; статусы рейса GPS не меняет
     return True
 
 

@@ -44,6 +44,11 @@ EVENTS: dict[str, Event] = {
             title="Документ проверен: {doc_type}", body="{trip_line}",
         ),
         Event(
+            "trip.arrived_zone", "GPS: машина рейса въехала в зону остановки (справочно)", OFFICE,
+            "trips.update", title="Рейс {number}: машина в зоне «{zone}»",
+            body="{plate} · {stop_line}. Статус рейса не менялся, отметьте прибытие сами",
+        ),
+        Event(
             "board.still_free", "Доска: «Всё ещё свободен?» перед снятием публикации", DRIVER,
             title="Всё ещё свободны в {city}?",
             body="Публикация на доске скоро погаснет. Продлите её или снимите",

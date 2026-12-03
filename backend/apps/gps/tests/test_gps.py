@@ -616,3 +616,71 @@ def test_unit_track_validation_and_permissions(gco):
     assert api.get(url + "?date_from=2026-01-01&date_to=2026-11-01").status_code == 400
     assert api_with_role(company, "Диспетчер").get(url).status_code == 200
     assert api_with_role(company, "Бухгалтер").get(url).status_code == 403
+
+
+# --- «Прибыл на точку» по геозоне: справочное уведомление, статусы не меняются -----------------------
+
+
+def _arrival_setup(make_company):
+    from apps.forwarding.consignments.models import ConsignmentPoint
+    from apps.forwarding.tests.test_trips import make_cargos, new_trip
+
+    plan = Plan.objects.get(code="start")
+    Plan.objects.filter(code="start").update(
+        modules=[*{*plan.modules, "gps", "notifications", "logistics"}]
+    )
+    company, _, api = make_company("Arrive", modules=["logistics"])
+    set_company_modules(company, ["logistics", "fleet", "gps", "notifications"])
+    veh = vehicle(company, "100ABC01")
+    _, ids = make_cargos(company, 1)
+    trip = new_trip(api, ids, vehicle=veh.pk)
+    with tenant_context(company.id):
+        stop = ConsignmentPoint.objects.filter(consignment_id=ids[0]).order_by("seq").last()
+        stop.lat, stop.lng = "43.2400", "76.9000"
+        stop.save()
+        zone = Geofence.objects.create(name="Склад Алматы", lat="43.24", lon="76.90", radius_m=500)
+    return company, api, veh, trip, stop, zone
+
+
+def test_zone_entry_notifies_office_without_changing_status(make_company):
+    from apps.forwarding.models import Trip
+
+    company, api, veh, trip, stop, zone = _arrival_setup(make_company)
+    when = datetime(2026, 11, 1, 9, tzinfo=UTC)
+    with tenant_context(company.id):
+        before = Trip.objects.get(pk=trip["id"]).status_id
+        assert services.check_geofences(veh, 43.2401, 76.9001, when) == 1
+        stop.refresh_from_db()
+        assert stop.status == "planned" and stop.arrived_at is None  # GPS ничего не отмечает
+        assert Trip.objects.get(pk=trip["id"]).status_id == before
+    got = [
+        n
+        for n in api.get("/api/notifications/").json()["results"]
+        if n["event"] == "trip.arrived_zone"
+    ]
+    assert len(got) == 1 and "Склад Алматы" in got[0]["title"] and "100ABC01" in got[0]["body"]
+    # повторный въезд по той же остановке не спамит
+    with tenant_context(company.id):
+        services.check_geofences(veh, 40.0, 70.0, when.replace(hour=10))
+        services.check_geofences(veh, 43.2401, 76.9001, when.replace(hour=11))
+    again = [
+        n
+        for n in api.get("/api/notifications/").json()["results"]
+        if n["event"] == "trip.arrived_zone"
+    ]
+    assert len(again) == 1
+
+
+def test_zone_far_from_stop_or_other_vehicle_does_not_notify(make_company):
+    company, api, veh, trip, stop, zone = _arrival_setup(make_company)
+    other = vehicle(company, "200XYZ02")
+    with tenant_context(company.id):
+        far = Geofence.objects.create(name="Далеко", lat="51.1", lon="71.4", radius_m=500)
+        services.record_event(veh, far, "enter", datetime(2026, 11, 1, 9, tzinfo=UTC))
+        services.check_geofences(other, 43.2401, 76.9001, datetime(2026, 11, 1, 9, tzinfo=UTC))
+    got = [
+        n
+        for n in api.get("/api/notifications/").json()["results"]
+        if n["event"] == "trip.arrived_zone"
+    ]
+    assert got == []
