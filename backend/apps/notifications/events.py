@@ -57,6 +57,14 @@ EVENTS: dict[str, Event] = {
             title="Отчёт по рейсу {number}: {result}", body="{note}",
         ),
         Event(
+            "fleet.breakdown", "Водитель сообщил о поломке", OFFICE, "fleet.update",
+            title="Поломка: {plate}", body="{driver}: {text}",
+        ),
+        Event(
+            "fleet.low_stock", "Запчасть заканчивается на складе", OFFICE, "fleet.update",
+            title="Мало на складе: {part}", body="Остаток {stock} {unit}, минимум {min_stock}",
+        ),
+        Event(
             "board.still_free", "Доска: «Всё ещё свободен?» перед снятием публикации", DRIVER,
             title="Всё ещё свободны в {city}?",
             body="Публикация на доске скоро погаснет. Продлите её или снимите",

@@ -305,6 +305,21 @@ class ServiceRecord(TenantModel):
     expense = models.ForeignKey(
         "finance.Expense", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # раздел «Техобслуживание»: регламент, по которому выполнено ТО; категория и исполнитель ремонта
+    rule = models.ForeignKey(
+        "fleet.MaintenanceRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    repair_category = models.ForeignKey(
+        "core.HandbookValue", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Значение справочника repair_category",
+    )  # fmt: skip
+    supplier = models.ForeignKey(
+        "fleet.Supplier", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    warranty_until = models.DateField(null=True, blank=True)
+    reported_by = models.ForeignKey(
+        "drivers.Driver", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )  # водитель, сообщивший о поломке
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -369,4 +384,105 @@ class FuelFill(TenantModel):
                 condition=Q(fuel_type__in=["diesel", "petrol", "gas", "other"]),
                 name="fuel_type_valid",
             ),
+        ]
+
+
+class Supplier(TenantModel):
+    """СТО и поставщики запчастей."""
+
+    STO, PARTS, BOTH = "sto", "parts", "both"
+    KINDS = [(STO, "СТО"), (PARTS, "Поставщик запчастей"), (BOTH, "СТО и запчасти")]
+
+    name = models.CharField(max_length=255)
+    kind = models.CharField(max_length=8, choices=KINDS, default=STO)
+    phone = models.CharField(max_length=64, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="supplier_company_name_uniq"),
+            models.CheckConstraint(
+                condition=Q(kind__in=["sto", "parts", "both"]), name="supplier_kind_valid"
+            ),
+        ]
+
+
+class MaintenanceRule(TenantModel):
+    """Регламент ТО: «замена масла каждые 20 000 км или 12 месяцев». Для всей техники указанного
+    вида (пусто - любая) или для одной машины. Срок считается от последнего выполнения."""
+
+    title = models.CharField(max_length=255)
+    vehicle = models.ForeignKey(
+        Vehicle, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    vehicle_kind = models.CharField(
+        max_length=16, blank=True, help_text="Вид техники; пусто - любая"
+    )
+    interval_km = models.PositiveIntegerField(null=True, blank=True)
+    interval_days = models.PositiveIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["title", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(interval_km__isnull=False) | Q(interval_days__isnull=False),
+                name="rule_has_interval",
+            ),
+        ]
+
+
+class Part(TenantModel):
+    """Номенклатура склада запчастей. Остаток - сумма движений (StockMovement)."""
+
+    name = models.CharField(max_length=255)
+    sku = models.CharField(max_length=64, blank=True)
+    unit = models.CharField(max_length=16, default="шт")
+    min_stock = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    supplier = models.ForeignKey(
+        Supplier, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="part_company_name_uniq"),
+            models.CheckConstraint(condition=Q(min_stock__gte=0), name="part_min_stock_gte_0"),
+        ]
+
+
+class StockMovement(TenantModel):
+    """Движение запчасти: приход (+), списание (-), инвентаризация (корректировка)."""
+
+    RECEIPT, WRITEOFF, INVENTORY = "receipt", "writeoff", "inventory"
+    KINDS = [(RECEIPT, "Приход"), (WRITEOFF, "Списание"), (INVENTORY, "Инвентаризация")]
+
+    part = models.ForeignKey(Part, on_delete=models.CASCADE, related_name="movements")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    quantity = models.DecimalField(max_digits=12, decimal_places=2, help_text="Со знаком")
+    moved_on = models.DateField()
+    service = models.ForeignKey(
+        ServiceRecord, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    vehicle = models.ForeignKey(
+        Vehicle, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-moved_on", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=["receipt", "writeoff", "inventory"]),
+                name="stockmovement_kind_valid",
+            ),
+            models.CheckConstraint(condition=~Q(quantity=0), name="stockmovement_qty_not_zero"),
         ]

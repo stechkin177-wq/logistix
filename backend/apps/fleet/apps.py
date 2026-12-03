@@ -18,3 +18,18 @@ class FleetConfig(AppConfig):
         from .documents import FLEET_PROVIDER
 
         register_provider(FLEET_PROVIDER)  # документы техники - через общую систему documents
+
+        from django.db.models.signals import post_delete, post_save
+
+        from .models import ServiceRecord
+
+        def _sync(sender, instance, **kwargs):
+            if instance.kind == ServiceRecord.REPAIR and instance.vehicle_id:
+                from . import maintenance
+
+                maintenance.sync_vehicle_status(instance.vehicle)
+
+        post_save.connect(_sync, sender=ServiceRecord, dispatch_uid="fleet_repair_vehicle_status")
+        post_delete.connect(
+            _sync, sender=ServiceRecord, dispatch_uid="fleet_repair_vehicle_status_del"
+        )

@@ -1,0 +1,210 @@
+"""Техобслуживание: регламенты ТО, ремонты, склад запчастей, обзор по парку.
+
+Деньги здесь не хранятся: стоимость работ и запчастей - расход в финансах
+(ServiceRecord.expense).
+Официальный пробег не меняется: пробег записи ТО справочный."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.db.models import Sum
+from rest_framework.exceptions import ValidationError
+
+from . import services
+from .models import MaintenanceRule, Part, ServiceRecord, StockMovement, Vehicle
+
+DONE = ServiceRecord.DONE
+
+
+def applies(rule: MaintenanceRule, vehicle: Vehicle) -> bool:
+    if not rule.is_active:
+        return False
+    if rule.vehicle_id is not None:
+        return rule.vehicle_id == vehicle.pk
+    return not rule.vehicle_kind or rule.vehicle_kind == vehicle.kind
+
+
+def next_due(rule: MaintenanceRule, done_date: date | None, odometer_km: int | None):
+    nd = (
+        done_date + timedelta(days=rule.interval_days) if done_date and rule.interval_days else None
+    )
+    nk = odometer_km + rule.interval_km if odometer_km is not None and rule.interval_km else None
+    return nd, nk
+
+
+def rules_status(
+    days: int = 30, km_margin: int = 1000, vehicle_id: int | None = None
+) -> list[dict]:
+    """По каждой паре «машина - действующий регламент»: когда выполнено и когда следующее."""
+    today = services.company_today()
+    rules = list(MaintenanceRule.objects.filter(is_active=True).select_related("vehicle"))
+    vehicles = Vehicle.objects.exclude(status=Vehicle.INACTIVE).order_by("plate")
+    if vehicle_id:
+        vehicles = vehicles.filter(pk=vehicle_id)
+    out = []
+    for vehicle in vehicles:
+        current = services.latest_odometer(vehicle.pk)
+        for rule in rules:
+            if not applies(rule, vehicle):
+                continue
+            last = (
+                ServiceRecord.objects.filter(vehicle=vehicle, rule=rule, status=DONE)
+                .order_by("-done_date", "-id")
+                .first()
+            )
+            due_date = due_km = None
+            state = "never"
+            if last is not None:
+                due_date, due_km = next_due(rule, last.done_date, last.odometer_km)
+                state = services._state(due_date, due_km, current, today, days, km_margin) or "ok"
+            out.append(
+                {
+                    "rule_id": rule.pk,
+                    "title": rule.title,
+                    "vehicle": vehicle.pk,
+                    "plate": vehicle.plate,
+                    "state": state,
+                    "last_date": last.done_date if last else None,
+                    "last_km": last.odometer_km if last else None,
+                    "due_date": due_date,
+                    "due_km": due_km,
+                    "current_km": current,
+                }
+            )
+    order = {"overdue": 0, "due_soon": 1, "never": 2, "ok": 3}
+    out.sort(key=lambda r: (order[r["state"]], r["due_date"] or date.max, r["plate"]))
+    return out
+
+
+def complete_rule(
+    rule, vehicle, *, done_date, odometer_km=None, supplier=None, note=""
+) -> ServiceRecord:
+    if not applies(rule, vehicle):
+        raise ValidationError({"vehicle": "Регламент не относится к этой технике"})
+    if odometer_km is None:
+        odometer_km = services.latest_odometer(vehicle.pk)
+    nd, nk = next_due(rule, done_date, odometer_km)
+    return ServiceRecord.objects.create(
+        vehicle=vehicle,
+        kind=ServiceRecord.MAINTENANCE,
+        status=DONE,
+        title=rule.title,
+        done_date=done_date,
+        odometer_km=odometer_km,
+        description=note,
+        rule=rule,
+        supplier=supplier,
+        next_due_date=nd,
+        next_due_km=nk,
+    )
+
+
+def sync_vehicle_status(vehicle: Vehicle) -> None:
+    """Открытый ремонт «в работе» ставит технику «в ремонте»; без него она возвращается в работу."""
+    busy = ServiceRecord.objects.filter(
+        vehicle=vehicle, kind=ServiceRecord.REPAIR, status=ServiceRecord.IN_PROGRESS
+    ).exists()
+    if busy and vehicle.status == Vehicle.ACTIVE:
+        Vehicle.objects.filter(pk=vehicle.pk).update(status=Vehicle.REPAIR)
+    elif not busy and vehicle.status == Vehicle.REPAIR:
+        Vehicle.objects.filter(pk=vehicle.pk).update(status=Vehicle.ACTIVE)
+
+
+# --- склад ---
+
+
+def stock_of(part_id: int) -> Decimal:
+    total = StockMovement.objects.filter(part_id=part_id).aggregate(s=Sum("quantity"))["s"]
+    return total or Decimal(0)
+
+
+def parts_with_stock() -> list[tuple[Part, Decimal]]:
+    sums = dict(StockMovement.objects.values_list("part_id").annotate(s=Sum("quantity")))
+    return [(p, sums.get(p.pk) or Decimal(0)) for p in Part.objects.select_related("supplier")]
+
+
+def add_movement(
+    part, *, kind, quantity, moved_on, user, service=None, vehicle=None, note=""
+) -> StockMovement:
+    """receipt/writeoff: quantity > 0 (знак ставит сервис); inventory: фактический остаток."""
+    before = stock_of(part.pk)
+    if kind == StockMovement.INVENTORY:
+        delta = quantity - before
+        if delta == 0:
+            raise ValidationError({"quantity": "Остаток уже совпадает"})
+    elif quantity <= 0:
+        raise ValidationError({"quantity": "Количество должно быть больше нуля"})
+    elif kind == StockMovement.RECEIPT:
+        delta = quantity
+    elif kind == StockMovement.WRITEOFF:
+        if quantity > before:
+            raise ValidationError({"quantity": f"На складе только {before} {part.unit}"})
+        delta = -quantity
+    else:
+        raise ValidationError({"kind": "Неизвестный вид движения"})
+    move = StockMovement.objects.create(
+        part=part,
+        kind=kind,
+        quantity=delta,
+        moved_on=moved_on,
+        service=service,
+        vehicle=vehicle,
+        note=note[:255],
+        created_by=user,
+    )
+    after = before + delta
+    if delta < 0 and before > part.min_stock >= after:
+        _notify_low(part, after)
+    return move
+
+
+def _notify_low(part, stock) -> None:
+    from apps.notifications import services as ns
+
+    ns.notify(
+        "fleet.low_stock",
+        ns.office_users("fleet.update"),
+        {
+            "part": part.name,
+            "stock": str(stock),
+            "unit": part.unit,
+            "min_stock": str(part.min_stock),
+        },
+        link="/maintenance",
+    )
+
+
+# --- обзор ---
+
+
+def overview(days: int = 30, km_margin: int = 1000) -> dict:
+    rules = [r for r in rules_status(days, km_margin) if r["state"] in ("overdue", "due_soon")]
+    in_repair = list(Vehicle.objects.filter(status=Vehicle.REPAIR).values("id", "plate"))
+    open_repairs = ServiceRecord.objects.filter(
+        kind=ServiceRecord.REPAIR, status__in=[ServiceRecord.PLANNED, ServiceRecord.IN_PROGRESS]
+    )
+    low = [
+        {"id": p.pk, "name": p.name, "unit": p.unit, "stock": str(s), "min_stock": str(p.min_stock)}
+        for p, s in parts_with_stock()
+        if p.is_active and s <= p.min_stock and p.min_stock > 0
+    ]
+    return {
+        "rules": rules,
+        "in_repair": in_repair,
+        "low_stock": low,
+        "open_requests": open_repairs.filter(status=ServiceRecord.PLANNED).count(),
+        "open_repairs": open_repairs.filter(status=ServiceRecord.IN_PROGRESS).count(),
+        "warranty_soon": [
+            {
+                "id": r.pk,
+                "title": r.title,
+                "plate": r.vehicle.plate,
+                "warranty_until": r.warranty_until,
+            }
+            for r in ServiceRecord.objects.filter(
+                status=DONE,
+                warranty_until__gte=services.company_today(),
+                warranty_until__lte=services.company_today() + timedelta(days=days),
+            ).select_related("vehicle")
+        ],
+    }
