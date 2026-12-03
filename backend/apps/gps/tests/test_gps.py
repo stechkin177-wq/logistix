@@ -618,7 +618,7 @@ def test_unit_track_validation_and_permissions(gco):
     assert api_with_role(company, "Бухгалтер").get(url).status_code == 403
 
 
-# --- «Прибыл на точку» по геозоне: справочное уведомление, статусы не меняются -----------------------
+# --- «Прибыл на точку» по геозоне: справочное уведомление, статусы не меняются ---------
 
 
 def _arrival_setup(make_company):

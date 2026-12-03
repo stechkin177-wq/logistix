@@ -69,7 +69,7 @@ class PublishSerializer(serializers.Serializer):
         end = attrs.get("available_to")
         if end and end < attrs["available_from"]:
             raise serializers.ValidationError({"available_to": "Раньше даты начала"})
-        # дата клиента может отставать от пояса сервера на сутки: прошлым считаем только вчера и раньше
+        # дата клиента может отставать от пояса сервера на сутки: прошлым считаем вчера и раньше
         if (end or attrs["available_from"]) < timezone.localdate() - timedelta(days=1):
             raise serializers.ValidationError({"available_from": "Дата уже прошла"})
         return attrs

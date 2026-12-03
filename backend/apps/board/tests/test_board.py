@@ -316,7 +316,7 @@ def test_add_to_carriers_needs_contact_and_has_no_duplicates(carrier, forwarder)
     assert cclient.post(url).status_code == 404  # своё объявление
 
 
-# --- Д-2.4: уведомления автору ---------------------------------------------------------------------
+# --- Д-2.4: уведомления автору -------------------------------------------------------------
 
 
 @pytest.fixture

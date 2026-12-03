@@ -16,7 +16,6 @@ from apps.billing.api import (
     UsageView,
 )
 from apps.board import api as board_api
-from apps.reports import api as reports_api
 from apps.core.api import signup as signup_api
 from apps.core.api.auth import (
     LoginView,
@@ -128,6 +127,7 @@ from apps.ocr.api import DocTypeViewSet as OcrDocTypeViewSet
 from apps.ocr.api import DocumentViewSet as OcrDocumentViewSet
 from apps.ocr.api import SettingsTestView as OcrSettingsTestView
 from apps.ocr.api import SettingsView as OcrSettingsView
+from apps.reports import api as reports_api
 
 router = SimpleRouter()
 router.register("roles", RoleViewSet, basename="role")
