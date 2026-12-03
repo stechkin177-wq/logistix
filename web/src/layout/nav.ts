@@ -1,6 +1,6 @@
 import type { Session } from '../shared/api/types'
 import {
-  Bell, Blocks, BookOpen, Boxes, Building, Building2, CarFront, FileCog, FileStack, FileText, Hash, LayoutDashboard, Network,
+  Bell, Blocks, ClipboardList, BookOpen, Boxes, Building, Building2, CarFront, FileCog, FileStack, FileText, Hash, LayoutDashboard, Network,
   KeyRound, Mail, MapPin, Package, Palette, Radar, Route, ScanText, Settings, Tag, ShieldCheck, SlidersHorizontal, Trash2, Truck, UserRound, Users, Wallet,
   type LucideIcon,
 } from '../shared/ui/icons'
@@ -46,6 +46,7 @@ export const NAV: NavItem[] = [
   { key: 'vehicles', labelKey: 'nav.vehicles', path: '/vehicles', permission: 'fleet.view', module: 'fleet', icon: CarFront },
   { key: 'gps', labelKey: 'nav.gps', path: '/gps', permission: 'gps.view', module: 'gps', icon: MapPin },
   { key: 'ocr', labelKey: 'nav.ocr', path: '/ocr', permission: 'ocr.view', module: 'ocr', icon: ScanText },
+  { key: 'reports', labelKey: 'nav.reports', path: '/reports', permission: 'ocr.view', module: 'drivers', icon: ClipboardList },
   { key: 'drivers', labelKey: 'nav.drivers', path: '/drivers', permission: 'drivers.view', module: 'drivers', icon: UserRound },
   { key: 'finance', labelKey: 'nav.finance', path: '/finance', permission: 'finance.view', module: 'finance', icon: Wallet },
   { key: 'mail', labelKey: 'nav.mail', path: '/mail', permission: 'mail.view', icon: Mail },

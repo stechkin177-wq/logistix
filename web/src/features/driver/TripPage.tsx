@@ -9,7 +9,7 @@ import { Button } from '../../shared/ui/Button'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
-import { ArrowLeft, Phone } from '../../shared/ui/icons'
+import { ArrowLeft, ClipboardList, Phone } from '../../shared/ui/icons'
 import { useDriverTrip, useTripAction } from './hooks'
 import type { DriverAction, DriverTripDetail } from './types'
 
@@ -102,6 +102,7 @@ export function TripPage() {
         <p className="mt-1 text-sm text-muted">{[trip.vehicle_plate, trip.trailer_plate].filter(Boolean).join(' + ')}</p>
       </div>
       <ActionBar trip={trip} />
+      <Link to={`/driver/trips/${String(trip.id)}/report`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardList className="size-4" aria-hidden="true" />{t('reports.driver.open')}</Link>
       <section aria-label={t('driver.route')}>
         <h2 className="mb-2 text-sm font-semibold">{t('driver.route')}</h2>
         <ol className="space-y-2">

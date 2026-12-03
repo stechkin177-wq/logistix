@@ -37,9 +37,11 @@ import { DriverLayout } from '../features/driver/DriverLayout'
 import { DriverRedirect, RequireDriver } from '../features/driver/Gates'
 import { ProfilePage as DriverProfilePage } from '../features/driver/ProfilePage'
 import { ReportPage as DriverReportPage } from '../features/driver/ReportPage'
+import { TripReportPage as DriverTripReportPage } from '../features/driver/TripReportPage'
 import { TripPage as DriverTripPage } from '../features/driver/TripPage'
 import { TripsPage as DriverTripsPage } from '../features/driver/TripsPage'
 import { NotificationSettingsPage } from '../features/notifications/NotificationSettingsPage'
+import { ReportsPage } from '../features/reports/ReportsPage'
 import { OcrPage } from '../features/ocr/OcrPage'
 import { OcrSettingsPage } from '../features/ocr/OcrSettingsPage'
 import { MailPage } from '../features/mail/MailPage'
@@ -96,6 +98,7 @@ const PAGES: Record<string, () => ReactElement> = {
   '/gps': GpsPage,
   '/settings/gps': GpsSettingsPage,
   '/ocr': OcrPage,
+  '/reports': ReportsPage,
   '/settings/ocr': OcrSettingsPage,
   '/settings/notifications': NotificationSettingsPage,
   '/mail': MailPage,
@@ -188,6 +191,7 @@ export function createRoutes(): RouteObject[] {
                   children: [
                     { index: true, element: <DriverTripsPage /> },
                     { path: 'trips/:id', element: <DriverTripPage /> },
+                    { path: 'trips/:id/report', element: <DriverTripReportPage /> },
                     { path: 'report', element: <DriverReportPage /> },
                     { path: 'new', element: <PocketNewTripPage /> },
                     { path: 'expenses', element: <PocketExpensesPage /> },
