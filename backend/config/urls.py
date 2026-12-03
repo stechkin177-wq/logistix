@@ -16,6 +16,7 @@ from apps.billing.api import (
     UsageView,
 )
 from apps.board import api as board_api
+from apps.reports import api as reports_api
 from apps.core.api import signup as signup_api
 from apps.core.api.auth import (
     LoginView,
@@ -219,6 +220,13 @@ urlpatterns = [
     path("api/driver/reports/<int:pk>/image/", DriverReportImageView.as_view()),
     path("api/driver/trips/", DriverTripListView.as_view()),
     path("api/driver/trips/<int:pk>/", DriverTripDetailView.as_view()),
+    path("api/driver/trips/<int:pk>/report/", reports_api.DriverReportView.as_view()),
+    path("api/driver/trips/<int:pk>/report/submit/", reports_api.DriverReportSubmitView.as_view()),
+    path("api/trip-reports/", reports_api.ReportListView.as_view()),
+    path("api/trip-reports/form/", reports_api.ReportFormView.as_view()),
+    path("api/trip-reports/<int:pk>/", reports_api.ReportDetailView.as_view()),
+    path("api/trip-reports/<int:pk>/review/", reports_api.ReportReviewView.as_view()),
+    path("api/trip-reports/<int:pk>/to-expenses/", reports_api.ReportToExpensesView.as_view()),
     path("api/driver/trips/<int:pk>/action/", DriverTripActionView.as_view()),
     path("api/fleet/settings/", FleetSettingsView.as_view()),
     path("api/documents/capabilities/", CapabilitiesView.as_view()),

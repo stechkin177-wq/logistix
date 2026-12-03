@@ -1,0 +1,286 @@
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.core.handbooks.models import HandbookValue
+
+from .models import ReportField, ReportLine, TripReport
+
+MAX_FIELDS = 40
+MAX_LINES = 60
+MAX_TEXT = 1000
+
+DEFAULT_FIELDS = [
+    ("cargo_intact", "Груз сдан без повреждений", ReportField.YESNO, True),
+    ("downtime_hours", "Простой, часов", ReportField.NUMBER, False),
+    ("remarks", "Замечания по рейсу", ReportField.TEXT, False),
+]
+
+
+# --- форма-конструктор ------------------------------------------------------------------------------
+
+
+def ensure_fields() -> list[ReportField]:
+    """Форма компании; при первом обращении создаётся набор по умолчанию."""
+    rows = list(ReportField.objects.all())
+    if not rows:
+        for i, (code, label, kind, required) in enumerate(DEFAULT_FIELDS):
+            rows.append(
+                ReportField.objects.create(
+                    code=code,
+                    label=label,
+                    kind=kind,
+                    required=required,
+                    position=i,
+                    is_system=True,
+                )  # fmt: skip
+            )
+    return rows
+
+
+def active_fields() -> list[ReportField]:
+    return [f for f in ensure_fields() if f.is_active]
+
+
+def field_json(f: ReportField) -> dict:
+    return {**f.as_schema(), "id": f.pk, "is_active": f.is_active, "is_system": f.is_system,
+            "position": f.position}  # fmt: skip
+
+
+@transaction.atomic
+def save_fields(items) -> list[ReportField]:
+    """Полная замена формы списком полей [{code, label, kind, required, options, is_active}].
+    Поля из набора по умолчанию нельзя удалить, только отключить; остальные пропавшие удаляются
+    (старые отчёты хранят снимок формы, их это не затрагивает)."""
+    if not isinstance(items, list) or len(items) > MAX_FIELDS:
+        raise ValidationError({"fields": f"Не больше {MAX_FIELDS} полей"})
+    existing = {f.code: f for f in ensure_fields()}
+    kept: set[str] = set()
+    for pos, item in enumerate(items):
+        code = str(item.get("code") or "").strip().lower()
+        label = str(item.get("label") or "").strip()
+        kind = item.get("kind") or ReportField.TEXT
+        if not label:
+            raise ValidationError({"fields": f"Поле {pos + 1}: укажите название"})
+        if kind not in {k for k, _ in ReportField.KINDS}:
+            raise ValidationError({"fields": f"Поле «{label}»: неизвестный тип"})
+        if not code:
+            code = f"f{pos + 1}_{int(timezone.now().timestamp())}"[:40]
+        if not code.replace("_", "").replace("-", "").isalnum():
+            raise ValidationError({"fields": f"Поле «{label}»: код только из букв и цифр"})
+        if code in kept:
+            raise ValidationError({"fields": f"Код «{code}» повторяется"})
+        options = [str(o).strip() for o in (item.get("options") or []) if str(o).strip()][:20]
+        if kind == ReportField.CHOICE and len(options) < 2:
+            raise ValidationError({"fields": f"Поле «{label}»: укажите хотя бы два варианта"})
+        data = {
+            "label": label[:120], "kind": kind, "required": bool(item.get("required")),
+            "options": options if kind == ReportField.CHOICE else [], "position": pos,
+            "is_active": bool(item.get("is_active", True)),
+        }  # fmt: skip
+        row = existing.get(code)
+        if row is None:
+            ReportField.objects.create(code=code, **data)
+        else:
+            for k, v in data.items():
+                setattr(row, k, v)
+            row.save()
+        kept.add(code)
+    for code, row in existing.items():
+        if code in kept:
+            continue
+        if row.is_system:
+            ReportField.objects.filter(pk=row.pk).update(is_active=False)
+        else:
+            row.delete()
+    return ensure_fields()
+
+
+# --- значения и строки ---
+
+
+def _clean_value(field: ReportField | dict, value):
+    f = field if isinstance(field, dict) else field.as_schema()
+    if value is None or value == "":
+        return None
+    kind = f["kind"]
+    try:
+        if kind == ReportField.NUMBER:
+            return str(Decimal(str(value).replace(",", ".")))
+        if kind == ReportField.YESNO:
+            if isinstance(value, str):
+                return value.lower() in ("1", "true", "yes", "да")
+            return bool(value)
+        if kind == ReportField.DATE:
+            return date.fromisoformat(str(value)).isoformat()
+        if kind == ReportField.CHOICE:
+            if str(value) not in f["options"]:
+                raise ValueError
+            return str(value)
+    except (ValueError, InvalidOperation):
+        raise ValidationError({"values": f"Поле «{f['label']}»: неверное значение"}) from None
+    return str(value).strip()[:MAX_TEXT]
+
+
+def clean_values(values) -> dict:
+    if not isinstance(values, dict):
+        raise ValidationError({"values": "Ожидается объект"})
+    out = {}
+    for f in active_fields():
+        if f.code in values:
+            cleaned = _clean_value(f, values[f.code])
+            if cleaned is not None:
+                out[f.code] = cleaned
+    return out
+
+
+def _handbook(handbook: str, code) -> HandbookValue | None:
+    return HandbookValue.objects.filter(
+        handbook__code=handbook, code=str(code or ""), is_active=True
+    ).first()
+
+
+def clean_lines(lines) -> list[dict]:
+    if not isinstance(lines, list) or len(lines) > MAX_LINES:
+        raise ValidationError({"lines": f"Не больше {MAX_LINES} строк"})
+    out = []
+    for i, item in enumerate(lines, 1):
+        err = lambda msg, i=i: ValidationError({"lines": f"Строка {i}: {msg}"})  # noqa: E731
+        kind = item.get("kind") or ReportLine.EXPENSE
+        if kind not in (ReportLine.EXPENSE, ReportLine.FUEL):
+            raise err("неизвестный вид")
+        try:
+            amount = Decimal(str(item.get("amount")).replace(",", "."))
+        except InvalidOperation:
+            raise err("укажите сумму") from None
+        if amount < 0 or amount > Decimal("999999999"):
+            raise err("неверная сумма")
+        currency = _handbook("currency", item.get("currency"))
+        if currency is None:
+            raise err("выберите валюту")
+        category = _handbook("expense_category", "FUEL" if kind == "fuel" else item.get("category"))
+        if category is None:
+            raise err("выберите категорию")
+        liters = None
+        if kind == ReportLine.FUEL:
+            try:
+                liters = Decimal(str(item.get("liters")).replace(",", "."))
+            except InvalidOperation:
+                raise err("укажите литры") from None
+            if liters <= 0:
+                raise err("литры должны быть больше нуля")
+        try:
+            spent_on = date.fromisoformat(str(item.get("spent_on") or ""))
+        except ValueError:
+            raise err("формат даты ГГГГ-ММ-ДД") from None
+        out.append(
+            {
+                "kind": kind,
+                "category": category,
+                "amount": amount,
+                "currency": currency,
+                "liters": liters,
+                "spent_on": spent_on,
+                "note": str(item.get("note") or "")[:255],
+            }  # fmt: skip
+        )
+    return out
+
+
+def line_json(line: ReportLine) -> dict:
+    return {
+        "id": line.pk, "kind": line.kind, "category": line.category.code if line.category else "",
+        "category_name": line.category.name if line.category else "",
+        "amount": str(line.amount), "currency": line.currency.code,
+        "liters": str(line.liters) if line.liters is not None else None,
+        "spent_on": line.spent_on.isoformat(), "note": line.note,
+        "transferred": line.expense_id is not None,
+    }  # fmt: skip
+
+
+# --- жизненный цикл отчёта ---
+
+EDITABLE = (TripReport.DRAFT, TripReport.REJECTED)
+
+
+def get_or_create_report(trip, driver) -> TripReport:
+    report, _ = TripReport.objects.get_or_create(trip=trip, defaults={"driver": driver})
+    return report
+
+
+@transaction.atomic
+def save_draft(report: TripReport, *, values=None, lines=None) -> TripReport:
+    if report.status not in EDITABLE:
+        raise ValidationError({"detail": "Отчёт уже отправлен на проверку"})
+    if values is not None:
+        report.values = clean_values(values)
+        report.save(update_fields=["values", "updated_at"])
+    if lines is not None:
+        cleaned = clean_lines(lines)
+        locked = list(report.lines.select_related("expense"))
+        if any(line.expense_id for line in locked):
+            raise ValidationError({"lines": "Часть строк уже перенесена в учёт, правка закрыта"})
+        report.lines.all().delete()
+        for i, item in enumerate(cleaned):  # по одной: company ставит TenantModel.save
+            ReportLine.objects.create(report=report, position=i, **item)
+        report.save(update_fields=["updated_at"])
+    return report
+
+
+@transaction.atomic
+def submit(report: TripReport) -> TripReport:
+    if report.status not in EDITABLE:
+        raise ValidationError({"detail": "Отчёт уже отправлен на проверку"})
+    fields = active_fields()
+    missing = [f.label for f in fields if f.required and f.code not in (report.values or {})]
+    if missing:
+        raise ValidationError({"values": "Заполните: " + ", ".join(missing)})
+    report.schema = [f.as_schema() for f in fields]
+    report.status = TripReport.SUBMITTED
+    report.submitted_at = timezone.now()
+    report.review_note = ""
+    report.save()
+    return report
+
+
+@transaction.atomic
+def review(report: TripReport, *, accept: bool, user, note: str = "") -> TripReport:
+    if report.status != TripReport.SUBMITTED:
+        raise ValidationError({"detail": "Проверять можно только отчёт на проверке"})
+    note = (note or "").strip()[:500]
+    if not accept and not note:
+        raise ValidationError({"note": "Укажите, что исправить"})
+    report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
+    report.reviewed_by, report.reviewed_at, report.review_note = user, timezone.now(), note
+    report.save()
+    return report
+
+
+def transfer_to_expenses(report: TripReport, *, company, user, perms) -> list[int]:
+    """Создаёт расходы по ещё не перенесённым строкам ПРИНЯТОГО отчёта (на рейс отчёта)."""
+    from apps.finance import expenses as expense_service
+
+    if report.status != TripReport.ACCEPTED:
+        raise ValidationError({"detail": "Переносить можно только принятый отчёт"})
+    created = []
+    with transaction.atomic():
+        for line in report.lines.select_related("category", "currency").select_for_update(
+            of=("self",)
+        ):
+            if line.expense_id:
+                continue
+            title = line.note or line.category.name
+            if line.kind == ReportLine.FUEL:
+                title = f"Топливо, {line.liters} л" + (f": {line.note}" if line.note else "")
+            expense = expense_service.create_expense(
+                company, title=title[:255], category=line.category, amount=line.amount,
+                currency=line.currency, expense_date=line.spent_on, user=user, perms=perms,
+                trip=report.trip,
+            )  # fmt: skip
+            line.expense = expense
+            line.save(update_fields=["expense"])
+            created.append(expense.pk)
+    return created
