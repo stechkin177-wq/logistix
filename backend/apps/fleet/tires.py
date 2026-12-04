@@ -1,10 +1,11 @@
-"""Учёт шин: схема осей, установка, снятие, перестановка, замеры, предупреждения.
+"""Учёт шин: схема осей, установка, снятие, перестановка, заметки о состоянии, предупреждения.
 
+Состояние оценивается по пробегу (ресурс в км, у каждой шины свой) и по заметкам
+(порез, износ - с отметкой «нужна замена»). Протектор не измеряется.
 Пробег шины = пробег на прошлых установках + (текущий пробег техники - пробег при установке).
 Официальный пробег техники здесь не меняется: он только читается."""
 
 from datetime import date
-from decimal import Decimal
 
 from rest_framework.exceptions import ValidationError
 
@@ -44,6 +45,7 @@ def current_km(tire: Tire) -> int:
 
 
 def _log(tire, kind, user, on_date, **extra):
+    extra.setdefault("km", current_km(tire))
     return TireEvent.objects.create(tire=tire, kind=kind, user=user, on_date=on_date, **extra)
 
 
@@ -58,7 +60,7 @@ def _odometer(vehicle: Vehicle, value) -> int:
 def create(*, user, on_date: date, **fields) -> Tire:
     tire = Tire(**fields)
     tire.save()
-    _log(tire, TireEvent.ADD, user, on_date, tread_mm=tire.tread_mm)
+    _log(tire, TireEvent.ADD, user, on_date)
     return tire
 
 
@@ -71,7 +73,7 @@ def _check_position(vehicle: Vehicle, position: str):
         raise ValidationError({"position": "Такого места на этой технике нет"})
 
 
-def mount(tire: Tire, *, vehicle, position, odometer_km, on_date, user, tread_mm=None) -> Tire:
+def mount(tire: Tire, *, vehicle, position, odometer_km, on_date, user) -> Tire:
     if tire.status != Tire.STOCK:
         raise ValidationError({"tire": "Установить можно только шину со склада"})
     _check_position(vehicle, position)
@@ -80,17 +82,13 @@ def mount(tire: Tire, *, vehicle, position, odometer_km, on_date, user, tread_mm
     km = _odometer(vehicle, odometer_km)
     tire.status, tire.vehicle, tire.position = Tire.MOUNTED, vehicle, position
     tire.mounted_km, tire.mounted_at = km, on_date
-    if tread_mm is not None:
-        tire.tread_mm = tread_mm
     tire.save()
     _log(tire, TireEvent.MOUNT, user, on_date, vehicle=vehicle, position=position,
-         odometer_km=km, tread_mm=tire.tread_mm)  # fmt: skip
+         odometer_km=km)  # fmt: skip
     return tire
 
 
-def dismount(
-    tire: Tire, *, odometer_km, on_date, user, tread_mm=None, scrap=False, note=""
-) -> Tire:
+def dismount(tire: Tire, *, odometer_km, on_date, user, scrap=False, note="") -> Tire:
     if tire.status != Tire.MOUNTED or tire.vehicle is None:
         raise ValidationError({"tire": "Шина не установлена"})
     vehicle, position = tire.vehicle, tire.position
@@ -98,13 +96,11 @@ def dismount(
     if tire.mounted_km is not None and km < tire.mounted_km:
         raise ValidationError({"odometer_km": "Пробег меньше, чем при установке"})
     tire.km_before += km - (tire.mounted_km if tire.mounted_km is not None else km)
-    if tread_mm is not None:
-        tire.tread_mm = tread_mm
     tire.status = Tire.SCRAPPED if scrap else Tire.STOCK
     tire.vehicle, tire.position, tire.mounted_km, tire.mounted_at = None, "", None, None
     tire.save()
     _log(tire, TireEvent.SCRAP if scrap else TireEvent.DISMOUNT, user, on_date, vehicle=vehicle,
-         position=position, odometer_km=km, tread_mm=tire.tread_mm, note=note)  # fmt: skip
+         position=position, odometer_km=km, note=note)  # fmt: skip
     return tire
 
 
@@ -132,24 +128,37 @@ def move(tire: Tire, *, position, on_date, user) -> Tire:
     return tire
 
 
-def measure(tire: Tire, *, tread_mm: Decimal, on_date, user, odometer_km=None) -> Tire:
+def add_note(
+    tire: Tire, *, text: str, needs_replacement: bool, on_date, user, odometer_km=None
+) -> Tire:
+    """Заметка о состоянии шины (например, «стёрлась на 70 000 км», «боковой порез»).
+
+    Отметка «нужна замена» сохраняется на шине и попадает в предупреждения."""
+    text = text.strip()
+    if not text:
+        raise ValidationError({"note": "Напишите, что с шиной"})
     if tire.status == Tire.SCRAPPED:
         raise ValidationError({"tire": "Шина списана"})
-    tire.tread_mm = tread_mm
-    tire.save(update_fields=["tread_mm"])
-    _log(tire, TireEvent.MEASURE, user, on_date, vehicle=tire.vehicle, position=tire.position,
-         odometer_km=odometer_km, tread_mm=tread_mm)  # fmt: skip
+    tire.needs_replacement = needs_replacement
+    tire.save(update_fields=["needs_replacement"])
+    _log(tire, TireEvent.NOTE, user, on_date, vehicle=tire.vehicle, position=tire.position,
+         odometer_km=odometer_km, note=text[:500])  # fmt: skip
     return tire
 
 
-def state(tire: Tire, min_tread: Decimal, max_km: int) -> str:
-    """ok / worn (протектор не больше порога) / mileage (пробег не меньше лимита)."""
+def state(tire: Tire, warn_percent: int = 90) -> str:
+    """ok / soon (выработано не меньше warn_percent ресурса) / mileage (ресурс выработан) /
+    damaged (в заметке отмечена замена) / scrapped."""
     if tire.status == Tire.SCRAPPED:
         return "scrapped"
-    if tire.tread_mm is not None and tire.tread_mm <= min_tread:
-        return "worn"
-    if max_km and current_km(tire) >= max_km:
-        return "mileage"
+    if tire.needs_replacement:
+        return "damaged"
+    if tire.resource_km:
+        km = current_km(tire)
+        if km >= tire.resource_km:
+            return "mileage"
+        if warn_percent and km * 100 >= tire.resource_km * warn_percent:
+            return "soon"
     return "ok"
 
 
@@ -157,26 +166,24 @@ def attention() -> list[dict]:
     cfg = services.fleet_settings()
     out = []
     for t in Tire.objects.filter(status=Tire.MOUNTED).select_related("vehicle"):
-        st = state(t, cfg.tire_min_tread_mm, cfg.tire_max_km)
+        st = state(t, cfg.tire_warn_percent)
         if st != "ok":
             out.append({
                 "id": t.pk, "number": t.number, "plate": t.vehicle.plate if t.vehicle else "",
-                "position": t.position, "state": st,
-                "tread_mm": str(t.tread_mm) if t.tread_mm is not None else None,
-                "km": current_km(t),
+                "position": t.position, "state": st, "km": current_km(t),
+                "resource_km": t.resource_km,
             })  # fmt: skip
     return out
 
 
-def notify_if_worn(tire: Tire) -> None:
-    cfg = services.fleet_settings()
-    if state(tire, cfg.tire_min_tread_mm, cfg.tire_max_km) != "worn" or tire.status != Tire.MOUNTED:
+def notify_damaged(tire: Tire, text: str) -> None:
+    if not tire.needs_replacement:
         return
     from apps.notifications import services as ns
 
     ns.notify(
         "fleet.tire", ns.office_users("fleet.update"),
         {"number": tire.number, "plate": tire.vehicle.plate if tire.vehicle else "",
-         "tread": str(tire.tread_mm)},
+         "note": text.strip()[:200]},
         link="/maintenance",
     )  # fmt: skip

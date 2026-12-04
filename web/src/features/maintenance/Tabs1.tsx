@@ -95,7 +95,7 @@ export function OverviewTab({ goTo }: { goTo: (tab: string) => void }) {
           <h2 className="text-sm font-semibold">{t('maintenance.tires.attention')}</h2>
           <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {o.tires_attention.map((x) => (
-              <li key={x.id} className="flex justify-between gap-2 p-2 text-sm" data-testid="tire-attention"><span>{x.plate} · {x.number}</span><span className="text-muted">{t(`maintenance.tires.state.${x.state}`)}{x.tread_mm ? ` · ${x.tread_mm} ${t('maintenance.tires.mm')}` : ''}</span></li>
+              <li key={x.id} className="flex justify-between gap-2 p-2 text-sm" data-testid="tire-attention"><span>{x.plate} · {x.number}</span><span className="text-muted">{t(`maintenance.tires.state.${x.state}`)} · {x.km.toLocaleString('ru-RU')} / {x.resource_km.toLocaleString('ru-RU')} {t('maintenance.km')}</span></li>
             ))}
           </ul>
           <Button onClick={() => { goTo('tires') }}>{t('maintenance.tabs.tires')}</Button>

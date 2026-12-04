@@ -249,10 +249,9 @@ class FleetSettings(TenantModel):
     gps_mismatch_km = models.PositiveIntegerField(default=100)
     # критичная неисправность из осмотра не даёт водителю выехать, пока заявка на ремонт не закрыта
     block_on_critical = models.BooleanField(default=False)
-    # шины: предупреждение при остаточном протекторе не больше этого значения (мм) и при пробеге
-    # шины не меньше tire_max_km (0 - не проверять)
-    tire_min_tread_mm = models.DecimalField(max_digits=4, decimal_places=1, default=3)
-    tire_max_km = models.PositiveIntegerField(default=0)
+    # шины: ресурс по умолчанию для новой шины (км) и доля ресурса (%), с которой предупреждаем
+    tire_default_resource_km = models.PositiveIntegerField(default=200000)
+    tire_warn_percent = models.PositiveSmallIntegerField(default=90)
 
     class Meta:
         constraints = [
@@ -609,7 +608,9 @@ class PhotoBlob(TenantModel):
 
 
 class Tire(TenantModel):
-    """Шина: склад, установка на технику, пробег и остаточный протектор. Деньги не хранятся."""
+    """Шина: склад, установка на технику, пробег и ресурс в км. Деньги не хранятся.
+
+    Состояние оценивается по пробегу и заметкам (порез, износ): протектор не измеряется."""
 
     STOCK = "stock"
     MOUNTED = "mounted"
@@ -630,7 +631,8 @@ class Tire(TenantModel):
     mounted_at = models.DateField(null=True, blank=True)
     mounted_km = models.PositiveIntegerField(null=True, blank=True)
     km_before = models.PositiveIntegerField(default=0)  # пробег на прошлых установках
-    tread_mm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    resource_km = models.PositiveIntegerField(default=200000)  # плановый пробег до замены
+    needs_replacement = models.BooleanField(default=False)  # отметка из заметки о состоянии
     note = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -650,14 +652,14 @@ class Tire(TenantModel):
 
 
 class TireEvent(TenantModel):
-    """История шины: покупка, установка, снятие, перестановка, замер, списание."""
+    """История шины: покупка, установка, снятие, перестановка, заметка о состоянии, списание."""
 
-    ADD, MOUNT, DISMOUNT, MOVE, MEASURE, SCRAP = (
-        "add", "mount", "dismount", "move", "measure", "scrap",
+    ADD, MOUNT, DISMOUNT, MOVE, NOTE, SCRAP = (
+        "add", "mount", "dismount", "move", "note", "scrap",
     )  # fmt: skip
     KINDS = [
         (ADD, "Принята"), (MOUNT, "Установлена"), (DISMOUNT, "Снята"),
-        (MOVE, "Переставлена"), (MEASURE, "Замер"), (SCRAP, "Списана"),
+        (MOVE, "Переставлена"), (NOTE, "Заметка"), (SCRAP, "Списана"),
     ]  # fmt: skip
 
     tire = models.ForeignKey(Tire, on_delete=models.CASCADE, related_name="events")
@@ -668,7 +670,7 @@ class TireEvent(TenantModel):
     position = models.CharField(max_length=16, blank=True, default="")
     on_date = models.DateField()
     odometer_km = models.PositiveIntegerField(null=True, blank=True)
-    tread_mm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    km = models.PositiveIntegerField(null=True, blank=True)  # пробег шины на момент записи
     note = models.CharField(max_length=500, blank=True)
     user = models.ForeignKey(
         "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

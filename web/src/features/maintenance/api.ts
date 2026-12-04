@@ -49,5 +49,6 @@ export const getTires = (status: string, signal?: AbortSignal) => api.get<TiresD
 export const getTire = (id: number, signal?: AbortSignal) => api.get<Tire & { events: TireEvent[] }>(`/tires/${String(id)}/`, undefined, { signal })
 export const getTireScheme = (vehicle: number, signal?: AbortSignal) => api.get<TireScheme>(`/tires/vehicle/${String(vehicle)}/`, undefined, { signal })
 export const createTire = (body: TirePayload) => api.post<Tire>('/tires/', body)
-export const tireAction = (id: number, action: 'mount' | 'dismount' | 'move' | 'measure' | 'scrap', body: Record<string, unknown>) => api.post<Tire>(`/tires/${String(id)}/${action}/`, body)
-export const saveTireSettings = (body: { min_tread_mm: string; max_km: number }) => api.patch<{ min_tread_mm: string; max_km: number }>('/tires/settings/', body)
+export const tireAction = (id: number, action: 'mount' | 'dismount' | 'move' | 'note' | 'scrap', body: Record<string, unknown>) => api.post<Tire>(`/tires/${String(id)}/${action}/`, body)
+export const saveTireSettings = (body: { default_resource_km: number; warn_percent: number }) => api.patch<{ default_resource_km: number; warn_percent: number }>('/tires/settings/', body)
+export const updateTire = (id: number, body: TirePayload) => api.patch<Tire>(`/tires/${String(id)}/`, body)
