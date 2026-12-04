@@ -5,6 +5,8 @@ import pytest
 from apps.core.tenancy import tenant_context
 from apps.fleet.models import MileageReading, Vehicle
 from apps.fleet.tests.test_maintenance import with_notifications
+from apps.fleet.tests.test_official_mileage import status as trip_status
+from apps.forwarding.tests.test_trips import make_cargos, new_trip
 from apps.notifications.models import Notification
 
 pytestmark = pytest.mark.django_db
@@ -158,3 +160,26 @@ def test_condition_note_flag_and_notification(co):
     assert cleared.json()["state"] == "ok"
     assert api.get(f"{T}?status=mounted").json()["results"][0]["number"] == "A"
     assert api.get(f"{T}?status=stock").json()["results"] == []
+
+
+def test_trailer_has_three_dual_axles_and_mileage_from_trips(co):
+    company, api, tractor = co
+    with tenant_context(company.id):
+        trailer = Vehicle.objects.create(plate="777TRL01", kind="trailer")
+    scheme = api.get(f"{T}vehicle/{trailer.pk}/").json()
+    codes = [p["code"] for p in scheme["positions"]]
+    assert len(codes) == 13 and "spare" in codes  # 3 оси x 4 колеса + запасное
+    assert {"1LO", "1LI", "1RI", "1RO", "3LO", "3RO"} <= set(codes)
+    a = add(api, "P-1")
+    # у прицепа нет показаний пробега: установка без пробега разрешена
+    ok = act(api, a, "mount", vehicle=trailer.pk, position="3RO")
+    assert ok.status_code == 200, ok.content
+    _, ids = make_cargos(company)
+    trip = new_trip(api, ids, vehicle=tractor.pk, trailer=trailer.pk)
+    assert (
+        trip_status(api, company, trip["id"], "IN_PROGRESS", vehicle_km=100000).status_code == 200
+    )
+    assert trip_status(api, company, trip["id"], "COMPLETED", vehicle_km=101200).status_code == 200
+    assert api.get(f"{T}{a['id']}/").json()["km"] == 1200  # считается по рейсам тягача
+    done = act(api, a, "dismount")
+    assert done.status_code == 200 and done.json()["km"] == 1200

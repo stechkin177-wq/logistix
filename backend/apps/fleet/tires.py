@@ -37,11 +37,42 @@ def positions_for(vehicle: Vehicle) -> list[dict]:
     return out
 
 
+def trailer_trip_km(vehicle_id: int, since: date | None) -> int:
+    """Километры рейсов, в которых ходил прицеп: по показаниям тягача (выезд и завершение рейса).
+
+    У прицепа может не быть собственного пробега (его вносят необязательно), поэтому пробег
+    шины на прицепе считается и по рейсам с этим прицепом, начиная с даты установки."""
+    from .models import MileageReading
+
+    qs = MileageReading.objects.filter(trip__trailer_id=vehicle_id).exclude(vehicle_id=vehicle_id)
+    if since is not None:
+        qs = qs.filter(recorded_at__date__gte=since)
+    trips: dict[int, dict[str, list[int]]] = {}
+    for trip_id, source, km in qs.values_list("trip_id", "source", "odometer_km"):
+        trips.setdefault(trip_id, {}).setdefault(source, []).append(km)
+    total = 0
+    for by in trips.values():
+        start, end = by.get(MileageReading.TRIP_START), by.get(MileageReading.TRIP_END)
+        if start and end:
+            total += max(0, max(end) - min(start))
+    return total
+
+
+def used_km(tire: Tire, odometer: int | None = None) -> int:
+    """Сколько шина проехала на текущей установке (odometer - пробег техники на момент снятия)."""
+    if tire.status != Tire.MOUNTED or tire.vehicle_id is None:
+        return 0
+    own = 0
+    if tire.mounted_km is not None:
+        now = odometer if odometer is not None else services.latest_odometer(tire.vehicle_id)
+        own = max(0, (now if now is not None else tire.mounted_km) - tire.mounted_km)
+    if tire.vehicle and tire.vehicle.kind == Vehicle.TRAILER:
+        return max(own, trailer_trip_km(tire.vehicle_id, tire.mounted_at))
+    return own
+
+
 def current_km(tire: Tire) -> int:
-    if tire.status != Tire.MOUNTED or tire.vehicle_id is None or tire.mounted_km is None:
-        return tire.km_before
-    now = services.latest_odometer(tire.vehicle_id)
-    return tire.km_before + max(0, (now if now is not None else tire.mounted_km) - tire.mounted_km)
+    return tire.km_before + used_km(tire)
 
 
 def _log(tire, kind, user, on_date, **extra):
@@ -49,10 +80,11 @@ def _log(tire, kind, user, on_date, **extra):
     return TireEvent.objects.create(tire=tire, kind=kind, user=user, on_date=on_date, **extra)
 
 
-def _odometer(vehicle: Vehicle, value) -> int:
+def _odometer(vehicle: Vehicle, value) -> int | None:
+    """Пробег техники для записи. У прицепа без показаний пробег не обязателен (None)."""
     if value is None:
         value = services.latest_odometer(vehicle.pk)
-    if value is None:
+    if value is None and vehicle.kind != Vehicle.TRAILER:
         raise ValidationError({"odometer_km": "Укажите пробег техники"})
     return value
 
@@ -93,9 +125,9 @@ def dismount(tire: Tire, *, odometer_km, on_date, user, scrap=False, note="") ->
         raise ValidationError({"tire": "Шина не установлена"})
     vehicle, position = tire.vehicle, tire.position
     km = _odometer(vehicle, odometer_km)
-    if tire.mounted_km is not None and km < tire.mounted_km:
+    if tire.mounted_km is not None and km is not None and km < tire.mounted_km:
         raise ValidationError({"odometer_km": "Пробег меньше, чем при установке"})
-    tire.km_before += km - (tire.mounted_km if tire.mounted_km is not None else km)
+    tire.km_before += used_km(tire, km)
     tire.status = Tire.SCRAPPED if scrap else Tire.STOCK
     tire.vehicle, tire.position, tire.mounted_km, tire.mounted_at = None, "", None, None
     tire.save()
