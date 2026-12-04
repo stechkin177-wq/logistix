@@ -16,23 +16,24 @@ SPARE = "spare"
 
 
 def positions_for(vehicle: Vehicle) -> list[dict]:
-    """Места установки: тягач и грузовик - 2 оси (передняя одинарная, задняя спаренная),
-    прицеп - 3 спаренные оси, запасное колесо - везде."""
-    axles = 3 if vehicle.kind == Vehicle.TRAILER else 2
+    """Места установки: тягач и грузовик - 2 оси (передняя 2 колеса, задняя 4 спаренных),
+    прицеп - 3 оси по 2 колеса (слева и справа), запасное колесо - везде."""
     out = []
-    for n in range(1, axles + 1):
-        if n == 1 and vehicle.kind != Vehicle.TRAILER:
+    if vehicle.kind == Vehicle.TRAILER:
+        for n in range(1, 4):
             out += [
-                {"code": "1L", "label": "Ось 1, левое"},
-                {"code": "1R", "label": "Ось 1, правое"},
+                {"code": f"{n}L", "label": f"Ось {n}, левое"},
+                {"code": f"{n}R", "label": f"Ось {n}, правое"},
             ]
-        else:
-            out += [
-                {"code": f"{n}LO", "label": f"Ось {n}, левое наружное"},
-                {"code": f"{n}LI", "label": f"Ось {n}, левое внутреннее"},
-                {"code": f"{n}RI", "label": f"Ось {n}, правое внутреннее"},
-                {"code": f"{n}RO", "label": f"Ось {n}, правое наружное"},
-            ]
+    else:
+        out += [
+            {"code": "1L", "label": "Ось 1, левое"},
+            {"code": "1R", "label": "Ось 1, правое"},
+            {"code": "2LO", "label": "Ось 2, левое наружное"},
+            {"code": "2LI", "label": "Ось 2, левое внутреннее"},
+            {"code": "2RI", "label": "Ось 2, правое внутреннее"},
+            {"code": "2RO", "label": "Ось 2, правое наружное"},
+        ]
     out.append({"code": SPARE, "label": "Запасное колесо"})
     return out
 

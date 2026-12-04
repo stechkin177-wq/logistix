@@ -162,17 +162,16 @@ def test_condition_note_flag_and_notification(co):
     assert api.get(f"{T}?status=stock").json()["results"] == []
 
 
-def test_trailer_has_three_dual_axles_and_mileage_from_trips(co):
+def test_trailer_has_three_axles_two_wheels_and_mileage_from_trips(co):
     company, api, tractor = co
     with tenant_context(company.id):
         trailer = Vehicle.objects.create(plate="777TRL01", kind="trailer")
     scheme = api.get(f"{T}vehicle/{trailer.pk}/").json()
     codes = [p["code"] for p in scheme["positions"]]
-    assert len(codes) == 13 and "spare" in codes  # 3 оси x 4 колеса + запасное
-    assert {"1LO", "1LI", "1RI", "1RO", "3LO", "3RO"} <= set(codes)
+    assert codes == ["1L", "1R", "2L", "2R", "3L", "3R", "spare"]  # 3 оси по 2 колеса + запасное
     a = add(api, "P-1")
     # у прицепа нет показаний пробега: установка без пробега разрешена
-    ok = act(api, a, "mount", vehicle=trailer.pk, position="3RO")
+    ok = act(api, a, "mount", vehicle=trailer.pk, position="3R")
     assert ok.status_code == 200, ok.content
     _, ids = make_cargos(company)
     trip = new_trip(api, ids, vehicle=tractor.pk, trailer=trailer.pk)
