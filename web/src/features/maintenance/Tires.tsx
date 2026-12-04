@@ -86,7 +86,7 @@ function ActionDialog({ tire, action, vehicles, onClose }: { tire: Tire; action:
           scheme.isPending && vehicle !== '' ? <Spinner /> : <Select label={t('maintenance.tires.position')} value={position} placeholder="-" options={free.map((p) => ({ value: p.code, label: p.tire && p.tire.id !== tire.id ? `${label(p.code)} · ${p.tire.number}` : label(p.code) }))} onChange={setPosition} />
         ) : null}
         {action !== 'move' ? <TextField label={t('maintenance.tires.tread')} required={action === 'measure'} inputMode="decimal" value={tread} onChange={(e) => { setTread(decimal(e.target.value)) }} /> : null}
-        {action !== 'move' && action !== 'measure' ? <TextField label={t('maintenance.odometer')} inputMode="numeric" value={km} onChange={(e) => { setKm(digits(e.target.value)) }} /> : null}
+        {action !== 'move' && action !== 'measure' ? <TextField label={t('maintenance.odometer')} hint={t('maintenance.tires.odometerHint')} inputMode="numeric" value={km} onChange={(e) => { setKm(digits(e.target.value)) }} /> : null}
         {action === 'dismount' ? <Checkbox label={t('maintenance.tires.scrap')} checked={scrap} onChange={(e) => { setScrap(e.target.checked) }} /> : null}
       </div>
     </Dialog>
