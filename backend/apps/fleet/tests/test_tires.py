@@ -94,7 +94,7 @@ def test_swap_positions(co):
     scheme = api.get(f"{T}vehicle/{vehicle.pk}/").json()
     pos = {p["code"]: (p["tire"] or {}).get("number") for p in scheme["positions"]}
     assert pos["1R"] == "A" and pos["1L"] == "B"
-    assert "spare" in pos and "2LO" in pos
+    assert "spare" not in pos and "2LO" in pos and len(pos) == 6
 
 
 def test_resource_alerts_and_individual_resource(co):
@@ -168,7 +168,7 @@ def test_trailer_has_three_axles_two_wheels_and_mileage_from_trips(co):
         trailer = Vehicle.objects.create(plate="777TRL01", kind="trailer")
     scheme = api.get(f"{T}vehicle/{trailer.pk}/").json()
     codes = [p["code"] for p in scheme["positions"]]
-    assert codes == ["1L", "1R", "2L", "2R", "3L", "3R", "spare"]  # 3 оси по 2 колеса + запасное
+    assert codes == ["1L", "1R", "2L", "2R", "3L", "3R"]  # 3 оси по 2 колеса
     a = add(api, "P-1")
     # у прицепа нет показаний пробега: установка без пробега разрешена
     ok = act(api, a, "mount", vehicle=trailer.pk, position="3R")

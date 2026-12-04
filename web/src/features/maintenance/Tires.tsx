@@ -21,11 +21,10 @@ const digits = (v: string) => v.replace(/\D/g, '')
 const num = (n: number) => n.toLocaleString('ru-RU')
 const TONE: Record<TireState, 'success' | 'warning' | 'danger' | 'neutral'> = { ok: 'success', soon: 'warning', mileage: 'danger', damaged: 'danger', scrapped: 'neutral' }
 
-/** Код места («1L», «2RO», «spare») -> понятная подпись. */
+/** Код места («1L», «2RO») -> понятная подпись. */
 function usePosition() {
   const { t } = useTranslation()
   return (code: string) => {
-    if (code === 'spare') return t('maintenance.tires.pos.spare')
     const m = /^(\d)(L|R)(O|I)?$/.exec(code)
     if (!m) return code || '-'
     const side = t(`maintenance.tires.pos.${m[2] === 'L' ? 'left' : 'right'}`)

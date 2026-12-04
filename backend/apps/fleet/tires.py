@@ -12,12 +12,10 @@ from rest_framework.exceptions import ValidationError
 from . import services
 from .models import Tire, TireEvent, Vehicle
 
-SPARE = "spare"
-
 
 def positions_for(vehicle: Vehicle) -> list[dict]:
     """Места установки: тягач и грузовик - 2 оси (передняя 2 колеса, задняя 4 спаренных),
-    прицеп - 3 оси по 2 колеса (слева и справа), запасное колесо - везде."""
+    прицеп - 3 оси по 2 колеса (слева и справа). Запасных мест нет: запасная шина на складе."""
     out = []
     if vehicle.kind == Vehicle.TRAILER:
         for n in range(1, 4):
@@ -34,7 +32,6 @@ def positions_for(vehicle: Vehicle) -> list[dict]:
             {"code": "2RI", "label": "Ось 2, правое внутреннее"},
             {"code": "2RO", "label": "Ось 2, правое наружное"},
         ]
-    out.append({"code": SPARE, "label": "Запасное колесо"})
     return out
 
 
