@@ -208,6 +208,7 @@ def invoice_data(invoice: Invoice, today) -> dict:
             for i in invoice.items.all()
         ],
         "created_at": invoice.created_at,
+        "updated_at": invoice.updated_at,
     }
 
 

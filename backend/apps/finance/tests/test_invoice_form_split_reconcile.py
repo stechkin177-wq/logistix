@@ -195,3 +195,19 @@ def test_reconcile_requires_view_permission(company):
     from rest_framework.test import APIClient
 
     assert APIClient().get("/api/finance/reconcile/").status_code in (401, 403)
+
+
+def test_with_balance_filter_hides_paid_and_drafts(admin_client, company, order):
+    l1, l2 = add_line(company, order, income=100), add_line(company, order, income=100)
+    paid = admin_client.post(INV, body(company, order, [(l1, 100)]), format="json").data
+    admin_client.post(f"{INV}{paid['id']}/issue/", {}, format="json")
+    open_ = admin_client.post(INV, body(company, order, [(l2, 100)]), format="json").data
+    admin_client.post(f"{INV}{open_['id']}/issue/", {}, format="json")
+    r = admin_client.post(
+        f"{INV}{paid['id']}/payments/",
+        {"date": "2026-05-02", "amount": "116.00", "method": "offset"},
+        format="json",
+    )
+    assert r.status_code == 201, r.content
+    rows = admin_client.get(INV, {"with_balance": "1"}).data["results"]
+    assert [x["id"] for x in rows] == [open_["id"]]

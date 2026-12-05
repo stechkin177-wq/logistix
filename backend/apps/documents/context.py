@@ -82,7 +82,7 @@ def _vat_percent(handbook_value) -> str:
 
 
 def _company(order=None, invoice=None, trip=None) -> dict:
-    entity = None
+    entity = invoice.legal_entity if invoice is not None else None  # исполнитель счёта
     if order is None and invoice is not None:
         order = invoice.order
     if order is None and trip is not None:
@@ -93,7 +93,7 @@ def _company(order=None, invoice=None, trip=None) -> dict:
             .first()
         )
         order = first.order if first else None
-    if order is not None:
+    if order is not None and entity is None:
         entity = order.legal_entity
     if entity is None:
         entity = LegalEntity.objects.filter(is_default=True).first()

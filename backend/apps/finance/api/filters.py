@@ -38,6 +38,8 @@ def filter_invoices(qs, params, today):
         if status not in STATUSES:
             raise ValidationError({"status": f"Допустимо: {', '.join(STATUSES)}"})
         qs = qs.filter(status_q(status, today))
+    if flag_param(params, "with_balance"):  # «С остатком»: выставлен и оплачен не полностью
+        qs = qs.filter(status="issued", paid__lt=F("total_gross"))
     for name in ("client", "carrier", "trip"):
         if (value := int_param(params, name)) is not None:
             qs = qs.filter(**{f"{name}_id": value})

@@ -233,7 +233,13 @@ def issue_document(
         raise ValueError(f"Неизвестный вид документа: {kind}")
     access.require_module(module_of_kind(kind))  # вид доступен, если включён модуль его поставщика
     company = _company()
-    template = _pick_template(kind, language or company.language or FALLBACK_LANGUAGE, template_id)
+    # язык печатной формы счёта (форма «Новый счёт») важнее языка компании
+    invoice_language = getattr(invoice, "language", "") or None
+    template = _pick_template(
+        kind, language or invoice_language or company.language or FALLBACK_LANGUAGE, template_id
+    )
+    if invoice is not None and getattr(invoice, "no_stamps", False):
+        seal_ids = []  # «без печатей и подписей»
     seals = resolve_seal_ids(template, seal_ids)
     cleaned = _clean_letter(letter) if kind == "letter" else None
 
