@@ -1064,7 +1064,7 @@ def test_client_list_query_count_with_orders_count(
     with tenant_context(company.id):
         for i in range(10):
             make_order(company, make_client(company, f"К{i}"))
-    # +1 запрос на менеджеров (prefetch), +1 на счётчики контактов и адресов; от числа клиентов не зависит
+    # +1 запрос на менеджеров (prefetch), +1 на счётчики контактов и адресов; не от числа клиентов
     with django_assert_max_num_queries(12):
         r = admin_client.get("/api/clients/")
     assert r.data["count"] == 10 and all(x["orders_count"] == 1 for x in r.data["results"])
