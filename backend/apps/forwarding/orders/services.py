@@ -48,7 +48,21 @@ def _default_currency() -> HandbookValue:
     return value
 
 
-def _default_legal_entity() -> LegalEntity:
+def _default_legal_entity(user=None) -> LegalEntity:
+    """Юрлицо нового заказа: личное юрлицо сотрудника, иначе основное юрлицо компании."""
+    if user is not None:
+        from apps.core.models import Membership
+        from apps.core.tenancy import get_current_company_id
+
+        personal = (
+            Membership.objects.filter(user=user, company_id=get_current_company_id())
+            .values_list("default_legal_entity_id", flat=True)
+            .first()
+        )
+        if personal:
+            entity = LegalEntity.objects.filter(pk=personal).first()
+            if entity is not None:
+                return entity
     entity = LegalEntity.objects.filter(is_default=True).first()
     if entity is None:
         raise ValidationError({"legal_entity": "Укажите юрлицо: юрлицо по умолчанию не задано"})
@@ -93,7 +107,7 @@ def create_order(data: dict, user, *, ip: str | None = None) -> Order:
         data.pop(forbidden, None)
     data.setdefault("manager", user)
     if data.get("legal_entity") is None:
-        data["legal_entity"] = _default_legal_entity()
+        data["legal_entity"] = _default_legal_entity(user)
     if data.get("currency") is None:
         data["currency"] = _default_currency()
     status = initial_status("order_status")

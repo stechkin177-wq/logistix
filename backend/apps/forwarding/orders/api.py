@@ -9,6 +9,7 @@ from apps.core.api_permissions import SectionPermissionMixin, permission_require
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.audit.services import client_ip
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict_orders
 
 from ..finance_lines.models import zone_from_name
 from ..finance_lines.services import annotate_order_totals
@@ -49,6 +50,8 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
             .prefetch_related("extra_managers", consignments_prefetch(self.action != "list"))
             .annotate(has_carrier=Exists(carried_with_carrier()))
         )
+        # «Видеть по своим отделам»: чужие заказы недоступны ни в списке, ни по прямой ссылке
+        qs = restrict_orders(qs, self.request.membership)
         if self.with_finance():  # без права подзапросы итогов не нужны
             qs = annotate_order_totals(qs)
         if self.action != "list":
@@ -71,7 +74,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         """Канбан: колонки по справочнику order_status с карточками; те же фильтры, что у списка."""
         params = request.query_params
         limit = limit_param(params)
-        return Response(build_board(params, self.company_zone(), limit))
+        return Response(build_board(params, self.company_zone(), limit, request.membership))
 
     @action(
         detail=False,
@@ -82,7 +85,12 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def export(self, request):
         """Выгрузка заказов (те же фильтры, что у списка) в .xlsx."""
         with_finance = "finance.view" in request.membership.role.permissions
-        return export_orders(request.query_params, self.company_zone(), with_finance=with_finance)
+        return export_orders(
+            request.query_params,
+            self.company_zone(),
+            with_finance=with_finance,
+            membership=request.membership,
+        )
 
     def perform_destroy(self, instance):
         from apps.finance import hooks  # engine=new: блокировка при деньгах, void плановых доходов

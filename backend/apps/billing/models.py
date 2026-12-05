@@ -163,3 +163,42 @@ class BillingEvent(models.Model):
     class Meta:
         ordering = ["-id"]
         indexes = [models.Index(fields=["kind", "key"], name="billingevent_kind_key_idx")]
+
+
+class SeatRequest(models.Model):
+    """Запрос компании на дополнительные места пользователей (платформенная таблица, без RLS).
+
+    Создаётся в «Пользователи → Запросить доп. пользователей» и виден владельцу платформы в
+    центре управления: количество мест и комментарий. Решение принимает платформа вне системы
+    (меняет тариф/лимит), здесь только отметка обработки.
+    """
+
+    NEW = "new"
+    DONE = "done"
+    REJECTED = "rejected"
+    STATUSES = [(NEW, "Новый"), (DONE, "Выполнен"), (REJECTED, "Отклонён")]
+
+    company = models.ForeignKey("core.Company", on_delete=models.CASCADE, related_name="+")
+    requested_by = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    seats = models.PositiveIntegerField()
+    comment = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=STATUSES, default=NEW)
+    created_at = models.DateTimeField(auto_now_add=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+    handled_by = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(seats__gte=1), name="seatrequest_seats_gte_1"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["new", "done", "rejected"]),
+                name="seatrequest_status_valid",
+            ),
+        ]

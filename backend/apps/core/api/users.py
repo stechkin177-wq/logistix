@@ -2,16 +2,21 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import OuterRef, Subquery
+from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from apps.billing import limits
-from apps.core.api_permissions import SectionPermissionMixin
+from apps.core.api_permissions import SectionPermissionMixin, permission_required
 from apps.core.audit import snapshot
 from apps.core.audit.mixins import AuditedMixin
-from apps.core.models import Department, Membership, Role
+from apps.core.audit.models import AuditLog
+from apps.core.handbooks.models import HandbookValue
+from apps.core.models import START_PAGES, Department, LegalEntity, Membership, Role
 from apps.core.permission_guard import ensure_can_grant
 from apps.core.permissions_catalog import ADMIN_ROLE_NAME
 from apps.core.phone import normalize_phone
@@ -32,6 +37,12 @@ class MembershipSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(source="user.full_name", read_only=True)
     user_id = serializers.IntegerField(read_only=True)
     role_name = serializers.CharField(source="role.name", read_only=True, default=None)
+    position_name = serializers.CharField(source="position.name", read_only=True, default=None)
+    # состав отделов: id отделов сотрудника (прежнее поле department - первый из них)
+    departments = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    # последний вход в эту компанию (из журнала входов) и признак «это вы»
+    last_login = serializers.SerializerMethodField()
+    is_me = serializers.SerializerMethodField()
 
     class Meta:
         model = Membership
@@ -44,8 +55,25 @@ class MembershipSerializer(serializers.ModelSerializer):
             "role",
             "role_name",
             "department",
+            "departments",
+            "position",
+            "position_name",
+            "contact_phone",
+            "orders_scope",
+            "start_page",
+            "default_legal_entity",
             "is_active",
+            "last_login",
+            "is_me",
         ]
+
+    def get_last_login(self, obj):
+        value = getattr(obj, "last_login_at", None)
+        return value.isoformat() if value else None
+
+    def get_is_me(self, obj):
+        request = self.context.get("request")
+        return bool(request and obj.user_id == request.user.pk)
 
 
 # Менеджеры выбираются лениво (на запросе), чтобы не требовать контекст компании при импорте.
@@ -65,7 +93,39 @@ def _reject_forbidden(initial):
         raise serializers.ValidationError({k: "Это поле нельзя менять через API" for k in bad})
 
 
-class MembershipCreateSerializer(serializers.Serializer):
+class _PositionField(serializers.PrimaryKeyRelatedField):
+    """Должность - значение справочника employee_position (активное или прежнее)."""
+
+    def get_queryset(self):
+        return HandbookValue.objects.filter(handbook__code="employee_position")
+
+
+class _LegalEntityField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        return LegalEntity.objects.all()
+
+
+class _DepartmentsField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        return Department.objects.all()
+
+
+class _CardFieldsMixin(serializers.Serializer):
+    """Поля карточки сотрудника (одинаковые при создании и правке)."""
+
+    position = _PositionField(queryset=HandbookValue.objects, required=False, allow_null=True)
+    contact_phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    orders_scope = serializers.ChoiceField(choices=["all", "departments"], required=False)
+    departments = _DepartmentsField(many=True, required=False, queryset=Department.objects)
+    start_page = serializers.ChoiceField(
+        choices=[code for code, _ in START_PAGES], required=False, allow_blank=True
+    )
+    default_legal_entity = _LegalEntityField(
+        queryset=LegalEntity.objects, required=False, allow_null=True
+    )
+
+
+class MembershipCreateSerializer(_CardFieldsMixin):
     login = serializers.CharField()
     password = serializers.CharField(required=False, trim_whitespace=False, write_only=True)
     full_name = serializers.CharField(required=False, allow_blank=True, default="")
@@ -86,14 +146,37 @@ class MembershipCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError("Некорректный номер телефона") from None
 
 
-class MembershipUpdateSerializer(serializers.Serializer):
+class MembershipUpdateSerializer(_CardFieldsMixin):
     role = _RoleField(queryset=Role.objects, required=False)
     department = _DepartmentField(queryset=Department.objects, required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False)
+    # имя и пароль меняются только у аккаунта, который состоит в одной этой компании
+    full_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    new_password = serializers.CharField(required=False, trim_whitespace=False, write_only=True)
 
     def validate(self, attrs):
         _reject_forbidden(self.initial_data)
         return attrs
+
+
+def apply_card_fields(membership, data):
+    """Записывает поля карточки сотрудника; первый из отделов остаётся «основным» (department)."""
+    for name in ("position", "contact_phone", "orders_scope", "start_page", "default_legal_entity"):
+        if name in data:
+            setattr(membership, name, data[name])
+    if "departments" in data:
+        membership._departments_after = list(data["departments"])
+        membership.department = data["departments"][0] if data["departments"] else None
+    elif "department" in data:
+        membership.department = data["department"]
+        membership._departments_after = [data["department"]] if data["department"] else []
+
+
+def save_departments(membership):
+    """Состав отделов после сохранения членства (если он менялся)."""
+    after = getattr(membership, "_departments_after", None)
+    if after is not None:
+        membership.departments.set(after)
 
 
 def enforce_user_limit(company_id):
@@ -121,6 +204,11 @@ class MembershipViewSet(
     permission_section = "users"
     pagination_class = None
 
+    def get_permissions(self):
+        if getattr(self, "action", None) == "terminate_session":
+            return [permission_required("users.update")()]
+        return super().get_permissions()
+
     def get_throttles(self):
         # подбор чужого пароля через «добавить существующего» ограничиваем по сотруднику
         if self.action == "create":
@@ -131,7 +219,15 @@ class MembershipViewSet(
         # Membership не TenantModel: фильтр по компании токена обязателен
         return (
             Membership.objects.filter(company_id=get_current_company_id())
-            .select_related("user", "role")
+            .select_related("user", "role", "position")
+            .prefetch_related("departments")
+            .annotate(
+                last_login_at=Subquery(
+                    AuditLog.objects.filter(action="login", user_id=OuterRef("user_id"))
+                    .order_by("-created_at")
+                    .values("created_at")[:1]
+                )
+            )
             .order_by("id")
         )
 
@@ -176,19 +272,22 @@ class MembershipViewSet(
                 raise serializers.ValidationError({"login": ATTACH_ERROR})
             try:
                 with transaction.atomic():
-                    membership = Membership.objects.create(
+                    membership = Membership(
                         user=user,
                         company_id=company_id,
                         role=data["role"],
                         department=data.get("department"),
                     )
+                    apply_card_fields(membership, data)
+                    membership.save()
+                    save_departments(membership)
             except IntegrityError:
                 raise serializers.ValidationError(
                     {"login": "Пользователь уже в компании"}
                 ) from None
         self.audit_created(membership)
-        membership = Membership.objects.select_related("user", "role").get(pk=membership.pk)
-        out = MembershipSerializer(membership).data
+        membership = self.get_queryset().get(pk=membership.pk)
+        out = MembershipSerializer(membership, context=self.get_serializer_context()).data
         if attached:
             # профиль чужого аккаунта (телефон, имя, второй логин) не раскрываем
             out = {
@@ -246,11 +345,52 @@ class MembershipViewSet(
             before = snapshot(instance)
             if "role" in data:
                 instance.role = data["role"]
-            if "department" in data:
-                instance.department = data["department"]
             if "is_active" in data:
                 instance.is_active = data["is_active"]
+            apply_card_fields(instance, data)
+            self._update_account(instance, data)
             instance.save()
+            save_departments(instance)
             self.audit_updated(before, instance)
         instance = self.get_queryset().get(pk=instance.pk)
-        return Response(MembershipSerializer(instance).data)
+        return Response(MembershipSerializer(instance, context=self.get_serializer_context()).data)
+
+    @staticmethod
+    def _update_account(membership, data):
+        """Имя и пароль сотрудника: только если аккаунт состоит в одной этой компании (аккаунт
+        общий для компаний, чужие данные через карточку не правятся)."""
+        if "full_name" not in data and "new_password" not in data:
+            return
+        user = membership.user
+        if user.is_platform_admin or Membership.objects.filter(user=user).count() != 1:
+            raise serializers.ValidationError(
+                {
+                    "detail": "Имя и пароль можно менять только у сотрудника, "
+                    "который состоит в одной компании"
+                }
+            )
+        if "full_name" in data:
+            user.full_name = data["full_name"].strip()
+        if data.get("new_password"):
+            try:
+                validate_password(data["new_password"], user=user)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"new_password": list(exc.messages)}) from None
+            user.set_password(data["new_password"])  # прежние токены сотрудника отзываются
+        user.save()
+
+    @action(detail=True, methods=["post"], url_path="terminate-session")
+    def terminate_session(self, request, pk=None):
+        """Завершить сессию сотрудника: выданные ему токены перестают действовать, при следующем
+        запросе он увидит экран входа. Себя завершать нельзя - для этого есть «Выйти»."""
+        instance = self.get_object()
+        if instance.pk == request.membership.pk:
+            raise PermissionDenied("Нельзя завершить собственную сессию: используйте «Выйти»")
+        if instance.role is not None:
+            ensure_can_grant(request.membership, instance.role.permissions)
+        user = instance.user
+        if user.is_platform_admin:
+            raise PermissionDenied("Сессию платформенного аккаунта завершить нельзя")
+        user.tokens_valid_after = timezone.now()
+        user.save(update_fields=["tokens_valid_after"])
+        return Response({"detail": "ok"})

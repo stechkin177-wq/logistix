@@ -9,6 +9,7 @@ from apps.core.audit.mixins import AuditedMixin
 from apps.core.audit.services import client_ip
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
+from apps.core.visibility import restrict_orders
 
 from ..exports import export_consignments
 from ..finance_lines.models import zone_from_name
@@ -72,6 +73,7 @@ class ConsignmentViewSet(
                 *(() if self.action in ("list", "export") else ("boxes", "attributes")),
             )
         )
+        qs = restrict_orders(qs, self.request.membership, "order__")  # видимость заказов по отделам
         if self.action in ("list", "export"):
             params = self.request.query_params
             if (order := int_param(params, "order")) is not None:

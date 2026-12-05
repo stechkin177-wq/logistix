@@ -12,7 +12,7 @@ from apps.core.api_permissions import permission_required
 from apps.core.audit import services as audit
 from apps.core.models import CompanyBranding
 
-EDITABLE = ("app_name", "logo", "primary_color", "theme")
+EDITABLE = ("app_name", "logo", "background", "primary_color", "theme")
 
 
 class BrandingSerializer(serializers.Serializer):
@@ -22,6 +22,12 @@ class BrandingSerializer(serializers.Serializer):
         allow_null=True,
         allow_empty_file=False,
         validators=[rules.validate_logo],
+    )
+    background = serializers.FileField(
+        required=False,
+        allow_null=True,
+        allow_empty_file=False,
+        validators=[rules.validate_background],
     )
     primary_color = serializers.CharField(validators=[rules.validate_color], required=False)
     theme = serializers.ChoiceField(choices=rules.THEMES, required=False)
@@ -33,8 +39,9 @@ class BrandingSerializer(serializers.Serializer):
         return value.upper()
 
     def validate(self, attrs):
-        if "logo" in attrs and attrs["logo"] in (None, ""):
-            attrs["logo"] = None  # очистка логотипа
+        for field in ("logo", "background"):
+            if field in attrs and attrs[field] in (None, ""):
+                attrs[field] = None  # очистка изображения
         return attrs
 
 
@@ -44,6 +51,7 @@ def _state(branding) -> dict:
         "primary_color": branding.primary_color,
         "theme": branding.theme,
         "logo": branding.logo.name or "",
+        "background": branding.background.name or "",
     }
 
 
@@ -67,33 +75,34 @@ class CompanyBrandingView(APIView):
                 {name: "Поле недоступно для изменения" for name in unknown}
             )
         company_id = request.membership.company_id
-        old_logo = None
+        old_files = {}
         with transaction.atomic():
             branding, _ = CompanyBranding.objects.get_or_create(company_id=company_id)
             branding = CompanyBranding.objects.select_for_update().get(pk=branding.pk)
             before = _state(branding)
-            old_logo = branding.logo.name
+            old_files = {"logo": branding.logo.name, "background": branding.background.name}
             serializer = BrandingSerializer(data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
             for name in ("app_name", "primary_color", "theme"):
                 if name in data:
                     setattr(branding, name, data[name])
-            if "logo" in data:
-                if data["logo"] is None:
-                    branding.logo = ""
-                else:
-                    branding.logo = data["logo"]
+            for field in ("logo", "background"):
+                if field in data:
+                    setattr(branding, field, "" if data[field] is None else data[field])
             branding.save()
             after = _state(branding)
             changes = audit.diff(before, after)
-            if "logo" in changes:  # имя файла и его содержимое в аудит не пишутся
-                changes["logo"] = "changed"
+            for field in ("logo", "background"):
+                if field in changes:  # имя файла и его содержимое в аудит не пишутся
+                    changes[field] = "changed"
             if changes:
                 audit.log("update", branding, request.user, changes, ip=audit.client_ip(request))
-            if old_logo and old_logo != branding.logo.name:
-                storage = branding.logo.storage
-                transaction.on_commit(lambda: storage.delete(old_logo))
+            for field, old in old_files.items():
+                current = getattr(branding, field)
+                if old and old != current.name:
+                    storage = current.storage
+                    transaction.on_commit(lambda storage=storage, old=old: storage.delete(old))
         return Response(rules.branding_payload(branding, request))
 
 

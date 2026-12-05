@@ -69,7 +69,13 @@ def disk(path):
 
 # --- чтение и правка ---
 
-DEFAULT_OWN = {"app_name": "", "logo_url": None, "primary_color": "#2563EB", "theme": "system"}
+DEFAULT_OWN = {
+    "app_name": "",
+    "logo_url": None,
+    "background_url": None,
+    "primary_color": "#2563EB",
+    "theme": "system",
+}
 
 
 def test_get_defaults_without_creating_row(admin_client, company):

@@ -1,14 +1,14 @@
 from copy import copy
 
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import Count, ProtectedError
 from rest_framework import serializers, status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.core.api_permissions import SectionPermissionMixin
 from apps.core.audit.mixins import AuditedMixin
-from apps.core.models import Department, Role
+from apps.core.models import Department, Membership, Role
 from apps.core.permission_guard import ensure_can_grant
 from apps.core.permissions_catalog import ALL_PERMISSIONS
 from apps.core.tenancy import get_current_company_id
@@ -16,11 +16,19 @@ from apps.core.tenancy import get_current_company_id
 
 class RoleSerializer(serializers.ModelSerializer):
     permissions = serializers.ListField(child=serializers.CharField(), allow_empty=True)
+    # сколько активных сотрудников компании имеют роль (для списка ролей)
+    members_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Role
-        fields = ["id", "name", "is_system", "permissions"]
-        read_only_fields = ["id", "is_system"]
+        fields = ["id", "name", "is_system", "permissions", "members_count"]
+        read_only_fields = ["id", "is_system", "members_count"]
+
+    def get_members_count(self, obj):
+        counts = self.context.get("members_counts")
+        if counts is not None:
+            return counts.get(obj.pk, 0)
+        return obj.memberships.filter(is_active=True).count()
 
     def validate_name(self, value):
         value = value.strip()
@@ -50,6 +58,17 @@ class RoleViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         return Role.objects.order_by("id")
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if getattr(self, "action", None) == "list":
+            counts = (
+                Membership.objects.filter(company_id=get_current_company_id(), is_active=True)
+                .values("role_id")
+                .annotate(n=Count("pk"))
+            )
+            context["members_counts"] = {row["role_id"]: row["n"] for row in counts}
+        return context
 
     def create(self, request, *args, **kwargs):
         ser = self.get_serializer(data=request.data)
@@ -93,10 +112,63 @@ class RoleViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
+    # состав отдела: id сотрудников (членств); при записи список заменяет состав целиком
+    members = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=Membership.objects.none()
+    )
+    members_count = serializers.SerializerMethodField()
+
     class Meta:
         model = Department
-        fields = ["id", "name"]
-        read_only_fields = ["id"]
+        fields = ["id", "name", "members", "members_count"]
+        read_only_fields = ["id", "members_count"]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["members"].child_relation.queryset = Membership.objects.filter(
+            company_id=get_current_company_id(), is_active=True
+        )
+        return fields
+
+    def get_members_count(self, obj):
+        return obj.members.filter(is_active=True).count()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["members"] = list(instance.members.filter(is_active=True).values_list("pk", flat=True))
+        return data
+
+    def create(self, validated_data):
+        members = validated_data.pop("members", None)
+        instance = super().create(validated_data)
+        self._set_members(instance, members)
+        return instance
+
+    def update(self, instance, validated_data):
+        members = validated_data.pop("members", None)
+        instance = super().update(instance, validated_data)
+        self._set_members(instance, members)
+        return instance
+
+    @staticmethod
+    def _set_members(department, members):
+        """Состав отдела: сотрудники из списка входят в отдел, остальные выходят из него."""
+        if members is None:
+            return
+        keep = {m.pk for m in members}
+        for membership in Membership.objects.filter(
+            company_id=department.company_id, departments=department
+        ).exclude(pk__in=keep):
+            membership.departments.remove(department)
+            if membership.department_id == department.pk:
+                first = membership.departments.first()
+                membership.department = first
+                membership.save(update_fields=["department"])
+        for membership in members:
+            membership.departments.add(department)
+            if membership.department_id is None:
+                membership.department = department
+                membership.save(update_fields=["department"])
 
     def validate_name(self, value):
         value = value.strip()

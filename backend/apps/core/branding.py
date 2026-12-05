@@ -18,12 +18,14 @@ THEMES = ("light", "dark", "system")
 THEME_CHOICES = [("light", "Светлая"), ("dark", "Тёмная"), ("system", "Как в системе")]
 LOGO_EXTENSIONS = ("png", "jpg", "jpeg", "webp")  # SVG запрещён: в нём может быть скрипт
 LOGO_MAX_BYTES = 1024 * 1024
+BACKGROUND_MAX_BYTES = 5 * 1024 * 1024  # фон экрана входа и интерфейса
 HOST_MAX_LENGTH = 255
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 PLATFORM_DEFAULTS = {
     "app_name": PLATFORM_APP_NAME,
     "logo_url": None,
+    "background_url": None,
     "primary_color": DEFAULT_COLOR,
     "theme": DEFAULT_THEME,
 }
@@ -45,23 +47,33 @@ def _sniff(head: bytes) -> str | None:
     return None
 
 
-def validate_logo(file) -> None:
-    """Расширение png/jpg/jpeg/webp, подпись файла совпадает с расширением, размер до 1 МБ."""
+def _validate_image(file, what: str, limit_bytes: int, limit_label: str) -> None:
+    """Расширение png/jpg/jpeg/webp, подпись файла совпадает с расширением, размер в пределах."""
     name = getattr(file, "name", "") or ""
     ext = PurePosixPath(name).suffix.lower().lstrip(".")
     if ext not in LOGO_EXTENSIONS:
-        raise ValidationError("Логотип: допустимы png, jpg, jpeg и webp (SVG запрещён)")
-    if file.size > LOGO_MAX_BYTES:
-        raise ValidationError("Логотип: размер файла не более 1 МБ")
+        raise ValidationError(f"{what}: допустимы png, jpg, jpeg и webp (SVG запрещён)")
+    if file.size > limit_bytes:
+        raise ValidationError(f"{what}: размер файла не более {limit_label}")
     if file.size == 0:
-        raise ValidationError("Логотип: файл пуст")
+        raise ValidationError(f"{what}: файл пуст")
     position = file.tell() if hasattr(file, "tell") else 0
     file.seek(0)
     head = file.read(12)
     file.seek(position if position else 0)
     kind = _sniff(head)
     if kind is None or kind != ("jpeg" if ext in ("jpg", "jpeg") else ext):
-        raise ValidationError("Логотип: содержимое файла не соответствует его расширению")
+        raise ValidationError(f"{what}: содержимое файла не соответствует его расширению")
+
+
+def validate_logo(file) -> None:
+    """Логотип: png/jpg/webp до 1 МБ."""
+    _validate_image(file, "Логотип", LOGO_MAX_BYTES, "1 МБ")
+
+
+def validate_background(file) -> None:
+    """Фон: png/jpg/webp до 5 МБ."""
+    _validate_image(file, "Фон", BACKGROUND_MAX_BYTES, "5 МБ")
 
 
 def logo_upload_to(instance, filename: str) -> str:
@@ -92,11 +104,18 @@ def logo_url(branding, request) -> str | None:
     return request.build_absolute_uri(branding.logo.url)
 
 
+def background_url(branding, request) -> str | None:
+    if not branding.background:
+        return None
+    return request.build_absolute_uri(branding.background.url)
+
+
 def branding_payload(branding, request) -> dict:
     """Публичные поля оформления компании (без id и прочего)."""
     return {
         "app_name": branding.app_name,
         "logo_url": logo_url(branding, request),
+        "background_url": background_url(branding, request),
         "primary_color": branding.primary_color,
         "theme": branding.theme,
     }

@@ -23,6 +23,8 @@ from openpyxl.styles import Font
 from rest_framework.exceptions import ValidationError
 from rest_framework.negotiation import DefaultContentNegotiation
 
+from apps.core.visibility import restrict_orders
+
 from ..finance_lines.services import annotate_order_totals, margin_pct
 from ..models import Order
 from .board import carrier_names, routed
@@ -98,10 +100,12 @@ def _row(ws, order, carriers, zone, with_finance):
     return row
 
 
-def export_orders(params, zone, *, with_finance: bool) -> HttpResponse:
+def export_orders(params, zone, *, with_finance: bool, membership=None) -> HttpResponse:
     qs = Order.objects.select_related("client", "status", "currency").annotate(
         loading_at=loading_at_subquery()
     )
+    if membership is not None:
+        qs = restrict_orders(qs, membership)
     if with_finance:
         qs = annotate_order_totals(qs)
     qs = apply_ordering(apply_filters(qs, params, zone), params)

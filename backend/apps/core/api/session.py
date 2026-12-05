@@ -17,6 +17,7 @@ from apps.core.models import CompanyBranding
 from apps.core.module_services import effective_module_codes
 
 from .auth import companies_payload, memberships_of
+from .profile import interface_payload, profile_payload
 
 
 def effective_modules(company, plan) -> list[str]:
@@ -51,6 +52,8 @@ class SessionView(APIView):
                 },
                 "companies": companies_payload(memberships_of(user).order_by("id")),
                 "role": {"id": role.pk, "name": role.name} if role else None,
+                "profile": profile_payload(membership),
+                "interface": interface_payload(user, company.pk),
                 "modules": modules,
                 "features": available_features(sub.plan, modules),  # функции тарифа и модулей
                 "permissions": list(role.permissions) if role else [],

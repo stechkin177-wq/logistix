@@ -15,6 +15,7 @@ from django.db.models.functions import RowNumber
 from rest_framework.exceptions import ValidationError
 
 from apps.core.handbooks.models import HandbookValue
+from apps.core.visibility import restrict_orders
 
 from ..models import Consignment, Order, TripConsignment
 from .filters import apply_filters, loading_at_subquery
@@ -82,8 +83,11 @@ def card(order, carriers, zone) -> dict:
     }
 
 
-def build_board(params, zone, limit: int) -> list[dict]:
-    matching = apply_filters(Order.objects.all(), params, zone)
+def build_board(params, zone, limit: int, membership=None) -> list[dict]:
+    orders_qs = Order.objects.all()
+    if membership is not None:
+        orders_qs = restrict_orders(orders_qs, membership)
+    matching = apply_filters(orders_qs, params, zone)
     counts = dict(matching.order_by().values_list("status_id").annotate(n=Count("pk")))
     statuses = HandbookValue.objects.filter(handbook__code="order_status").filter(
         Q(is_active=True) | Q(pk__in=[pk for pk, n in counts.items() if n])

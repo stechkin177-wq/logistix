@@ -11,7 +11,9 @@ from apps.billing.api import (
     PlatformCompaniesView,
     PlatformDashboardView,
     PlatformHistoryView,
+    PlatformSeatRequestsView,
     PlatformSubscriptionViewSet,
+    SeatRequestView,
     SubscriptionView,
     UsageView,
 )
@@ -43,6 +45,7 @@ from apps.core.api.modules import (
     ModuleEnableView,
 )
 from apps.core.api.platform_session import PlatformSessionView
+from apps.core.api.profile import InterfaceView, MyLoginsView, ProfileView
 from apps.core.api.roles import DepartmentViewSet, RoleViewSet
 from apps.core.api.session import SessionView
 from apps.core.api.trash import TrashListView, TrashRestoreView
@@ -329,6 +332,12 @@ urlpatterns = [
     path("api/platform/session/", PlatformSessionView.as_view()),
     path("api/platform/otp/", PlatformOtpView.as_view()),
     path("api/billing/subscription/", SubscriptionView.as_view()),
+    path("api/billing/seat-requests/", SeatRequestView.as_view()),
+    path("api/platform/seat-requests/", PlatformSeatRequestsView.as_view()),
+    path("api/platform/seat-requests/<int:pk>/", PlatformSeatRequestsView.as_view()),
+    path("api/profile/", ProfileView.as_view()),
+    path("api/profile/logins/", MyLoginsView.as_view()),
+    path("api/profile/interface/", InterfaceView.as_view()),
     path("api/billing/plans/", PlanListView.as_view()),
     path("api/billing/usage/", UsageView.as_view()),
     path("api/platform/catalog/", PlatformCatalogView.as_view()),

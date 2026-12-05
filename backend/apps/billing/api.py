@@ -11,7 +11,7 @@ from rest_framework.viewsets import ViewSet
 from apps.core.platform import COMPANIES, PLANS, SUBSCRIPTIONS, PlatformAccess
 
 from . import features, limits, plans, subscriptions
-from .models import BillingEvent, Plan, Subscription
+from .models import BillingEvent, Plan, SeatRequest, Subscription
 from .services import days_left, effective_status, get_subscription
 
 
@@ -364,3 +364,83 @@ class PlatformDashboardView(APIView):
 
         period = parse_profit_period(request.query_params, ("date_from", "date_to"))
         return Response(platform_dashboard(period=period))
+
+
+# --- запросы дополнительных мест пользователей -----------------------------------------------
+
+
+class SeatRequestSerializer(serializers.ModelSerializer):
+    company_name = serializers.CharField(source="company.name", read_only=True)
+    requested_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SeatRequest
+        fields = [
+            "id", "company", "company_name", "requested_by_name", "seats", "comment", "status",
+            "created_at", "handled_at",
+        ]  # fmt: skip
+        read_only_fields = ["id", "company", "status", "created_at", "handled_at"]
+
+    def get_requested_by_name(self, obj):
+        user = obj.requested_by
+        return (user.full_name or user.email or user.phone or "") if user else ""
+
+    def validate_seats(self, value):
+        if not 1 <= value <= 10000:
+            raise serializers.ValidationError("Количество мест: от 1 до 10000")
+        return value
+
+
+class SeatRequestView(APIView):
+    """Запросы мест своей компании: список (users.view) и новый запрос (users.create)."""
+
+    def get_permissions(self):
+        from apps.core.api_permissions import permission_required
+
+        code = "users.create" if self.request.method == "POST" else "users.view"
+        return [permission_required(code)()]
+
+    def get(self, request):
+        rows = SeatRequest.objects.filter(company_id=request.membership.company_id).select_related(
+            "company", "requested_by"
+        )[:20]
+        return Response(SeatRequestSerializer(rows, many=True).data)
+
+    def post(self, request):
+        ser = SeatRequestSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        ser.validated_data["comment"] = ser.validated_data.get("comment", "").strip()[:2000]
+        obj = ser.save(company_id=request.membership.company_id, requested_by=request.user)
+        return Response(SeatRequestSerializer(obj).data, status=201)
+
+
+class PlatformSeatRequestsView(APIView):
+    """Запросы мест всех компаний для владельца платформы; PATCH меняет статус обработки."""
+
+    permission_classes = [PlatformAccess]
+    platform_write = SUBSCRIPTIONS
+
+    def get(self, request):
+        from apps.core.pagination import StandardPagination
+
+        qs = SeatRequest.objects.select_related("company", "requested_by")
+        if state := (request.query_params.get("status") or "").strip():
+            if state not in dict(SeatRequest.STATUSES):
+                raise ValidationError({"status": "Допустимо: new, done, rejected"})
+            qs = qs.filter(status=state)
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(qs, request)
+        return paginator.get_paginated_response(SeatRequestSerializer(page, many=True).data)
+
+    def patch(self, request, pk=None):
+        obj = SeatRequest.objects.filter(pk=pk).select_related("company", "requested_by").first()
+        if obj is None:
+            raise NotFound()
+        state = request.data.get("status")
+        if state not in dict(SeatRequest.STATUSES):
+            raise ValidationError({"status": "Допустимо: new, done, rejected"})
+        obj.status = state
+        obj.handled_at = None if state == SeatRequest.NEW else timezone.now()
+        obj.handled_by = None if state == SeatRequest.NEW else request.user
+        obj.save(update_fields=["status", "handled_at", "handled_by"])
+        return Response(SeatRequestSerializer(obj).data)

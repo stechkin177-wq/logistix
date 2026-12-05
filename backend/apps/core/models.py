@@ -233,6 +233,9 @@ class CompanyBranding(models.Model):
     logo = models.FileField(
         upload_to=branding.logo_upload_to, blank=True, validators=[branding.validate_logo]
     )
+    background = models.FileField(
+        upload_to=branding.logo_upload_to, blank=True, validators=[branding.validate_background]
+    )
     primary_color = models.CharField(
         max_length=7, default=branding.DEFAULT_COLOR, validators=[branding.validate_color]
     )
@@ -374,6 +377,24 @@ class Role(TenantModel):
         return self.name
 
 
+ORDERS_SCOPE_ALL = "all"
+ORDERS_SCOPE_DEPARTMENTS = "departments"
+ORDERS_SCOPES = [
+    (ORDERS_SCOPE_ALL, "Видеть все"),
+    (ORDERS_SCOPE_DEPARTMENTS, "Видеть по своим отделам"),
+]
+# стартовая страница после входа: код -> путь в приложении (пусто - дашборд)
+START_PAGES = [
+    ("", "Дашборд"),
+    ("clients", "Клиенты"),
+    ("carriers", "Перевозчики"),
+    ("orders", "Заказы"),
+    ("consignments", "Грузы"),
+    ("trips", "Рейсы"),
+    ("mail", "Почта"),
+]
+
+
 class Membership(models.Model):
     """Членство пользователя в компании. Роль null (старые записи) = нет прав."""
 
@@ -387,11 +408,27 @@ class Membership(models.Model):
     )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # карточка сотрудника: должность (справочник employee_position), рабочий телефон,
+    # видимость заказов, отделы, стартовая страница и юрлицо по умолчанию
+    position = models.ForeignKey(
+        "core.HandbookValue", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    contact_phone = models.CharField(max_length=32, blank=True)
+    orders_scope = models.CharField(max_length=16, choices=ORDERS_SCOPES, default=ORDERS_SCOPE_ALL)
+    departments = models.ManyToManyField(Department, blank=True, related_name="members")
+    start_page = models.CharField(max_length=16, blank=True, choices=START_PAGES)
+    default_legal_entity = models.ForeignKey(
+        LegalEntity, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "company"], name="membership_user_company_uniq"
+            ),
+            models.CheckConstraint(
+                condition=Q(orders_scope__in=["all", "departments"]),
+                name="membership_orders_scope_valid",
             ),
         ]
 
@@ -600,3 +637,26 @@ class SignupLog(models.Model):
     phone_hash = models.CharField(max_length=64)
     company = models.ForeignKey("Company", null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class UserInterface(TenantModel):
+    """Личные настройки интерфейса сотрудника в компании («Настроить интерфейс»).
+
+    nav - порядок и вид бокового меню: {"items": [{"key", "children": [...]}, {"divider": id}],
+    "hidden": [ключи], "icons": {ключ: имя иконки}}; table_widths - ширины колонок по спискам:
+    {"orders": {"колонка": px}}. Хранится на сервере, чтобы настройка шла за человеком на любое
+    устройство (не localStorage).
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    nav = models.JSONField(default=dict, blank=True)
+    table_widths = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "user"], name="userinterface_company_user")
+        ]
+
+    def __str__(self):
+        return f"Интерфейс {self.user_id}"
