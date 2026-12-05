@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from '../../../shared/api/client'
 import { errorMessage } from '../../../shared/api/errors'
 import { pushToast } from '../../../shared/ui/toast'
@@ -107,6 +107,7 @@ function PointFields({ point, base, err, patch, compact, clientId, kind }: Point
       <DateInput withTime label={t('orders.windowFrom')} required value={point.window_from} error={err(`${base}window_from`)} onChange={(v) => { patch({ window_from: v }) }} />
       <TextField label={t('orders.city')} required value={point.city} error={err(`${base}city`)} onChange={(e) => { patch({ city: e.target.value }) }} />
       <TextField fieldClassName="@lg:col-span-2" label={t('orders.street')} value={point.street} error={err(`${base}street`)} onChange={(e) => { patch({ street: e.target.value }) }} />
+      {clientId && kind ? <div className="@lg:col-span-2"><SavedAddressPicker clientId={clientId} kind={kind} patch={patch} /></div> : null}
       {clientId && kind && point.city.trim() ? (
         <div className="@lg:col-span-2"><SaveAddressButton clientId={clientId} kind={kind} point={point} /></div>
       ) : null}
@@ -120,6 +121,51 @@ function PointFields({ point, base, err, patch, compact, clientId, kind }: Point
       {showDetails ? <PointDetails point={point} base={base} err={err} patch={patch} countries={countries.all} methods={methods.all} /> : null}
     </div>
     </div>
+  )
+}
+
+interface SavedAddress {
+  id: number
+  kind: 'load' | 'unload' | 'legal' | 'postal'
+  place: string
+  country: number | null
+  country_name: string | null
+  city: string
+  street: string
+  postal_code: string
+  lat: string | null
+  lng: string | null
+  contact: string
+  note: string
+}
+
+/** Выбор точки из сохранённых адресов клиента (вкладка «Адреса» карточки): подставляет все поля точки. */
+function SavedAddressPicker({ clientId, kind, patch }: { clientId: number; kind: 'load' | 'unload'; patch: (change: Partial<PointForm>) => void }) {
+  const { t } = useTranslation()
+  const list = useQuery({
+    queryKey: ['addresses', 'client', clientId],
+    queryFn: ({ signal }) => api.get<SavedAddress[]>('/addresses/', { client: clientId }, { signal }),
+    staleTime: 30_000,
+  })
+  // сначала адреса нужного вида (погрузка/выгрузка), затем остальные (юридический, почтовый)
+  const rows = [...(list.data ?? [])].sort((a, b) => Number(b.kind === kind) - Number(a.kind === kind))
+  if (rows.length === 0) return null
+  const label = (a: SavedAddress) => `${t(`parties.addresses.kinds.${a.kind}`)}: ${[a.place, a.city, a.street].filter(Boolean).join(', ')}`
+  return (
+    <Select
+      label={t('parties.addresses.pickLabel')}
+      value=""
+      placeholder={t('parties.addresses.pick')}
+      options={rows.map((a) => ({ value: String(a.id), label: label(a) }))}
+      onChange={(v) => {
+        const a = rows.find((x) => String(x.id) === v)
+        if (!a) return
+        patch({
+          place: a.place, country: a.country ? String(a.country) : '', city: a.city, street: a.street, postal_code: a.postal_code,
+          lat: a.lat ?? '', lng: a.lng ?? '', contact: a.contact, note: a.note,
+        })
+      }}
+    />
   )
 }
 

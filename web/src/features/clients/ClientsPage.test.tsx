@@ -9,7 +9,7 @@ import { renderApp } from '../../test/renderApp'
 
 const CLIENT = {
   id: 7, name: 'ТОО Ромашка', bin_iin: '123456789012', type: 1, type_name: 'Юридическое лицо', status: 'active',
-  credit_limit: '1234567.89', orders_count: 3, notes: '', contacts: [{ id: 5, name: 'Иван', position: '', phone: '+77001112233', email: '' }],
+  credit_limit: '1234567.89', orders_count: 3, notes: '', contacts: [{ id: 5, name: 'Иван', position: '', phone: '+77001112233', email: '' }], contacts_count: 1, addresses_count: 2, work_allowed: true,
   created_at: '2026-10-01T05:00:00Z',
 }
 const TYPES = { code: 'client_type', name: 'Типы', group: 'g', values: [
@@ -27,6 +27,7 @@ describe('Клиенты', () => {
     expect(await screen.findByText('ТОО Ромашка')).toBeInTheDocument()
     expect(screen.getByText(/^1\s234\s567,89$/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '3' })).toHaveAttribute('href', '/orders?client=7')
+    expect(screen.getByText('контактов: 1 · адресов: 2')).toBeInTheDocument()
   })
 
   it('поиск отправляет q на сервер и пишет его в адрес', async () => {
@@ -81,43 +82,6 @@ describe('Клиенты', () => {
     expect(m.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   })
 
-  it('контакты: добавить, изменить и убрать строку; id существующих уходят на сервер', async () => {
-    const m = loggedIn([
-      ['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }], ['GET', '/api/clients/7/', { body: CLIENT }],
-      typesRoute,
-      ['PATCH', '/api/clients/7/', { body: CLIENT }],
-    ])
-    renderApp('/clients')
-    await userEvent.click(await screen.findByRole('link', { name: 'ТОО Ромашка' }))
-    const drawer = await screen.findByRole('main').then(() => document.body)
-    await userEvent.click(await within(drawer).findByRole('tab', { name: /Контакты/ }))
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Добавить контакт' }))
-    const names = within(drawer).getAllByLabelText(/^Имя/)
-    expect(names).toHaveLength(2)
-    await userEvent.type(names[1]!, 'Пётр')
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Убрать контакт 1' }))
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH')).toBe(true) })
-    const body = m.calls.find((c) => c.method === 'PATCH')!.body as { contacts: { id?: number; name: string }[] }
-    expect(body.contacts).toEqual([expect.objectContaining({ name: 'Пётр' })])
-    expect(body.contacts[0]).not.toHaveProperty('id')
-  })
-
-  it('409 «контакт используется» показывается в баннере формы', async () => {
-    loggedIn([
-      ['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }], ['GET', '/api/clients/7/', { body: CLIENT }],
-      typesRoute,
-      ['PATCH', '/api/clients/7/', { status: 409, body: { detail: 'Контакт используется в заказах и не может быть удалён', code: 'contact_in_use' } }],
-    ])
-    renderApp('/clients')
-    await userEvent.click(await screen.findByRole('link', { name: 'ТОО Ромашка' }))
-    const drawer = await screen.findByRole('main').then(() => document.body)
-    await userEvent.click(await within(drawer).findByRole('tab', { name: /Контакты/ }))
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Убрать контакт 1' }))
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Сохранить' }))
-    expect(await within(drawer).findByRole('alert')).toHaveTextContent('Контакт используется в заказах')
-  })
-
   it('в списке типов только активные значения (кроме текущего)', async () => {
     loggedIn([['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }], typesRoute])
     renderApp('/clients')
@@ -157,30 +121,6 @@ describe('Клиенты', () => {
     loggedIn([], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'clients.view') } })
     renderApp('/clients')
     expect(await screen.findByText('Нет доступа')).toBeInTheDocument()
-  })
-
-  it('контакты отключены, если нельзя сохранять (нет clients.update)', async () => {
-    loggedIn([['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }], ['GET', '/api/clients/7/', { body: CLIENT }], typesRoute], {
-      session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'clients.update') },
-    })
-    renderApp('/clients')
-    await userEvent.click(await screen.findByRole('link', { name: 'ТОО Ромашка' }))
-    const drawer = await screen.findByRole('main').then(() => document.body)
-    await userEvent.click(await within(drawer).findByRole('tab', { name: /Контакты/ }))
-    expect(within(drawer).getByLabelText(/^Имя/)).toBeDisabled()
-    expect(within(drawer).getByRole('button', { name: 'Добавить контакт' })).toBeDisabled()
-    expect(within(drawer).getByRole('button', { name: 'Убрать контакт 1' })).toBeDisabled()
-  })
-
-  it('режим только чтения отключает контакты', async () => {
-    loggedIn([['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }], ['GET', '/api/clients/7/', { body: CLIENT }], typesRoute], {
-      session: { subscription: { status: 'readonly', plan_code: 'start', days_left: 0, grace_days_left: null, is_free_period: false } },
-    })
-    renderApp('/clients')
-    await userEvent.click(await screen.findByRole('link', { name: 'ТОО Ромашка' }))
-    const drawer = await screen.findByRole('main').then(() => document.body)
-    await userEvent.click(await within(drawer).findByRole('tab', { name: /Контакты/ }))
-    expect(within(drawer).getByRole('button', { name: 'Добавить контакт' })).toBeDisabled()
   })
 
   it('страница за последней (404) возвращает на первую', async () => {

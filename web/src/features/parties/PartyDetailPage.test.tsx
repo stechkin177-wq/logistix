@@ -8,7 +8,7 @@ import { renderApp } from '../../test/renderApp'
 const CLIENT = {
   id: 7, name: 'ТОО Ромашка', bin_iin: '123456789012', type: null, type_name: 'Юридическое лицо', status: 'active',
   credit_limit: '1000.00', orders_count: 2, notes: '', address: '', bank: '', iban: '',
-  contacts: [{ id: 5, name: 'Иван', position: '', phone: '', email: '' }], created_at: '2026-10-01T05:00:00Z',
+  contacts: [{ id: 5, name: 'Иван', position: '', phone: '', email: '' }], contacts_count: 1, addresses_count: 0, work_allowed: true, accounts: [], managers: [], managers_info: [], created_at: '2026-10-01T05:00:00Z',
 }
 const CARRIER = { ...CLIENT, id: 3, name: 'ИП Быстров', rating: '4.5', credit_limit: undefined, orders_count: undefined }
 const empty = { count: 0, next: null, previous: null, results: [] }
@@ -22,7 +22,7 @@ describe('Карточка клиента: адреса', () => {
       ['GET', /^\/api\/handbooks\/\?code=/, { body: { code: 'country', name: 'x', group: 'g', values: [] } }],
     ])
     renderApp('/clients/7?tab=addresses')
-    expect(await screen.findByText(/Склад 5, Алматы, Абая 1/)).toBeInTheDocument()
+    expect(await screen.findByText(/Абая 1/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Добавить адрес' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByLabelText(/Город/), 'Астана')

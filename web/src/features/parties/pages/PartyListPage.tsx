@@ -62,11 +62,20 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
       header: t('parties.name'),
       sortKey: 'name',
       cell: (p) => (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Link to={`/${kind}/${String(p.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
-            {p.name}
-          </Link>
-          <LabelChips labels={p.labels} />
+        <span className="block">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Link to={`/${kind}/${String(p.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+              {p.name}
+            </Link>
+            {!p.work_allowed ? <Badge tone="warning">{t(kind === 'clients' ? 'parties.workStoppedClient' : 'parties.workStoppedCarrier')}</Badge> : null}
+            <LabelChips labels={p.labels} />
+          </span>
+          <span className="block text-xs text-muted">
+            {t('parties.listCounts', {
+              contacts: p.contacts_count,
+              what: kind === 'clients' ? t('parties.listAddresses', { count: p.addresses_count }) : t('parties.listVehicles', { count: (p as Carrier).vehicles_count }),
+            })}
+          </span>
         </span>
       ),
     },
@@ -79,7 +88,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
     },
     ...(kind === 'clients'
       ? ([
-          { key: 'credit', header: t('parties.creditLimit'), align: 'right', cell: (p: Party) => <Money value={(p as Client).credit_limit} /> },
+          { key: 'credit', header: t('parties.creditLimit'), align: 'right', cell: (p: Party) => <Money value={p.credit_limit} /> },
           {
             key: 'orders',
             header: t('parties.ordersCount'),

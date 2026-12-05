@@ -30,9 +30,19 @@ interface PartyAddress {
   lng: string | null
   contact: string
   note: string
+  phone: string
+  fax: string
+  email: string
+  website: string
 }
 
 const KINDS = ['load', 'unload', 'legal', 'postal'] as const
+
+function serverError(error: unknown, name: string): string | undefined {
+  const fields = (error as { fields?: Record<string, string[] | string> } | null)?.fields
+  const value = fields?.[name]
+  return Array.isArray(value) ? value[0] : value
+}
 const key = (owner: Owner) => ['addresses', owner.kind, owner.id]
 
 function AddressDialog({ owner, address, onClose }: { owner: Owner; address: PartyAddress | null; onClose: () => void }) {
@@ -42,10 +52,12 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
   const [form, setForm] = useState({
     kind: address?.kind ?? 'load', place: address?.place ?? '', country: address?.country ? String(address.country) : '', city: address?.city ?? '',
     street: address?.street ?? '', postal_code: address?.postal_code ?? '', contact: address?.contact ?? '', note: address?.note ?? '',
+    phone: address?.phone ?? '', fax: address?.fax ?? '', email: address?.email ?? '', website: address?.website ?? '',
+    lat: address?.lat ?? '', lng: address?.lng ?? '',
   })
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...form, country: form.country ? Number(form.country) : null, [owner.kind]: owner.id }
+      const body = { ...form, lat: form.lat.trim() || null, lng: form.lng.trim() || null, country: form.country ? Number(form.country) : null, ...(address ? {} : { [owner.kind]: owner.id }) }
       return address ? api.patch(`/addresses/${String(address.id)}/`, body) : api.post('/addresses/', body)
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['addresses'] }).then(onClose),
@@ -75,6 +87,12 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
         <TextField fieldClassName="col-span-2" label={t('orders.street')} value={form.street} onChange={(e) => { set('street', e.target.value) }} />
         <TextField label={t('orders.postalCode')} value={form.postal_code} onChange={(e) => { set('postal_code', e.target.value) }} />
         <TextField label={t('orders.pointContact')} value={form.contact} onChange={(e) => { set('contact', e.target.value) }} />
+        <TextField label={t('parties.addresses.phone')} type="tel" value={form.phone} onChange={(e) => { set('phone', e.target.value) }} />
+        <TextField label={t('parties.addresses.fax')} value={form.fax} onChange={(e) => { set('fax', e.target.value) }} />
+        <TextField label={t('parties.contactEmail')} type="email" value={form.email} error={serverError(save.error, 'email')} onChange={(e) => { set('email', e.target.value) }} />
+        <TextField label={t('parties.addresses.website')} value={form.website} onChange={(e) => { set('website', e.target.value) }} />
+        <TextField label={t('parties.addresses.lat')} inputMode="decimal" value={form.lat} error={serverError(save.error, 'lat')} onChange={(e) => { set('lat', e.target.value) }} />
+        <TextField label={t('parties.addresses.lng')} inputMode="decimal" value={form.lng} error={serverError(save.error, 'lng')} onChange={(e) => { set('lng', e.target.value) }} />
         <TextField fieldClassName="col-span-2" label={t('orders.pointNote')} value={form.note} onChange={(e) => { set('note', e.target.value) }} />
       </div>
     </Dialog>
@@ -95,26 +113,47 @@ export function AddressesPanel({ owner }: { owner: Owner }) {
   return (
     <Card>
       <CardHeader
-        title={t('parties.addresses.title')}
+        title={list.data ? t('parties.addresses.count', { count: list.data.length }) : t('parties.addresses.title')}
         actions={<WriteButton permission={permission} icon={Plus} onClick={() => { setEditing('new') }}>{t('parties.addresses.add')}</WriteButton>}
       />
       <CardBody className="space-y-2">
         {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
         {list.data && list.data.length === 0 ? <EmptyState icon={MapPin} title={t('parties.addresses.empty')} hint={t('parties.addresses.emptyHint')} /> : null}
-        <ul className="divide-y divide-line text-sm">
-          {(list.data ?? []).map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span>
-                <Badge>{t(`parties.addresses.kinds.${a.kind}`)}</Badge>{' '}
-                {[a.place, a.country_name, a.city, a.street].filter(Boolean).join(', ')}
-              </span>
-              <span className="flex gap-1">
-                <WriteButton variant="ghost" permission={permission} onClick={() => { setEditing(a) }}>{t('common.edit')}</WriteButton>
-                <WriteButton variant="dangerGhost" permission={permission} disabled={remove.isPending} onClick={() => { remove.mutate(a.id) }}>{t('common.delete')}</WriteButton>
-              </span>
-            </li>
-          ))}
-        </ul>
+        {list.data && list.data.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-line text-xs uppercase text-muted">
+                <tr>
+                  <th className="py-2 pr-4 font-medium">{t('parties.addresses.kind')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('parties.address')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('parties.addresses.coords')}</th>
+                  <th className="w-24" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {list.data.map((a) => (
+                  <tr key={a.id}>
+                    <td className="py-2 pr-4 align-top"><Badge>{t(`parties.addresses.kinds.${a.kind}`)}</Badge></td>
+                    <td className="py-2 pr-4">
+                      {[a.postal_code, a.country_name, a.city, a.street].filter(Boolean).join(', ')}
+                      {a.place ? <span className="block text-xs text-muted">{a.place}</span> : null}
+                      {[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].some(Boolean) ? (
+                        <span className="block text-xs text-muted">{[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].filter(Boolean).join(' · ')}</span>
+                      ) : null}
+                    </td>
+                    <td className="py-2 pr-4 tabular-nums">{a.lat && a.lng ? `${a.lat}, ${a.lng}` : '—'}</td>
+                    <td className="py-2">
+                      <span className="flex justify-end gap-1">
+                        <WriteButton variant="ghost" permission={permission} onClick={() => { setEditing(a) }}>{t('common.edit')}</WriteButton>
+                        <WriteButton variant="dangerGhost" permission={permission} disabled={remove.isPending} onClick={() => { remove.mutate(a.id) }}>{t('common.delete')}</WriteButton>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </CardBody>
       {editing ? <AddressDialog owner={owner} address={editing === 'new' ? null : editing} onClose={() => { setEditing(null) }} /> : null}
     </Card>

@@ -27,15 +27,16 @@ import { EntityDocuments } from '../../documents/EntityDocuments'
 import { IssueDocumentButton } from '../../documents/IssueDocumentButton'
 import { useCurrencies, useOrderList } from '../../orders/hooks'
 import { useTripList } from '../../trips/hooks'
-import { ContactsEditor } from '../components/ContactsEditor'
+import { ContactsPanel } from '../components/ContactsPanel'
+import { VehiclesPanel } from '../components/VehiclesPanel'
 import { BankAccountsPanel } from '../../contracts/BankAccountsPanel'
 import { ContractsPanel } from '../../contracts/ContractsPanel'
-import { PartyAddressField, PartyMainFields } from '../components/PartyFields'
+import { PartyCardFields } from '../components/PartyFields'
 import { usePartyForm } from '../components/usePartyForm'
 import { useDeleteParty, useParty } from '../hooks'
-import type { Client, Party, PartyKind } from '../types'
+import type { Carrier, Client, Party, PartyKind } from '../types'
 
-const TABS = ['main', 'contacts', 'addresses', 'requisites', 'contracts', 'documents', 'work', 'comments', 'history'] as const
+const TABS = ['main', 'contacts', 'addresses', 'vehicles', 'requisites', 'documents', 'work', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'main') }
 const FORM_ID = 'party-card-form'
 
@@ -122,24 +123,24 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
   const [state, setState] = useUrlState(SCHEMA)
   const [deleting, setDeleting] = useState(false)
   // банковские счета - отдельный блок (единый источник), поэтому bank/iban формой не отправляются
-  const { api, formRef } = usePartyForm(kind, party, onSaved, { includeBank: false })
+  const { api, formRef } = usePartyForm(kind, party, onSaved, { includeBank: false, full: true })
   const owner = { kind: kind === 'clients' ? ('client' as const) : ('carrier' as const), id: party.id }
   const permission = `${kind}.update`
 
   const commentsCount = useCommentsCount(owner.kind, party.id, hasPermission(`${kind}.view`))
   const tabs: TabDef[] = [
     { key: 'main', label: t('parties.tabMain'), icon: kind === 'clients' ? Building2 : Truck },
-    { key: 'contacts', label: t('parties.tabContacts'), icon: Phone, count: party.contacts.length },
-    { key: 'addresses', label: t('parties.addresses.title'), icon: MapPin },
-    { key: 'requisites', label: t('parties.tabRequisites'), icon: Landmark },
-    { key: 'contracts', label: t('parties.tabContracts'), icon: FileText },
-    ...(kind === 'clients' ? [{ key: 'documents', label: t('parties.tabDocuments'), icon: FileText }] : []),
+    { key: 'contacts', label: t('parties.tabContacts'), icon: Phone, count: party.contacts_count },
+    { key: 'addresses', label: t('parties.addresses.title'), icon: MapPin, count: party.addresses_count || undefined },
+    ...(kind === 'carriers' ? [{ key: 'vehicles', label: t('parties.tabVehicles'), icon: Truck, count: (party as Carrier).vehicles_count }] : []),
+    { key: 'requisites', label: t('parties.tabRequisites'), icon: Landmark, count: party.accounts?.length || undefined },
+    { key: 'documents', label: t('parties.tabDocuments'), icon: FileText },
     { key: 'work', label: t(kind === 'clients' ? 'parties.tabOrders' : 'parties.tabTrips'), icon: kind === 'clients' ? Package : Route, count: kind === 'clients' ? (party as Client).orders_count : undefined },
     { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('parties.tabHistory'), icon: History },
   ]
   const active = tabs.some((x) => x.key === state.tab) ? state.tab : 'main'
-  const inForm = active === 'main' || active === 'contacts' || active === 'requisites'
+  const inForm = active === 'main'
   const subtitle = [party.type_name, party.bin_iin].filter(Boolean).join(' · ')
 
   return (
@@ -152,6 +153,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
         meta={
           <>
             <Badge tone={party.status === 'active' ? 'success' : 'neutral'}>{t(party.status === 'active' ? 'common.active' : 'common.inactive')}</Badge>
+            {!party.work_allowed ? <Badge tone="warning">{t(kind === 'clients' ? 'parties.workStoppedClient' : 'parties.workStoppedCarrier')}</Badge> : null}
             <SubjectLabels kind={owner.kind} id={party.id} labels={party.labels} />
           </>
         }
@@ -173,20 +175,24 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
         <form id={FORM_ID} ref={formRef} noValidate onSubmit={(event) => { event.preventDefault(); if (api.canSave) api.submit() }} hidden={!inForm}>
           <div className="space-y-3">
             <FormBanner message={api.errors.banner} />
-            {active === 'main' ? <Card><CardBody><PartyMainFields kind={kind} api={api} /></CardBody></Card> : null}
-            {active === 'contacts' ? <Card><CardBody><ContactsEditor disabled={!api.canSave} rows={api.form.contacts} errors={api.errors.fields} onChange={(rows) => { api.set('contacts', rows) }} /></CardBody></Card> : null}
-            {active === 'requisites' ? <Card><CardBody><PartyAddressField api={api} /></CardBody></Card> : null}
+            {active === 'main' ? <Card><CardBody><PartyCardFields kind={kind} party={party} api={api} /></CardBody></Card> : null}
           </div>
         </form>
-        {active === 'requisites' ? <div className="mt-3"><BankAccountsPanel owner={owner} /></div> : null}
+        {active === 'contacts' ? <ContactsPanel owner={owner} /> : null}
+        {active === 'vehicles' && kind === 'carriers' ? <VehiclesPanel carrierId={party.id} /> : null}
+        {active === 'requisites' ? <BankAccountsPanel owner={owner} /> : null}
         {active === 'addresses' ? <AddressesPanel owner={owner} /> : null}
-        {active === 'contracts' ? <ContractsPanel owner={owner} /> : null}
         {active === 'documents' ? (
-          <EntityDocuments
-            source={{ client: party.id }}
-            hint={t('parties.documentsHint')}
-            actions={<IssueDocumentButton kind="contract" source={{ client: party.id }} label={t('documents.kind.contract')} />}
-          />
+          <div className="space-y-3">
+            <ContractsPanel owner={owner} />
+            {kind === 'clients' ? (
+              <EntityDocuments
+                source={{ client: party.id }}
+                hint={t('parties.documentsHint')}
+                actions={<IssueDocumentButton kind="contract" source={{ client: party.id }} label={t('documents.kind.contract')} />}
+              />
+            ) : null}
+          </div>
         ) : null}
         {active === 'work' ? (kind === 'clients' ? <ClientWork party={party} /> : <CarrierWork party={party} />) : null}
         {active === 'comments' ? <SubjectComments kind={owner.kind} id={party.id} /> : null}

@@ -41,6 +41,25 @@ async function addValidCargo() {
   return { load, unload }
 }
 
+describe('Новый заказ: сохранённые адреса клиента', () => {
+  it('выбор адреса клиента подставляет город и улицу точки погрузки', async () => {
+    loggedIn([
+      ...base,
+      ['GET', /^\/api\/addresses\/\?client=7/, { body: [{ id: 1, kind: 'load', place: 'Склад 5', country: null, country_name: null, city: 'Алматы', street: 'Абая 1', postal_code: '', lat: null, lng: null, contact: '', note: '' }] }],
+    ])
+    renderApp('/orders/new')
+    await screen.findByRole('region', { name: 'Контакты' })
+    await pickClient()
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
+    const route = screen.getByRole('region', { name: 'Маршрут' })
+    const load = within(within(route).getByRole('region', { name: 'Погрузка' }))
+    const select = await load.findByLabelText('Сохранённые адреса')
+    await userEvent.selectOptions(select, '1')
+    expect(load.getByLabelText(/Город/)).toHaveValue('Алматы')
+    expect(load.getByLabelText('Улица')).toHaveValue('Абая 1')
+  })
+})
+
 describe('Новый заказ', () => {
   it('четыре блока и менеджер по умолчанию - текущий пользователь', async () => {
     loggedIn(base)

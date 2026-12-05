@@ -8,24 +8,23 @@ import { renderApp } from '../../test/renderApp'
 
 const CLIENT = {
   id: 7, name: 'ТОО Ромашка', bin_iin: '', type: null, type_name: null, status: 'active', credit_limit: '0', orders_count: 0,
-  notes: '', address: 'г. Астана', bank: 'Halyk', iban: 'KZ1', accounts: [], contacts: [], created_at: '2026-10-01T05:00:00Z',
+  notes: '', address: 'г. Астана', bank: 'Halyk', iban: 'KZ1', accounts: [], contacts: [], contacts_count: 0, addresses_count: 0, work_allowed: true, managers: [], managers_info: [], created_at: '2026-10-01T05:00:00Z',
 }
-const ACCOUNT = { id: 1, client: 7, carrier: null, legal_entity: null, bank: 'Halyk', bic: 'HSBKKZKX', iban: 'KZ1', kbe: '17', currency: 'KZT', is_default: true, note: '', created_at: '2026-10-01T05:00:00Z' }
-const CONTRACT = { id: 3, client: 7, carrier: null, party_name: 'ТОО Ромашка', kind: 'main', number: 'Д-1', date: '2026-01-10', valid_until: null, title: '', comment: '', source: 'manual', is_expired: false, in_use: false, created_at: '2026-01-10T00:00:00Z' }
+const ACCOUNT = { id: 1, client: 7, carrier: null, legal_entity: null, bank: 'Halyk', bic: 'HSBKKZKX', iban: 'KZ1', kbe: '17', currency: 'KZT', is_default: true, is_currency_default: true, bank_ref: null, swift: '', transit_account: '', corr_account: '', correspondent_bank: '', note: '', created_at: '2026-10-01T05:00:00Z' }
+const CONTRACT = { id: 3, client: 7, carrier: null, party_name: 'ТОО Ромашка', kind: 'main', number: 'Д-1', date: '2026-01-10', valid_until: null, title: '', comment: '', source: 'manual', is_expired: false, in_use: false, doc_type: null, doc_type_name: '', status: null, status_name: '', template: null, template_name: '', currency: '', is_default: false, has_file: false, file_name: '', document: null, trips: [], trips_count: 0, created_by_name: null, created_at: '2026-01-10T00:00:00Z' }
 const base: MockRoutes = [
   ['GET', '/api/clients/7/', { body: CLIENT }],
   ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
 ]
 
 describe('Банковские счета в карточке', () => {
-  it('вкладка «Реквизиты»: адрес в форме, счета отдельным блоком; добавление счёта шлёт POST с владельцем', async () => {
+  it('вкладка «Реквизиты»: счета отдельным блоком; добавление счёта шлёт POST с владельцем', async () => {
     const m = loggedIn([
       ...base,
       ['GET', /^\/api\/bank-accounts\/\?/, { body: [ACCOUNT] }],
       ['POST', '/api/bank-accounts/', { status: 201, body: { ...ACCOUNT, id: 2, iban: 'KZ2', is_default: false } }],
     ])
     renderApp('/clients/7?tab=requisites')
-    expect(await screen.findByLabelText('Адрес')).toHaveValue('г. Астана')
     expect(await screen.findByText('Halyk')).toBeInTheDocument()
     expect(screen.getByText('по умолчанию')).toBeInTheDocument()
     expect(screen.queryByLabelText('IBAN')).not.toBeInTheDocument() // поля банка из формы карточки убраны
@@ -76,10 +75,10 @@ describe('Договоры в карточке и выбор в заказе', (
       ['GET', /^\/api\/contracts\/\?/, { body: page([CONTRACT]) }],
       ['POST', '/api/contracts/', { status: 201, body: { ...CONTRACT, id: 4, number: 'Д-2' } }],
     ])
-    renderApp('/clients/7?tab=contracts')
+    renderApp('/clients/7?tab=documents')
     expect(await screen.findByText('Д-1')).toBeInTheDocument()
     expect(screen.getByText(/бессрочно/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Добавить договор' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить документ' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByLabelText(/Номер/), 'Д-2')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
@@ -93,8 +92,8 @@ describe('Договоры в карточке и выбор в заказе', (
       ['GET', /^\/api\/contracts\/\?/, { body: page([{ ...CONTRACT, in_use: true }]) }],
       ['DELETE', '/api/contracts/3/', { status: 409, body: { detail: 'Договор выбран в заказах или рейсах и не может быть удалён', code: 'contract_in_use' } }],
     ])
-    renderApp('/clients/7?tab=contracts')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить договор Д-1' }))
+    renderApp('/clients/7?tab=documents')
+    await userEvent.click(await screen.findByRole('button', { name: 'Удалить документ Д-1' }))
     const confirm = await screen.findByRole('alertdialog')
     await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
     expect(await within(confirm).findByText(/не может быть удалён/)).toBeInTheDocument()
