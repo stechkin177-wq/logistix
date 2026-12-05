@@ -349,6 +349,36 @@ class LegalEntity(TenantModel):
         return self.name
 
 
+class LegalEntityImage(TenantModel):
+    """Изображение юрлица для документов: печать, подпись или логотип (PNG, JPEG, WebP).
+
+    Отдельная таблица, а не поля юрлица: картинки тяжёлые и нужны только при выдаче документов.
+    В документах доступны как company.stamp_image, company.signature_image, company.logo_image."""
+
+    STAMP = "stamp"
+    SIGNATURE = "signature"
+    LOGO = "logo"
+    KINDS = [(STAMP, "Печать"), (SIGNATURE, "Подпись"), (LOGO, "Логотип")]
+    MAX_BYTES = 300 * 1024  # снимок выданного документа хранит картинку целиком
+
+    legal_entity = models.ForeignKey(LegalEntity, on_delete=models.CASCADE, related_name="images")
+    kind = models.CharField(max_length=16, choices=KINDS)
+    image = models.BinaryField()
+    content_type = models.CharField(max_length=32)
+    sha256 = models.CharField(max_length=64)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["legal_entity", "kind"], name="legalentityimage_entity_kind_uniq"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.legal_entity_id}: {self.kind}"
+
+
 class Department(TenantModel):
     name = models.CharField(max_length=255)
 

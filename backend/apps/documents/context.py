@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.utils import timezone
 
+from apps.core.legal_images import context_values as legal_image_values
 from apps.core.models import LegalEntity
 
 from .catalog import _KIND_BLOCKS, KINDS
@@ -113,6 +114,8 @@ def _company(order=None, invoice=None, trip=None) -> dict:
         **values,
         "bic": _str(account and account.bic),
         "kbe": _str(account and account.kbe),
+        # печать, подпись, логотип: data-URI или пустая строка (см. htmlrender: выводятся картинкой)
+        **legal_image_values(entity),
     }
 
 

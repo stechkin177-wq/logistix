@@ -19,6 +19,8 @@ const ACCOUNT = { id: 1, client: null, carrier: null, legal_entity: 5, bank: 'Ka
 const base: MockRoutes = [
   ['GET', '/api/company/legal-entities/', { body: [ENTITY, INCOMPLETE] }],
   ['GET', /^\/api\/bank-accounts\/\?/, { body: [ACCOUNT] }],
+  ['GET', '/api/company/legal-entities/5/', { body: { ...ENTITY, images: ['stamp'] } }],
+  ['GET', /^\/api\/company\/legal-entities\/5\/images\/stamp\//, { body: '' }],
 ]
 
 const openFirst = async () => {
@@ -48,6 +50,37 @@ describe('Реквизиты компании', () => {
     expect(within(dialog).getByLabelText(/^ОГРН/)).toBeInTheDocument()
     expect(await within(dialog).findByText(/CASPKZKA/)).toBeInTheDocument()
     expect(m.calls.some((c) => c.method === 'GET' && c.path === '/api/bank-accounts/?legal_entity=5')).toBe(true)
+  })
+
+  it('печать, подпись и логотип: загруженное видно, новый файл уходит на сервер', async () => {
+    const m = loggedIn([
+      ['POST', '/api/company/legal-entities/5/images/logo/', { body: { ...ENTITY, images: ['stamp', 'logo'] } }],
+      ['DELETE', '/api/company/legal-entities/5/images/stamp/', { status: 200, body: { ...ENTITY, images: [] } }],
+      ...base,
+    ])
+    renderApp('/settings/legal-entity')
+    const dialog = await openFirst()
+    expect(within(dialog).getByText('Печать, подпись и логотип')).toBeInTheDocument()
+    await within(dialog).findByRole('button', { name: 'Заменить' })
+    expect(within(dialog).getAllByRole('button', { name: 'Загрузить' })).toHaveLength(2)
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' })
+    await userEvent.upload(within(dialog).getByLabelText('Файл: Логотип'), file)
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path.endsWith('/images/logo/'))).toBe(true) })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Убрать: Печать' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path.endsWith('/images/stamp/'))).toBe(true) })
+  })
+
+  it('картинка не того типа или слишком большая не уходит на сервер', async () => {
+    const m = loggedIn(base)
+    renderApp('/settings/legal-entity')
+    const dialog = await openFirst()
+    await within(dialog).findByRole('button', { name: 'Заменить' })
+    await userEvent.upload(within(dialog).getByLabelText('Файл: Логотип'), new File(['x'], 'a.gif', { type: 'image/gif' }), { applyAccept: false })
+    expect(await within(dialog).findByText('Нужен файл PNG, JPEG или WebP')).toBeInTheDocument()
+    const big = new File([new Uint8Array(300 * 1024 + 1)], 'big.png', { type: 'image/png' })
+    await userEvent.upload(within(dialog).getByLabelText('Файл: Подпись'), big)
+    expect(await within(dialog).findByText(/Картинка больше 300 КБ/)).toBeInTheDocument()
+    expect(m.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
   it('сохранение шлёт PATCH на юрлицо, строки обрезаны', async () => {

@@ -21,6 +21,7 @@ import { TextField } from '../../../shared/ui/TextField'
 import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { BankAccountsPanel } from '../../contracts/BankAccountsPanel'
+import { LegalEntityImages } from './LegalEntityImages'
 
 /** Поля юрлица, которые правятся в форме (bank/iban/bic/kbe - зеркало счёта по умолчанию, только чтение). */
 const FIELDS = [
@@ -195,6 +196,9 @@ function EntityDialog({ entity, onClose }: { entity: LegalEntity | null; onClose
             <BankAccountsPanel owner={{ kind: 'legal_entity', id: entity.id }} />
           </div>
         ) : <Banner kind="info">{t('legalEntity.accountsAfterSave')}</Banner>}
+      </div>
+      <div className="mt-4">
+        {entity ? <LegalEntityImages entityId={entity.id} queryKey={LEGAL_ENTITY_KEY} /> : null}
       </div>
     </Dialog>
   )

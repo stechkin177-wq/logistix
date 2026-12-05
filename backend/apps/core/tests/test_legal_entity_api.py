@@ -55,6 +55,7 @@ def test_get_shape(admin_client, company):
         "currency": "KZT",
         "is_default": True,
         "missing": ["bank", "bic", "iban", "kbe", "payment_code"],
+        "images": [],
         **{
             f: ""
             for f in (

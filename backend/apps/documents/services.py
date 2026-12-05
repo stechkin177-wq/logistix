@@ -278,6 +278,9 @@ def issue_document(
         issue_date=issue_date,
         language=language_used,
     )
+    if invoice is not None and getattr(invoice, "no_stamps", False) and "company" in snapshot:
+        for key in ("stamp_image", "signature_image"):  # «без печатей и подписей»; логотип остаётся
+            snapshot["company"][key] = ""
     subject = subject_of(kind, links)
     doc = IssuedDocument.objects.create(
         kind=kind,
@@ -341,11 +344,20 @@ def render_issued(doc: IssuedDocument, fmt: str) -> tuple[bytes, str, str]:
         return html.encode("utf-8"), HTML_TYPE, safe_filename(doc.kind, doc.number, "html")
     if fmt not in ("docx", "pdf"):
         raise DocumentError("format_invalid", "Для этого документа допустимо: docx или pdf.")
-    content = engine.render_docx(bytes(doc.template_version.content), doc.snapshot)
+    content = engine.render_docx(bytes(doc.template_version.content), _without_images(doc.snapshot))
     if fmt == "pdf":
         content = pdf.convert_to_pdf(content)
         return content, PDF_TYPE, safe_filename(doc.kind, doc.number, "pdf")
     return content, DOCX_TYPE, safe_filename(doc.kind, doc.number, "docx")
+
+
+def _without_images(snapshot: dict) -> dict:
+    """Контекст для docx: картинки (company.*_image) в Word-шаблонах не подставляются."""
+    company = snapshot.get("company")
+    if not isinstance(company, dict):
+        return snapshot
+    cleaned = {k: ("" if k.endswith("_image") else v) for k, v in company.items()}
+    return {**snapshot, "company": cleaned}
 
 
 def render_attachment(doc: IssuedDocument) -> tuple[bytes, str, str]:

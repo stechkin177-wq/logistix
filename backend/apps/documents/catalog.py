@@ -5,6 +5,9 @@
 для пробного рендера загруженных шаблонов (`sample_context`).
 """
 
+import base64
+import struct
+import zlib
 from datetime import date
 from decimal import Decimal
 
@@ -29,6 +32,28 @@ _SAMPLE_DAY = date(2026, 3, 15)
 _AMOUNT = Decimal("1250000.50")
 _NET = Decimal("1116071.88")
 _VAT = Decimal("133928.62")
+
+
+def _sample_png() -> str:
+    """Маленькая серая картинка-образец для пробного рендера и предпросмотра шаблонов."""
+    width, height = 120, 60
+    row = b"\x00" + b"\xd9\xdd\xe3" * width
+    raw = row * height
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+_SAMPLE_IMAGE = _sample_png()
 
 
 def _s(ru: str, kk: str | None = None):
@@ -209,6 +234,13 @@ def _build_blocks() -> dict[str, list[tuple]]:
             ("company.kpp", "КПП", _const("123456789")),
             ("company.okpo", "ОКПО", _const("12345678")),
             ("company.ogrn", "ОГРН", _const("1234567890123")),
+            ("company.stamp_image", "Печать вашей компании (картинка)", _const(_SAMPLE_IMAGE)),
+            (
+                "company.signature_image",
+                "Подпись руководителя вашей компании (картинка)",
+                _const(_SAMPLE_IMAGE),
+            ),
+            ("company.logo_image", "Логотип вашей компании (картинка)", _const(_SAMPLE_IMAGE)),
         ],
         "client": _party("client", "клиент"),
         "carrier": _party("carrier", "перевозчик"),
@@ -408,6 +440,8 @@ ROW_FIELDS = (
 
 def _example(make, language: str) -> str:
     value = make(language, 0)
+    if isinstance(value, str) and value.startswith("data:image/"):
+        return "(картинка)"
     return "" if value is None else str(value)
 
 

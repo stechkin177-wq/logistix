@@ -90,6 +90,20 @@ def _scalar(value) -> str | None:
     return None  # словарь или список в тексте не выводится
 
 
+_IMAGE_VALUE = re.compile(r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$")
+
+
+def _image_tag(value: str) -> str:
+    """Метка «..._image» (печать, подпись, логотип юрлица) выводится картинкой; нет файла - пусто.
+
+    Принимается только data-URI изображения: любой другой текст выводится как обычный."""
+    if not value:
+        return ""
+    if _IMAGE_VALUE.match(value):
+        return f'<img class="doc-image" alt="" src="{attr_escape(value)}">'
+    return text_escape(value)
+
+
 def _substitute(text: str, scopes: list[_Scope], state: _State) -> str:
     """Текстовый узел -> HTML (значения экранированы)."""
     out: list[str] = []
@@ -111,6 +125,9 @@ def _substitute(text: str, scopes: list[_Scope], state: _State) -> str:
         text_value = _scalar(value)
         if text_value is None:
             state.missing.add(full)
+            continue
+        if path.rsplit(".", 1)[-1].endswith("_image"):
+            out.append(_image_tag(text_value))
             continue
         out.append(text_escape(text_value).replace("\r\n", "\n").replace("\n", "<br>"))
     out.append(text_escape(text[pos:]))
@@ -285,6 +302,8 @@ _BASE_CSS = """
   .doc-header p, .doc-footer p {{ margin: 0 }}
   /* Печати: слой поверх текста, координаты от левого верхнего угла листа */
   .stamp {{ position: absolute; z-index: 10 }}
+  /* Картинки юрлица из меток (печать, подпись, логотип): не шире и не выше разумного */
+  img.doc-image {{ max-width: 60mm; max-height: 40mm; vertical-align: middle }}
   img:not([src]), img[src=""] {{ display: none }}
   @media screen {{
     html {{ background: #f3f4f6 }}

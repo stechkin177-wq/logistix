@@ -10,16 +10,19 @@ from copy import copy
 
 from django.db import transaction
 from django.db.models import ProtectedError
+from django.http import HttpResponse
 from rest_framework import serializers, viewsets
-from rest_framework.exceptions import ValidationError
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core import legal_images
 from apps.core.api_permissions import permission_required
 from apps.core.audit import services as audit
 from apps.core.audit.mixins import AuditedMixin
-from apps.core.models import LegalEntity
+from apps.core.models import LegalEntity, LegalEntityImage
 
 EDITABLE = (
     "name", "full_name", "bin", "vat_certificate", "payment_code",
@@ -49,6 +52,7 @@ class LegalEntitySerializer(serializers.ModelSerializer):
             "currency",
             "is_default",
             "missing",
+            "images",
         ]
         read_only_fields = ["id", "bank", "iban"]
 
@@ -56,6 +60,13 @@ class LegalEntitySerializer(serializers.ModelSerializer):
     kbe = serializers.SerializerMethodField()
     currency = serializers.SerializerMethodField()
     missing = serializers.SerializerMethodField()
+    images = serializers.SerializerMethodField()
+
+    def get_images(self, obj):
+        """Какие изображения загружены: stamp, signature, logo."""
+        if obj.pk is None:
+            return []
+        return legal_images.kinds_present(obj)
 
     def _account(self, obj):
         if obj.pk is None:
@@ -208,3 +219,49 @@ class LegalEntityViewSet(AuditedMixin, viewsets.ModelViewSet):
         except ProtectedError as exc:
             raise ValidationError({"detail": "Юрлицо используется в заказах и договорах"}) from exc
         self.audit_deleted(before)
+
+    @action(detail=True, methods=["get", "post", "delete"], url_path=r"images/(?P<kind>[a-z]+)")
+    def image(self, request, pk=None, kind=None):
+        """Печать, подпись, логотип юрлица: GET - файл, POST (multipart, поле file) - загрузить
+        или заменить, DELETE - убрать. Файлы только PNG, JPEG, WebP, не больше 300 КБ."""
+        if kind not in legal_images.KINDS:
+            raise NotFound("Неизвестное изображение")
+        entity = self.get_object()
+        if request.method == "GET":
+            image = LegalEntityImage.objects.filter(legal_entity=entity, kind=kind).first()
+            if image is None:
+                raise NotFound("Изображение не загружено")
+            response = HttpResponse(bytes(image.image), content_type=image.content_type)
+            response["Cache-Control"] = "private, no-cache"
+            response["X-Content-Type-Options"] = "nosniff"
+            response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+            return response
+        label = legal_images.KIND_LABELS[kind]
+        if request.method == "DELETE":
+            deleted, _ = LegalEntityImage.objects.filter(legal_entity=entity, kind=kind).delete()
+            if deleted:
+                audit.log(
+                    "update",
+                    entity,
+                    request.user,
+                    {f"image_{kind}": [label, None]},
+                    ip=audit.client_ip(request),
+                )
+            return Response(LegalEntitySerializer(entity).data)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationError({"file": "Приложите файл PNG, JPEG или WebP"})
+        if upload.size > LegalEntityImage.MAX_BYTES:
+            limit = LegalEntityImage.MAX_BYTES // 1024
+            raise ValidationError(
+                {"file": f"Картинка больше {limit} КБ: сожмите её и загрузите снова"}
+            )
+        legal_images.save_image(entity, kind, upload.read(LegalEntityImage.MAX_BYTES + 1))
+        audit.log(
+            "update",
+            entity,
+            request.user,
+            {f"image_{kind}": [None, label]},
+            ip=audit.client_ip(request),
+        )
+        return Response(LegalEntitySerializer(entity).data)
