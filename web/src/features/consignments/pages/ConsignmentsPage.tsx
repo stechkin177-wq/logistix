@@ -24,6 +24,7 @@ import { useConsignmentList } from '../hooks'
 import type { Consignment } from '../types'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Boxes, Plus } from '../../../shared/ui/icons'
+import { LinkButton } from '../../../shared/ui/LinkButton'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -154,7 +155,9 @@ export function ConsignmentsPage() {
               <Button onClick={reset}>{t('common.reset')}</Button>
             </EmptyState>
           ) : (
-            <EmptyState title={t('consignments.empty')} hint={t('consignments.emptyHint')} />
+            <EmptyState title={t('consignments.empty')} hint={t('consignments.emptyHint')}>
+              <LinkButton to="/orders">{t('common.toOrders')}</LinkButton>
+            </EmptyState>
           )
         }
       />

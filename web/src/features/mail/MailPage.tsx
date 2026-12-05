@@ -18,6 +18,8 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { ComposeMailDialog } from './ComposeMailDialog'
 import { useMailMessages, useMailStatus, useResendMail } from './hooks'
 import type { MailMessage, MailState } from './types'
+import { LinkButton } from '../../shared/ui/LinkButton'
+import { useCanWrite } from '../../shared/auth/useCanWrite'
 
 const STATE_TONE: Record<MailState, 'neutral' | 'success' | 'warning'> = { draft: 'neutral', sent: 'success', failed: 'warning' }
 const FILTER_STATES = ['draft', 'sent', 'received'] as const
@@ -33,6 +35,7 @@ export function MailPage() {
   const list = useMailMessages({ page, q, state })
   const resend = useResendMail()
   const { configured } = useMailStatus()
+  const canSend = useCanWrite('mail.send')
   const fmt = (iso: string) => new Date(iso).toLocaleString(i18n.language === 'kk' ? 'kk-KZ' : 'ru-RU')
   const columns: Column<MailMessage>[] = [
     { key: 'subject', header: t('mail.subject'), cell: (m) => (
@@ -80,7 +83,15 @@ export function MailPage() {
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
-        empty={<EmptyState icon={Mail} title={t('mail.empty')} hint={t('mail.emptyHint')} />}
+        empty={
+          <EmptyState icon={Mail} title={t('mail.empty')} hint={configured ? t('mail.emptyHint') : t('mail.emptyNotConfiguredHint')}>
+            {configured ? (
+              canSend ? <Button variant="primary" icon={Plus} onClick={() => { setComposing(Date.now()) }}>{t('mail.write')}</Button> : null
+            ) : (
+              <LinkButton to="/settings/mail">{t('mail.setupSmtp')}</LinkButton>
+            )}
+          </EmptyState>
+        }
       />
       {list.data ? <Pagination page={page} pageSize={50} count={list.data.count} onPage={setPage} /> : null}
       {opened ? (

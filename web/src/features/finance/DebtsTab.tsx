@@ -17,6 +17,7 @@ import { exportDebts } from './api'
 import { DebtsExcludedHint } from './DebtsExcludedHint'
 import { useDebts } from './hooks'
 import type { AppliedRate, DebtRow } from './types'
+import { LinkButton } from '../../shared/ui/LinkButton'
 
 const SCHEMA = { kind: codecs.oneOf(['clients', 'carriers'] as const, 'clients') }
 
@@ -136,7 +137,7 @@ export function DebtsTab() {
         loading={debts.isPending}
         error={debts.isError ? errorMessage(debts.error, t) : undefined}
         onRetry={() => { void debts.refetch() }}
-        empty={<EmptyState title={t('finance.debts.empty')} hint={t('finance.debts.emptyHint')} />}
+        empty={<EmptyState title={t('finance.debts.empty')} hint={t('finance.debts.emptyHint')}><LinkButton to="/finance?tab=invoices">{t('finance.toInvoices')}</LinkButton></EmptyState>}
       />
     </div>
   )

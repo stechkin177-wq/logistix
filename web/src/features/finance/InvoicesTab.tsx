@@ -20,6 +20,7 @@ import { Plus } from '../../shared/ui/icons'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Tabs } from '../../shared/ui/Tabs'
 import { fromCents, toCents } from './invoiceMath'
+import { LinkButton } from '../../shared/ui/LinkButton'
 
 const STATUSES = ['', 'draft', 'issued', 'partial', 'paid', 'overdue', 'cancelled'] as const
 const DIRECTIONS = ['', 'out', 'in'] as const
@@ -137,7 +138,7 @@ export function InvoicesTab() {
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
-        empty={<EmptyState title={t('finance.invoices.empty')} hint={t('finance.invoices.emptyHint')} />}
+        empty={<EmptyState title={t('finance.invoices.empty')} hint={t('finance.invoices.emptyHint')}><LinkButton to="/orders">{t('common.toOrders')}</LinkButton></EmptyState>}
       />
       {issued.length > 0 && totalCode ? (
         <p className="text-sm text-muted tabular-nums">

@@ -18,6 +18,7 @@ import { useDeleteDriver, useDriverList } from './hooks'
 import { DRIVER_STATUSES, type Driver } from './types'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { UserRound, Plus } from '../../shared/ui/icons'
+import { useCanWrite } from '../../shared/auth/useCanWrite'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -34,6 +35,7 @@ export function DriversPage() {
   const list = useDriverList(state)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const remove = useDeleteDriver()
+  const canCreate = useCanWrite('drivers.create')
   const [editor, setEditor] = useState<{ driver: Driver | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Driver | null>(null)
   const filtered = state.q !== '' || state.status !== ''
@@ -98,7 +100,9 @@ export function DriversPage() {
               <Button onClick={() => { setState({ q: '', status: '' }) }}>{t('common.reset')}</Button>
             </EmptyState>
           ) : (
-            <EmptyState title={t('drivers.empty')} hint={t('drivers.emptyHint')} />
+            <EmptyState title={t('drivers.empty')} hint={t('drivers.emptyHint')}>
+              {canCreate ? <Button variant="primary" icon={Plus} onClick={() => { setEditor({ driver: null, nonce: Date.now() }) }}>{t('drivers.new')}</Button> : null}
+            </EmptyState>
           )
         }
       />

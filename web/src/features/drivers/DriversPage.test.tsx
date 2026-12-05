@@ -22,6 +22,15 @@ describe('Водители', () => {
     expect(within(screen.getByRole('table')).getByText('Работает')).toBeInTheDocument()
   })
 
+  it('пустой список: пояснение и кнопка добавления водителя в самом состоянии', async () => {
+    loggedIn([['GET', /^\/api\/drivers\/\?/, { body: page([]) }]], { session: { modules: MODULES } })
+    renderApp('/drivers')
+    expect(await screen.findByText('Водителей пока нет')).toBeInTheDocument()
+    const empty = screen.getByText('Водителей пока нет').parentElement as HTMLElement
+    await userEvent.click(within(empty).getByRole('button', { name: 'Новый водитель' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
   it('создание: ФИО обязательно, телефон уходит как введён, ошибка сервера показывается у поля', async () => {
     const m = loggedIn(
       [

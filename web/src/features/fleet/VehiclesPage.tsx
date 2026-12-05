@@ -18,6 +18,7 @@ import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type 
 import { VehicleDrawer } from './VehicleDrawer'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { CarFront, TriangleAlert, Plus } from '../../shared/ui/icons'
+import { useCanWrite } from '../../shared/auth/useCanWrite'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -36,6 +37,7 @@ export function VehiclesPage() {
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const reminders = useReminders()
   const remove = useDeleteVehicle()
+  const canCreate = useCanWrite('fleet.create')
   const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Vehicle | null>(null)
   const filtered = state.q !== '' || state.kind !== '' || state.status !== ''
@@ -151,7 +153,9 @@ export function VehiclesPage() {
               <Button onClick={() => { setState({ q: '', kind: '', status: '' }) }}>{t('common.reset')}</Button>
             </EmptyState>
           ) : (
-            <EmptyState title={t('fleet.empty')} hint={t('fleet.emptyHint')} />
+            <EmptyState title={t('fleet.empty')} hint={t('fleet.emptyHint')}>
+              {canCreate ? <Button variant="primary" icon={Plus} onClick={() => { setEditor({ vehicle: null, nonce: Date.now() }) }}>{t('fleet.new')}</Button> : null}
+            </EmptyState>
           )
         }
       />

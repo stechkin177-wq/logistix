@@ -20,6 +20,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { exportOperations } from './api'
 import { useOperations } from './hooks'
 import type { OperationRow, OperationsFilters } from './types'
+import { LinkButton } from '../../shared/ui/LinkButton'
 
 const SCHEMA = {
   date_from: codecs.date(),
@@ -120,7 +121,7 @@ export function OperationsTab() {
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
-        empty={<EmptyState title={t('finance.operations.empty')} hint={t('finance.operations.emptyHint')} />}
+        empty={<EmptyState title={t('finance.operations.empty')} hint={t('finance.operations.emptyHint')}><LinkButton to="/orders">{t('common.toOrders')}</LinkButton></EmptyState>}
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
     </div>

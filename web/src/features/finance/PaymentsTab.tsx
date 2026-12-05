@@ -16,6 +16,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { RealizedExcludedHint } from './DebtsExcludedHint'
 import { useDeletePayment, usePayments } from './hooks'
 import type { Payment } from './types'
+import { LinkButton } from '../../shared/ui/LinkButton'
 
 const SCHEMA = {
   direction: codecs.oneOf(['', 'out', 'in'] as const, ''),
@@ -106,7 +107,7 @@ export function PaymentsTab() {
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
-        empty={<EmptyState title={t('finance.payments.empty')} hint={t('finance.payments.emptyHint')} />}
+        empty={<EmptyState title={t('finance.payments.empty')} hint={t('finance.payments.emptyHint')}><LinkButton to="/finance?tab=invoices">{t('finance.toInvoices')}</LinkButton></EmptyState>}
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
       <ConfirmDialog

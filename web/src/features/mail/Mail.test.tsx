@@ -55,6 +55,7 @@ describe('Почта', () => {
     renderApp('/mail')
     expect(await screen.findByText(/Почта не настроена/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Написать письмо' })).toBeDisabled()
+    expect(await screen.findByRole('link', { name: 'Настроить почту' })).toHaveAttribute('href', '/settings/mail')
   })
 
   it('настройки: пароль не показывается, пустой пароль уходит пустым, сохранение PUT', async () => {

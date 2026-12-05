@@ -75,6 +75,8 @@ describe('База знаний', () => {
     loggedIn([['GET', /^\/api\/knowledge\/articles\/\?/, { body: page([]) }], ['GET', '/api/knowledge/articles/categories/', { body: [] }]])
     renderApp('/knowledge')
     expect(await screen.findByText('Статей пока нет')).toBeInTheDocument()
+    const empty = screen.getByText('Статей пока нет').parentElement as HTMLElement
+    expect(within(empty).getByRole('button', { name: 'Новая статья' })).toBeInTheDocument()
   })
 
   it('без knowledge.view раздела нет', async () => {

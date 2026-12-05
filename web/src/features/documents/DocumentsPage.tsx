@@ -19,6 +19,7 @@ import { LetterDrawer } from './LetterDrawer'
 import { DOCUMENT_KINDS, type IssuedDocument, type IssuedFilters } from './types'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { FileText } from '../../shared/ui/icons'
+import { LinkButton } from '../../shared/ui/LinkButton'
 
 const KIND_VALUES = ['', ...DOCUMENT_KINDS] as const
 
@@ -109,7 +110,7 @@ export function DocumentsPage() {
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
-        empty={<EmptyState title={t('documents.issued.empty')} hint={t('documents.issued.emptyHint')} />}
+        empty={<EmptyState title={t('documents.issued.empty')} hint={t('documents.issued.emptyHint')}><LinkButton to="/orders">{t('common.toOrders')}</LinkButton></EmptyState>}
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
       {letterOpen ? (

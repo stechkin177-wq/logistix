@@ -18,6 +18,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { ArticleDialog } from './ArticleDialog'
 import { useArticle, useArticles, useCategories, useDeleteArticle } from './hooks'
+import { useCanWrite } from '../../shared/auth/useCanWrite'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -76,6 +77,7 @@ export function KnowledgePage() {
   const { t } = useTranslation()
   const { date } = useFormat()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
+  const canCreate = useCanWrite('knowledge.create')
   const [creating, setCreating] = useState<number | null>(null)
   const list = useArticles({ q: state.q, category: state.category, uncategorized: state.none, page: state.page })
   const cats = useCategories()
@@ -120,7 +122,9 @@ export function KnowledgePage() {
       <Card>
         {list.isPending ? <div className="p-4"><Spinner label={t('common.loading')} /></div> : null}
         {list.data && rows.length === 0 ? (
-          <EmptyState icon={Library} title={filtered ? t('knowledge.nothingFound') : t('knowledge.empty')} hint={filtered ? t('knowledge.nothingFoundHint') : t('knowledge.emptyHint')} />
+          <EmptyState icon={Library} title={filtered ? t('knowledge.nothingFound') : t('knowledge.empty')} hint={filtered ? t('knowledge.nothingFoundHint') : t('knowledge.emptyHint')}>
+            {!filtered && canCreate ? <Button variant="primary" icon={Plus} onClick={() => { setCreating(Date.now()) }}>{t('knowledge.create')}</Button> : null}
+          </EmptyState>
         ) : null}
         {rows.length > 0 ? (
           <ul className="divide-y divide-line">
