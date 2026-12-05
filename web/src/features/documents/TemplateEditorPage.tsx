@@ -45,6 +45,7 @@ function toDraft(t: DocTemplateDetail): TemplateDraft {
 
 /** Поля черновика, отличающиеся от сохранённого шаблона (только они уходят в PATCH). */
 const PAGE_MM: Record<string, [number, number]> = { A4: [210, 297], A5: [148, 210], Letter: [216, 279] }
+const PAGE_A4: [number, number] = [210, 297]
 const MM_PX = 96 / 25.4
 
 function ScaledPreview({ title, html, size, landscape }: { title: string; html: string; size: string; landscape: boolean }) {
@@ -59,7 +60,7 @@ function ScaledPreview({ title, html, size, landscape }: { title: string; html: 
     ro.observe(el)
     return () => { ro.disconnect() }
   }, [])
-  const [w, h] = PAGE_MM[size] ?? PAGE_MM.A4
+  const [w, h] = PAGE_MM[size] ?? PAGE_A4
   const pageW = Math.round((landscape ? h : w) * MM_PX)
   const pageH = Math.round((landscape ? w : h) * MM_PX)
   const scale = width > 0 ? Math.min(1, width / pageW) : 1
