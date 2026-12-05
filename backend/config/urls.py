@@ -105,11 +105,12 @@ from apps.fleet.api import (
     VehicleDocumentViewSet,
     VehicleViewSet,
 )
+from apps.forwarding.address_api import PartyAddressViewSet
 from apps.forwarding.api import CarrierViewSet, ClientViewSet
 from apps.forwarding.consignments.api import ConsignmentViewSet
 from apps.forwarding.contracts_api import ContractViewSet
 from apps.forwarding.dashboard import DashboardSummaryView
-from apps.forwarding.finance_lines.api import OrderServiceViewSet
+from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
 from apps.forwarding.orders.api import OrderViewSet
 from apps.forwarding.requisites_api import BankAccountViewSet
 from apps.forwarding.tracking.api import TransferViewSet
@@ -158,6 +159,8 @@ router.register("carriers", CarrierViewSet, basename="carrier")
 router.register("bank-accounts", BankAccountViewSet, basename="bank-account")
 router.register("contracts", ContractViewSet, basename="contract")
 router.register("orders", OrderViewSet, basename="order")
+router.register("addresses", PartyAddressViewSet, basename="party-address")
+router.register("service-templates", ServiceTemplateViewSet, basename="service-template")
 router.register("order-lines", OrderServiceViewSet, basename="order-line")
 router.register("consignments", ConsignmentViewSet, basename="consignment")
 router.register("trips", TripViewSet, basename="trip")

@@ -39,6 +39,39 @@ def company_today(company_id=None) -> date:
     return timezone.now().astimezone(company_zone(company_id)).date()
 
 
+def _handbook_fk(code, **kwargs):
+    return models.ForeignKey(
+        "core.HandbookValue",
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text=f"Значение справочника {code}",
+        **kwargs,
+    )
+
+
+class ServiceTemplate(TenantModel):
+    """Шаблон услуги заказа: подставляет название, категорию, единицу, ставку НДС и валюту.
+    Заводится в настройках финансов; в строки уже созданных услуг не влияет."""
+
+    name = models.CharField(max_length=255)
+    category = _handbook_fk("service_category", null=True, blank=True)
+    subcategory = _handbook_fk("service_subcategory", null=True, blank=True)
+    unit = _handbook_fk("service_unit", null=True, blank=True)
+    vat_rate = _handbook_fk("vat_rate", null=True, blank=True)
+    currency = _handbook_fk("currency", null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="servicetemplate_name_uniq"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class OrderService(TenantModel):
     """Строка заказа с доходом и расходом (услуга, расход перевозчика, начальная ставка).
 
@@ -63,6 +96,38 @@ class OrderService(TenantModel):
     # рейсом); на один заказ - не более одной такой строки по рейсу (защита от двойного учёта)
     trip = models.ForeignKey(
         "forwarding.Trip", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # Подробная услуга (шаблон, количество x цена x курс, НДС, валюта) - необязательна: без цены
+    # строка остаётся прежней (income/expense вводятся суммой). Если цена задана, income и expense
+    # считает сервер (количество x цена x курс, без НДС, в валюте заказа).
+    template = models.ForeignKey(
+        ServiceTemplate, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    category_ref = _handbook_fk("service_category", null=True, blank=True)
+    subcategory = _handbook_fk("service_subcategory", null=True, blank=True)
+    comment = models.TextField(blank=True)
+    income_qty = models.DecimalField(
+        max_digits=14, decimal_places=3, default=1, validators=[MinValueValidator(0)]
+    )
+    income_unit = _handbook_fk("service_unit", null=True, blank=True)
+    income_price = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    income_vat = _handbook_fk("vat_rate", null=True, blank=True)
+    income_currency = _handbook_fk("currency", null=True, blank=True)
+    income_rate = models.DecimalField(
+        max_digits=14, decimal_places=6, default=1, validators=[MinValueValidator(0)]
+    )
+    expense_qty = models.DecimalField(
+        max_digits=14, decimal_places=3, default=1, validators=[MinValueValidator(0)]
+    )
+    expense_price = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    expense_vat = _handbook_fk("vat_rate", null=True, blank=True)
+    expense_currency = _handbook_fk("currency", null=True, blank=True)
+    expense_rate = models.DecimalField(
+        max_digits=14, decimal_places=6, default=1, validators=[MinValueValidator(0)]
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

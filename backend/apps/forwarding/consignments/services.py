@@ -13,6 +13,8 @@
 обновляет/создаёт крайние остановки маршрута (первую погрузку и последнюю выгрузку).
 """
 
+from decimal import Decimal
+
 from django.db import transaction
 from django.db.models import ProtectedError
 from rest_framework.exceptions import ValidationError
@@ -20,7 +22,7 @@ from rest_framework.exceptions import ValidationError
 from apps.core.audit import services as audit
 from apps.core.handbooks.models import HandbookValue
 
-from .models import Consignment, ConsignmentPoint
+from .models import Consignment, ConsignmentBox, ConsignmentPoint
 
 LEGACY_KINDS = {ConsignmentPoint.LOAD, ConsignmentPoint.UNLOAD}
 KINDS = LEGACY_KINDS  # прежнее имя: виды устаревшего поля points
@@ -37,6 +39,7 @@ POINT_FIELDS = (
     "method",
     "contact",
     "postal_code",
+    "place",
     "lat",
     "lng",
     "note",
@@ -172,11 +175,14 @@ def create_consignment(order, data: dict) -> Consignment:
         stops = sorted(points, key=lambda p: p["kind"] != ConsignmentPoint.LOAD)
     else:
         check_route([str(s.get("kind")) for s in stops])
+    attributes = data.pop("attributes", None)
     data.setdefault("status", None)
     if data["status"] is None:
         data["status"] = initial_status("consignment_status")
     consignment = Consignment(order=order, **data)
     consignment.save()
+    if attributes:
+        consignment.attributes.set(attributes)
     for index, item in enumerate(stops):
         _check_window(item.get("window_from"), item.get("window_to"))
         _check_shares(consignment, item, index)
@@ -355,3 +361,60 @@ def _create_edge(consignment: Consignment, stops: list, item: dict) -> Consignme
         point.save()
     stops.insert(0 if item["kind"] == ConsignmentPoint.LOAD else len(stops), point)
     return point
+
+
+# --- параметры груза: строки (вес, упаковка, количество, габариты) ---
+
+
+def boxes_summary(boxes) -> dict | None:
+    """Итог по строкам «Параметры груза»: места, вес и объём (значение строки x количество).
+    None, если строк нет. boxes - перебираемый набор (предзагруженный или QuerySet)."""
+    rows = list(boxes)
+    if not rows:
+        return None
+    zero = Decimal("0")
+    return {
+        "places": sum(b.quantity for b in rows),
+        "weight_kg": sum(((b.weight_kg or zero) * b.quantity for b in rows), zero),
+        "volume_m3": sum(((b.volume_m3 or zero) * b.quantity for b in rows), zero),
+    }
+
+
+@transaction.atomic
+def replace_boxes(consignment: Consignment, items: list[dict], user=None, ip=None) -> list:
+    """Заменяет строки «Параметры груза»: элемент с id обновляет свою строку, без id - новая,
+    отсутствующие удаляются. Вес и объём груза обновляются из итога строк (если он больше нуля)."""
+    _lock(consignment)
+    current = {b.pk: b for b in ConsignmentBox.objects.filter(consignment=consignment)}
+    keep = set()
+    result = []
+    for item in items:
+        values = {k: v for k, v in item.items() if k != "id"}
+        box_id = item.get("id")
+        if box_id is not None:
+            box = current.get(box_id)
+            if box is None:
+                raise ValidationError({"boxes": "Строка не найдена у этого груза"})
+            for field, value in values.items():
+                setattr(box, field, value)
+            box.save()
+            keep.add(box.pk)
+        else:
+            box = ConsignmentBox.objects.create(consignment=consignment, **values)
+        result.append(box)
+    ConsignmentBox.objects.filter(consignment=consignment).exclude(
+        pk__in=[b.pk for b in result]
+    ).delete()
+    summary = boxes_summary(result)
+    if summary is not None:
+        update = []
+        if summary["weight_kg"] > 0:
+            consignment.weight_kg = summary["weight_kg"].quantize(Decimal("0.01"))
+            update.append("weight_kg")
+        if summary["volume_m3"] > 0:
+            consignment.volume_m3 = summary["volume_m3"].quantize(Decimal("0.01"))
+            update.append("volume_m3")
+        if update:
+            consignment.save(update_fields=[*update, "updated_at"])
+    audit.log("update", consignment, user, {"boxes": "changed"}, ip=ip)
+    return result

@@ -35,6 +35,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context["with_history"] = self.action != "list"
+        context["cargo_details"] = self.action != "list"  # места и атрибуты грузов - не в списке
         context["with_finance"] = self.with_finance()
         return context
 
@@ -45,7 +46,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         qs = (
             Order.objects.select_related("client", "status", "manager")
-            .prefetch_related("extra_managers", consignments_prefetch())
+            .prefetch_related("extra_managers", consignments_prefetch(self.action != "list"))
             .annotate(has_carrier=Exists(carried_with_carrier()))
         )
         if self.with_finance():  # без права подзапросы итогов не нужны

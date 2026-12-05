@@ -2,7 +2,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from ..fields import ActiveHandbookField
-from ..models import Consignment, ConsignmentPoint, Order
+from ..models import Consignment, ConsignmentBox, ConsignmentPoint, Order
 from . import services
 
 
@@ -50,6 +50,7 @@ class PointSerializer(serializers.ModelSerializer):
             "method_name",
             "contact",
             "postal_code",
+            "place",
             "lat",
             "lng",
             "note",
@@ -140,8 +141,12 @@ class ConsignmentBaseSerializer(serializers.ModelSerializer):
 
     packaging = ActiveHandbookField("packaging", allow_null=True, required=False)
     status = ActiveHandbookField("consignment_status", required=False)
+    cargo_value_currency = ActiveHandbookField("currency", allow_null=True, required=False)
+    attributes = ActiveHandbookField("cargo_attribute", many=True, required=False)
     packaging_name = serializers.SerializerMethodField()
     status_name = serializers.SerializerMethodField()
+    attribute_names = serializers.SerializerMethodField()
+    boxes_summary = serializers.SerializerMethodField()
     points = PointSerializer(many=True, required=False)
     stops = StopSerializer(many=True, required=False)
     route = serializers.SerializerMethodField()
@@ -161,6 +166,22 @@ class ConsignmentBaseSerializer(serializers.ModelSerializer):
 
     def get_status_name(self, obj):
         return obj.status.name
+
+    def get_fields(self):
+        fields = super().get_fields()
+        # в списке заказов (cargo_details=False) атрибуты и итог мест не нужны и не предзагружены
+        if self.context.get("cargo_details") is False:
+            fields.pop("attributes", None)
+            fields.pop("attribute_names", None)
+            fields.pop("boxes_summary", None)
+        return fields
+
+    def get_attribute_names(self, obj):
+        return [a.name for a in obj.attributes.all()]
+
+    def get_boxes_summary(self, obj):
+        """Итог «Параметры груза»: места, вес, объём (None, если строк нет)."""
+        return services.boxes_summary(obj.boxes.all())
 
     def validate_name(self, value):
         value = value.strip()
@@ -207,6 +228,45 @@ class ConsignmentBaseSerializer(serializers.ModelSerializer):
         return items
 
 
+class BoxSerializer(serializers.ModelSerializer):
+    """Строка «Параметры груза»; id нужен для сопоставления при замене списка."""
+
+    id = serializers.IntegerField(required=False)
+    package_type = ActiveHandbookField("packaging", allow_null=True, required=False)
+    package_type_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConsignmentBox
+        fields = [
+            "id",
+            "weight_kg",
+            "package_type",
+            "package_type_name",
+            "quantity",
+            "ldm",
+            "volume_m3",
+            "length_cm",
+            "width_cm",
+            "height_cm",
+        ]
+        extra_kwargs = {
+            "weight_kg": {"min_value": 0, "required": False},
+            "quantity": {"min_value": 1, "required": False},
+            "ldm": {"min_value": 0, "required": False},
+            "volume_m3": {"min_value": 0, "required": False},
+            "length_cm": {"min_value": 0, "required": False},
+            "width_cm": {"min_value": 0, "required": False},
+            "height_cm": {"min_value": 0, "required": False},
+        }
+
+    def get_package_type_name(self, obj):
+        return obj.package_type.name if obj.package_type_id else None
+
+
+class BoxesInputSerializer(serializers.Serializer):
+    boxes = BoxSerializer(many=True, max_length=200)
+
+
 NESTED_FIELDS = [
     "id",
     "name",
@@ -215,6 +275,15 @@ NESTED_FIELDS = [
     "pallets",
     "packaging",
     "packaging_name",
+    "container_number",
+    "waybill",
+    "temperature",
+    "insurance",
+    "cargo_value",
+    "cargo_value_currency",
+    "attributes",
+    "attribute_names",
+    "boxes_summary",
     "status",
     "status_name",
     "points",

@@ -9,8 +9,8 @@ from apps.core.tenancy import get_current_company_id
 from apps.drivers.models import Driver
 from apps.fleet.models import Vehicle
 
-from ..fields import ActiveHandbookField, CurrentTolerantField
-from ..models import Carrier, Contract, Trip, TripConsignment
+from ..fields import ActiveHandbookField, CompanyUserField, CurrentTolerantField
+from ..models import Carrier, Contact, Contract, Trip, TripConsignment
 from . import odometer
 from .resources import validate_assignment
 from .services import change_trip_status, create_trip, reassign
@@ -104,6 +104,11 @@ class TripContractField(serializers.PrimaryKeyRelatedField):
         return Contract.objects.filter(carrier__isnull=False)
 
 
+class CarrierContactField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):  # контакты перевозчиков компании
+        return Contact.objects.filter(carrier__isnull=False)
+
+
 class DriverField(CurrentTolerantField):
     def get_queryset(self):  # водители компании без удалённых
         return Driver.objects.all()
@@ -121,6 +126,12 @@ class TripSerializer(serializers.ModelSerializer):
     trailer = VehicleField(allow_null=True, required=False)
     driver = DriverField(allow_null=True, required=False)
     contract = TripContractField(allow_null=True, required=False)
+    carrier_contact = CarrierContactField(allow_null=True, required=False)
+    transport_type = ActiveHandbookField("transport_type", allow_null=True, required=False)
+    load_method = ActiveHandbookField("loading_method", allow_null=True, required=False)
+    unload_method = ActiveHandbookField("loading_method", allow_null=True, required=False)
+    vat_rate = ActiveHandbookField("vat_rate", allow_null=True, required=False)
+    forwarder = CompanyUserField(allow_null=True, required=False)
     currency = ActiveHandbookField("currency", required=False)
     # price - временный алиас carrier_price (чтение и запись); удаляется отдельным решением
     price = serializers.DecimalField(
@@ -149,6 +160,17 @@ class TripSerializer(serializers.ModelSerializer):
             "contract",
             "vehicle_plate",
             "driver_name",
+            "driver_phone",
+            "trailer_plate",
+            "own_transport",
+            "carrier_contact",
+            "transport_type",
+            "load_method",
+            "unload_method",
+            "vat_rate",
+            "carrier_ref",
+            "note",
+            "forwarder",
             "carrier_price",
             "price",
             "currency",
@@ -249,9 +271,30 @@ class TripSerializer(serializers.ModelSerializer):
         ):
             attrs["contract"] = None
 
+    def _check_carrier_contact(self, attrs):
+        """Контактное лицо - контакт перевозчика рейса; смена перевозчика снимает чужой контакт."""
+        carrier = (
+            attrs["carrier"] if "carrier" in attrs else getattr(self.instance, "carrier", None)
+        )
+        contact = attrs.get("carrier_contact")
+        if contact is not None:
+            if carrier is None or contact.carrier_id != carrier.pk:
+                raise serializers.ValidationError(
+                    {"carrier_contact": "Контакт принадлежит другому перевозчику"}
+                )
+        elif (
+            "carrier_contact" not in attrs
+            and "carrier" in attrs
+            and self.instance is not None
+            and self.instance.carrier_contact_id is not None
+            and (carrier is None or self.instance.carrier_contact.carrier_id != carrier.pk)
+        ):
+            attrs["carrier_contact"] = None
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         self._check_contract(attrs)
+        self._check_carrier_contact(attrs)
         if any(k in attrs for k in ("vehicle", "trailer", "driver")):
             attrs.update(validate_assignment(attrs, self.instance, get_current_company_id()))
         return attrs

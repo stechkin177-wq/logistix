@@ -29,7 +29,7 @@ class Trip(TenantModel, SoftDeleteModel):
     (см. TripConsignment).
     """
 
-    audit_masked_fields = ("driver_name",)
+    audit_masked_fields = ("driver_name", "driver_phone")
 
     number = models.CharField(max_length=64)
     carrier = models.ForeignKey(
@@ -61,6 +61,33 @@ class Trip(TenantModel, SoftDeleteModel):
     )
     vehicle_plate = models.CharField(max_length=32, blank=True)
     driver_name = models.CharField(max_length=255, blank=True)
+    driver_phone = models.CharField(max_length=32, blank=True)
+    trailer_plate = models.CharField(max_length=32, blank=True)
+    own_transport = models.BooleanField(
+        default=False, help_text="Везём сами: перевозчик не нужен (собственный транспорт)"
+    )
+    carrier_contact = models.ForeignKey(
+        "forwarding.Contact",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Контакт именно этого перевозчика",
+    )
+    transport_type = _handbook_fk("transport_type", null=True, blank=True)
+    load_method = _handbook_fk("loading_method", null=True, blank=True)
+    unload_method = _handbook_fk("loading_method", null=True, blank=True)
+    vat_rate = _handbook_fk("vat_rate", null=True, blank=True)
+    carrier_ref = models.CharField(
+        "Номер в системе перевозчика",
+        max_length=64,
+        blank=True,
+        help_text="Чтобы сверяться по номеру перевозчика, а не по нашему",
+    )
+    note = models.TextField(blank=True)
+    forwarder = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     # Стоимость перевозчика. Столбец БД остаётся `price` (переименование только в коде);
     # в API `price` - временный алиас этого поля.
     carrier_price = models.DecimalField(

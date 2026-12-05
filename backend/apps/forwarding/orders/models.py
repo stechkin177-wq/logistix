@@ -22,6 +22,9 @@ class Order(TenantModel, SoftDeleteModel):
     number = models.CharField(max_length=64)
     client = models.ForeignKey("forwarding.Client", on_delete=models.PROTECT, related_name="orders")
     client_ref = models.CharField(max_length=255, blank=True)
+    order_date = models.DateField(
+        null=True, blank=True, help_text="Дата заказа клиента (из его заявки); пусто - не указана"
+    )
     contract_number = models.CharField(max_length=255, blank=True)
     contract = models.ForeignKey(
         "forwarding.Contract",

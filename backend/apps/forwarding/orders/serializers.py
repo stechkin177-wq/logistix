@@ -24,7 +24,7 @@ FORBIDDEN_FIELDS = {
 }
 
 
-def consignments_prefetch() -> Prefetch:
+def consignments_prefetch(details: bool = True) -> Prefetch:
     """Грузы заказа (без удалённых) по id, сразу с точками и справочниками: без N+1."""
     points = Prefetch(
         "points", queryset=ConsignmentPoint.objects.select_related("country", "method")
@@ -38,7 +38,7 @@ def consignments_prefetch() -> Prefetch:
     return Prefetch(
         "consignments",
         queryset=Consignment.objects.select_related("status", "packaging")
-        .prefetch_related(points, links)
+        .prefetch_related(points, links, *(("boxes", "attributes") if details else ()))
         .order_by("id"),
     )
 
@@ -143,6 +143,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "client",
             "client_name",
             "client_ref",
+            "order_date",
             "contract_number",
             "contract",
             "labels",

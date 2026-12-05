@@ -1,6 +1,7 @@
 """Фильтры списка заказов (список, канбан и Excel используют одни и те же).
 
 Параметры: q (слова по частям: номер, клиент, груз, город, рейс, водитель, машина), client (id),
+manager (id менеджера заказа),
 status (несколько id: через запятую и/или повтором),
 carrier (id; заказ с не удалённым рейсом этого перевозчика,
 везущим любой не удалённый груз заказа), loading_from/loading_to (дата самой ранней точки
@@ -149,6 +150,8 @@ def apply_filters(qs, params, zone=None):
         zone = company_zone(get_current_company_id())
     if (client := int_param(params, "client")) is not None:
         qs = qs.filter(client_id=client)
+    if (manager := int_param(params, "manager")) is not None:
+        qs = qs.filter(manager_id=manager)
     if statuses := int_list_param(params, "status"):
         qs = qs.filter(status_id__in=statuses)
     if (carrier := int_param(params, "carrier")) is not None:

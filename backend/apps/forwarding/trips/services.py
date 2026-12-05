@@ -33,6 +33,26 @@ from . import legs as leg_rules
 from . import resources
 from .models import Trip, TripConsignment
 
+# поля рейса, принимаемые при создании (остальное - номер, статус, цена - обрабатывается отдельно)
+TRIP_FIELDS = (
+    "vehicle_plate",
+    "driver_name",
+    "driver_phone",
+    "trailer_plate",
+    "currency",
+    "vehicle",
+    "trailer",
+    "driver",
+    "own_transport",
+    "carrier_contact",
+    "transport_type",
+    "load_method",
+    "unload_method",
+    "vat_rate",
+    "carrier_ref",
+    "note",
+    "forwarder",
+)
 NUMBER_CONSTRAINT = "trip_company_number_uniq"
 COMPLETED_CODE = "COMPLETED"  # системный код статуса рейса «Завершён»
 REVERT_PERMISSION = "trips.revert_completed"
@@ -301,11 +321,7 @@ def create_trip(
     for c in consignments:
         leg_rules.check_consignment_legs(c, specs[c.pk])
     carrier = _carrier(carrier_id)
-    fields = {
-        k: data[k]
-        for k in ("vehicle_plate", "driver_name", "currency", "vehicle", "trailer", "driver")
-        if k in data
-    }
+    fields = {k: data[k] for k in TRIP_FIELDS if k in data}
     carrier_price = _carrier_price(data)
     if carrier_price is not None:
         fields["carrier_price"] = carrier_price

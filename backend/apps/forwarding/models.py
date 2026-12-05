@@ -279,13 +279,68 @@ class Contact(TenantModel):
         super().save(*args, **kwargs)
 
 
+class PartyAddress(TenantModel):
+    """Адрес клиента или перевозчика (ровно одного): склад погрузки/выгрузки, юридический,
+    почтовый. Заводится вручную или кнопкой «Сохранить адрес» из точки маршрута груза."""
+
+    LOAD = "load"
+    UNLOAD = "unload"
+    LEGAL = "legal"
+    POSTAL = "postal"
+    KINDS = [
+        (LOAD, "Погрузка"),
+        (UNLOAD, "Выгрузка"),
+        (LEGAL, "Юридический"),
+        (POSTAL, "Почтовый"),
+    ]
+
+    client = models.ForeignKey(
+        Client, null=True, blank=True, on_delete=models.CASCADE, related_name="addresses"
+    )
+    carrier = models.ForeignKey(
+        Carrier, null=True, blank=True, on_delete=models.CASCADE, related_name="addresses"
+    )
+    kind = models.CharField(max_length=8, choices=KINDS, default=LOAD)
+    place = models.CharField("Место / компания", max_length=255, blank=True)
+    country = models.ForeignKey(
+        "core.HandbookValue",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Значение справочника country",
+    )
+    city = models.CharField(max_length=255, blank=True)
+    street = models.CharField(max_length=255, blank=True)
+    postal_code = models.CharField(max_length=16, blank=True)
+    lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    contact = models.CharField(max_length=255, blank=True)
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(client__isnull=False) & Q(carrier__isnull=True))
+                | (Q(client__isnull=True) & Q(carrier__isnull=False)),
+                name="partyaddress_exactly_one_parent",
+            ),
+        ]
+
+    def __str__(self):
+        return ", ".join(x for x in (self.place, self.city, self.street) if x)
+
+
 # Заказы и грузы живут в подпакетах; импорт нужен, чтобы Django нашёл модели приложения.
 from .consignments.models import (  # noqa: E402,F401
     Consignment,
+    ConsignmentBox,
     ConsignmentPoint,
     ConsignmentStop,
 )
-from .finance_lines.models import OrderService  # noqa: E402,F401
+from .finance_lines.models import OrderService, ServiceTemplate  # noqa: E402,F401
 from .orders.models import Order, OrderStatusHistory  # noqa: E402,F401
 from .tracking.models import CargoTransfer, ConsignmentEvent  # noqa: E402,F401
 from .trips.models import Trip, TripConsignment  # noqa: E402,F401

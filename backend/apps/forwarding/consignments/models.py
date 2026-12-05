@@ -27,6 +27,29 @@ class Consignment(TenantModel, SoftDeleteModel):
         related_name="+",
         help_text="Значение справочника packaging",
     )
+    container_number = models.CharField(max_length=64, blank=True)
+    waybill = models.CharField("Накладная", max_length=64, blank=True)
+    temperature = models.CharField(
+        "Температурный режим", max_length=32, blank=True, help_text="Как в заявке: +4, +5,+10, -18"
+    )
+    insurance = models.CharField("Страховка", max_length=255, blank=True)
+    cargo_value = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    cargo_value_currency = models.ForeignKey(
+        "core.HandbookValue",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Значение справочника currency",
+    )
+    attributes = models.ManyToManyField(
+        "core.HandbookValue",
+        blank=True,
+        related_name="+",
+        help_text="Значения справочника cargo_attribute (опасный, скоропортящийся...)",
+    )
     status = models.ForeignKey(
         "core.HandbookValue",
         on_delete=models.PROTECT,
@@ -79,6 +102,10 @@ class Consignment(TenantModel, SoftDeleteModel):
             ),
             models.CheckConstraint(condition=Q(weight_kg__gte=0), name="consignment_weight_gte_0"),
             models.CheckConstraint(condition=Q(volume_m3__gte=0), name="consignment_volume_gte_0"),
+            models.CheckConstraint(
+                condition=Q(cargo_value__isnull=True) | Q(cargo_value__gte=0),
+                name="consignment_value_gte_0",
+            ),
         ]
 
     def __str__(self):
@@ -188,6 +215,9 @@ class ConsignmentPoint(TenantModel):
         validators=[MinValueValidator(-180), MaxValueValidator(180)],
     )
     note = models.TextField(blank=True)
+    place = models.CharField(
+        "Место / компания", max_length=255, blank=True, help_text="Склад, терминал, компания"
+    )
 
     class Meta:
         ordering = ["seq", "id"]
@@ -241,6 +271,50 @@ class ConsignmentPoint(TenantModel):
             )
             self.seq = (last or 0) + 1
         super().save(*args, **kwargs)
+
+
+class ConsignmentBox(TenantModel):
+    """Строка «Параметры груза»: вид упаковки, количество мест и габариты. Вес и объём - на одно
+    место (итог по строке = значение x количество)."""
+
+    consignment = models.ForeignKey(Consignment, on_delete=models.CASCADE, related_name="boxes")
+    weight_kg = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    package_type = models.ForeignKey(
+        "core.HandbookValue",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Значение справочника packaging",
+    )
+    quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
+    ldm = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    volume_m3 = models.DecimalField(
+        max_digits=10, decimal_places=3, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    length_cm = models.DecimalField(
+        max_digits=8, decimal_places=1, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    width_cm = models.DecimalField(
+        max_digits=8, decimal_places=1, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    height_cm = models.DecimalField(
+        max_digits=8, decimal_places=1, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["consignment", "id"], name="consbox_consignment_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gte=1), name="consbox_quantity_gte_1"),
+        ]
+
+    def __str__(self):
+        return f"{self.consignment_id}: {self.quantity} шт."
 
 
 ConsignmentStop = ConsignmentPoint  # новое имя сущности; таблица и модель прежние

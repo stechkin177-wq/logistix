@@ -8,10 +8,10 @@ from apps.core.audit import services
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
 
-from ..models import OrderService
+from ..models import OrderService, ServiceTemplate
 from ..orders.filters import int_param
 from .models import company_today
-from .serializers import BASE_LINE_MESSAGE, OrderServiceSerializer
+from .serializers import BASE_LINE_MESSAGE, OrderServiceSerializer, ServiceTemplateSerializer
 
 
 class LineInvoiced(APIException):
@@ -40,7 +40,9 @@ class OrderServiceViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelVi
             assert_legacy_lines_writable(request.membership.company_id)
 
     def get_queryset(self):
-        qs = OrderService.objects.filter(order__deleted_at__isnull=True).select_related("order")
+        qs = OrderService.objects.filter(order__deleted_at__isnull=True).select_related(
+            "order", "income_vat", "expense_vat"
+        )
         if self.action == "list":
             if (order := int_param(self.request.query_params, "order")) is not None:
                 qs = qs.filter(order_id=order)
@@ -150,3 +152,23 @@ class OrderServiceViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelVi
         except ProtectedError:  # строка входит в счёт (finance.InvoiceItem, PROTECT)
             raise LineInvoiced() from None
         hooks.after_line_deleted(order)
+
+
+class ServiceTemplateViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
+    """Шаблоны услуг заказа: /api/service-templates/. Чтение - finance.view (нужно форме услуги),
+    изменение - finance.create/update/delete (как у строк заказа). Список без страниц."""
+
+    permission_section = "finance"
+    serializer_class = ServiceTemplateSerializer
+    pagination_class = None
+
+    def get_permissions(self):
+        return [ModuleRequired("logistics")(), *super().get_permissions()]
+
+    def get_queryset(self):
+        qs = ServiceTemplate.objects.select_related(
+            "category", "subcategory", "unit", "vat_rate", "currency"
+        )
+        if self.request.query_params.get("active") in ("1", "true"):
+            qs = qs.filter(is_active=True)
+        return qs

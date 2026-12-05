@@ -788,7 +788,8 @@ def test_detail_query_count_is_flat(admin_client, company, django_assert_max_num
             {"client": make_client(company), "consignments": [_svc_cargo() for _ in range(6)]},
             user,
         )
-    with django_assert_max_num_queries(LIST_QUERY_BOUND):
+    # карточка: +2 плоских prefetch (параметры и атрибуты грузов), на число грузов не растёт
+    with django_assert_max_num_queries(LIST_QUERY_BOUND + 2):
         r = admin_client.get(f"{ORDERS}{order.pk}/")
     assert r.status_code == 200 and len(r.data["consignments"]) == 6
 

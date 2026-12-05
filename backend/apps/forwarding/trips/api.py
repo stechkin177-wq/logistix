@@ -15,7 +15,10 @@ from apps.core.labels import apply_label_filter
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
 
+from ..exports import export_trips
+from ..finance_lines.models import zone_from_name
 from ..models import Consignment, Trip, TripConsignment
+from ..orders.export import AnyAcceptNegotiation
 from ..orders.filters import flag_param, int_param
 from . import odometer
 from .serializers import (
@@ -91,12 +94,14 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         return TripCreateSerializer if self.action == "create" else TripSerializer
 
     def get_permissions(self):
+        if self.action == "export":
+            return [ModuleRequired("logistics")(), permission_required("trips.view")()]
         if self.action in UPDATE_ACTIONS:
             return [ModuleRequired("logistics")(), permission_required("trips.update")()]
         return [ModuleRequired("logistics")(), *super().get_permissions()]
 
     def get_queryset(self):
-        qs = Trip.objects.select_related("carrier", "status").prefetch_related(
+        qs = Trip.objects.select_related("carrier", "status", "currency").prefetch_related(
             Prefetch(
                 "consignments",
                 # действующие грузы: груз и его заказ не удалены; одним запросом вместе с заказом
@@ -115,9 +120,20 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 .order_by("consignment_id", "leg_seq", "id"),
             ),
         )
-        if self.action == "list":
+        if self.action in ("list", "export"):
             qs = filter_trips(qs, self.request.query_params)
         return qs
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="export",
+        content_negotiation_class=AnyAcceptNegotiation,
+    )
+    def export(self, request):
+        """Выгрузка рейсов (те же фильтры, что у списка) в .xlsx."""
+        zone = zone_from_name(request.membership.company.timezone)
+        return export_trips(self.get_queryset(), zone)
 
     def perform_destroy(self, instance):
         from apps.finance import hooks  # engine=new: рейс с расходом не удаляется (409)
