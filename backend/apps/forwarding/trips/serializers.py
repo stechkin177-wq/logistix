@@ -13,7 +13,7 @@ from ..fields import ActiveHandbookField, CompanyUserField, CurrentTolerantField
 from ..models import Carrier, Contact, Contract, Trip, TripConsignment
 from . import odometer
 from .resources import validate_assignment
-from .services import change_trip_status, create_trip, reassign
+from .services import change_trip_status, create_trip, ensure_carrier_allowed, reassign
 
 SERVER_FIELDS = {
     "number": "Номер выдаётся автоматически",
@@ -293,6 +293,11 @@ class TripSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        new_carrier = attrs.get("carrier")
+        if new_carrier is not None and (
+            self.instance is None or self.instance.carrier_id != new_carrier.pk
+        ):
+            ensure_carrier_allowed(new_carrier)  # смена перевозчика на непроверенного запрещена
         self._check_contract(attrs)
         self._check_carrier_contact(attrs)
         if any(k in attrs for k in ("vehicle", "trailer", "driver")):

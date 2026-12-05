@@ -72,6 +72,25 @@ _PARTY = [
     "contact.position",
     "contact.phone",
     "contact.email",
+] + [
+    "full_name",
+    "working_name",
+    "inn",
+    "rnn",
+    "vat_number",
+    "vat_payer_code",
+    "okpo",
+    "kpp",
+    "ogrn",
+    "main_code",
+    "main_code_label",
+    "bic",
+    "swift",
+    "corr_account",
+    "correspondent_bank",
+    "transit_account",
+    "signer_name",
+    "signer_position",
 ]
 _CARGO = ["name", "weight_kg", "volume_m3", "pallets"]
 _STOP = ["n", "kind", "kind_name", "city", "address", "date", "date_to"]

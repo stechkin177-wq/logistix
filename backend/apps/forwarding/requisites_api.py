@@ -8,6 +8,7 @@ from apps.core.audit.mixins import AuditedMixin
 from apps.core.models import LegalEntity
 
 from . import requisites
+from .fields import ActiveHandbookField
 from .models import BankAccount, Carrier, Client
 from .owner_permissions import OwnerSectionPermission
 
@@ -39,12 +40,15 @@ class BankAccountSerializer(serializers.ModelSerializer):
     carrier = _CarrierField(required=False, allow_null=True)
     legal_entity = _EntityField(required=False, allow_null=True)
     is_default = serializers.BooleanField(required=False)
+    is_currency_default = serializers.BooleanField(required=False)
+    bank_ref = ActiveHandbookField("bank", required=False, allow_null=True)
 
     class Meta:
         model = BankAccount
         fields = [
-            "id", "client", "carrier", "legal_entity", "bank", "bic", "iban", "kbe", "currency",
-            "is_default", "note", "created_at",
+            "id", "client", "carrier", "legal_entity", "bank", "bank_ref", "bic", "swift", "iban",
+            "kbe", "currency", "transit_account", "corr_account", "correspondent_bank",
+            "is_default", "is_currency_default", "note", "created_at",
         ]  # fmt: skip
         read_only_fields = ["id", "created_at"]
         # условные UniqueConstraint (один счёт по умолчанию) проверяет сервис, а не авто-валидаторы
@@ -63,6 +67,9 @@ class BankAccountSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        ref = attrs.get("bank_ref")
+        if ref is not None:  # банк из справочника: текст bank - его название (зеркало и документы)
+            attrs["bank"] = ref.name
         owners = [f for f in BankAccount.OWNER_FIELDS if attrs.get(f) is not None]
         if self.instance is None:
             if len(owners) != 1:
@@ -87,14 +94,22 @@ class BankAccountSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         make_default = validated_data.pop("is_default", False)
-        return requisites.save_account(BankAccount(**validated_data), make_default=make_default)
+        make_currency = validated_data.pop("is_currency_default", False)
+        return requisites.save_account(
+            BankAccount(**validated_data),
+            make_default=make_default,
+            make_currency_default=make_currency,
+        )
 
     def update(self, instance, validated_data):
         make_default = validated_data.pop("is_default", False)
+        make_currency = validated_data.pop("is_currency_default", False)
         for key, value in validated_data.items():
             if key not in BankAccount.OWNER_FIELDS:
                 setattr(instance, key, value)
-        return requisites.save_account(instance, make_default=make_default)
+        return requisites.save_account(
+            instance, make_default=make_default, make_currency_default=make_currency
+        )
 
 
 class BankAccountViewSet(AuditedMixin, viewsets.ModelViewSet):

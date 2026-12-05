@@ -61,6 +61,10 @@ class PartyAddressSerializer(serializers.ModelSerializer):
             "lng",
             "contact",
             "note",
+            "phone",
+            "fax",
+            "email",
+            "website",
             "created_at",
         ]
         read_only_fields = ["id", "created_at"]

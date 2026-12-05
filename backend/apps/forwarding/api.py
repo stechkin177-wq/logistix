@@ -13,13 +13,16 @@ from apps.core.labels import serialize_labels
 from apps.core.pagination import StandardPagination
 
 from . import requisites
+from .fields import ActiveHandbookField, CompanyUserField
 from .filters import filter_parties
-from .models import Carrier, Client, Contact, Order
+from .models import Carrier, Client, Contact, ContactChannel, Order
 from .requisites_api import BankAccountSerializer
 
 BIN_RE = re.compile(r"[0-9]{10,12}")  # только ASCII: \d принимает и арабо-индийские цифры
 DUPLICATE_BIN_MESSAGE = "Контрагент с таким БИН/ИИН уже есть"
-CONTACT_FIELDS = ("name", "position", "phone", "email")
+CONTACT_FIELDS = (
+    "name", "position", "phone", "email", "document_name", "comment", "is_primary", "is_signer",
+)  # fmt: skip
 
 
 class ContactInUse(APIException):
@@ -28,13 +31,34 @@ class ContactInUse(APIException):
     default_code = "contact_in_use"
 
 
+class ChannelSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ContactChannel
+        fields = ["id", "kind", "value"]
+        extra_kwargs = {"id": {"read_only": True}}
+
+    def validate_value(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Укажите значение способа связи")
+        return value
+
+    def validate(self, attrs):
+        if attrs.get("kind") == ContactChannel.EMAIL:
+            serializers.EmailField().run_validation(attrs.get("value", ""))
+        return attrs
+
+
 class ContactSerializer(serializers.ModelSerializer):
     # id нужен только для сопоставления при замене списка; чужие/несуществующие id - 400
     id = serializers.IntegerField(required=False)
 
     class Meta:
         model = Contact
-        fields = ["id", "name", "position", "phone", "email"]
+        fields = [
+            "id", "name", "position", "phone", "email", "document_name", "comment", "is_primary",
+            "is_signer",
+        ]  # fmt: skip
         extra_kwargs = {"phone": {"required": False}, "email": {"required": False}}
 
 
@@ -49,11 +73,33 @@ class HandbookTypeField(serializers.PrimaryKeyRelatedField):
         return HandbookValue.objects.filter(handbook__code=self.handbook_code)
 
 
+PARTY_COMMON_FIELDS = [
+    "full_name", "working_name", "activity", "activity_name", "notify_language", "managers",
+    "managers_info", "inn", "rnn", "vat_number", "vat_payer_code", "okpo", "kpp", "ogrn",
+    "main_code", "payment_delay_days", "payment_delay_condition", "payment_delay_condition_name",
+    "payment_terms", "invoice_email", "work_allowed", "contacts_count",
+]  # fmt: skip
+CODE_FIELDS = ("inn", "rnn", "vat_number", "vat_payer_code", "okpo", "kpp", "ogrn")
+
+
 class PartySerializer(serializers.ModelSerializer):
     """Общее для клиента и перевозчика. Подклассы задают Meta.model/fields, type и parent_field."""
 
     parent_field: str
+    # к ним у подклассов добавляются свои (география и допуски перевозчика)
+    m2m_fields: tuple = ("managers",)
     type_name = serializers.SerializerMethodField()
+    activity = ActiveHandbookField("activity_kind", required=False, allow_null=True)
+    activity_name = serializers.SerializerMethodField()
+    payment_delay_condition = ActiveHandbookField(
+        "payment_delay_condition", required=False, allow_null=True
+    )
+    payment_delay_condition_name = serializers.SerializerMethodField()
+    managers = CompanyUserField(many=True, required=False)
+    managers_info = serializers.SerializerMethodField()
+    contacts_count = serializers.SerializerMethodField()
+    notify_language = serializers.ChoiceField(choices=Client.LANGUAGES, required=False)
+    main_code = serializers.ChoiceField(choices=Client.MAIN_CODES, required=False)
     contacts = ContactSerializer(many=True, required=False)
     # единый источник банковских реквизитов; bank/iban ниже - зеркало счёта по умолчанию
     accounts = BankAccountSerializer(many=True, read_only=True)
@@ -64,6 +110,26 @@ class PartySerializer(serializers.ModelSerializer):
 
     def get_type_name(self, obj):
         return obj.type.name if obj.type_id else None
+
+    def get_activity_name(self, obj):
+        return obj.activity.name if obj.activity_id else None
+
+    def get_payment_delay_condition_name(self, obj):
+        return obj.payment_delay_condition.name if obj.payment_delay_condition_id else None
+
+    def get_managers_info(self, obj):
+        return [
+            {"id": u.pk, "name": getattr(u, "full_name", "") or u.email} for u in obj.managers.all()
+        ]
+
+    def get_contacts_count(self, obj):
+        return len(obj.contacts.all())
+
+    def validate(self, attrs):
+        for field in CODE_FIELDS:
+            if field in attrs:
+                attrs[field] = attrs[field].strip()
+        return attrs
 
     def validate_name(self, value):
         value = value.strip()
@@ -110,11 +176,31 @@ class PartySerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Укажите имя контакта")
         return items
 
+    def _pop_m2m(self, validated_data) -> dict:
+        return {
+            name: validated_data.pop(name) for name in self.m2m_fields if name in validated_data
+        }
+
+    @staticmethod
+    def _set_m2m(instance, values: dict) -> dict:
+        """Записывает M2M-поля; возвращает {поле: [было, стало]} по изменившимся (для аудита)."""
+        changes = {}
+        for name, items in values.items():
+            manager = getattr(instance, name)
+            old = sorted(manager.values_list("pk", flat=True))
+            manager.set(items)
+            new = sorted(x.pk for x in items)
+            if old != new:
+                changes[name] = [old, new]
+        return changes
+
     def create(self, validated_data):
         contacts = validated_data.pop("contacts", [])
+        m2m = self._pop_m2m(validated_data)
         with transaction.atomic():
             instance = self.Meta.model(**validated_data)
             instance.save()
+            instance._m2m_changes = self._set_m2m(instance, m2m)
             for item in contacts:
                 Contact(**{self.parent_field: instance}, **item).save()
             requisites.upsert_default_from_legacy(instance)  # прежний путь bank/iban -> счёт
@@ -123,8 +209,10 @@ class PartySerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         contacts = validated_data.pop("contacts", None)
+        m2m = self._pop_m2m(validated_data)
         with transaction.atomic():
             instance = super().update(instance, validated_data)
+            instance._m2m_changes = self._set_m2m(instance, m2m)
             if "bank" in validated_data or "iban" in validated_data:
                 requisites.upsert_default_from_legacy(instance)
             instance._contacts_changed = (
@@ -163,6 +251,11 @@ class ClientSerializer(PartySerializer):
     parent_field = "client"
     type = HandbookTypeField("client_type", allow_null=True, required=False)
     orders_count = serializers.SerializerMethodField()
+    addresses_count = serializers.SerializerMethodField()
+
+    def get_addresses_count(self, obj):
+        count = getattr(obj, "addresses_count", None)
+        return obj.addresses.count() if count is None else count
 
     def get_orders_count(self, obj):
         """Не удалённые заказы клиента: аннотация списка/деталей, иначе (после создания) запрос."""
@@ -180,6 +273,7 @@ class ClientSerializer(PartySerializer):
             "status",
             "credit_limit",
             "orders_count",
+            "addresses_count",
             "notes",
             "address",
             "bank",
@@ -188,6 +282,7 @@ class ClientSerializer(PartySerializer):
             "labels",
             "contacts",
             "created_at",
+            *PARTY_COMMON_FIELDS,
         ]
         read_only_fields = ["id", "created_at"]
         extra_kwargs = {"credit_limit": {"min_value": 0}}
@@ -195,7 +290,28 @@ class ClientSerializer(PartySerializer):
 
 class CarrierSerializer(PartySerializer):
     parent_field = "carrier"
+    m2m_fields = ("managers", "geography", "permits")
     type = HandbookTypeField("carrier_type", allow_null=True, required=False)
+    geography = ActiveHandbookField("work_region", many=True, required=False)
+    permits = ActiveHandbookField("carrier_permit", many=True, required=False)
+    geography_names = serializers.SerializerMethodField()
+    permits_names = serializers.SerializerMethodField()
+    vehicles_count = serializers.SerializerMethodField()
+    addresses_count = serializers.SerializerMethodField()
+
+    def get_geography_names(self, obj):
+        return [v.name for v in obj.geography.all()]
+
+    def get_permits_names(self, obj):
+        return [v.name for v in obj.permits.all()]
+
+    def get_vehicles_count(self, obj):
+        count = getattr(obj, "vehicles_count", None)
+        return obj.vehicles.count() if count is None else count
+
+    def get_addresses_count(self, obj):
+        count = getattr(obj, "addresses_count", None)
+        return obj.addresses.count() if count is None else count
 
     class Meta:
         model = Carrier
@@ -207,6 +323,13 @@ class CarrierSerializer(PartySerializer):
             "type_name",
             "status",
             "rating",
+            "credit_limit",
+            "geography",
+            "geography_names",
+            "permits",
+            "permits_names",
+            "vehicles_count",
+            "addresses_count",
             "notes",
             "address",
             "bank",
@@ -215,9 +338,13 @@ class CarrierSerializer(PartySerializer):
             "labels",
             "contacts",
             "created_at",
+            *PARTY_COMMON_FIELDS,
         ]
         read_only_fields = ["id", "created_at"]
-        extra_kwargs = {"rating": {"min_value": 0, "max_value": 5}}
+        extra_kwargs = {
+            "rating": {"min_value": 0, "max_value": 5},
+            "credit_limit": {"min_value": 0},
+        }
 
 
 class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
@@ -231,14 +358,18 @@ class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         return [ModuleRequired(self.required_module)(), *super().get_permissions()]
 
     def get_queryset(self):
-        qs = self.model.objects.select_related("type").prefetch_related("contacts", "accounts")
+        qs = self.model.objects.select_related("type", "activity", "payment_delay_condition")
+        qs = qs.prefetch_related("contacts", "accounts", "managers")
         if self.action == "list":
             qs = filter_parties(qs, self.request.query_params, self.ordering_fields)
         return qs
 
     def audit_extra_changes(self, instance):
         # состав контактов (телефоны, почты) в аудит не пишем - только факт изменения
-        return {"contacts": "changed"} if getattr(instance, "_contacts_changed", False) else {}
+        changes = getattr(instance, "_m2m_changes", None) or {}
+        if getattr(instance, "_contacts_changed", False):
+            changes = {**changes, "contacts": "changed"}
+        return changes
 
     def _guarded(self, method, request, *args, **kwargs):
         """Гонка по уникальному БИН/ИИН: ответ БД превращается в 400, а не 500."""
@@ -268,7 +399,12 @@ class ClientViewSet(PartyViewSet):
         return (
             super()
             .get_queryset()
-            .annotate(orders_count=Count("orders", filter=Q(orders__deleted_at__isnull=True)))
+            .annotate(
+                orders_count=Count(
+                    "orders", filter=Q(orders__deleted_at__isnull=True), distinct=True
+                ),
+                addresses_count=Count("addresses", distinct=True),
+            )
         )
 
 
@@ -278,3 +414,10 @@ class CarrierViewSet(PartyViewSet):
     serializer_class = CarrierSerializer
     model = Carrier
     ordering_fields = ("name", "created_at", "rating")
+
+    def get_queryset(self):
+        qs = super().get_queryset().prefetch_related("geography", "permits")
+        return qs.annotate(
+            vehicles_count=Count("vehicles", distinct=True),
+            addresses_count=Count("addresses", distinct=True),
+        )

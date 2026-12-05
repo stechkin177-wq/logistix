@@ -61,11 +61,19 @@ CLIENT_INACTIVE = (
 )
 
 
+CLIENT_WORK_FORBIDDEN = (
+    "Работа с клиентом приостановлена: в карточке клиента снят признак «Работа разрешена». "
+    "Новые заказы по нему не создаются. Включите признак или выберите другого клиента."
+)
+
+
 def ensure_client_active(client) -> None:
-    """Новый заказ нельзя завести на неактивного клиента (уже созданные заказы и рейсы работают)."""
-    if client.status != client.INACTIVE:
-        return
-    raise ValidationError({"client": [CLIENT_INACTIVE]}, code="party_inactive")
+    """Новый заказ нельзя завести на неактивного клиента и на клиента с неразрешённой работой
+    (уже созданные заказы и рейсы работают)."""
+    if client.status == client.INACTIVE:
+        raise ValidationError({"client": [CLIENT_INACTIVE]}, code="party_inactive")
+    if not client.work_allowed:
+        raise ValidationError({"client": [CLIENT_WORK_FORBIDDEN]}, code="party_work_forbidden")
 
 
 @transaction.atomic

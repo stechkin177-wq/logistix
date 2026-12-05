@@ -41,27 +41,71 @@ def _ensure_default(owner) -> None:
         BankAccount.objects.filter(pk=first.pk).update(is_default=True)
 
 
+def _ensure_currency_default(owner, currency: str) -> None:
+    """В каждой валюте владельца, где есть счета, должен быть ровно один основной счёт."""
+    if not currency:
+        return
+    rest = accounts_of(owner).filter(currency=currency)
+    if rest.exists() and not rest.filter(is_currency_default=True).exists():
+        first = rest.order_by("-is_default", "id").first()
+        BankAccount.objects.filter(pk=first.pk).update(is_currency_default=True)
+
+
+def account_for_currency(owner, currency: str):
+    """Счёт для документа в валюте: основной для этой валюты, иначе счёт по умолчанию."""
+    if owner is None:
+        return None
+    accounts = accounts_of(owner)
+    found = None
+    if currency:
+        found = accounts.filter(currency=currency.upper(), is_currency_default=True).first()
+    return found or accounts.filter(is_default=True).first()
+
+
 @transaction.atomic
-def save_account(account: BankAccount, *, make_default: bool = False) -> BankAccount:
-    """Сохраняет счёт: первый счёт владельца - по умолчанию; «по умолчанию» у владельца один."""
+def save_account(
+    account: BankAccount, *, make_default: bool = False, make_currency_default: bool = False
+) -> BankAccount:
+    """Сохраняет счёт: первый счёт владельца - по умолчанию; «по умолчанию» у владельца один;
+    основной для валюты - один на валюту (первый счёт в валюте становится основным)."""
     owner = account.owner
     others = accounts_of(owner).exclude(pk=account.pk)
+    old_currency = ""
+    if not account._state.adding:
+        old_currency = (
+            BankAccount.objects.filter(pk=account.pk).values_list("currency", flat=True).first()
+            or ""
+        )
     if account._state.adding and not others.exists():
         account.is_default = True
     if make_default or account.is_default:
         others.filter(is_default=True).update(is_default=False)  # до записи: уникальность
         account.is_default = True
+    if account.currency:
+        if make_currency_default or account.is_currency_default:
+            others.filter(currency=account.currency, is_currency_default=True).update(
+                is_currency_default=False
+            )
+            account.is_currency_default = True
+        elif not others.filter(currency=account.currency, is_currency_default=True).exists():
+            account.is_currency_default = True  # первый счёт в валюте
+    else:
+        account.is_currency_default = False
     account.save()
     _ensure_default(owner)
+    if old_currency and old_currency != account.currency:
+        _ensure_currency_default(owner, old_currency)
+    _ensure_currency_default(owner, account.currency)
     sync_mirror(owner)
     return account
 
 
 @transaction.atomic
 def remove_account(account: BankAccount) -> None:
-    owner = account.owner
+    owner, currency = account.owner, account.currency
     account.delete()
     _ensure_default(owner)
+    _ensure_currency_default(owner, currency)
     sync_mirror(owner)
 
 

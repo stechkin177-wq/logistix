@@ -121,12 +121,25 @@ def _load_consignments(consignment_ids, *, lock_single_order=False) -> list[Cons
     return [found[pk] for pk in ids]
 
 
+CARRIER_WORK_FORBIDDEN = (
+    "Перевозчик не прошёл проверку: в его карточке снят признак «Работа разрешена», "
+    "ставить его в рейсы нельзя. Включите признак или выберите другого перевозчика."
+)
+
+
+def ensure_carrier_allowed(carrier) -> None:
+    """Перевозчика, не прошедшего проверку, нельзя ставить в рейс (уже созданные рейсы работают)."""
+    if carrier is not None and not carrier.work_allowed:
+        raise ValidationError({"carrier": [CARRIER_WORK_FORBIDDEN]}, code="party_work_forbidden")
+
+
 def _carrier(carrier_id) -> Carrier | None:
     if carrier_id is None:
         return None
     carrier = Carrier.objects.filter(pk=carrier_id, status=Carrier.ACTIVE).first()
     if carrier is None:
         raise ValidationError({"carrier": "Нужен активный перевозчик этой компании"})
+    ensure_carrier_allowed(carrier)
     return carrier
 
 

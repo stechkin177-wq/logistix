@@ -116,15 +116,56 @@ def _company(order=None, invoice=None, trip=None) -> dict:
     }
 
 
-def _party(party) -> dict:
-    contact = party.contacts.order_by("id").first() if party is not None else None
+_MAIN_CODE_LABELS = {
+    "bin_iin": "БИН/ИИН",
+    "inn": "ИНН",
+    "rnn": "РНН",
+    "vat_number": "НДС/VAT",
+    "vat_payer_code": "Код НДС плательщика",
+    "okpo": "ОКПО",
+    "kpp": "КПП",
+    "ogrn": "ОГРН",
+}
+
+
+def _party(party, currency: str = "") -> dict:
+    """Блок клиента или перевозчика. Банковские реквизиты - из счёта, основного для валюты
+    документа (иначе из счёта по умолчанию); подписант - контакт с признаком «Подписант»."""
+    contacts = list(party.contacts.order_by("-is_primary", "id")) if party is not None else []
+    contact = contacts[0] if contacts else None
+    signer = next((c for c in contacts if c.is_signer), None)
+    account = None
+    if party is not None:
+        from apps.forwarding.requisites import account_for_currency
+
+        account = account_for_currency(party, currency)
+    main_code = getattr(party, "main_code", "bin_iin") if party is not None else "bin_iin"
     return {
         "name": _str(party and party.name),
+        "full_name": _str(party and (party.full_name or party.name)),
+        "working_name": _str(party and (party.working_name or party.name)),
         "bin_iin": _str(party and party.bin_iin),
+        "inn": _str(party and party.inn),
+        "rnn": _str(party and party.rnn),
+        "vat_number": _str(party and party.vat_number),
+        "vat_payer_code": _str(party and party.vat_payer_code),
+        "okpo": _str(party and party.okpo),
+        "kpp": _str(party and party.kpp),
+        "ogrn": _str(party and party.ogrn),
+        "main_code": _str(party and party.main_code_value()),
+        "main_code_label": _MAIN_CODE_LABELS.get(main_code, ""),
         "type": _str(party and party.type and party.type.name),
         "address": _str(party and party.address),
-        "bank": _str(party and party.bank),
-        "iban": _str(party and party.iban),
+        "bank": _str(account.bank if account else party and party.bank),
+        "iban": _str(account.iban if account else party and party.iban),
+        "bic": _str(account and account.bic),
+        "swift": _str(account and account.swift),
+        "corr_account": _str(account and account.corr_account),
+        "correspondent_bank": _str(account and account.correspondent_bank),
+        "transit_account": _str(account and account.transit_account),
+        # подписант договоров и актов: ФИО для документов, иначе ФИО контакта
+        "signer_name": _str(signer and (signer.document_name or signer.name)),
+        "signer_position": _str(signer and signer.position),
         "contact": {
             "name": _str(contact and contact.name),
             "position": _str(contact and contact.position),
@@ -367,9 +408,16 @@ def build_context(
         owner = client or (order.client if order is not None else None)
         if invoice is not None and invoice.client_id:
             owner = invoice.client
-        ctx["client"] = _party(owner)
+        if invoice is not None:
+            currency = _code(invoice.currency)
+        else:
+            currency = _code(order.currency) if order is not None else ""
+        ctx["client"] = _party(owner, currency)
     if "carrier" in blocks:
-        ctx["carrier"] = _party(trip.carrier if trip is not None else None)
+        ctx["carrier"] = _party(
+            trip.carrier if trip is not None else None,
+            _code(trip.currency) if trip is not None else "",
+        )
     if "order" in blocks:
         ctx["order"] = _order(order, language)
     if "trip" in blocks:

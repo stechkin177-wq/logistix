@@ -23,6 +23,9 @@ SYSTEM_CODES: dict[str, frozenset[str]] = {
     "trip_status": frozenset(
         {"PLANNED", "ASSIGNED", "IN_PROGRESS", "UNLOADING", "COMPLETED", "CANCELLED"}
     ),
+    # виды и статусы документов контрагента: код читает карточка контрагента и документы
+    "party_document_kind": frozenset({"contract", "supplement"}),
+    "document_status": frozenset({"draft"}),
     # категории расходов финансовой архитектуры: код читает учёт расходов и отчёты
     "expense_category": frozenset(
         {

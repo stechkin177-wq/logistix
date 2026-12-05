@@ -4,7 +4,7 @@
 юрлицо компании -> company. Владелец - по параметру запроса (список, создание) или по объекту.
 """
 
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from apps.core.api_permissions import permission_required
 
@@ -41,5 +41,5 @@ class OwnerSectionPermission(BasePermission):
         kind = next((f for f in sections if getattr(obj, f"{f}_id", None) is not None), None)
         if kind is None:
             return False
-        need = "view" if getattr(view, "action", None) == "retrieve" else "update"
+        need = "view" if request.method in SAFE_METHODS else "update"
         return _has(request, view, f"{sections[kind]}.{need}")

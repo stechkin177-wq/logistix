@@ -53,11 +53,13 @@ def diff(before: dict, after: dict, masked=()) -> dict:
 
 def snapshot(obj) -> dict:
     """Значения конкретных полей модели ({attname: значение}) без id и company_id."""
-    return {
+    values = {
         f.attname: getattr(obj, f.attname)
         for f in obj._meta.concrete_fields
         if f.attname not in _SKIP_SNAPSHOT
     }
+    # файловые поля - только имя (FieldFile не сериализуется в JSON)
+    return {k: (v.name if hasattr(v, "storage") else v) for k, v in values.items()}
 
 
 def log(action, obj, user, changes=None, *, object_type=None, object_id=None, ip=None):
