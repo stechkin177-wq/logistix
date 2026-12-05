@@ -8,6 +8,7 @@ import { MobilePinned } from '../../shared/ui/MobilePinned'
 /** Вкладки профиля слева направо; подпись «Финансы» короче названия страницы. */
 const PROFILE_TABS: { key: string; labelKey: string }[] = [
   { key: 'company', labelKey: 'nav.company' },
+  { key: 'legalentity', labelKey: 'nav.legalEntity' },
   { key: 'branding', labelKey: 'nav.branding' },
   { key: 'users', labelKey: 'nav.users' },
   { key: 'roles', labelKey: 'nav.roles' },

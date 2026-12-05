@@ -3,9 +3,11 @@
 
     python convert_transpro.py <каталог с *.json из TransPRO> <каталог результата>
 
-Ключи значений TransPRO переводятся в ключи каталога Logistix (apps/documents/catalog.py).
-Значения, которых у нас нет (подписант, город договора, БИК, КБе, упаковка и т.п.), заменяются
-пустыми линиями для заполнения вручную либо убираются вместе со своей строкой/колонкой.
+Ключи значений TransPRO переводятся в ключи каталога Logistix (apps/documents/catalog.py):
+реквизиты и подписант - из «Реквизитов компании» (юрлицо по умолчанию и его счёт по умолчанию),
+дата договора и условия перевозки - из заказа, прицеп - из рейса. Значения, которых у нас нет
+(контакты точек, упаковка и т.п.), убираются вместе со своей строкой/колонкой. Тест
+apps/documents/tests/test_transpro_templates.py проверяет, что все ключи есть в каталоге вида.
 """
 
 import json
@@ -28,14 +30,19 @@ MAP = {
     "trip.vehicle": "trip.vehicle_plate", "trip.driver": "trip.driver_name",
     "invoice.dueDate": "invoice.due_date", "invoice.total": "invoice.gross",
     "invoice.vatAmount": "invoice.vat", "invoice.totalWords": "invoice.gross_words",
+    "company.signerName": "company.signer_name", "company.signerPosition": "company.signer_position",
+    "company.legalCity": "company.city", "company.phone": "company.phone",
+    "company.email": "company.email", "company.kbe": "company.kbe", "company.bankBic": "company.bic",
+    "company.paymentPurposeCode": "company.payment_code", "trip.trailer": "trip.trailer_plate",
+    "order.contractDate": "order.contract_date",
+    "order.transportCondition": "order.transport_condition",
 }  # fmt: skip
-# значения без аналога: подпись/должность подписанта и т.п. - пустое место для заполнения
-BLANK = {
-    "company.signerName": "______________", "company.signerPosition": "",
-    "company.legalCity": "________", "order.contractDate": "________",
-    "company.phone": "", "company.email": "", "company.kbe": "__", "company.bankBic": "",
-    "company.paymentPurposeCode": "___", "trip.trailer": "", "order.transportCondition": "",
-    "order.loadingContact": "", "order.unloadingContact": "",
+# значения без аналога (строки с ними убираются целиком, см. DROP_ROWS)
+BLANK = {"order.loadingContact": "", "order.unloadingContact": ""}
+# в заявке перевозчику нет данных заказа: договор и условия перевозки - линии для заполнения
+CARRIER_BLANK = {
+    "{{order.contract_number}}": "________", "{{order.contract_date}}": "________",
+    "{{order.transport_condition}}": "________________",
 }  # fmt: skip
 
 STOPS_TABLE = (
@@ -58,7 +65,7 @@ ITEMS_TABLE = (
 )  # fmt: skip
 
 DROP_ROWS = (  # строки таблиц «ключ — значение», у которых нет данных в Logistix
-    "Условия перевозки", "Адрес пункта погрузки", "Дата погрузки", "Адрес пункта выгрузки",
+    "Адрес пункта погрузки", "Дата погрузки", "Адрес пункта выгрузки",
     "Дата выгрузки", "Маршрут перевозки", "Наименование груза", "Общий вес",
     "Место разгрузки", "Место и дата погрузки", "Получатель", "Приложенные документы",
 )  # fmt: skip
@@ -114,13 +121,7 @@ def convert(kind: str, body: str) -> str:
             "<b>Всего оказано услуг на сумму:</b> —",
             "<b>Всего оказано услуг на сумму:</b> {{invoice.gross_words}}",
         )
-    # 2a. подписи к значениям без аналога убираем вместе со значением
-    body = re.sub(r",?\s*БИК\s*\{\{company\.bankBic\}\}", "", body)
-    body = re.sub(r",?\s*тел\.:\s*\{\{company\.phone\}\}", "", body)
-    body = re.sub(r"<td>БИК<br>\{\{company\.bankBic\}\}</td>\s*", "", body)
-    body = re.sub(
-        r"\s*<span style=\"font-size:9pt\">\{\{company\.signerPosition\}\}</span>", "", body
-    )
+    # 2a. строки груза и веса заказа заменяет таблица грузов
     body = re.sub(
         r"[ \t]*<tr><td[^>]*>[^<]*</td><td>[^\n]*\{\{order\.(?:cargo|weight)\}\}[^\n]*</tr>[ \t]*\n?",
         "",
@@ -137,10 +138,6 @@ def convert(kind: str, body: str) -> str:
         return m.group(0)
 
     body = re.sub(r"\{\{\s*([^#/}][^}]*?)\s*\}\}", sub, body)
-    body = body.replace(
-        "{{invoice.gross}} {{invoice.currency}}", "{{invoice.gross}} {{invoice.currency}}"
-    )
-    body = re.sub(r"(?:, )?БИК\s*(?=[<,\s]|$)", "", body) if False else body
     body = re.sub(r"( / )(\s*)/", r"\1\2/", body)
     if kind == "carrier_order":  # у заявки перевозчику стороны: мы и перевозчик
         for a, b in (
@@ -158,10 +155,8 @@ def convert(kind: str, body: str) -> str:
         )
         body = body.replace("Адрес и телефон Заказчика", "Адрес и телефон Перевозчика")
         body = re.sub(r"[ \t]*<tr><td>Номер заказа у Заказчика</td>.*?</tr>\n?", "", body)
-        body = body.replace(
-            "к договору № {{order.contract_number}} от ________ г.",
-            "к договору № ________ от ________ г.",
-        )
+        for a, b in CARRIER_BLANK.items():
+            body = body.replace(a, b)
         body = body.replace(
             '<td style="border:none">Заказчик<br>', '<td style="border:none">Перевозчик<br>'
         )

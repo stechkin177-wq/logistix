@@ -84,13 +84,18 @@ _LEG = ["n", "consignment", "order", "from_city", "from_address", "to_city", "to
 
 _EXPECTED_BLOCKS = {
     "doc": _expand("doc", ["number", "date", "date_long"]),
-    "company": _expand("company", ["name", "bin", "address", "bank", "iban"]),
+    "company": _expand(
+        "company",
+        ["name", "bin", "address", "city", "phone", "email", "bank", "iban", "bic", "kbe"]
+        + ["payment_code", "signer_name", "signer_position"],
+    ),
     "client": _expand("client", _PARTY),
     "carrier": _expand("carrier", _PARTY),
     "order": _expand(
         "order",
-        ["number", "date", "contract_number", "client_ref", "rate", "rate_words"]
-        + ["currency", "payment_delay_days", "comment", "manager"]
+        ["number", "date", "contract_number", "contract_date", "client_ref", "rate"]
+        + ["rate_words", "currency", "transport_condition", "payment_delay_days", "comment"]
+        + ["manager"]
         + [f"consignments[].{x}" for x in _CARGO]
         + [f"consignments[].load.{x}" for x in _POINT]
         + [f"consignments[].unload.{x}" for x in _POINT]
@@ -100,7 +105,7 @@ _EXPECTED_BLOCKS = {
     "trip": _expand(
         "trip",
         ["number", "price", "price_words", "carrier_price", "carrier_price_words"]
-        + ["currency", "vehicle_plate", "driver_name"]
+        + ["currency", "vehicle_plate", "trailer_plate", "driver_name"]
         + [f"loading.{x}" for x in _POINT]
         + [f"delivery.{x}" for x in _POINT]
         + ["orders[].number", "orders[].client"]

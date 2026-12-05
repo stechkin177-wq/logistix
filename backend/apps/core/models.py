@@ -314,6 +314,13 @@ class LegalEntity(TenantModel):
     bank = models.CharField(max_length=255, blank=True)
     iban = models.CharField(max_length=34, blank=True)
     address = models.CharField(max_length=500, blank=True)
+    # реквизиты для шапки и подписей документов (договор, счёт, заявки)
+    city = models.CharField("Город", max_length=100, blank=True)
+    phone = models.CharField("Телефон", max_length=64, blank=True)
+    email = models.EmailField("Email", max_length=254, blank=True)
+    signer_name = models.CharField("ФИО подписанта", max_length=255, blank=True)
+    signer_position = models.CharField("Должность подписанта", max_length=255, blank=True)
+    payment_code = models.CharField("Код назначения платежа (КНП)", max_length=3, blank=True)
     is_default = models.BooleanField(default=False)
 
     def __str__(self):

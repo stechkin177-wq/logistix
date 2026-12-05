@@ -14,11 +14,11 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useAccounts, useDeleteAccount, useSaveAccount } from './hooks'
-import type { BankAccount, PartyOwner } from './types'
+import { accountPermission, type AccountOwner, type BankAccount } from './types'
 
 interface FormState { bank: string; bic: string; iban: string; kbe: string; currency: string; note: string; is_default: boolean }
 
-function AccountDialog({ owner, account, onClose }: { owner: PartyOwner; account: BankAccount | null; onClose: () => void }) {
+function AccountDialog({ owner, account, onClose }: { owner: AccountOwner; account: BankAccount | null; onClose: () => void }) {
   const { t } = useTranslation()
   const save = useSaveAccount(owner)
   const [form, setForm] = useState<FormState>({
@@ -27,7 +27,7 @@ function AccountDialog({ owner, account, onClose }: { owner: PartyOwner; account
   })
   const [local, setLocal] = useState('')
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => { setForm((f) => ({ ...f, [key]: value })) }
-  const permission = owner.kind === 'client' ? 'clients.update' : 'carriers.update'
+  const permission = accountPermission(owner)
   const fieldError = (name: string): string | undefined => {
     const fields = (save.error as { fields?: Record<string, string[] | string> } | null)?.fields
     const value = fields?.[name]
@@ -84,14 +84,14 @@ function AccountDialog({ owner, account, onClose }: { owner: PartyOwner; account
   )
 }
 
-/** Банковские счета стороны (единый источник реквизитов): список, добавление, правка, счёт по умолчанию. */
-export function BankAccountsPanel({ owner }: { owner: PartyOwner }) {
+/** Банковские счета стороны или юрлица компании (единый источник реквизитов): список, добавление, правка, счёт по умолчанию. */
+export function BankAccountsPanel({ owner }: { owner: AccountOwner }) {
   const { t } = useTranslation()
   const list = useAccounts(owner)
   const remove = useDeleteAccount(owner)
   const [editor, setEditor] = useState<{ account: BankAccount | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<BankAccount | null>(null)
-  const permission = owner.kind === 'client' ? 'clients.update' : 'carriers.update'
+  const permission = accountPermission(owner)
   const rows = list.data ?? []
 
   return (

@@ -97,12 +97,16 @@ def _company(order=None, invoice=None, trip=None) -> dict:
         entity = order.legal_entity
     if entity is None:
         entity = LegalEntity.objects.filter(is_default=True).first()
+    # БИК и КБе - из счёта по умолчанию юрлица (bank/iban юрлица - его зеркало)
+    account = entity.accounts.filter(is_default=True).first() if entity else None
+    fields = (
+        "name", "bin", "address", "city", "phone", "email", "bank", "iban", "signer_name",
+        "signer_position", "payment_code",
+    )  # fmt: skip
     return {
-        "name": entity.name if entity else "",
-        "bin": entity.bin if entity else "",
-        "address": entity.address if entity else "",
-        "bank": entity.bank if entity else "",
-        "iban": entity.iban if entity else "",
+        **{f: _str(getattr(entity, f, "")) for f in fields},
+        "bic": _str(account and account.bic),
+        "kbe": _str(account and account.kbe),
     }
 
 
@@ -233,10 +237,12 @@ def _order(order, language: str) -> dict:
             "number": "",
             "date": "",
             "contract_number": "",
+            "contract_date": "",
             "client_ref": "",
             "rate": "",
             "rate_words": "",
             "currency": "",
+            "transport_condition": "",
             "payment_delay_days": "",
             "comment": "",
             "manager": "",
@@ -249,10 +255,13 @@ def _order(order, language: str) -> dict:
         "number": order.number,
         "date": _date(order.created_at),
         "contract_number": order.contract_number,
+        # дата договора - из реестра договоров; у прежних заказов (договор текстом) пусто
+        "contract_date": _date(order.contract.date) if order.contract_id else "",
         "client_ref": order.client_ref,
         "rate": _money(order.client_rate),
         "rate_words": _words(order.client_rate, currency, language),
         "currency": currency,
+        "transport_condition": _str(order.transport_condition and order.transport_condition.name),
         "payment_delay_days": _str(order.payment_delay_days),
         "comment": order.comment,
         "manager": order.manager.full_name or "" if order.manager_id else "",
@@ -291,6 +300,7 @@ def _trip(trip, language: str) -> dict:
         "carrier_price_words": _words(trip.carrier_price, currency, language),
         "currency": currency,
         "vehicle_plate": trip.vehicle_plate,
+        "trailer_plate": trip.trailer.plate if trip.trailer_id else "",
         "driver_name": trip.driver_name,
         "loading": _point(loading),
         "delivery": _point(delivery),
@@ -372,7 +382,7 @@ def build_context(
                         "currency",
                     )
                 },
-                **{k: "" for k in ("vehicle_plate", "driver_name")},
+                **{k: "" for k in ("vehicle_plate", "trailer_plate", "driver_name")},
                 "loading": _point(None),
                 "delivery": _point(None),
                 "orders": [],

@@ -51,6 +51,18 @@ with _shim_conn.cursor() as _shim_cur:
     if not _shim_cur.fetchone():
         _ShimCompany._meta.local_fields.remove(_ShimCompany._meta.get_field("require_odometer"))
         _ShimCompany._meta._expire_cache()
+# состояние ДО core.0041: новых реквизитов юрлица (город, подписант, КНП...) ещё нет
+from apps.core.models import LegalEntity as _ShimEntity
+with _shim_conn.cursor() as _shim_cur:
+    _shim_cur.execute(
+        "select 1 from information_schema.columns"
+        " where table_name = 'core_legalentity' and column_name = 'city'"
+    )
+    if not _shim_cur.fetchone():
+        _shim_new = ("city", "phone", "email", "signer_name", "signer_position", "payment_code")
+        for _shim_name in _shim_new:
+            _ShimEntity._meta.local_fields.remove(_ShimEntity._meta.get_field(_shim_name))
+        _ShimEntity._meta._expire_cache()
 
 # состояние ДО подзадачи: нет справочника категорий, нет обработчика настроек
 defaults.DEFAULTS.pop("expense_category", None)

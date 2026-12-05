@@ -199,3 +199,73 @@ def test_company_entity_prefers_order_legal_entity(company, full):
         assert ctx["company"]["name"] == "ТОО Особое" and ctx["company"]["iban"] == "KZ9"
         letter = build_context("letter", number="1", issue_date=DAY, language="ru")
         assert letter["company"]["name"] == default.name
+
+
+def test_company_requisites_and_default_account(company, full):
+    from apps.forwarding import requisites
+    from apps.forwarding.models import BankAccount
+
+    with tenant_context(company.id):
+        entity = LegalEntity.objects.get(is_default=True)
+        LegalEntity.objects.filter(pk=entity.pk).update(
+            city="Астана",
+            phone="+7 717 200 00 00",
+            email="office@x.kz",
+            signer_name="Иванов И. И.",
+            signer_position="Директор",
+            payment_code="859",
+        )
+        requisites.save_account(
+            BankAccount(legal_entity=entity, bank="Б2", iban="KZ2", bic="OTHERKZ", kbe="19")
+        )
+        requisites.save_account(
+            BankAccount(legal_entity=entity, bank="Kaspi", iban="KZ1", bic="CASPKZKA", kbe="17"),
+            make_default=True,
+        )
+        ctx = build_context("contract", client=full["client"], number="1", issue_date=DAY,
+                            language="ru")  # fmt: skip
+    c = ctx["company"]
+    assert (c["city"], c["phone"], c["email"]) == ("Астана", "+7 717 200 00 00", "office@x.kz")
+    assert (c["signer_name"], c["signer_position"]) == ("Иванов И. И.", "Директор")
+    assert c["payment_code"] == "859"
+    assert (c["bank"], c["iban"], c["bic"], c["kbe"]) == ("Kaspi", "KZ1", "CASPKZKA", "17")
+
+
+def test_company_without_accounts_gives_blank_bic_kbe(company, full):
+    ctx = _build("invoice_print", full)
+    assert ctx["company"]["bic"] == "" and ctx["company"]["kbe"] == ""
+    assert ctx["company"]["signer_name"] == "" and ctx["company"]["city"] == ""
+
+
+def test_order_contract_date_and_transport_condition(company, full):
+    from apps.core.handbooks.models import HandbookValue
+    from apps.forwarding.models import Contract, Order
+
+    order = full["order"]
+    ctx = _build("order_request", full)
+    assert ctx["order"]["contract_date"] == "" and ctx["order"]["transport_condition"] == ""
+    with tenant_context(company.id):
+        contract = Contract.objects.create(
+            client=full["client"], number="Д-7", date=date(2026, 2, 3)
+        )
+        condition = HandbookValue.objects.filter(handbook__code="transport_condition").first()
+        Order.objects.filter(pk=order.pk).update(contract=contract, transport_condition=condition)
+        order.refresh_from_db()
+        ctx = build_context("order_request", order=order, number="1", issue_date=DAY,
+                            language="ru")  # fmt: skip
+    assert ctx["order"]["contract_date"] == "03.02.2026"
+    assert ctx["order"]["transport_condition"] == condition.name != ""
+
+
+def test_trip_trailer_plate(company, full):
+    from apps.fleet.models import Vehicle
+    from apps.forwarding.models import Trip
+
+    trip = full["trip"]
+    assert _build("cmr", full)["trip"]["trailer_plate"] == ""
+    with tenant_context(company.id):
+        trailer = Vehicle.objects.create(plate="45ABC02", kind=Vehicle.TRAILER)
+        Trip.objects.filter(pk=trip.pk).update(trailer=trailer)
+        trip.refresh_from_db()
+        ctx = build_context("cmr", trip=trip, number="1", issue_date=DAY, language="ru")
+    assert ctx["trip"]["trailer_plate"] == "45ABC02"

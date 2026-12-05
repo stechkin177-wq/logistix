@@ -9,8 +9,8 @@
   "margin_bottom_mm": 20,
   "margin_left_mm": 20
  },
- "header_html": "<table style=\"width:100%;font-size:9pt\">\n  <tr>\n    <td style=\"border:none\"><b>{{company.name}}</b><br>{{company.address}}</td>\n    <td style=\"border:none;text-align:right\">БИН {{company.bin}}<br> · </td>\n  </tr>\n</table>\n",
+ "header_html": "<table style=\"width:100%;font-size:9pt\">\n  <tr>\n    <td style=\"border:none\"><b>{{company.name}}</b><br>{{company.address}}</td>\n    <td style=\"border:none;text-align:right\">БИН {{company.bin}}<br>{{company.phone}} · {{company.email}}</td>\n  </tr>\n</table>\n",
  "footer_html": "",
  "css": "",
- "body_html": "<p style=\"text-align:right\">{{doc.date}} г.<br>Исх. № {{doc.number}}</p>\n\n<p><b>{{letter.recipient}}</b></p>\n\n<p style=\"text-align:center\"><b>{{letter.subject}}</b></p>\n\n<p>Уважаемые коллеги!</p>\n\n<p>{{letter.body}}</p>\n\n<p style=\"margin-top:24pt\">С уважением,<br>\n<br><br>\n____________________ / ______________ /</p>\n"
+ "body_html": "<p style=\"text-align:right\">{{doc.date}} г.<br>Исх. № {{doc.number}}</p>\n\n<p><b>{{letter.recipient}}</b></p>\n\n<p style=\"text-align:center\"><b>{{letter.subject}}</b></p>\n\n<p>Уважаемые коллеги!</p>\n\n<p>{{letter.body}}</p>\n\n<p style=\"margin-top:24pt\">С уважением,<br>\n{{company.signer_position}}<br><br>\n____________________ / {{company.signer_name}} /</p>\n"
 }

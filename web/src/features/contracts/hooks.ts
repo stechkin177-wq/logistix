@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createAccount, createContract, deleteAccount, deleteContract, listAccounts, listContracts, updateAccount, updateContract,
 } from './api'
-import type { BankAccountPayload, ContractPayload, PartyOwner } from './types'
+import type { AccountOwner, BankAccountPayload, ContractPayload, PartyOwner } from './types'
 
 export function useContracts(owner: PartyOwner | null, enabled = true) {
   return useQuery({
@@ -31,21 +31,27 @@ export function useDeleteContract() {
   return useMutation({ mutationFn: (id: number) => deleteContract(id), onSuccess: invalidate })
 }
 
-export function useAccounts(owner: PartyOwner | null) {
+export function useAccounts(owner: AccountOwner | null) {
   return useQuery({
     queryKey: ['bank-accounts', owner],
-    queryFn: ({ signal }) => listAccounts(owner as PartyOwner, signal),
+    queryFn: ({ signal }) => listAccounts(owner as AccountOwner, signal),
     enabled: owner !== null,
   })
 }
 
-/** Счета меняют зеркало bank/iban в карточке стороны: обновляем и её. */
-function useInvalidateAccounts(owner: PartyOwner) {
-  const qc = useQueryClient()
-  return () => Promise.all([qc.invalidateQueries({ queryKey: ['bank-accounts'] }), qc.invalidateQueries({ queryKey: [owner.kind === 'client' ? 'clients' : 'carriers'] })])
+const MIRROR_KEY: Record<AccountOwner['kind'], string[]> = {
+  client: ['clients'],
+  carrier: ['carriers'],
+  legal_entity: ['company', 'legal-entity'],
 }
 
-export function useSaveAccount(owner: PartyOwner) {
+/** Счета меняют зеркало bank/iban в карточке владельца (сторона или реквизиты компании): обновляем и её. */
+function useInvalidateAccounts(owner: AccountOwner) {
+  const qc = useQueryClient()
+  return () => Promise.all([qc.invalidateQueries({ queryKey: ['bank-accounts'] }), qc.invalidateQueries({ queryKey: MIRROR_KEY[owner.kind] })])
+}
+
+export function useSaveAccount(owner: AccountOwner) {
   const invalidate = useInvalidateAccounts(owner)
   return useMutation({
     mutationFn: ({ id, body }: { id: number | null; body: BankAccountPayload }) => (id === null ? createAccount(body) : updateAccount(id, body)),
@@ -53,7 +59,7 @@ export function useSaveAccount(owner: PartyOwner) {
   })
 }
 
-export function useDeleteAccount(owner: PartyOwner) {
+export function useDeleteAccount(owner: AccountOwner) {
   const invalidate = useInvalidateAccounts(owner)
   return useMutation({ mutationFn: (id: number) => deleteAccount(id), onSuccess: invalidate })
 }

@@ -51,6 +51,7 @@ import { MailSettingsPage } from '../features/mail/MailSettingsPage'
 import { LoginAuditPage } from '../features/settings/audit/LoginAuditPage'
 import { BrandingPage } from '../features/settings/company/BrandingPage'
 import { CompanyPage } from '../features/settings/company/CompanyPage'
+import { LegalEntityPage } from '../features/settings/company/LegalEntityPage'
 import { DepartmentsPage } from '../features/settings/departments/DepartmentsPage'
 import { HandbooksPage } from '../features/settings/handbooks/HandbooksPage'
 import { ModulesPage } from '../features/settings/modules/ModulesPage'
@@ -93,6 +94,7 @@ const PAGES: Record<string, () => ReactElement> = {
   '/documents': DocumentsPage,
   '/trash': TrashPage,
   '/settings/company': CompanyPage,
+  '/settings/legal-entity': LegalEntityPage,
   '/settings/branding': BrandingPage,
   '/settings/users': UsersPage,
   '/settings/departments': DepartmentsPage,

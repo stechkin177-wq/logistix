@@ -46,7 +46,15 @@ export interface BankAccount {
 export type BankAccountPayload = Pick<BankAccount, 'bank' | 'bic' | 'iban' | 'kbe' | 'currency' | 'note'> & {
   client?: number
   carrier?: number
+  legal_entity?: number
   is_default?: boolean
 }
 
 export type PartyOwner = { kind: 'client' | 'carrier'; id: number }
+
+/** Владелец банковских счетов: сторона (клиент, перевозчик) или юрлицо нашей компании. */
+export type AccountOwner = PartyOwner | { kind: 'legal_entity'; id: number }
+
+/** Право на изменение счетов владельца - по разделу (как OwnerSectionPermission на сервере). */
+export const accountPermission = (owner: AccountOwner) =>
+  owner.kind === 'client' ? 'clients.update' : owner.kind === 'carrier' ? 'carriers.update' : 'company.update'
