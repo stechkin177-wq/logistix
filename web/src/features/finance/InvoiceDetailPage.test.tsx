@@ -47,6 +47,31 @@ describe('Счёт: карточка', () => {
     expect(screen.queryByText('Остаток')).not.toBeInTheDocument()
   })
 
+  it('«Отправить» без почтовых ящиков показывает пустое состояние', async () => {
+    loggedIn([invoiceRoute(), paymentsRoute(), ['GET', '/api/mail/status/', { body: { configured: false, from_email: '' } }]])
+    renderApp('/finance/invoices/1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Отправить' }))
+    expect(await screen.findByText('Нет почтовых ящиков')).toBeInTheDocument()
+  })
+
+  it('оплата в валюте: способ «Взаимозачёт» и курс на дату платежа уходят в запрос', async () => {
+    const m = loggedIn([
+      invoiceRoute(makeInvoice({ balance: '100.00', currency: { id: 12, code: 'USD', name: 'Доллар США' } })),
+      paymentsRoute(),
+      ['POST', '/api/finance/invoices/1/payments/', { status: 201, body: PAYMENT }],
+    ])
+    const user = userEvent.setup()
+    renderApp('/finance/invoices/1')
+    await user.click(await screen.findByRole('button', { name: 'Платёж' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.selectOptions(within(dialog).getByLabelText('Способ'), 'offset')
+    await user.type(within(dialog).getByLabelText(/^Курс на дату платежа/), '512.40')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ method: 'offset', rate: '512.40' })
+    })
+  })
+
   it('оплата: сумма по умолчанию = остатку, больше остатка нельзя, успешная отправка', async () => {
     const m = loggedIn([
       invoiceRoute(makeInvoice({ balance: '1160.00' })),
@@ -55,7 +80,7 @@ describe('Счёт: карточка', () => {
     ])
     const user = userEvent.setup()
     renderApp('/finance/invoices/1')
-    await user.click(await screen.findByRole('button', { name: 'Добавить оплату' }))
+    await user.click(await screen.findByRole('button', { name: 'Платёж' }))
     const dialog = await screen.findByRole('dialog')
     const amount = within(dialog).getByLabelText(/^Сумма/)
     expect(amount).toHaveValue('1160.00')
@@ -137,6 +162,6 @@ describe('Счёт: карточка', () => {
     loggedIn([invoiceRoute(makeInvoice({ balance: '0.00', paid: '1160.00', display_status: 'paid' })), paymentsRoute([PAYMENT])])
     renderApp('/finance/invoices/1')
     await screen.findByRole('heading', { name: /СЧ-2026-00001/ })
-    expect(screen.queryByRole('button', { name: 'Добавить оплату' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Платёж' })).not.toBeInTheDocument()
   })
 })

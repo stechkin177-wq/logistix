@@ -16,10 +16,14 @@ import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Money } from '../../shared/ui/Money'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { ReceiptText, Plus } from '../../shared/ui/icons'
+import { ReceiptText } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { IssueDocumentButton } from '../documents/IssueDocumentButton'
+import { InvoiceActions } from './InvoiceActions'
+import { useUsers, userLabel } from '../../shared/users/useUsers'
+import { Checkbox } from '../../shared/ui/Checkbox'
+import { Select } from '../../shared/ui/Select'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import {
   useCancelInvoice, useDeleteInvoice, useDeletePayment, useInvoice, useInvoicePayments, useIssueInvoice, useSaveInvoice,
@@ -28,23 +32,35 @@ import { computeTotals, vatPercent } from './invoiceMath'
 import { OverrideDialog } from './OverrideDialog'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
-import type { Invoice, InvoiceItem, Payment } from './types'
+import type { Invoice, InvoiceItem, InvoiceLanguage, Payment } from './types'
 
-function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+export function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const { t } = useTranslation()
-  const [form, setForm] = useState({ due_date: invoice.due_date ?? '', external_number: invoice.external_number, comment: invoice.comment })
+  const { users } = useUsers()
+  const [form, setForm] = useState({
+    due_date: invoice.due_date ?? '', external_number: invoice.external_number, comment: invoice.comment,
+    language: invoice.language, no_stamps: invoice.no_stamps, composed_by: invoice.composed_by ? String(invoice.composed_by.id) : '',
+  })
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const save = useSaveInvoice()
+  const isOut = invoice.direction === 'out'
   const submit = () => {
     save.mutate(
-      { id: invoice.id, body: { due_date: form.due_date || null, external_number: form.external_number.trim(), comment: form.comment.trim() } },
-      { onSuccess: onClose, onError: (error) => { setErrors(serverErrors(error, t, (p) => /^(due_date|external_number|comment)$/.test(p))) } },
+      {
+        id: invoice.id,
+        body: {
+          due_date: form.due_date || null, external_number: form.external_number.trim(), comment: form.comment.trim(),
+          ...(isOut ? { language: form.language, no_stamps: form.no_stamps } : {}),
+          composed_by: form.composed_by ? Number(form.composed_by) : null,
+        },
+      },
+      { onSuccess: onClose, onError: (error) => { setErrors(serverErrors(error, t, (p) => /^(due_date|external_number|comment|language|composed_by|no_stamps)$/.test(p))) } },
     )
   }
   return (
     <Drawer
       open
-      title={t('finance.invoices.dueEdit')}
+      title={t('finance.invoices.editIssuedTitle')}
       onClose={onClose}
       busy={save.isPending}
       footer={
@@ -62,7 +78,27 @@ function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClose: () =
         {invoice.direction === 'in' ? (
           <TextField label={t('finance.invoices.externalNumber')} value={form.external_number} error={errors.fields.external_number} onChange={(e) => { setForm((x) => ({ ...x, external_number: e.target.value })) }} />
         ) : null}
-        <TextField label={t('finance.invoices.comment')} value={form.comment} error={errors.fields.comment} onChange={(e) => { setForm((x) => ({ ...x, comment: e.target.value })) }} />
+        {users.length > 0 ? (
+          <Select
+            label={t('finance.invoices.composedBy')}
+            value={form.composed_by}
+            placeholder="—"
+            options={users.map((u) => ({ value: String(u.user_id), label: userLabel(u) }))}
+            error={errors.fields.composed_by}
+            onChange={(v) => { setForm((x) => ({ ...x, composed_by: v })) }}
+          />
+        ) : null}
+        {isOut ? (
+          <Select
+            label={t('finance.invoices.language')}
+            value={form.language}
+            options={(['', 'ru', 'en', 'kk'] as const).map((l) => ({ value: l, label: l === '' ? t('finance.invoices.languageCompany') : t(`finance.invoices.languages.${l}`) }))}
+            error={errors.fields.language}
+            onChange={(v) => { setForm((x) => ({ ...x, language: v as InvoiceLanguage })) }}
+          />
+        ) : null}
+        <TextField label={t('finance.invoices.note')} value={form.comment} error={errors.fields.comment} onChange={(e) => { setForm((x) => ({ ...x, comment: e.target.value })) }} />
+        {isOut ? <Checkbox label={t('finance.invoices.noStamps')} checked={form.no_stamps} onChange={(e) => { setForm((x) => ({ ...x, no_stamps: e.target.checked })) }} /> : null}
       </form>
     </Drawer>
   )
@@ -79,6 +115,7 @@ function PaymentsBlock({ invoice }: { invoice: Invoice }) {
     { key: 'date', header: t('finance.payments.date'), cell: (p) => <DateTime value={p.date} dateOnly /> },
     { key: 'amount', header: t('finance.payments.amount'), align: 'right', cell: (p) => <Money value={p.amount} currency={code} /> },
     { key: 'method', header: t('finance.payments.method'), cell: (p) => t(`finance.payments.methods.${p.method}`) },
+    ...(code === 'KZT' ? [] : [{ key: 'rate', header: t('finance.payments.rate'), align: 'right' as const, cell: (p: Payment) => <span className="tabular-nums" title={p.rate_date ? t('finance.payments.rateOn', { date: p.rate_date }) : undefined}>{Number(p.rate_to_kzt).toLocaleString('ru-RU', { maximumFractionDigits: 6 })}</span> }]),
     { key: 'ref', header: t('finance.payments.ref'), cell: (p) => p.payment_ref || '—' },
     { key: 'fx', header: t('finance.payments.fx'), align: 'right', cell: (p) => <Money value={p.fx_difference_kzt} /> },
     {
@@ -191,16 +228,8 @@ export function InvoiceDetailPage() {
           ) : null}
           {isIssued ? (
             <>
-              {invoice.direction === 'out' ? (
-                <>
-                  <IssueDocumentButton kind="invoice_print" source={{ invoice: invoice.id }} label={t('documents.kind.invoice_print')} />
-                  <IssueDocumentButton kind="act" source={{ invoice: invoice.id }} label={t('documents.kind.act')} />
-                </>
-              ) : null}
-              <WriteButton permission="finance.update" onClick={() => { setDialog('edit') }}>{t('finance.invoices.dueEdit')}</WriteButton>
-              {Number(invoice.balance) > 0 && hasPermission('finance.create') ? (
-                <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { setDialog('payment') }}>{t('finance.invoices.addPayment')}</WriteButton>
-              ) : null}
+              <InvoiceActions invoice={invoice} onEdit={() => { setDialog('edit') }} onPayment={() => { setDialog('payment') }} />
+              {invoice.direction === 'out' ? <IssueDocumentButton kind="act" source={{ invoice: invoice.id }} label={t('documents.kind.act')} /> : null}
               {hasPermission('finance.cancel_invoice') ? (
                 <WriteButton permission="finance.cancel_invoice" onClick={() => { setDialog('cancel') }}>{t('finance.invoices.cancelInvoice')}</WriteButton>
               ) : null}
@@ -221,6 +250,11 @@ export function InvoiceDetailPage() {
           <div><dt className="text-xs text-muted">{t('finance.invoices.issueDate')}</dt><dd>{invoice.issue_date ? <DateTime value={invoice.issue_date} dateOnly /> : '—'}</dd></div>
           <div><dt className="text-xs text-muted">{t('finance.invoices.dueDate')}</dt><dd>{invoice.due_date ? <DateTime value={invoice.due_date} dateOnly /> : '—'}</dd></div>
           <div><dt className="text-xs text-muted">{t('finance.invoices.vatRate')}</dt><dd>{invoice.vat_rate.name}</dd></div>
+          {invoice.contract ? <div><dt className="text-xs text-muted">{t('finance.invoices.contract')}</dt><dd>{invoice.contract.number}</dd></div> : null}
+          {invoice.composed_by ? <div><dt className="text-xs text-muted">{t('finance.invoices.composedBy')}</dt><dd>{invoice.composed_by.name}</dd></div> : null}
+          {invoice.legal_entity ? <div><dt className="text-xs text-muted">{t('finance.invoices.executor')}</dt><dd>{invoice.legal_entity.name}</dd></div> : null}
+          {invoice.direction === 'out' ? <div><dt className="text-xs text-muted">{t('finance.invoices.language')}</dt><dd>{invoice.language ? t(`finance.invoices.languages.${invoice.language}`) : t('finance.invoices.languageCompany')}</dd></div> : null}
+          {invoice.split ? <div><dt className="text-xs text-muted">{t('finance.invoices.split')}</dt><dd>{invoice.split.part === 1 ? t('finance.invoices.splitBefore') : t('finance.invoices.splitAfter')}</dd></div> : null}
           <div><dt className="text-xs text-muted">{t('finance.invoices.rateToKzt')}</dt><dd>{invoice.rate_to_kzt ? Number(invoice.rate_to_kzt).toLocaleString('ru-RU', { maximumFractionDigits: 6 }) : '—'}</dd></div>
         </dl>
         </CardBody>
