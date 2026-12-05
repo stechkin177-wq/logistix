@@ -30,6 +30,7 @@ from apps.core.api.auth import (
     TotpView,
 )
 from apps.core.api.branding import CompanyBrandingView, PublicBrandingView
+from apps.core.api.comments import CommentDetailView, SubjectCommentsView
 from apps.core.api.company import CompanySettingsView
 from apps.core.api.document_types import DocumentTypeViewSet
 from apps.core.api.labels import LabelViewSet, SubjectLabelsView
@@ -209,6 +210,8 @@ urlpatterns = [
     path("api/mail/account/test/", MailAccountTestView.as_view()),
     path("api/mail/status/", MailStatusView.as_view()),
     path("api/labels/subjects/<str:kind>/<int:pk>/", SubjectLabelsView.as_view()),
+    path("api/comments/<str:kind>/<int:pk>/", SubjectCommentsView.as_view()),
+    path("api/comments/<str:kind>/<int:pk>/<int:comment_id>/", CommentDetailView.as_view()),
     path("api/fleet/reminders/", RemindersView.as_view()),
     path("api/drivers/reminders/", DriverRemindersView.as_view()),
     path("api/driver/me/", DriverMeView.as_view()),

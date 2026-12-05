@@ -530,6 +530,33 @@ class LabelAssignment(TenantModel):
         ]
 
 
+class Comment(TenantModel):
+    """Комментарий к карточке (заказ, груз, рейс, клиент, перевозчик): договорённости, просьбы,
+    предупреждения, которые не помещаются в поля. Объект задаётся как у меток: "<модуль>.<модель>"
+    и id. Не удаляется вместе с объектом (мягко удалённый объект можно восстановить)."""
+
+    MAX_LENGTH = 5000
+
+    subject_type = models.CharField(max_length=64)
+    subject_id = models.BigIntegerField()
+    author = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["company", "subject_type", "subject_id"], name="comment_subject_idx"
+            ),
+        ]
+
+    def __str__(self):
+        return self.text[:50]
+
+
 DEFAULT_LOGIN_AUDIT_RETENTION_DAYS = 90
 
 
