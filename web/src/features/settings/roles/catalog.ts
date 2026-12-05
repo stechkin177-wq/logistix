@@ -1,7 +1,7 @@
-/** Каталог прав: как backend/apps/core/permissions_catalog.py (13 разделов x 4 действия). */
+/** Каталог прав: как backend/apps/core/permissions_catalog.py (14 разделов x 4 действия). */
 export const SECTIONS = [
   'clients', 'carriers', 'orders', 'consignments', 'trips', 'finance', 'trash',
-  'users', 'roles', 'company', 'handbooks', 'numbering', 'documents',
+  'users', 'roles', 'company', 'handbooks', 'numbering', 'documents', 'knowledge',
 ] as const
 export const ACTIONS = ['view', 'create', 'update', 'delete'] as const
 
@@ -29,4 +29,7 @@ export const LABEL_CODES = ['labels.manage'] as const
 /** Права почты (как MAIL_PERMISSIONS на бэкенде). */
 export const MAIL_CODES = ['mail.view', 'mail.send', 'mail.manage_account'] as const
 
-export const ALL_CODES: string[] = [...SECTIONS.flatMap((s) => ACTIONS.map((a) => `${s}.${a}`)), ...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES]
+/** Право внутреннего мессенджера (как MESSENGER_PERMISSIONS на бэкенде). */
+export const MESSENGER_CODES = ['messenger.use'] as const
+
+export const ALL_CODES: string[] = [...SECTIONS.flatMap((s) => ACTIONS.map((a) => `${s}.${a}`)), ...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES, ...MESSENGER_CODES]

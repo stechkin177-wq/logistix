@@ -14,7 +14,7 @@ import { Drawer } from '../../../shared/ui/Drawer'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
-import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MODULE_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
+import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
 
 export interface Role {
   id: number
@@ -131,7 +131,7 @@ export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onC
         </div>
         <fieldset className="space-y-1">
           <legend className="text-xs font-medium">{t('roles.extra.title')}</legend>
-          {[...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES].map((code) => {
+          {[...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES, ...MESSENGER_CODES].map((code) => {
             const held = hasPermission(code)
             return (
               <Checkbox

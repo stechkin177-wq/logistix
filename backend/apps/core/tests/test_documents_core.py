@@ -25,7 +25,10 @@ DOC_CODES = ["documents.view", "documents.create", "documents.update", "document
 
 def test_documents_section_in_catalog():
     assert "documents.update" in ALL_PERMISSIONS
-    assert len(ALL_PERMISSIONS) == 75  # 70 + audit.view + labels.manage + 3 mail
+    # 68 (17 разделов x 4 действия, в том числе knowledge) + 8 особых финансовых и рейсовых +
+    # 15 прочих (модули, передачи, аудит, метки, почта, GPS, OCR, уведомления, водитель, доска,
+    # messenger.use)
+    assert len(ALL_PERMISSIONS) == 91
 
 
 def test_roles_documents_rights():

@@ -1,6 +1,6 @@
 const SECTIONS = [
   'clients', 'carriers', 'orders', 'consignments', 'trips', 'finance', 'trash',
-  'users', 'roles', 'company', 'handbooks', 'numbering', 'documents', 'drivers', 'fleet',
+  'users', 'roles', 'company', 'handbooks', 'numbering', 'documents', 'drivers', 'fleet', 'knowledge',
 ]
 const ACTIONS = ['view', 'create', 'update', 'delete']
 
@@ -33,4 +33,5 @@ export const ALL_PERMISSIONS: string[] = [
   'driver.use',
   'board.view',
   'board.publish',
+  'messenger.use',
 ]

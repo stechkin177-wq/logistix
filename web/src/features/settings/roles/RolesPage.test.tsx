@@ -62,13 +62,13 @@ describe('Роли и права', () => {
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Новая', permissions: ['clients.view', 'trips.view'] }) })
   })
 
-  it('матрица содержит 13 разделов x 4 действия', async () => {
+  it('матрица содержит 14 разделов x 4 действия', async () => {
     loggedIn(base)
     renderApp('/settings/roles')
     await userEvent.click(await screen.findByRole('button', { name: 'Новая роль' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(within(dialog).getByRole('table')).getAllByRole('checkbox')).toHaveLength(52)
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(67) // 52 + особые права: финансы (2), выход рейса из «Завершён», права финансовой архитектуры (5), company.manage_modules, consignments.transfer, audit.view, labels.manage и почта (3)
+    expect(within(within(dialog).getByRole('table')).getAllByRole('checkbox')).toHaveLength(56)
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(72) // 56 + особые права: финансы (2), выход рейса из «Завершён», права финансовой архитектуры (5), company.manage_modules, consignments.transfer, audit.view, labels.manage, почта (3) и мессенджер (messenger.use)
   })
 
   it('403 сервера при выдаче чужих прав показывается как есть', async () => {

@@ -17,6 +17,7 @@ SECTIONS = [
     "drivers",
     "fleet",
     "ocr",
+    "knowledge",
 ]
 ACTIONS = ["view", "create", "update", "delete"]
 
@@ -84,6 +85,11 @@ DRIVER_APP_PERMISSIONS = ["driver.use"]
 # публикация своего свободного транспорта (перевозчик). Наблюдателю не выдаётся.
 BOARD_PERMISSIONS = ["board.view", "board.publish"]
 
+# Внутренний мессенджер (apps.messenger): личные и групповые разговоры сотрудников компании.
+# Одно право - пользоваться мессенджером; доступны только свои разговоры. Наблюдателю по
+# умолчанию не выдаётся (переписка - персональные данные).
+MESSENGER_PERMISSIONS = ["messenger.use"]
+
 ALL_PERMISSIONS: list[str] = (
     [f"{s}.{a}" for s in SECTIONS for a in ACTIONS]
     + EXTRA_PERMISSIONS
@@ -97,6 +103,7 @@ ALL_PERMISSIONS: list[str] = (
     + NOTIFICATION_PERMISSIONS
     + DRIVER_APP_PERMISSIONS
     + BOARD_PERMISSIONS
+    + MESSENGER_PERMISSIONS
 )
 
 
@@ -117,13 +124,17 @@ SYSTEM_ROLES: dict[str, list[str]] = {
     + _codes(["finance", "trash", "handbooks", "drivers", "fleet"], ["view"])
     + GPS_PERMISSIONS[:1]
     + _codes(["ocr"], _VCU)
-    + _codes(["documents"], ["view", "create"]),
+    + _codes(["documents"], ["view", "create"])
+    + _codes(["knowledge"], ["view"])
+    + MESSENGER_PERMISSIONS,
     "Бухгалтер": _codes(["finance"], ACTIONS)
     + FINANCE_EXTRA_PERMISSIONS
     + ACCOUNTANT_FINANCE_PERMISSIONS
     + _codes([*_OPERATIONS, "handbooks"], ["view"])
     + _codes(["ocr"], _VCU)
-    + _codes(["documents"], ["view", "create"]),
+    + _codes(["documents"], ["view", "create"])
+    + _codes(["knowledge"], ["view"])
+    + MESSENGER_PERMISSIONS,
     "Диспетчер": _codes(["orders", "consignments", "trips"], _VCU)
     + BOARD_PERMISSIONS[:1]
     + LABEL_PERMISSIONS
@@ -132,12 +143,16 @@ SYSTEM_ROLES: dict[str, list[str]] = {
     + _codes(["clients", "carriers", "handbooks", "drivers", "fleet"], ["view"])
     + GPS_PERMISSIONS[:1]
     + _codes(["ocr"], _VCU)
-    + _codes(["documents"], ["view", "create"]),
+    + _codes(["documents"], ["view", "create"])
+    + _codes(["knowledge"], ["view"])
+    + MESSENGER_PERMISSIONS,
     "Механик": [
         "trips.view",
         *_codes(["fleet"], _VCU),
         *GPS_PERMISSIONS[:1],
         *_codes(["ocr"], ["view", "create"]),
+        *_codes(["knowledge"], ["view"]),
+        *MESSENGER_PERMISSIONS,
     ],
     "Наблюдатель": [
         p
