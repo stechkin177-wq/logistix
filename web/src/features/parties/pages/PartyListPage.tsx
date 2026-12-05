@@ -12,6 +12,7 @@ import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../../shared/ui/FilterBar'
+import { DateInput } from '../../../shared/ui/DateInput'
 import { DateTime } from '../../../shared/ui/DateTime'
 import { Money } from '../../../shared/ui/Money'
 import { PAGE_SIZES, Pagination } from '../../../shared/ui/Pagination'
@@ -35,6 +36,8 @@ function schemaFor(kind: PartyKind) {
     q: codecs.string(''),
     type: codecs.id(),
     status: codecs.oneOf(['', 'active', 'inactive'] as const, ''),
+    created_from: codecs.date(),
+    created_to: codecs.date(),
     ordering: codecs.oneOf(ORDERINGS[kind], 'name'),
     page: codecs.positiveInt(1),
     pageSize: codecs.choiceInt(PAGE_SIZES, 50),
@@ -54,7 +57,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
   const canCreate = useCanWrite(`${kind}.create`)
   const [editor, setEditor] = useState<{ party: Party | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Party | null>(null)
-  const filtered = state.q !== '' || state.type !== null || state.status !== ''
+  const filtered = state.q !== '' || state.type !== null || state.status !== '' || state.created_from !== '' || state.created_to !== ''
 
   const columns: Column<Party>[] = [
     {
@@ -115,7 +118,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={(kind === 'clients' ? Building2 : Truck)} title={t(`nav.${kind}`)}
+      <PageHeader icon={(kind === 'clients' ? Building2 : Truck)} title={t(`nav.${kind}`)} hint={kind}
         actions={
           <>
             <WriteButton permission={`${kind}.create`} variant="primary" icon={Plus} onClick={() => { setEditor({ party: null, nonce: Date.now() }) }}>
@@ -126,7 +129,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
       />
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('parties.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={filtered}
-        onReset={() => { setState({ q: '', type: null, status: '' }) }}
+        onReset={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '' }) }}
       >
         <FilterItem>
           <Select
@@ -149,6 +152,8 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
             onChange={(v) => { setState({ status: v === 'active' || v === 'inactive' ? v : '' }) }}
           />
         </FilterItem>
+        <FilterItem className="w-36"><DateInput label={t('orders.createdFrom')} value={state.created_from} onChange={(v) => { setState({ created_from: v }) }} /></FilterItem>
+        <FilterItem className="w-36"><DateInput label={t('orders.createdTo')} value={state.created_to} onChange={(v) => { setState({ created_to: v }) }} /></FilterItem>
       </FilterBar>
       <DataTable tableId={kind}
         onRowClick={(p) => { void navigate(`/${kind}/${String(p.id)}`) }}
@@ -164,7 +169,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
         empty={
           filtered ? (
             <EmptyState title={t('common.noResults')} hint={t('parties.tryOtherFilters')}>
-              <Button onClick={() => { setState({ q: '', type: null, status: '' }) }}>{t('common.reset')}</Button>
+              <Button onClick={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '' }) }}>{t('common.reset')}</Button>
             </EmptyState>
           ) : (
             <EmptyState title={t(`parties.${kind}.empty`)} hint={t(`parties.${kind}.emptyHint`)}>

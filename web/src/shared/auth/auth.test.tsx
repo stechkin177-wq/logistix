@@ -10,7 +10,7 @@ import { loginPath, safeRedirect } from './redirect'
 const common = [
   ['GET', /^\/api\/branding\//, { body: BRANDING }],
   ['GET', '/api/company/branding/', { body: BRANDING }],
-  ['GET', '/api/dashboard/summary/', { body: { active_orders: 7, completed_orders: 3, unassigned_orders: 1, clients: 5, carriers: 2, orders_by_status: [], month: '2026-11', month_profit: null, month_margin_pct: null } }],
+  ['GET', '/api/dashboard/summary/', { body: { active_orders: 7, completed_orders: 3, unassigned_orders: 1, clients: 5, carriers: 2, orders_by_status: [], trend_since: '2026-10-15', new_clients: 0, new_carriers: 0, top_carriers: [], top_carriers_currency: null, month: '2026-11', month_profit: null, month_margin_pct: null } }],
 ] as Parameters<typeof mockFetch>[0]
 
 function dump(storage: Storage): string {

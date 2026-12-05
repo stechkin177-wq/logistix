@@ -82,7 +82,14 @@ export interface DashboardSummary {
   clients: number
   carriers: number
   unassigned_orders: number
-  orders_by_status: { status_id: number; status: string; count: number }[]
+  orders_by_status: { status_id: number; status: string; code: string; is_final: boolean; count: number }[]
+  /** Динамика: заведено за последние 30 дней (с даты trend_since). */
+  trend_since: string
+  new_clients: number
+  new_carriers: number
+  /** Топ перевозчиков за 30 дней; amount - null без finance.view (тогда ранжирование по числу рейсов). */
+  top_carriers: { carrier_id: number; name: string; trips: number; amount: string | null }[]
+  top_carriers_currency: string | null
   month_profit: string | null
   month_margin_pct: string | null
   /** Базовая валюта прибыли (null без права finance.view). */

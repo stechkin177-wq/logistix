@@ -6,13 +6,23 @@ import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
 
 const STATUSES = [
-  { status_id: 1, status: 'Новый', count: 0 },
-  { status_id: 2, status: 'В работе', count: 0 },
-  { status_id: 3, status: 'Завершён', count: 0 },
+  { status_id: 1, status: 'Новый', code: 'new', is_final: false, count: 0 },
+  { status_id: 2, status: 'В работе', code: 'in_progress', is_final: false, count: 0 },
+  { status_id: 3, status: 'Завершён', code: 'completed', is_final: true, count: 0 },
 ]
 const SUMMARY = {
   month: '2026-10', active_orders: 4, completed_orders: 9, clients: 12, carriers: 5, unassigned_orders: 2,
-  orders_by_status: [{ status_id: 1, status: 'Новый', count: 3 }, { status_id: 2, status: 'В работе', count: 1 }, { status_id: 3, status: 'Завершён', count: 0 }],
+  orders_by_status: [
+    { status_id: 1, status: 'Новый', code: 'new', is_final: false, count: 3 },
+    { status_id: 2, status: 'В работе', code: 'in_progress', is_final: false, count: 1 },
+    { status_id: 3, status: 'Завершён', code: 'completed', is_final: true, count: 0 },
+  ],
+  trend_since: '2026-09-15', new_clients: 3, new_carriers: 0,
+  top_carriers: [
+    { carrier_id: 7, name: 'ТОО Барыс', trips: 2, amount: '7500.00' },
+    { carrier_id: 8, name: 'ИП Садыков', trips: 1, amount: '2500.00' },
+  ],
+  top_carriers_currency: 'KZT',
   month_profit: '1234567.80', month_margin_pct: '12.50', currency: 'KZT', excluded_orders: 0,
 }
 
@@ -61,6 +71,28 @@ describe('Дашборд', () => {
     const bars = screen.getByRole('region', { name: 'Заказы по статусам' })
     expect(within(bars).getAllByRole('listitem')).toHaveLength(3)
     expect(screen.getByRole('link', { name: /Без перевозчика/ })).toHaveAttribute('href', '/orders?unassigned=1')
+  })
+
+  it('плитки ведут в список с готовым фильтром, динамика и топ перевозчиков', async () => {
+    loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }]])
+    renderApp('/')
+    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Активные заказы/ })).toHaveAttribute('href', '/orders?status=1,2')
+    expect(screen.getByRole('link', { name: /Завершённые заказы/ })).toHaveAttribute('href', '/orders?status=3')
+    expect(screen.getByRole('link', { name: '+3 за 30 дней' })).toHaveAttribute('href', '/clients?created_from=2026-09-15')
+    expect(screen.queryByRole('link', { name: /\+0/ })).not.toBeInTheDocument()
+    const top = screen.getByRole('region', { name: 'Топ перевозчиков за 30 дней' })
+    expect(within(top).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(top).getByRole('link', { name: /ТОО Барыс/ })).toHaveAttribute('href', '/trips?carrier=7')
+    expect(within(top).getByText(/^7\s500,00\sKZT$/)).toBeInTheDocument()
+  })
+
+  it('без finance.view в топе перевозчиков число рейсов вместо суммы', async () => {
+    const top_carriers = [{ carrier_id: 7, name: 'ТОО Барыс', trips: 4, amount: null }]
+    loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, top_carriers, top_carriers_currency: null, month_profit: null, currency: null, excluded_orders: null } }]])
+    renderApp('/')
+    const top = await screen.findByRole('region', { name: 'Топ перевозчиков за 30 дней' })
+    expect(within(top).getByText('рейсов: 4')).toBeInTheDocument()
   })
 
   it('нулевые данные: нули, все статусы с нулями и пустое состояние', async () => {

@@ -18,6 +18,7 @@ import { PeriodPicker } from './PeriodPicker'
 import { periodQuery, usePeriod } from './profitPeriod'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { LayoutDashboard } from '../../shared/ui/icons'
+import { LinkButton } from '../../shared/ui/LinkButton'
 
 function StatusBars({ data }: { data: DashboardSummary }) {
   const { t } = useTranslation()
@@ -47,6 +48,40 @@ function StatusBars({ data }: { data: DashboardSummary }) {
   )
 }
 
+/** Топ перевозчиков за 30 дней: полоса пропорциональна сумме (без finance.view - числу рейсов); строка ведёт в рейсы перевозчика. */
+function TopCarriers({ data }: { data: DashboardSummary }) {
+  const { t } = useTranslation()
+  const { money } = useFormat()
+  const weight = (r: DashboardSummary['top_carriers'][number]) => (r.amount === null ? r.trips : Number(r.amount))
+  const max = Math.max(0, ...data.top_carriers.map(weight))
+  return (
+    <section aria-labelledby="top-carriers" className="rounded-card border border-line bg-surface p-4 shadow-card">
+      <h2 id="top-carriers" className="mb-2 text-sm font-semibold">
+        {t('dashboard.topCarriers')}
+      </h2>
+      {data.top_carriers.length === 0 ? (
+        <p className="text-sm text-muted">{t('dashboard.topCarriersEmpty')}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {data.top_carriers.map((row) => (
+            <li key={row.carrier_id}>
+              <Link to={`/trips?carrier=${String(row.carrier_id)}`} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-2 text-sm hover:underline sm:grid-cols-[12rem_1fr_9rem]">
+                <span className="truncate">{row.name}</span>
+                <span className="h-2 rounded bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                  <span className="block h-2 rounded bg-brand-500" style={{ width: max > 0 ? `${String((weight(row) / max) * 100)}%` : '0%' }} />
+                </span>
+                <span className="text-right tabular-nums">
+                  {row.amount === null ? t('dashboard.tripsCount', { count: row.trips }) : money(row.amount, data.top_carriers_currency ?? undefined)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 export function DashboardPage() {
   const { t } = useTranslation()
   const { money } = useFormat()
@@ -58,6 +93,12 @@ export function DashboardPage() {
   const data = query.data
   // без модуля финансов остаётся прибыль из сводки заказов (за тот же период)
   const profitOnly = !canFinance && data !== undefined && data.month_profit !== null
+
+  // готовые фильтры списка заказов: активные - все статусы «в работе», завершённые - статус completed
+  const statusLink = (pick: (r: DashboardSummary['orders_by_status'][number]) => boolean) =>
+    data ? `/orders?status=${data.orders_by_status.filter(pick).map((r) => r.status_id).join(',')}` : '/orders'
+  const trendLink = (kind: 'clients' | 'carriers') => `/${kind}?created_from=${data?.trend_since ?? ''}`
+  const trend = (count: number) => (count > 0 ? t('dashboard.newInDays', { count }) : undefined)
 
   const empty =
     data !== undefined &&
@@ -101,10 +142,10 @@ export function DashboardPage() {
           <section aria-label={t('dashboard.workTitle')} className="space-y-2">
             <h2 className="text-sm font-semibold">{t('dashboard.workTitle')}</h2>
             <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
-              <Stat label={t('dashboard.activeOrders')} value={String(data.active_orders)} to="/orders" />
-              <Stat label={t('dashboard.completedOrders')} value={String(data.completed_orders)} />
-              <Stat label={t('dashboard.clients')} value={String(data.clients)} to="/clients" />
-              <Stat label={t('dashboard.carriers')} value={String(data.carriers)} to="/carriers" />
+              <Stat label={t('dashboard.activeOrders')} value={String(data.active_orders)} to={statusLink((r) => !r.is_final)} />
+              <Stat label={t('dashboard.completedOrders')} value={String(data.completed_orders)} to={statusLink((r) => r.code === 'completed')} />
+              <Stat label={t('dashboard.clients')} value={String(data.clients)} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
+              <Stat label={t('dashboard.carriers')} value={String(data.carriers)} to="/carriers" sub={trend(data.new_carriers)} subTo={trendLink('carriers')} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
@@ -119,14 +160,12 @@ export function DashboardPage() {
           {empty ? (
             <EmptyState title={t('dashboard.emptyTitle')} hint={t('dashboard.emptyHint')}>
               {canCreate ? (
-                <Link to="/orders/new" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-control bg-brand-600 px-3.5 text-sm font-medium text-brand-fg shadow-sm transition-colors hover:bg-brand-solid-hover">
-                  <Plus className="size-4" aria-hidden="true" />
-                  {t('orders.new')}
-                </Link>
+                <LinkButton to="/orders/new" icon={Plus}>{t('orders.new')}</LinkButton>
               ) : null}
             </EmptyState>
           ) : null}
           <StatusBars data={data} />
+          {data.top_carriers.length > 0 || !empty ? <TopCarriers data={data} /> : null}
         </>
       ) : null}
     </div>

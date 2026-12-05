@@ -98,6 +98,9 @@ export interface PartyListParams {
   q: string
   type: number | null
   status: '' | PartyStatus
+  /** Дата создания с-по (ГГГГ-ММ-ДД, включительно). */
+  created_from?: string
+  created_to?: string
   ordering: string
   page: number
   pageSize: number

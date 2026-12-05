@@ -6,7 +6,7 @@ import type { Party, PartyKind, PartyListParams, PartyPayload } from './types'
 export function listParties(kind: PartyKind, p: PartyListParams, signal?: AbortSignal) {
   return api.get<Paginated<Party>>(
     `/${kind}/`,
-    { q: p.q, type: p.type, status: p.status, ordering: p.ordering, page: p.page, page_size: p.pageSize },
+    { q: p.q, type: p.type, status: p.status, created_from: p.created_from, created_to: p.created_to, ordering: p.ordering, page: p.page, page_size: p.pageSize },
     { signal },
   )
 }

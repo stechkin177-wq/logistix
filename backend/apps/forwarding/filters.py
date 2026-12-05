@@ -21,7 +21,7 @@ def _ordering_expression(field: str):
 
 
 def filter_parties(qs, params, ordering_fields):
-    """q (название или БИН/ИИН, без учёта регистра), type (id), status, created_from/to, ordering."""
+    """q (название или БИН/ИИН), type (id), status, created_from/created_to, ordering."""
     if q := (params.get("q") or "").strip():
         qs = search(qs, q, fields=("name", "bin_iin"))
     if (type_id := params.get("type")) not in (None, ""):
