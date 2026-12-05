@@ -89,6 +89,7 @@ from apps.finance.api.ledger import ExpenseViewSet, IncomeViewSet
 from apps.finance.api.operations import OperationsExportView, OperationsView
 from apps.finance.api.payments import PaymentViewSet
 from apps.finance.api.rates import RateViewSet
+from apps.finance.api.reconcile import OrderReconcileView
 from apps.finance.api.reports import CarrierDebtsView, ClientDebtsView, SummaryView
 from apps.finance.api.trips import TripExpenseLinesView
 from apps.fleet import api_inspections as insp_api
@@ -281,6 +282,7 @@ urlpatterns = [
     path("api/finance/debts/clients/", ClientDebtsView.as_view()),
     path("api/finance/debts/carriers/", CarrierDebtsView.as_view()),
     path("api/finance/summary/", SummaryView.as_view()),
+    path("api/finance/reconcile/", OrderReconcileView.as_view()),
     path("api/finance/operations/", OperationsView.as_view()),
     path("api/finance/operations/export/", OperationsExportView.as_view()),
     path("api/finance/operations/fx-differences/", FxDifferencesView.as_view()),

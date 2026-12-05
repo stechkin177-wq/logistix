@@ -18,7 +18,7 @@ def rate_on(currency, on: date) -> Decimal:
         return ONE
     rate = (
         ExchangeRate.objects.filter(currency=currency, quote_currency__isnull=True, date__lte=on)
-        .order_by("-date")
+        .order_by("-date", "-is_own", "-id")  # свой курс на дату перекрывает официальный
         .values_list("rate", flat=True)
         .first()
     )

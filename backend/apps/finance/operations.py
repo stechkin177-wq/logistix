@@ -54,7 +54,7 @@ class RateTable:
         rows = defaultdict(list)
         for cid, day, rate in (
             ExchangeRate.objects.filter(currency_id__in=currency_ids, quote_currency__isnull=True)
-            .order_by("currency_id", "date")
+            .order_by("currency_id", "date", "is_own", "id")  # свой курс последним: он перекрывает
             .values_list("currency_id", "date", "rate")
         ):
             rows[cid].append((day, rate))

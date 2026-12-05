@@ -32,18 +32,22 @@ class ExchangeRate(TenantModel):
     )
     date = models.DateField()
     rate = models.DecimalField(max_digits=18, decimal_places=6)
+    # «Свой курс»: ложится на ту же дату рядом с официальным и в расчётах перекрывает его;
+    # официальный остаётся в ленте, чтобы по счёту любой давности было видно, откуда сумма
+    is_own = models.BooleanField(default=False)
+    note = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-date", "id"]
+        ordering = ["-date", "is_own", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["company", "currency", "date"],
+                fields=["company", "currency", "date", "is_own"],
                 condition=Q(quote_currency__isnull=True),
                 name="exchangerate_kzt_uniq",
             ),
             models.UniqueConstraint(
-                fields=["company", "currency", "quote_currency", "date"],
+                fields=["company", "currency", "quote_currency", "date", "is_own"],
                 condition=Q(quote_currency__isnull=False),
                 name="exchangerate_pair_uniq",
             ),
@@ -115,6 +119,25 @@ class Invoice(TenantModel, SoftDeleteModel):
     total_vat = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total_gross = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     comment = models.TextField(blank=True)
+    # реквизиты печатной формы и условий (форма «Новый счёт»)
+    LANGUAGES = [("", "Язык компании"), ("ru", "Русский"), ("en", "English"), ("kk", "Қазақша")]
+    PRICE_MODES = [("net", "Цена без НДС"), ("gross", "Цена с НДС")]
+    contract = models.ForeignKey(
+        "forwarding.Contract", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    composed_by = models.ForeignKey(
+        "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    legal_entity = models.ForeignKey(
+        "core.LegalEntity", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    language = models.CharField(max_length=2, blank=True, choices=LANGUAGES)
+    delay_days = models.PositiveIntegerField(null=True, blank=True)
+    price_mode = models.CharField(max_length=5, choices=PRICE_MODES, default="net")
+    no_stamps = models.BooleanField(default=False)
+    # разбивка фрахта на два счёта: общий ключ группы, номер части (1 - до границы, 2 - после)
+    split_group = models.CharField(max_length=36, blank=True)
+    split_part = models.PositiveSmallIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
         "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -185,12 +208,19 @@ class InvoiceItem(TenantModel):
 class Payment(TenantModel, SoftDeleteModel):
     """Оплата по счёту (в валюте счёта); курс к тенге фиксируется на дату платежа."""
 
-    METHODS = [("bank", "Банк"), ("cash", "Наличные"), ("other", "Прочее")]
+    METHODS = [
+        ("bank", "Банковский перевод"),
+        ("cash", "Наличные"),
+        ("offset", "Взаимозачёт"),
+        ("other", "Прочее"),
+    ]
 
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
     date = models.DateField()
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     rate_to_kzt = models.DecimalField(max_digits=18, decimal_places=6)
+    # дата, на которую взят курс (пусто - дата оплаты); курс можно задать вручную
+    rate_date = models.DateField(null=True, blank=True)
     # снимок курса к базовой валюте компании на дату оплаты (1.4.14), как у счёта
     base_currency = models.ForeignKey(
         "core.HandbookValue",

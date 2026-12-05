@@ -22,6 +22,8 @@ def add_payment(
     date: date,
     amount: Decimal,
     method: str,
+    rate: Decimal | None = None,
+    rate_date: date | None = None,
     payment_ref: str = "",
     comment: str = "",
     user,
@@ -39,12 +41,17 @@ def add_payment(
         raise FinanceError("payment_exceeds_balance", "Сумма оплаты больше остатка по счёту")
     # дата оплаты вводится пользователем: закрытый период и обратное датирование - обе проверки
     adjusted = periods.check_user_date(locked.company_id, date, perms, adjust_reason)
+    # курс: заданный вручную, иначе на дату курса (по умолчанию - дата оплаты); свой курс
+    # компании на ту же дату перекрывает официальный (rates.rate_on)
+    manual = rate is not None and locked.currency.code != fx.KZT
+    applied = rate if manual else rate_on(locked.currency, rate_date or date)
     payment = Payment.objects.create(
         invoice=locked,
         date=date,
         amount=amount,
-        rate_to_kzt=rate_on(locked.currency, date),
-        **fx.base_rate_snapshot(locked.company, locked.currency, date),
+        rate_to_kzt=applied,
+        rate_date=rate_date,
+        **fx.base_rate_snapshot(locked.company, locked.currency, rate_date or date),
         method=method,
         payment_ref=payment_ref,
         comment=comment,

@@ -38,9 +38,12 @@ def filter_invoices(qs, params, today):
         if status not in STATUSES:
             raise ValidationError({"status": f"Допустимо: {', '.join(STATUSES)}"})
         qs = qs.filter(status_q(status, today))
-    for name in ("client", "carrier", "order", "trip"):
+    for name in ("client", "carrier", "trip"):
         if (value := int_param(params, name)) is not None:
             qs = qs.filter(**{f"{name}_id": value})
+    if (value := int_param(params, "order")) is not None:
+        # входящий счёт привязан к рейсу: заказу принадлежат счета рейсов с его грузами
+        qs = qs.filter(Q(order_id=value) | Q(trip__consignments__order_id=value)).distinct()
     if (day := date_param(params, "date_from")) is not None:
         qs = qs.filter(issue_date__gte=day)
     if (day := date_param(params, "date_to")) is not None:

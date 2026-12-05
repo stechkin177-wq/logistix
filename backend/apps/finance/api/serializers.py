@@ -3,8 +3,10 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.core.handbooks.models import HandbookValue
+from apps.core.models import LegalEntity
+from apps.forwarding.fields import CompanyUserField
 from apps.forwarding.finance_lines.models import OrderService
-from apps.forwarding.models import Carrier, Client, Trip
+from apps.forwarding.models import Carrier, Client, Contract, Trip
 from apps.forwarding.orders.models import Order
 
 from .. import invoices as svc
@@ -62,6 +64,30 @@ class InvoiceWriteSerializer(serializers.Serializer):
     external_number = serializers.CharField(max_length=128, required=False, allow_blank=True)
     comment = serializers.CharField(required=False, allow_blank=True)
     items = ItemSerializer(many=True, required=False)
+    # реквизиты формы «Новый счёт»
+    contract = TenantRefField(Contract, required=False, allow_null=True)
+    composed_by = CompanyUserField(required=False, allow_null=True)
+    legal_entity = TenantRefField(LegalEntity, required=False, allow_null=True)
+    language = serializers.ChoiceField(
+        choices=[c for c, _ in Invoice.LANGUAGES], required=False, allow_blank=True
+    )
+    delay_days = serializers.IntegerField(
+        min_value=0, max_value=3650, required=False, allow_null=True
+    )
+    price_mode = serializers.ChoiceField(
+        choices=[m for m, _ in Invoice.PRICE_MODES], required=False
+    )
+    no_stamps = serializers.BooleanField(required=False)
+    number = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    issue_date = serializers.DateField(required=False, allow_null=True)
+    # разбивка фрахта на два счёта (только при создании) и подписи частей
+    split = serializers.ChoiceField(choices=list(svc.SPLITS), required=False)
+    split_suffixes = serializers.ListField(
+        child=serializers.CharField(max_length=60, allow_blank=True),
+        required=False,
+        min_length=2,
+        max_length=2,
+    )
 
     def validate(self, attrs):
         creating = self.instance is None
@@ -88,6 +114,10 @@ class PaymentWriteSerializer(serializers.Serializer):
     date = serializers.DateField()
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
     method = serializers.ChoiceField(choices=[m for m, _ in Payment.METHODS], default="bank")
+    rate = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal("0.000001"), required=False
+    )
+    rate_date = serializers.DateField(required=False, allow_null=True)
     payment_ref = serializers.CharField(max_length=128, required=False, allow_blank=True)
     comment = serializers.CharField(required=False, allow_blank=True)
 
@@ -157,6 +187,22 @@ def invoice_data(invoice: Invoice, today) -> dict:
         "paid": money(paid),
         "balance": money(invoice.total_gross - paid),
         "comment": invoice.comment,
+        "contract": _ref(invoice.contract, "number", "date"),
+        "composed_by": (
+            None
+            if invoice.composed_by is None
+            else {"id": invoice.composed_by_id, "name": invoice.composed_by.full_name}
+        ),
+        "legal_entity": _ref(invoice.legal_entity, "name"),
+        "language": invoice.language,
+        "delay_days": invoice.delay_days,
+        "price_mode": invoice.price_mode,
+        "no_stamps": invoice.no_stamps,
+        "split": (
+            None
+            if not invoice.split_group
+            else {"group": invoice.split_group, "part": invoice.split_part}
+        ),
         "items": [
             {"id": i.pk, "title": i.title, "amount_net": money(i.amount_net), "line": i.line_id}
             for i in invoice.items.all()
@@ -174,6 +220,7 @@ def payment_data(payment: Payment, base: dict | None = None) -> dict:
         "date": payment.date,
         "amount": money(payment.amount),
         "rate_to_kzt": money(payment.rate_to_kzt),
+        "rate_date": payment.rate_date,
         "method": payment.method,
         "payment_ref": payment.payment_ref,
         "comment": payment.comment,

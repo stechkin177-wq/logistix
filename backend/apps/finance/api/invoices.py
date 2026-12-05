@@ -32,6 +32,7 @@ PERMISSIONS = {
     "destroy": "finance.delete",
     "issue": "finance.update",
     "cancel": "finance.cancel_invoice",
+    "options": "finance.view",
 }
 
 
@@ -52,7 +53,15 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         qs = svc.annotate_paid(
             Invoice.objects.select_related(
-                "client", "carrier", "order", "trip", "currency", "vat_rate"
+                "client",
+                "carrier",
+                "order",
+                "trip",
+                "currency",
+                "vat_rate",
+                "contract",
+                "composed_by",
+                "legal_entity",
             ).prefetch_related("items")
         )
         if self.action == "list":
@@ -75,19 +84,44 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
         ser = InvoiceWriteSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = dict(ser.validated_data)
-        invoice = svc.create_draft(
-            direction=data.pop("direction"),
-            party=data.pop("party"),
-            order=data.pop("order", None),
-            trip=data.pop("trip", None),
-            currency=data.pop("currency"),
-            vat_rate=data.pop("vat_rate"),
-            items=data.pop("items", []),
-            user=request.user,
+        split = data.pop("split", None)
+        suffixes = data.pop("split_suffixes", ["", ""])
+        args = {
+            "direction": data.pop("direction"),
+            "party": data.pop("party"),
+            "order": data.pop("order", None),
+            "trip": data.pop("trip", None),
+            "currency": data.pop("currency"),
+            "vat_rate": data.pop("vat_rate"),
+            "user": request.user,
             **data,
-        )
+        }
+        items = args.pop("items", [])
+        if split:
+            if args["direction"] != "out" or args.get("number"):
+                raise FinanceError(
+                    "split_invalid", "Разбивка доступна для счетов клиенту без ручного номера"
+                )
+            parts = svc.create_split(split=split, suffixes=suffixes, items=items, **args)
+            for part in parts:
+                self.audit_created(part)
+            response = self.respond(parts[0], status.HTTP_201_CREATED)
+            fresh = self.get_queryset().filter(pk__in=[p.pk for p in parts]).order_by("split_part")
+            response.data["siblings"] = [invoice_data(i, self.today()) for i in fresh]
+            return response
+        invoice = svc.create_draft(items=items, **args)
         self.audit_created(invoice)
         return self.respond(invoice, status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"], url_path="options")
+    def options(self, request):
+        """Справочные значения формы счёта: варианты разбивки и языки печатной формы."""
+        return Response(
+            {
+                "splits": [{"code": c, "parts": list(p)} for c, p in svc.SPLITS.items()],
+                "languages": [c for c, _ in Invoice.LANGUAGES if c],
+            }
+        )
 
     def partial_update(self, request, pk=None):
         invoice = self.get_object()

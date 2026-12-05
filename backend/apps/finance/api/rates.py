@@ -23,10 +23,12 @@ from .serializers import HandbookField, money
 class RateSerializer(serializers.ModelSerializer):
     currency = HandbookField("currency")
     rate = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal("0.000001"))
+    is_own = serializers.BooleanField(required=False, default=False)
+    note = serializers.CharField(max_length=255, required=False, allow_blank=True)
 
     class Meta:
         model = ExchangeRate
-        fields = ["id", "currency", "date", "rate", "created_at"]
+        fields = ["id", "currency", "date", "rate", "is_own", "note", "created_at"]
         read_only_fields = ["id", "created_at"]
 
     def validate_currency(self, value):
@@ -37,13 +39,16 @@ class RateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         currency = attrs.get("currency") or (self.instance.currency if self.instance else None)
         day = attrs.get("date") or (self.instance.date if self.instance else None)
+        own = attrs.get("is_own", self.instance.is_own if self.instance else False)
         clash = ExchangeRate.objects.filter(
-            currency=currency, quote_currency__isnull=True, date=day
+            currency=currency, quote_currency__isnull=True, date=day, is_own=own
         )
         if self.instance is not None:
             clash = clash.exclude(pk=self.instance.pk)
         if clash.exists():
-            raise serializers.ValidationError({"date": "Курс на эту дату уже задан"})
+            raise serializers.ValidationError(
+                {"date": "Свой курс на эту дату уже задан" if own else "Курс на эту дату уже задан"}
+            )
         return attrs
 
     def to_representation(self, instance):
@@ -56,6 +61,9 @@ class RateSerializer(serializers.ModelSerializer):
             },
             "date": instance.date,
             "rate": money(instance.rate),
+            "is_own": instance.is_own,
+            "source": "own" if instance.is_own else "official",
+            "note": instance.note,
             "created_at": instance.created_at,
         }
 
@@ -99,6 +107,7 @@ class RateViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                     currency=currency,
                     quote_currency=None,
                     date=today,
+                    is_own=False,
                     defaults={"rate": fetched[code], "company_id": handbook.company_id},
                 )
                 saved.append(row)
@@ -120,4 +129,6 @@ class RateViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 qs = qs.filter(date__gte=day)
             if (day := date_param(p, "date_to")) is not None:
                 qs = qs.filter(date__lte=day)
-        return qs.order_by("-date", "currency__code")
+            if (source := p.get("source")) in ("own", "official"):
+                qs = qs.filter(is_own=source == "own")
+        return qs.order_by("-date", "currency__code", "is_own")

@@ -4,6 +4,7 @@
 вызываются внутри контекста компании (tenant_context) и работают в транзакции.
 """
 
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -20,12 +21,32 @@ from apps.forwarding.orders.models import Order
 from . import fx, invoice_links, periods, shadow
 from .errors import FinanceError
 from .models import Invoice, InvoiceItem, Payment
-from .money import ZERO, compute_totals, to_kzt, vat_percent
+from .money import ZERO, compute_totals, quantize_money, to_kzt, vat_percent
 from .rates import rate_on
 
 CANCELLED_ORDER_CODE = "cancelled"
 MAX_TOTAL = Decimal("999999999999.99")  # предел max_digits=14, decimal_places=2
-LIGHT_FIELDS = ("due_date", "external_number", "comment")
+LIGHT_FIELDS = (
+    "due_date",
+    "external_number",
+    "comment",
+    "language",
+    "no_stamps",
+    "composed_by",
+    "legal_entity",
+)
+# реквизиты печатной формы и условий; правятся у черновика (часть - и у выставленного счёта)
+FORM_FIELDS = (
+    "contract",
+    "composed_by",
+    "legal_entity",
+    "language",
+    "delay_days",
+    "price_mode",
+    "no_stamps",
+    "number",
+    "issue_date",
+)
 DRAFT_FIELDS = (
     "party",
     "order",
@@ -35,7 +56,10 @@ DRAFT_FIELDS = (
     "due_date",
     "external_number",
     "comment",
+    *FORM_FIELDS,
 )
+# разбивка фрахта на два счёта: плечо до границы и после (доли в процентах, в сумме 100)
+SPLITS = {"30_70": (30, 70), "50_50": (50, 50), "70_30": (70, 30)}
 _MONEY = DecimalField(max_digits=18, decimal_places=2)
 
 
@@ -72,7 +96,27 @@ def _check_header(direction, party, order, trip, currency):
         raise FinanceError("currency_mismatch", "Валюта счёта должна совпадать с валютой рейса")
 
 
-def _check_items(invoice_like: dict, items: list[dict], exclude: Invoice | None, currency):
+def _check_form(direction, party, contract, number, exclude: Invoice | None = None):
+    """Договор принадлежит контрагенту счёта; вручную заданный номер не занят."""
+    if contract is not None:
+        owner = contract.client_id if direction == "out" else contract.carrier_id
+        if owner != party.pk:
+            raise FinanceError("party_mismatch", "Договор принадлежит другому контрагенту")
+    if number:
+        busy = Invoice.all_objects.filter(direction=direction, number=number)
+        if exclude is not None:
+            busy = busy.exclude(pk=exclude.pk)
+        if busy.exists():
+            raise FinanceError("number_taken", "Счёт с таким номером уже есть", status_code=409)
+
+
+def _check_items(
+    invoice_like: dict,
+    items: list[dict],
+    exclude: Invoice | None,
+    currency,
+    split_group: str = "",
+):
     """Строки принадлежат заказу (рейса), заказ доступен, строка не в другом активном счёте."""
     direction, order, trip = invoice_like["direction"], invoice_like["order"], invoice_like["trip"]
     allowed = {order.pk} if order is not None else _order_ids_of_trip(trip)
@@ -103,6 +147,8 @@ def _check_items(invoice_like: dict, items: list[dict], exclude: Invoice | None,
     ).exclude(invoice__status="cancelled")
     if exclude is not None:
         busy = busy.exclude(invoice=exclude)
+    if split_group:  # части одной разбивки делят строки фрахта между собой
+        busy = busy.exclude(invoice__split_group=split_group)
     if busy.exists():
         raise FinanceError("item_already_invoiced", "Строка заказа уже включена в другой счёт")
 
@@ -147,10 +193,26 @@ def create_draft(
     comment="",
     items,
     user,
+    split_group="",
+    split_part=None,
+    **form,
 ) -> Invoice:
-    """Создаёт черновик счёта; party - Client (out) или Carrier (in)."""
+    """Создаёт черновик счёта; party - Client (out) или Carrier (in).
+
+    form - реквизиты формы (FORM_FIELDS): договор, «Составил», исполнитель, язык, дни отсрочки,
+    тип расчёта цены, «без печатей», ручной номер, дата выставления."""
+    unknown = set(form) - set(FORM_FIELDS)
+    if unknown:
+        raise ValueError(f"Недопустимые поля счёта: {sorted(unknown)}")
     _check_header(direction, party, order, trip, currency)
-    _check_items({"direction": direction, "order": order, "trip": trip}, items, None, currency)
+    _check_form(direction, party, form.get("contract"), form.get("number", ""))
+    _check_items(
+        {"direction": direction, "order": order, "trip": trip},
+        items,
+        None,
+        currency,
+        split_group,
+    )
     _totals(items, vat_rate)
     invoice = Invoice.objects.create(
         direction=direction,
@@ -164,9 +226,37 @@ def create_draft(
         external_number=external_number,
         comment=comment,
         created_by=user,
+        split_group=split_group,
+        split_part=split_part,
+        **form,
     )
     _write_items(invoice, items)
     return invoice
+
+
+def _split_amounts(amount: Decimal, shares: tuple[int, int]) -> tuple[Decimal, Decimal]:
+    """Делит сумму позиции по долям; остаток копеек уходит во вторую часть: сумма не меняется."""
+    first = quantize_money(amount * shares[0] / 100)
+    return first, amount - first
+
+
+@transaction.atomic
+def create_split(*, split: str, suffixes=("", ""), items, **kwargs) -> list[Invoice]:
+    """Разбивка фрахта на два счёта (30/70, 50/50, 70/30): каждая позиция делится по долям,
+    части связаны общим split_group; обе - черновики, выставляются по отдельности."""
+    if split not in SPLITS:
+        raise FinanceError("split_invalid", "Неизвестная разбивка счёта")
+    shares = SPLITS[split]
+    group = uuid.uuid4().hex
+    parts: list[Invoice] = []
+    for n in (0, 1):
+        part_items = []
+        for it in items:
+            amount = _split_amounts(it["amount_net"], shares)[n]
+            suffix = f" ({suffixes[n]})" if suffixes[n] else ""
+            part_items.append({**it, "amount_net": amount, "title": f"{it['title']}{suffix}"[:255]})
+        parts.append(create_draft(items=part_items, split_group=group, split_part=n + 1, **kwargs))
+    return parts
 
 
 def _party(invoice: Invoice):
@@ -188,6 +278,7 @@ def update_draft(invoice: Invoice, *, items=None, **fields) -> Invoice:
         invoice.client = party if invoice.direction == "out" else None
         invoice.carrier = party if invoice.direction == "in" else None
     _check_header(invoice.direction, party, invoice.order, invoice.trip, invoice.currency)
+    _check_form(invoice.direction, party, invoice.contract, invoice.number, exclude=invoice)
     if items is None:
         items = [
             {"title": i.title, "amount_net": i.amount_net, "line": i.line}
@@ -198,6 +289,7 @@ def update_draft(invoice: Invoice, *, items=None, **fields) -> Invoice:
         items,
         invoice,
         invoice.currency,
+        invoice.split_group,
     )
     _totals(items, invoice.vat_rate)
     invoice.save()
@@ -301,8 +393,9 @@ def issue(
         [{"title": i.title, "amount_net": i.amount_net, "line": i.line} for i in items],
         invoice,
         invoice.currency,
+        invoice.split_group,
     )
-    issue_date = issue_date or company_today(invoice.company_id)
+    issue_date = issue_date or invoice.issue_date or company_today(invoice.company_id)
     adjusted = periods.check_system_date(invoice.company_id, issue_date, perms, adjust_reason)
     rate = rate_on(invoice.currency, issue_date)
     net, vat, gross = _totals([{"amount_net": i.amount_net} for i in items], invoice.vat_rate)
@@ -322,9 +415,12 @@ def issue(
             if not (can_override and reason):
                 raise FinanceError("credit_limit_exceeded", "Превышен кредитный лимит клиента")
             override_used = reason
-    invoice.number = next_number("invoice_out" if invoice.direction == "out" else "invoice_in")
+    if not invoice.number:  # номер, заданный вручную в форме, сохраняется
+        invoice.number = next_number("invoice_out" if invoice.direction == "out" else "invoice_in")
     if invoice.due_date is None:
-        days = invoice.order.payment_delay_days if invoice.order_id else None
+        days = invoice.delay_days
+        if days is None:
+            days = invoice.order.payment_delay_days if invoice.order_id else None
         invoice.due_date = issue_date + timedelta(days=days or 0)
     invoice.issue_date, invoice.rate_to_kzt = issue_date, rate
     for key, value in fx.base_rate_snapshot(

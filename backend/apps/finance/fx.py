@@ -45,7 +45,7 @@ def _latest(currency, quote, on_date: date):
     qs = (
         qs.filter(quote_currency__isnull=True) if quote is None else qs.filter(quote_currency=quote)
     )
-    row = qs.order_by("-date", "-id").values_list("rate", "date").first()
+    row = qs.order_by("-date", "-is_own", "-id").values_list("rate", "date").first()
     return row
 
 
