@@ -1,7 +1,8 @@
-"""Стартовые образцы шаблонов документов на русском языке.
+"""Стартовый набор шаблонов новой компании (HTML) и прежние стартовые docx (устаревшие).
 
-Файлы .docx собираются кодом (python-docx) с метками подстановки. Это образцы:
-в начале каждого стоит пометка о необходимости проверки у юриста.
+Новые компании получают HTML-шаблоны (``starters.starter_content``). Сборщик docx
+(``starter_bytes``) и ``_seed_docx`` оставлены для миграции 0002 и проверок рендера
+устаревших docx-версий: создавать шаблоны в docx больше нельзя.
 """
 
 import hashlib
@@ -244,7 +245,8 @@ def starter_bytes(kind: str, language: str = "ru") -> bytes:
     return buf.getvalue()
 
 
-def _seed(company_id: int, templates, versions) -> None:
+def _seed_docx(company_id: int, templates, versions) -> None:
+    """Прежний стартовый набор docx (только для исторической миграции 0002)."""
     with tenant_context(company_id):
         for kind, name in STARTER_NAMES.items():
             template, _ = templates.get_or_create(
@@ -269,8 +271,70 @@ def _seed(company_id: int, templates, versions) -> None:
             template.save(update_fields=["current_version"])
 
 
-def seed_starter_templates(company) -> None:
-    """Идемпотентно создать стартовый набор шаблонов компании."""
-    from .models import DocumentTemplate, DocumentTemplateVersion
+def _html_schema_ready() -> bool:
+    """Схема БД уже с HTML-шаблонами (миграция documents 0005 применена)."""
+    from django.db import connection
 
-    _seed(company.id, DocumentTemplate.objects, DocumentTemplateVersion.objects)
+    with connection.cursor() as cursor:
+        columns = connection.introspection.get_table_description(
+            cursor, "documents_documenttemplate"
+        )
+    return any(c.name == "body_html" for c in columns)
+
+
+def _seed_on_old_schema(company) -> None:
+    """Посев на схеме до перехода на HTML (пошаговые проверки миграций): прежний docx-набор
+    через исторические модели применённого состояния миграций."""
+    from django.db import connection
+    from django.db.migrations.loader import MigrationLoader
+
+    loader = MigrationLoader(connection)
+    state = loader.project_state(list(loader.applied_migrations), at_end=True)
+    templates = state.apps.get_model("documents", "DocumentTemplate")
+    versions = state.apps.get_model("documents", "DocumentTemplateVersion")
+    _seed_docx(company.id, templates.objects, versions.objects)
+
+
+def seed_starter_templates(company) -> None:
+    """Идемпотентно создать стартовый набор HTML-шаблонов компании.
+
+    Русский набор - всегда; казахский - если язык компании казахский.
+    """
+    if not _html_schema_ready():
+        _seed_on_old_schema(company)
+        return
+    from .models import FORMAT_HTML, DocumentTemplate, DocumentTemplateVersion
+    from .snapshots import CONTENT_FIELDS, apply_page, content_of, make_snapshot, snapshot_sha256
+    from .starters import starter_content, starter_name
+
+    languages = ["ru"] + (["kk"] if getattr(company, "language", "ru") == "kk" else [])
+    with tenant_context(company.id):
+        for language in languages:
+            for kind in STARTER_NAMES:
+                template, _ = DocumentTemplate.objects.get_or_create(
+                    company_id=company.id,
+                    kind=kind,
+                    language=language,
+                    is_active=True,
+                    defaults={"name": starter_name(kind, language)},
+                )
+                if DocumentTemplateVersion.objects.filter(template=template).exists():
+                    continue
+                content = starter_content(kind, language)
+                for field in CONTENT_FIELDS:
+                    setattr(template, field, content[field])
+                apply_page(template, content["page"])
+                template.save()
+                snapshot = make_snapshot(content_of(template), [])
+                version = DocumentTemplateVersion.objects.create(
+                    company_id=company.id,
+                    template=template,
+                    number=1,
+                    format=FORMAT_HTML,
+                    snapshot=snapshot,
+                    sha256=snapshot_sha256(snapshot),
+                    is_starter=True,
+                    summary="Стартовый шаблон",
+                )
+                template.current_version = version
+                template.save(update_fields=["current_version"])

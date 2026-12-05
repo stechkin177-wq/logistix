@@ -29,6 +29,16 @@ SOURCE_PERMISSION = {
 }
 PERMISSIONS = {"list": "documents.view", "retrieve": "documents.view", "download": "documents.view"}
 RELATED = ("client", "order", "trip", "invoice", "created_by")
+VERSION = ("template_version", "template_version__template")
+DEFERRED = (
+    "snapshot",
+    "template_version__content",
+    "template_version__snapshot",
+    "template_version__template__body_html",
+    "template_version__template__header_html",
+    "template_version__template__footer_html",
+    "template_version__template__css",
+)
 
 
 class NoFormatOverride(DefaultContentNegotiation):
@@ -53,9 +63,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
         return super().get_throttles()
 
     def get_queryset(self):
-        qs = IssuedDocument.objects.select_related(*RELATED, "template_version").defer(
-            "template_version__content", "snapshot"
-        )
+        qs = IssuedDocument.objects.select_related(*RELATED, *VERSION).defer(*DEFERRED)
         if self.action == "list":
             qs = self.filter(qs)
         return qs
@@ -113,6 +121,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
         ser = IssueSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
+        choice = {"template_id": v.get("template"), "seal_ids": v.get("seals")}
         if v.get("subject_type"):
             doc = issue_for_subject(
                 v["kind"],
@@ -120,6 +129,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
                 v["subject_id"],
                 user=request.user,
                 language=v.get("language"),
+                **choice,
             )
             return self._created(doc)
         doc = services.issue_document(
@@ -131,22 +141,25 @@ class IssuedViewSet(viewsets.GenericViewSet):
             invoice=v.get("invoice"),
             letter=v.get("letter"),
             language=v.get("language"),
+            **choice,
         )
         return self._created(doc)
 
     def _created(self, doc):
         fresh = (
-            IssuedDocument.objects.select_related(*RELATED, "template_version")
-            .defer("template_version__content", "snapshot")
+            IssuedDocument.objects.select_related(*RELATED, *VERSION)
+            .defer(*DEFERRED)
             .get(pk=doc.pk)
         )
         return Response(issued_data(fresh), status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["get"], url_path="download")
     def download(self, request, pk=None):
-        fmt = request.query_params.get("format", "docx")
-        if fmt not in ("docx", "pdf"):
-            raise ValidationError({"format": "Допустимо: docx или pdf"})
         doc = IssuedDocument.objects.select_related("template_version").get(pk=self.get_object().pk)
+        default = "html" if doc.template_version.is_html else "docx"
+        fmt = request.query_params.get("format") or default
+        allowed = ("html", "pdf") if doc.template_version.is_html else ("docx", "pdf")
+        if fmt not in allowed:
+            raise ValidationError({"format": f"Допустимо: {' или '.join(allowed)}"})
         content, content_type, name = services.render_issued(doc, fmt)
         return file_response(content, content_type, name)

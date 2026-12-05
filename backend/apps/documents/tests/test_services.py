@@ -15,7 +15,7 @@ from apps.core.tenancy import tenant_context
 from apps.documents import pdf, services
 from apps.documents.errors import DocumentError
 from apps.documents.models import DocumentTemplate, IssuedDocument
-from apps.documents.starter import starter_bytes
+from apps.documents.starters import starter_content
 from apps.finance.models import Invoice
 from apps.finance.tests.helpers import (
     cur,
@@ -132,7 +132,9 @@ def test_reset_to_starter_creates_new_starter_version(company):
         v = services.reset_to_starter(t, first_user(company))
         t.refresh_from_db()
         assert v.number == 3 and v.is_starter and t.current_version_id == v.pk
-        assert bytes(v.content) == starter_bytes("act", "ru")
+        assert v.format == "html" and v.content is None
+        assert v.snapshot["body_html"] == starter_content("act", "ru")["body_html"]
+        assert t.body_html == v.snapshot["body_html"]
 
 
 # --- выдача -----------------------------------------------------------------------------------
@@ -331,13 +333,19 @@ def test_old_document_keeps_old_template_version(company):
 
 
 def test_render_pdf_goes_through_converter(company, monkeypatch):
+    """Устаревшая docx-версия: PDF через LibreOffice; формат вне docx|pdf - ошибка."""
+    t = tmpl(company, "contract")
+    with tenant_context(company.id):
+        services.upload_version(t, docx_with_text("Договор {{ doc.number }}"), first_user(company))
     doc = issue(company, "contract", client=make_client(company))
     monkeypatch.setattr(pdf, "convert_to_pdf", lambda data: b"%PDF-fake" + data[:2])
     content, ctype, name = render(company, doc, "pdf")
     assert content.startswith(b"%PDF-fake") and ctype == "application/pdf"
     assert name.endswith(".pdf")
-    with pytest.raises(ValueError):
+    with pytest.raises(DocumentError):
         render(company, doc, "xls")
+    with pytest.raises(DocumentError):
+        render(company, doc, "html")  # html - только у HTML-версий
 
 
 def test_audit_written(company):

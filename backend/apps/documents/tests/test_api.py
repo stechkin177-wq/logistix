@@ -1,7 +1,6 @@
 """API документов: шаблоны, журнал, capabilities, права, изоляция, лимиты."""
 
 import io
-import zipfile
 from urllib.parse import quote
 
 import pytest
@@ -10,9 +9,8 @@ from django.core.cache import cache
 from apps.core.audit.models import AuditLog
 from apps.core.tenancy import tenant_context
 from apps.core.tests.test_rls import app_role
-from apps.documents import catalog, pdf
-from apps.documents.api.http import PdfDownloadThrottle, TemplateUploadThrottle
-from apps.documents.errors import DocumentError
+from apps.documents import catalog, gotenberg, pdf
+from apps.documents.api.http import PdfDownloadThrottle, PreviewThrottle
 from apps.documents.models import DocumentTemplate, IssuedDocument
 from apps.documents.tests.test_services import (
     _trip,
@@ -27,7 +25,7 @@ pytestmark = pytest.mark.django_db
 
 T = "/api/documents/templates/"
 I = "/api/documents/issued/"  # noqa: E741
-DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+HTML = "text/html; charset=utf-8"
 
 
 @pytest.fixture(autouse=True)
@@ -74,59 +72,33 @@ def test_templates_list_has_starter_set(admin_client):
     assert r.status_code == 200
     assert {t["kind"] for t in r.data} == set(catalog.KINDS)
     t = r.data[0]
-    assert t["versions_count"] == 1 and t["is_active"]
-    cv = t["current_version"]
-    assert cv["number"] == 1 and cv["is_starter"] and len(cv["sha256"]) == 64
-    assert set(cv) == {"id", "number", "sha256", "is_starter", "uploaded_by", "created_at"}
+    assert t["versions_count"] == 1 and t["is_active"] and t["updated_at"]
+    assert set(t) == {
+        "id", "kind", "name", "language", "is_active", "versions_count", "updated_at"
+    }  # fmt: skip
 
 
-def test_upload_version_and_download(admin_client, company):
+def test_docx_upload_and_download_removed(admin_client, company):
     pk = tid(company)
-    data = docx_with_text("Акт {{ doc.number }}", "act")
-    r = upload(admin_client, pk, data)
-    assert r.status_code == 201, r.content
-    assert r.data["current_version"]["number"] == 2 and r.data["versions_count"] == 2
-    assert not r.data["current_version"]["is_starter"]
-    d = admin_client.get(f"{T}{pk}/download/")
-    assert d.status_code == 200 and d.content == data and d["Content-Type"] == DOCX
-    assert d["Cache-Control"] == "private, no-store"
-    assert "filename*=UTF-8''" in d["Content-Disposition"]
-
-
-def test_upload_invalid_is_400_with_code(admin_client, company, monkeypatch):
-    pk = tid(company)
-    r = upload(admin_client, pk, b"not a docx")
-    assert r.status_code == 400 and r.data["code"] == "template_invalid"
-    r = upload(admin_client, pk, docx_with_text("{{ unknown.label }}", "act"))
-    assert r.status_code == 400 and r.data["code"] == "template_invalid"
-    r = upload(admin_client, pk, b"x" * (2 * 1024 * 1024 + 1))
-    assert r.status_code == 400 and r.data["code"] == "template_too_large"
-    r = admin_client.post(f"{T}{pk}/versions/", {}, format="multipart")
-    assert r.status_code == 400
-    assert admin_client.get(T).data[0]["versions_count"] >= 1
-
-
-def test_render_unavailable_maps_to_503(admin_client, company, monkeypatch):
-    def boom(*a, **k):
-        raise DocumentError("render_unavailable", "нет", status_code=503)
-
-    monkeypatch.setattr("apps.documents.services.engine.validate_upload", boom)
-    r = upload(admin_client, tid(company), docx_with_text("x", "act"))
-    assert r.status_code == 503 and r.data["code"] == "render_unavailable"
+    assert upload(admin_client, pk, docx_with_text("Акт {{ doc.number }}")).status_code == 405
+    assert admin_client.get(f"{T}{pk}/download/").status_code == 404
 
 
 def test_reset_returns_starter(admin_client, company):
     pk = tid(company)
-    upload(admin_client, pk, docx_with_text("свой {{ doc.number }}", "act"))
+    admin_client.patch(f"{T}{pk}/", {"body_html": "<p>свой</p>"}, format="json")
     r = admin_client.post(f"{T}{pk}/reset/")
     assert r.status_code == 200
-    assert r.data["current_version"]["number"] == 3 and r.data["current_version"]["is_starter"]
+    assert r.data["versions_count"] == 3 and "{{doc.number}}" in r.data["body_html"]
+    versions = admin_client.get(f"{T}{pk}/versions/").data
+    assert versions[0]["number"] == 3 and versions[0]["is_starter"] and versions[0]["is_current"]
 
 
 def test_patch_name_and_active_rules(admin_client, company):
     pk = tid(company)
     r = admin_client.patch(f"{T}{pk}/", {"name": "Новое имя"}, format="json")
     assert r.status_code == 200 and r.data["name"] == "Новое имя"
+    assert r.data["versions_count"] == 1  # метаданные версию не создают
     r = admin_client.patch(f"{T}{pk}/", {"name": "  "}, format="json")
     assert r.status_code == 400
     r = admin_client.patch(f"{T}{pk}/", {"is_active": False}, format="json")
@@ -135,15 +107,19 @@ def test_patch_name_and_active_rules(admin_client, company):
         other = DocumentTemplate.objects.create(
             kind="act", language="ru", name="Второй", is_active=True
         )
+    # включение «по умолчанию» снимает флаг с другого шаблона той же пары, а не падает
     r = admin_client.patch(f"{T}{pk}/", {"is_active": True}, format="json")
-    assert r.status_code == 400
-    assert other.pk
+    assert r.status_code == 200 and r.data["is_active"] is True
+    with tenant_context(company.id):
+        other.refresh_from_db()
+    assert other.is_active is False
 
 
 def test_placeholders_endpoint(admin_client):
     r = admin_client.get(f"{T}placeholders/?kind=act")
     assert r.status_code == 200
-    assert [p["name"] for p in r.data] == [p["name"] for p in catalog.placeholders("act")]
+    assert r.data == catalog.placeholder_tree("act", "ru")
+    assert [g["key"] for g in r.data["groups"]] == ["doc", "company", "client", "order", "invoice"]
     assert admin_client.get(f"{T}placeholders/?kind=zzz").status_code == 400
     assert admin_client.get(f"{T}placeholders/").status_code == 400
 
@@ -167,18 +143,22 @@ def test_issue_requires_exactly_one_source(admin_client, company):
     assert r.status_code == 400
 
 
-def test_issue_each_kind_and_download_docx(admin_client, company):
+def test_issue_each_kind_and_download_html(admin_client, company):
     for kind, body in sources(company).items():
         r = admin_client.post(I, {"kind": kind, **body}, format="json")
         assert r.status_code == 201, (kind, r.content)
         assert r.data["kind"] == kind and r.data["template_version"]["number"] == 1
+        assert r.data["format"] == "html" and r.data["template_name"]
         d = admin_client.get(f"{I}{r.data['id']}/download/")
-        assert d.status_code == 200 and d["Content-Type"] == DOCX
+        assert d.status_code == 200 and d["Content-Type"] == HTML
         cd = d["Content-Disposition"]
         assert cd.startswith('attachment; filename="') and "filename*=UTF-8''" in cd
-        assert quote(r.data["number"], safe="") in cd
-        assert zipfile.is_zipfile(io.BytesIO(d.content))
+        assert quote(r.data["number"], safe="") in cd and ".html" in cd
+        page = d.content.decode()
+        assert page.startswith("<!DOCTYPE html>") and "{{" not in page
+        assert "<script" not in page
         assert d["Cache-Control"] == "private, no-store"
+        assert "default-src 'none'" in d["Content-Security-Policy"]
     r = admin_client.post(
         I,
         {"kind": "letter", "letter": {"recipient": "", "subject": "а", "body": "б"}},
@@ -198,30 +178,45 @@ def test_issue_source_not_ready_and_template_missing(admin_client, company):
     assert r.status_code == 400 and r.data["code"] == "template_missing"
 
 
-def test_download_pdf_unavailable_is_503_but_docx_ok(admin_client, company, monkeypatch):
+def test_download_pdf_unavailable_is_503_but_html_ok(admin_client, company, settings):
+    settings.GOTENBERG_URL = ""
     doc = admin_client.post(
         I, {"kind": "contract", "client": make_client(company).pk}, format="json"
     ).data
-
-    def unavailable(_):
-        raise DocumentError("pdf_unavailable", "нет", status_code=503)
-
-    monkeypatch.setattr(pdf, "convert_to_pdf", unavailable)
     r = admin_client.get(f"{I}{doc['id']}/download/?format=pdf")
     assert r.status_code == 503 and r.data["code"] == "pdf_unavailable"
-    assert admin_client.get(f"{I}{doc['id']}/download/?format=docx").status_code == 200
+    assert admin_client.get(f"{I}{doc['id']}/download/?format=html").status_code == 200
+    assert admin_client.get(f"{I}{doc['id']}/download/?format=docx").status_code == 400
     assert admin_client.get(f"{I}{doc['id']}/download/?format=odt").status_code == 400
-    monkeypatch.setattr(pdf, "convert_to_pdf", lambda d: b"%PDF-fake")
+
+
+def test_download_pdf_through_gotenberg(admin_client, company, settings, monkeypatch):
+    settings.GOTENBERG_URL = "http://gotenberg:3000"
+    seen = {}
+
+    def fake(html, page):
+        seen.update(html=html, page=page)
+        return b"%PDF-fake"
+
+    monkeypatch.setattr(gotenberg, "html_to_pdf", fake)
+    doc = admin_client.post(
+        I, {"kind": "contract", "client": make_client(company).pk}, format="json"
+    ).data
     r = admin_client.get(f"{I}{doc['id']}/download/?format=pdf")
     assert r.status_code == 200 and r["Content-Type"] == "application/pdf"
     assert r.content == b"%PDF-fake"
+    assert seen["html"].startswith("<!DOCTYPE html>") and seen["page"]["size"] == "A4"
 
 
-def test_capabilities_flag(admin_client, monkeypatch):
+def test_capabilities_flag(admin_client, settings, monkeypatch):
     monkeypatch.setattr(pdf, "pdf_available", lambda: False)
-    assert admin_client.get("/api/documents/capabilities/").data == {"pdf_available": False}
+    settings.GOTENBERG_URL = ""
+    caps = admin_client.get("/api/documents/capabilities/").data
+    assert caps == {"pdf_available": False, "docx_pdf_available": False}
+    settings.GOTENBERG_URL = "http://gotenberg:3000"
     monkeypatch.setattr(pdf, "pdf_available", lambda: True)
-    assert admin_client.get("/api/documents/capabilities/").data == {"pdf_available": True}
+    caps = admin_client.get("/api/documents/capabilities/").data
+    assert caps == {"pdf_available": True, "docx_pdf_available": True}
 
 
 def test_issued_has_no_patch_or_delete(admin_client, company):
@@ -237,6 +232,10 @@ def test_issued_has_no_patch_or_delete(admin_client, company):
 # --- права ------------------------------------------------------------------------------------
 
 
+def viewer_cannot_create(api):
+    return api.post(T, {"kind": "act", "name": "x"}, format="json").status_code == 403
+
+
 def test_permissions_matrix(admin_client, company):
     s = sources(company)
     _, manager = client_with_role(company, "Менеджер")
@@ -244,28 +243,38 @@ def test_permissions_matrix(admin_client, company):
     _, mechanic = client_with_role(company, "Механик")
     _, dispatcher = client_with_role(company, "Диспетчер")
     pk = tid(company)
-    data = docx_with_text("Акт {{ doc.number }}", "act")
+    body = {"body_html": "<p>x</p>"}
 
     # Менеджер: читает и выдаёт, но не меняет шаблоны
     assert manager.get(T).status_code == 200
     assert manager.post(I, {"kind": "act", **s["act"]}, format="json").status_code == 201
-    assert upload(manager, pk, data).status_code == 403
+    assert manager.patch(f"{T}{pk}/", body, format="json").status_code == 403
     assert manager.post(f"{T}{pk}/reset/").status_code == 403
     assert manager.patch(f"{T}{pk}/", {"name": "x"}, format="json").status_code == 403
-    # Наблюдатель: только чтение
+    # создание шаблона - право documents.create (по контракту), оно у менеджера есть
+    assert manager.post(T, {"kind": "act", "name": "x"}, format="json").status_code == 201
+    assert viewer_cannot_create(viewer)
+    assert manager.delete(f"{T}{pk}/").status_code == 403
+    # Наблюдатель: только чтение (включая предпросмотр, чеклист, историю)
     assert viewer.get(T).status_code == 200 and viewer.get(I).status_code == 200
     assert viewer.get("/api/documents/capabilities/").status_code == 200
-    assert viewer.get(f"{T}{pk}/download/").status_code == 200
+    assert viewer.get(f"{T}{pk}/").status_code == 200
+    assert viewer.post(f"{T}{pk}/preview/", body, format="json").status_code == 200
+    assert viewer.get(f"{T}{pk}/checklist/").status_code == 200
+    assert viewer.get(f"{T}{pk}/versions/").status_code == 200
+    assert viewer.post(f"{T}{pk}/versions/1/restore/").status_code == 403
     assert viewer.post(I, {"kind": "act", **s["act"]}, format="json").status_code == 403
     # Механик: 403 на всё
     for call in (
         lambda: mechanic.get(T),
         lambda: mechanic.get(I),
         lambda: mechanic.get(f"{T}placeholders/?kind=act"),
-        lambda: mechanic.get(f"{T}{pk}/download/"),
+        lambda: mechanic.get(f"{T}{pk}/"),
+        lambda: mechanic.post(f"{T}{pk}/preview/", body, format="json"),
+        lambda: mechanic.post(f"{T}preview/", {"kind": "act", **body}, format="json"),
         lambda: mechanic.get("/api/documents/capabilities/"),
         lambda: mechanic.post(I, {"kind": "contract", **s["contract"]}, format="json"),
-        lambda: upload(mechanic, pk, data),
+        lambda: mechanic.patch(f"{T}{pk}/", body, format="json"),
     ):
         assert call().status_code == 403
     # Диспетчер: нет finance.view - нельзя выдать акт и печатную форму счёта
@@ -301,9 +310,12 @@ def test_foreign_company_ids_rejected(admin_client, company, make_company):
 def test_company_isolation_list_download_template(admin_client, company, make_company):
     other, _, other_api = make_company("Чужая")
     foreign_t = tid(other)
-    assert admin_client.get(f"{T}{foreign_t}/download/").status_code == 404
+    assert admin_client.get(f"{T}{foreign_t}/").status_code == 404
     assert admin_client.post(f"{T}{foreign_t}/reset/").status_code == 404
-    assert upload(admin_client, foreign_t, docx_with_text("x", "act")).status_code == 404
+    assert admin_client.post(f"{T}{foreign_t}/preview/", {}, format="json").status_code == 404
+    assert admin_client.get(f"{T}{foreign_t}/versions/").status_code == 404
+    assert admin_client.get(f"{T}{foreign_t}/checklist/").status_code == 404
+    assert admin_client.delete(f"{T}{foreign_t}/").status_code == 404
     assert admin_client.patch(f"{T}{foreign_t}/", {"name": "x"}, format="json").status_code == 404
     assert {t["id"] for t in admin_client.get(T).data}.isdisjoint(
         {t["id"] for t in other_api.get(T).data}
@@ -366,7 +378,7 @@ def test_query_count_stable_for_list(admin_client, company, django_assert_max_nu
 
 def test_audit_written_for_issue_and_version(admin_client, company):
     pk = tid(company)
-    upload(admin_client, pk, docx_with_text("x {{ doc.number }}", "act"))
+    admin_client.patch(f"{T}{pk}/", {"body_html": "<p>x {{doc.number}}</p>"}, format="json")
     d = admin_client.post(
         I, {"kind": "contract", "client": make_client(company).pk}, format="json"
     ).data
@@ -382,8 +394,11 @@ def test_rls_role_flow(admin_client, company):
     pk = tid(company)
     client = make_client(company)
     with app_role():
-        r = upload(admin_client, pk, docx_with_text("x {{ doc.number }}", "act"))
+        r = admin_client.patch(f"{T}{pk}/", {"body_html": "<p>x</p>"}, format="json")
+        assert r.status_code == 200, r.content
+        r = admin_client.post(T, {"kind": "act", "name": "Ещё акт"}, format="json")
         assert r.status_code == 201, r.content
+        assert admin_client.post(f"{T}{pk}/preview/", {}, format="json").status_code == 200
         r = admin_client.post(I, {"kind": "contract", "client": client.pk}, format="json")
         assert r.status_code == 201, r.content
         assert admin_client.get(f"{I}{r.data['id']}/download/").status_code == 200
@@ -391,21 +406,22 @@ def test_rls_role_flow(admin_client, company):
         assert admin_client.get(I).data["count"] == 1
 
 
-def test_upload_throttled_per_company(admin_client, company, make_company, monkeypatch):
-    monkeypatch.setitem(TemplateUploadThrottle.THROTTLE_RATES, "document_upload", "2/hour")
+def test_preview_throttled_per_company(admin_client, company, make_company, monkeypatch):
+    monkeypatch.setitem(PreviewThrottle.THROTTLE_RATES, "document_preview", "2/min")
     pk = tid(company)
-    bad = b"not a docx"
-    assert upload(admin_client, pk, bad).status_code == 400
-    assert upload(admin_client, pk, bad).status_code == 400
-    r = upload(admin_client, pk, bad)
+    url = f"{T}{pk}/preview/"
+    assert admin_client.post(url, {}, format="json").status_code == 200
+    assert admin_client.post(url, {}, format="json").status_code == 200
+    r = admin_client.post(url, {}, format="json")
     assert r.status_code == 429 and r.data["code"] == "throttled"
     other, _, other_api = make_company("Другая")
-    assert upload(other_api, tid(other), bad).status_code == 400  # у другой компании свой счётчик
+    assert other_api.post(f"{T}{tid(other)}/preview/", {}, format="json").status_code == 200
 
 
-def test_pdf_download_throttled_per_company(admin_client, company, monkeypatch):
+def test_pdf_download_throttled_per_company(admin_client, company, monkeypatch, settings):
     monkeypatch.setitem(PdfDownloadThrottle.THROTTLE_RATES, "document_pdf", "2/min")
-    monkeypatch.setattr(pdf, "convert_to_pdf", lambda d: b"%PDF")
+    settings.GOTENBERG_URL = "http://gotenberg:3000"
+    monkeypatch.setattr(gotenberg, "html_to_pdf", lambda html, page: b"%PDF")
     d = admin_client.post(
         I, {"kind": "contract", "client": make_client(company).pk}, format="json"
     ).data
@@ -413,7 +429,7 @@ def test_pdf_download_throttled_per_company(admin_client, company, monkeypatch):
     assert admin_client.get(url + "?format=pdf").status_code == 200
     assert admin_client.get(url + "?format=pdf").status_code == 200
     assert admin_client.get(url + "?format=pdf").status_code == 429
-    assert admin_client.get(url).status_code == 200  # docx не ограничивается
+    assert admin_client.get(url).status_code == 200  # html не ограничивается
 
 
 @pytest.mark.parametrize("value", ["off", "no", "f", "FALSE", "0", False, "n", "False"])
@@ -430,6 +446,9 @@ def test_disable_requires_delete_for_any_falsy_spelling(company, admin_client, v
     assert api.patch(f"{T}{pk}/", {"name": "ок"}, format="json").status_code == 200
     assert api.patch(f"{T}{pk}/", {"is_active": "maybe"}, format="json").status_code == 400
     assert admin_client.patch(f"{T}{pk}/", {"is_active": value}, format="json").status_code == 200
+    # шаблон уже не по умолчанию: полный черновик редактора с is_active=false - обычная правка
+    r = api.patch(f"{T}{pk}/", {"is_active": value, "body_html": "<p>x</p>"}, format="json")
+    assert r.status_code == 200
 
 
 @pytest.mark.parametrize("kind", [{"a": 1}, [1], 5, "zzz", None])

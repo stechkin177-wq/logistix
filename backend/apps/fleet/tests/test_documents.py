@@ -1,7 +1,5 @@
 """Документы водителей и техники - через общую систему documents (единый поставщик letter)."""
 
-import io
-import zipfile
 from datetime import date
 
 import pytest
@@ -19,11 +17,6 @@ ISSUED = "/api/documents/issued/"
 @pytest.fixture
 def co(make_company):
     return make_company("Docs", modules=["logistics", "fleet", "drivers"])
-
-
-def docx_text(response):
-    with zipfile.ZipFile(io.BytesIO(response.content)) as z:
-        return z.read("word/document.xml").decode()
 
 
 def issue(api, subject_type, subject_id):
@@ -63,8 +56,8 @@ def test_driver_vehicle_insurance_and_service_documents(co):
         assert r.status_code == 201, (subject_type, r.content)
         assert r.json()["subject_type"] == subject_type and r.json()["subject_id"] == subject_id
         download = api.get(f"{ISSUED}{r.json()['id']}/download/")
-        assert download.status_code == 200
-        text = docx_text(download)
+        assert download.status_code == 200 and download["Content-Type"].startswith("text/html")
+        text = download.content.decode()
         assert all(p in text for p in parts), (subject_type, parts)
 
 

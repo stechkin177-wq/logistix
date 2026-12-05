@@ -8,15 +8,38 @@ KINDS = ["contract", "order_request", "carrier_order", "act", "invoice_print", "
 NUMBERED_KINDS = ["contract", "carrier_order", "act", "cmr", "letter"]
 
 KIND_CHOICES = [(k, k) for k in KINDS]
+LANGUAGES = ["ru", "kk"]
+PAGE_SIZES = ["A4", "A5", "Letter"]
+PAGE_SIZE_CHOICES = [(s, s) for s in PAGE_SIZES]
+FORMAT_DOCX = "docx"
+FORMAT_HTML = "html"
+FORMAT_CHOICES = [(FORMAT_DOCX, "DOCX (устаревший)"), (FORMAT_HTML, "HTML")]
 
 
 class DocumentTemplate(TenantModel):
-    """Шаблон документа компании: вид + язык; активный шаблон один на пару."""
+    """HTML-шаблон документа компании: вид + язык; активный («по умолчанию») один на пару.
+
+    Текущее содержимое (тело, колонтитулы, CSS, параметры листа) хранится в самом шаблоне,
+    каждое изменение содержимого - ещё и неизменяемым снимком в DocumentTemplateVersion.
+    """
 
     kind = models.CharField(max_length=32, choices=KIND_CHOICES)
     name = models.CharField(max_length=200)
     language = models.CharField(max_length=8, default="ru")
     is_active = models.BooleanField(default=True)
+    body_html = models.TextField(blank=True, default="")
+    header_html = models.TextField(blank=True, default="")
+    footer_html = models.TextField(blank=True, default="")
+    css = models.TextField(blank=True, default="")
+    page_size = models.CharField(max_length=8, choices=PAGE_SIZE_CHOICES, default="A4")
+    landscape = models.BooleanField(default=False)
+    margin_top_mm = models.FloatField(default=20)
+    margin_right_mm = models.FloatField(default=15)
+    margin_bottom_mm = models.FloatField(default=20)
+    margin_left_mm = models.FloatField(default=20)
+    updated_at = models.DateTimeField(auto_now=True)
+    # скрыт (удалён пользователем, но по нему выдавались документы - физически не удаляется)
+    hidden_at = models.DateTimeField(null=True, blank=True)
     current_version = models.ForeignKey(
         "documents.DocumentTemplateVersion",
         null=True,
@@ -41,15 +64,22 @@ class DocumentTemplate(TenantModel):
 
 
 class DocumentTemplateVersion(TenantModel):
-    """Неизменяемая версия файла шаблона (docx)."""
+    """Неизменяемая версия шаблона: HTML-снимок (snapshot) или устаревший файл docx (content).
+
+    Новые версии - только HTML-снимки; docx-версии остаются для уже выданных документов.
+    """
 
     template = models.ForeignKey(
         DocumentTemplate, on_delete=models.CASCADE, related_name="versions"
     )
     number = models.PositiveIntegerField()
-    content = models.BinaryField()
+    format = models.CharField(max_length=8, choices=FORMAT_CHOICES, default=FORMAT_DOCX)
+    content = models.BinaryField(null=True, blank=True)
+    # body_html, header_html, footer_html, css, page{...}, seals[{id, ..., sha256}]
+    snapshot = models.JSONField(default=dict, blank=True)
     sha256 = models.CharField(max_length=64)
     is_starter = models.BooleanField(default=False)
+    summary = models.CharField(max_length=200, blank=True, default="")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -62,13 +92,46 @@ class DocumentTemplateVersion(TenantModel):
                 fields=["template", "number"], name="doctemplateversion_number_uniq"
             ),
             models.CheckConstraint(
-                condition=~Q(content=b""),
-                name="doctemplateversion_content_not_empty",
+                condition=(
+                    Q(format=FORMAT_DOCX, content__isnull=False) & ~Q(content=b"")
+                    | Q(format=FORMAT_HTML) & ~Q(snapshot={})
+                ),
+                name="doctemplateversion_content_or_snapshot",
             ),
         ]
 
     def __str__(self):
         return f"{self.template_id} v{self.number}"
+
+    @property
+    def is_html(self) -> bool:
+        return self.format == FORMAT_HTML
+
+
+class TemplateSeal(TenantModel):
+    """Печать/подпись шаблона: картинка (PNG/JPEG/WebP) и положение на листе в мм.
+
+    Версии шаблона ссылаются на печать по id, поэтому печать, упомянутая в версии,
+    удаляется мягко (deleted=True) - старые версии и выданные документы рендерятся как прежде.
+    """
+
+    template = models.ForeignKey(DocumentTemplate, on_delete=models.CASCADE, related_name="seals")
+    name = models.CharField(max_length=100)
+    image = models.BinaryField()
+    content_type = models.CharField(max_length=32)
+    sha256 = models.CharField(max_length=64)
+    x_mm = models.FloatField(default=0)
+    y_mm = models.FloatField(default=0)
+    width_mm = models.FloatField(default=40)
+    enabled_default = models.BooleanField(default=True)
+    deleted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["template", "id"]
+
+    def __str__(self):
+        return f"{self.template_id}: {self.name}"
 
 
 class IssuedDocument(TenantModel):
@@ -98,6 +161,8 @@ class IssuedDocument(TenantModel):
     subject_type = models.CharField(max_length=64, null=True, blank=True)
     subject_id = models.BigIntegerField(null=True, blank=True)
     snapshot = models.JSONField(default=dict)
+    # какие печати шаблона включены в этом документе (id TemplateSeal из снимка версии)
+    seal_ids = models.JSONField(default=list, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

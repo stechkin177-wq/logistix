@@ -142,8 +142,8 @@ def send_message(message: MailMessage, *, account: MailAccount | None = None) ->
     for att in message.attachments.select_related("document__template_version"):
         if att.document is None:
             continue
-        content, content_type, name = document_services.render_issued(att.document, "docx")
-        email.attach(att.filename or name, content, content_type)
+        content, content_type, name = document_services.render_attachment(att.document)
+        email.attach(_attachment_name(att.filename, name), content, content_type)
     message.attempts += 1
     try:
         email.send(fail_silently=False)
@@ -158,10 +158,21 @@ def send_message(message: MailMessage, *, account: MailAccount | None = None) ->
     return message
 
 
+def _attachment_name(stored: str, rendered: str) -> str:
+    """Имя вложения: сохранённое имя с расширением фактически собранного файла
+    (HTML-документ уходит PDF или HTML, устаревший - DOCX)."""
+    if not stored:
+        return rendered
+    ext = rendered.rsplit(".", 1)[-1] if "." in rendered else ""
+    stem = stored.rsplit(".", 1)[0] if "." in stored else stored
+    return f"{stem}.{ext}" if ext else stored
+
+
 def attach_documents(message: MailMessage, documents) -> None:
     if len(documents) > MAX_ATTACHMENTS:
         raise ValidationError({"attachments": f"Не больше {MAX_ATTACHMENTS} вложений"})
     for doc in documents:
+        ext = document_services.attachment_extension(doc)
         MailAttachment.objects.create(
-            message=message, document=doc, filename=f"{doc.number or doc.kind}.docx"
+            message=message, document=doc, filename=f"{doc.number or doc.kind}.{ext}"
         )

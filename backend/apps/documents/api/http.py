@@ -18,6 +18,11 @@ def file_response(content: bytes, content_type: str, filename: str) -> HttpRespo
     )
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    if content_type.startswith("text/html"):
+        # страница документа: никаких скриптов и внешних ресурсов, только свои стили и data:
+        response["Content-Security-Policy"] = (
+            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
+        )
     return response
 
 
@@ -40,3 +45,7 @@ class TemplateUploadThrottle(CompanyThrottle):
 
 class PdfDownloadThrottle(CompanyThrottle):
     scope = "document_pdf"
+
+
+class PreviewThrottle(CompanyThrottle):
+    scope = "document_preview"

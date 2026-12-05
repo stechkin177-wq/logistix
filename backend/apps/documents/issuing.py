@@ -15,13 +15,20 @@ from .context import _date
 from .errors import DocumentError
 from .models import NUMBERED_KINDS, IssuedDocument
 from .providers import find_provider
-from .services import FALLBACK_LANGUAGE, _company, _pick_template, _today
+from .services import FALLBACK_LANGUAGE, _company, _pick_template, _today, resolve_seal_ids
 from .words import date_long
 
 
 @transaction.atomic
 def issue_for_subject(
-    kind: str, subject_type: str, subject_id: int, *, user, language: str | None = None
+    kind: str,
+    subject_type: str,
+    subject_id: int,
+    *,
+    user,
+    language: str | None = None,
+    template_id: int | None = None,
+    seal_ids: list[int] | None = None,
 ) -> IssuedDocument:
     """Выдать документ по субъекту поставщика: шаблон, номер, снимок и запись журнала."""
     provider = find_provider(kind, subject_type)
@@ -29,7 +36,8 @@ def issue_for_subject(
         raise DocumentError("kind_invalid", "Неизвестный вид документа или субъект.")
     access.require_module(provider.module_code)
     company = _company()
-    template = _pick_template(kind, language or company.language or FALLBACK_LANGUAGE)
+    template = _pick_template(kind, language or company.language or FALLBACK_LANGUAGE, template_id)
+    seals = resolve_seal_ids(template, seal_ids)
     subject = provider.load_subject(subject_type, subject_id)
     if subject is None:
         raise DocumentError("source_not_ready", "Субъект документа не найден или удалён.")
@@ -54,6 +62,7 @@ def issue_for_subject(
         subject_type=subject_type,
         subject_id=subject_id,
         snapshot=snapshot,
+        seal_ids=seals,
         created_by=user if getattr(user, "pk", None) else None,
     )
     audit.log(

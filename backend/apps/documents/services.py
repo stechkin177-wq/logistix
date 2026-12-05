@@ -19,21 +19,22 @@ from apps.core.tenancy import get_current_company_id
 from apps.finance.models import Invoice
 from apps.forwarding.models import Client, Order, Trip
 
-from . import access, engine, pdf
+from . import access, editing, engine, gotenberg, htmlrender, pdf
 from .builtin import module_of_kind, subject_of
 from .context import build_context
 from .errors import DocumentError
 from .models import (
+    FORMAT_DOCX,
     KINDS,
     NUMBERED_KINDS,
     DocumentTemplate,
     DocumentTemplateVersion,
     IssuedDocument,
 )
-from .starter import starter_bytes
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PDF_TYPE = "application/pdf"
+HTML_TYPE = "text/html; charset=utf-8"
 FALLBACK_LANGUAGE = "ru"
 LETTER_LIMITS = {"recipient": 255, "subject": 255, "body": 20000}
 LETTER_LABELS = {"recipient": "адресат", "subject": "тема", "body": "текст"}
@@ -86,7 +87,7 @@ def _not_ready(detail: str) -> DocumentError:
 # --- версии шаблонов --------------------------------------------------------------------------
 
 
-def _new_version(
+def _new_docx_version(
     template: DocumentTemplate, data: bytes, user, *, is_starter: bool
 ) -> DocumentTemplateVersion:
     locked = DocumentTemplate.objects.select_for_update().get(pk=template.pk)
@@ -94,9 +95,11 @@ def _new_version(
     version = DocumentTemplateVersion.objects.create(
         template=locked,
         number=last + 1,
+        format=FORMAT_DOCX,
         content=data,
         sha256=hashlib.sha256(data).hexdigest(),
         is_starter=is_starter,
+        summary="Загружен файл DOCX (устаревший формат)",
         uploaded_by=user if getattr(user, "pk", None) else None,
     )
     locked.current_version = version
@@ -114,16 +117,17 @@ def _new_version(
 
 @transaction.atomic
 def upload_version(template: DocumentTemplate, data: bytes, user) -> DocumentTemplateVersion:
-    """Проверить и сохранить новую версию шаблона, сделать её текущей."""
+    """Устаревшая docx-версия шаблона (только внутренний вызов, API загрузки docx убран).
+
+    Оставлено для данных, перенесённых из прежней системы, и проверок рендера legacy-версий.
+    """
     engine.validate_upload(data, template.kind)
-    return _new_version(template, data, user, is_starter=False)
+    return _new_docx_version(template, data, user, is_starter=False)
 
 
-@transaction.atomic
 def reset_to_starter(template: DocumentTemplate, user) -> DocumentTemplateVersion:
-    """Вернуть стартовый файл как новую версию (история сохраняется)."""
-    data = starter_bytes(template.kind, template.language)
-    return _new_version(template, data, user, is_starter=True)
+    """Вернуть стартовый HTML вида как новую версию (история сохраняется)."""
+    return editing.reset_to_starter(template, user)
 
 
 # --- выдача -----------------------------------------------------------------------------------
@@ -141,14 +145,40 @@ def _today(company: Company) -> date:
     return timezone.now().astimezone(tz).date()
 
 
-def _pick_template(kind: str, language: str) -> DocumentTemplate:
-    base = DocumentTemplate.objects.filter(kind=kind, is_active=True, current_version__isnull=False)
+def _pick_template(kind: str, language: str, template_id=None) -> DocumentTemplate:
+    """Шаблон выдачи: явно выбранный (того же вида) или активный для языка (запасной - ru)."""
+    visible = DocumentTemplate.objects.filter(
+        kind=kind, hidden_at__isnull=True, current_version__isnull=False
+    )
+    if template_id is not None:
+        template = visible.filter(pk=template_id).first()
+        if template is None:
+            raise DocumentError(
+                "template_invalid", "Выбранный шаблон не найден или другого вида документа."
+            )
+        return template
+    base = visible.filter(is_active=True)
     template = base.filter(language=language).first()
     if template is None and language != FALLBACK_LANGUAGE:
         template = base.filter(language=FALLBACK_LANGUAGE).first()
     if template is None:
         raise DocumentError("template_missing", "Нет активного шаблона для этого вида документа.")
     return template
+
+
+def resolve_seal_ids(template: DocumentTemplate, seal_ids=None) -> list[int]:
+    """Печати выдаваемого документа: заданные (из снимка текущей версии) или по умолчанию."""
+    version = template.current_version
+    if version is None or not version.is_html:
+        return []
+    metas = version.snapshot.get("seals") or []
+    known = [m["id"] for m in metas]
+    if seal_ids is None:
+        return [m["id"] for m in metas if m.get("enabled_default")]
+    wanted = set(seal_ids)
+    if wanted - set(known):
+        raise DocumentError("seal_invalid", "Печать не найдена в выбранном шаблоне.")
+    return [i for i in known if i in wanted]
 
 
 def _clean_letter(letter: dict | None) -> dict:
@@ -195,13 +225,16 @@ def issue_document(
     invoice=None,
     letter: dict | None = None,
     language: str | None = None,
+    template_id: int | None = None,
+    seal_ids: list[int] | None = None,
 ) -> IssuedDocument:
     """Выдать документ: шаблон, номер, снимок данных и запись журнала в одной транзакции."""
     if kind not in KINDS:
         raise ValueError(f"Неизвестный вид документа: {kind}")
     access.require_module(module_of_kind(kind))  # вид доступен, если включён модуль его поставщика
     company = _company()
-    template = _pick_template(kind, language or company.language or FALLBACK_LANGUAGE)
+    template = _pick_template(kind, language or company.language or FALLBACK_LANGUAGE, template_id)
+    seals = resolve_seal_ids(template, seal_ids)
     cleaned = _clean_letter(letter) if kind == "letter" else None
 
     given = {"client": client, "order": order, "trip": trip, "invoice": invoice}
@@ -253,6 +286,7 @@ def issue_document(
         trip=links["trip"],
         invoice=links["invoice"],
         snapshot=snapshot,
+        seal_ids=seals,
         created_by=user if getattr(user, "pk", None) else None,
     )
     audit.log(
@@ -274,12 +308,54 @@ def safe_filename(kind: str, number: str, ext: str) -> str:
     return f"{base[:120]}.{ext}"
 
 
+def issued_format(doc: IssuedDocument) -> str:
+    return "html" if doc.template_version.is_html else "docx"
+
+
+def issued_page_html(doc: IssuedDocument) -> tuple[str, dict]:
+    """Готовая HTML-страница выданного документа и параметры листа (только HTML-версии)."""
+    snapshot = doc.template_version.snapshot or {}
+    seals = editing.seal_images(snapshot.get("seals") or [], doc.seal_ids or [])
+    html = htmlrender.build_page(snapshot, doc.snapshot, language=doc.language, seals=seals)
+    return html, htmlrender.normalize_page(snapshot.get("page"))
+
+
 def render_issued(doc: IssuedDocument, fmt: str) -> tuple[bytes, str, str]:
-    """Собрать файл выданного документа из снимка и версии шаблона: (байты, тип, имя)."""
+    """Собрать файл выданного документа из снимка и версии шаблона: (байты, тип, имя).
+
+    HTML-версии: html | pdf (Gotenberg). Устаревшие docx-версии: docx | pdf (LibreOffice).
+    """
+    if doc.template_version.is_html:
+        if fmt not in ("html", "pdf"):
+            raise DocumentError("format_invalid", "Для этого документа допустимо: html или pdf.")
+        html, page = issued_page_html(doc)
+        if fmt == "pdf":
+            content = gotenberg.html_to_pdf(html, page)
+            return content, PDF_TYPE, safe_filename(doc.kind, doc.number, "pdf")
+        return html.encode("utf-8"), HTML_TYPE, safe_filename(doc.kind, doc.number, "html")
     if fmt not in ("docx", "pdf"):
-        raise ValueError(f"Неизвестный формат: {fmt}")
+        raise DocumentError("format_invalid", "Для этого документа допустимо: docx или pdf.")
     content = engine.render_docx(bytes(doc.template_version.content), doc.snapshot)
     if fmt == "pdf":
         content = pdf.convert_to_pdf(content)
         return content, PDF_TYPE, safe_filename(doc.kind, doc.number, "pdf")
     return content, DOCX_TYPE, safe_filename(doc.kind, doc.number, "docx")
+
+
+def render_attachment(doc: IssuedDocument) -> tuple[bytes, str, str]:
+    """Файл для вложения в письмо: docx (устаревшие версии), PDF (если есть Gotenberg) или HTML."""
+    if not doc.template_version.is_html:
+        return render_issued(doc, "docx")
+    if gotenberg.available():
+        try:
+            return render_issued(doc, "pdf")
+        except DocumentError:
+            pass  # сбой Gotenberg не должен мешать письму - уходит HTML
+    return render_issued(doc, "html")
+
+
+def attachment_extension(doc: IssuedDocument) -> str:
+    """Расширение файла, которым документ уйдёт во вложении письма."""
+    if not doc.template_version.is_html:
+        return "docx"
+    return "pdf" if gotenberg.available() else "html"

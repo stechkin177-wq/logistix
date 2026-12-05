@@ -2,8 +2,6 @@
 """A7: универсальный субъект документа и реестр поставщиков (независимость documents)."""
 
 import importlib
-import io
-import zipfile
 from types import SimpleNamespace
 
 import pytest
@@ -75,11 +73,6 @@ def plan_with_drivers(db):
     Plan.objects.filter(code="start").update(
         modules=["logistics", "forwarding", "fleet", "finance", "documents", "drivers"]
     )
-
-
-def docx_text(response):
-    with zipfile.ZipFile(io.BytesIO(response.content)) as z:
-        return z.read("word/document.xml").decode()
 
 
 # --- реестр -----------------------------------------------------------------------------------
@@ -262,10 +255,10 @@ def test_driver_document_without_forwarding_end_to_end(
         snap = IssuedDocument.objects.get(pk=body["id"]).snapshot
     assert snap["letter"]["recipient"] == "Иванов Иван Иванович"
     assert snap["doc"]["number"] == body["number"] and snap["company"]["name"]
-    # скачивание DOCX
-    file = admin_client.get(f"{I}{body['id']}/download/", {"format": "docx"})
-    assert file.status_code == 200 and "wordprocessingml" in file["Content-Type"]
-    assert "Иванов Иван Иванович" in docx_text(file)
+    # скачивание: HTML-страница документа (шаблон HTML)
+    file = admin_client.get(f"{I}{body['id']}/download/", {"format": "html"})
+    assert file.status_code == 200 and file["Content-Type"].startswith("text/html")
+    assert "Иванов Иван Иванович" in file.content.decode()
 
 
 def test_forwarding_kinds_unavailable_until_forwarding_enabled(
@@ -320,8 +313,8 @@ def test_documents_disabled_closes_api_but_keeps_data(
     with tenant_context(company.id):
         assert IssuedDocument.objects.filter(pk=created["id"]).exists()  # данные остаются
     configure(company, ["documents", "drivers"])  # повторное включение возвращает доступ
-    again = admin_client.get(f"{I}{created['id']}/download/", {"format": "docx"})
-    assert again.status_code == 200 and "Иванов" in docx_text(again)
+    again = admin_client.get(f"{I}{created['id']}/download/")
+    assert again.status_code == 200 and "Иванов" in again.content.decode()
 
 
 def test_subject_request_validation(company, admin_client, drivers_provider, plan_with_drivers):

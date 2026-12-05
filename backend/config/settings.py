@@ -158,6 +158,8 @@ REST_FRAMEWORK = {
         # документы: на компанию (загрузка шаблонов и тяжёлая конвертация в PDF)
         "document_upload": env("DOCUMENT_UPLOAD_THROTTLE_RATE", "30/hour"),
         "document_pdf": env("DOCUMENT_PDF_THROTTLE_RATE", "30/min"),
+        # предпросмотр шаблона в редакторе (автообновление с паузой ~1 с)
+        "document_preview": env("DOCUMENT_PREVIEW_THROTTLE_RATE", "120/min"),
         # вход: по нормализованному логину, а не по IP (за внешним прокси IP общий)
         "login": env("THROTTLE_LOGIN", "10/minute"),
         "totp": env("THROTTLE_TOTP", "5/minute"),
@@ -290,3 +292,9 @@ TESSERACT_CMD = env("TESSERACT_CMD", "")
 OCR_STORAGE_URL = env("OCR_STORAGE_URL", "")
 OCR_STORAGE_KEY = env("OCR_STORAGE_KEY", "")
 OCR_STORAGE_BUCKET = env("OCR_STORAGE_BUCKET", "")
+
+# Документы (apps.documents): серверный PDF из HTML-шаблонов через внешний Gotenberg
+# (POST {GOTENBERG_URL}/forms/chromium/convert/html). Пусто - PDF печатает браузер.
+GOTENBERG_URL = env("GOTENBERG_URL", "")
+GOTENBERG_USERNAME = env("GOTENBERG_USERNAME", "")
+GOTENBERG_PASSWORD = env("GOTENBERG_PASSWORD", "")

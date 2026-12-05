@@ -1,3 +1,5 @@
+"""Прежние стартовые docx (устаревшие, для миграции 0002 и рендера legacy) и посев набора."""
+
 import importlib
 import io
 
@@ -57,7 +59,7 @@ def test_starter_contains_disclaimer(kind):
     assert doc.paragraphs[0].text == DISCLAIMER
 
 
-def check_complete(company):
+def check_complete(company, fmt="html"):
     with tenant_context(company.id):
         templates = list(DocumentTemplate.objects.filter(language="ru"))
         assert {t.kind for t in templates} == set(KINDS)
@@ -65,6 +67,9 @@ def check_complete(company):
         for t in templates:
             versions = list(DocumentTemplateVersion.objects.filter(template=t))
             assert len(versions) == 1 and versions[0].is_starter
+            assert versions[0].format == fmt
+            if fmt == "html":
+                assert t.body_html == versions[0].snapshot["body_html"] and "{{" in t.body_html
             assert t.is_active and t.current_version_id == versions[0].id
             assert t.name == STARTER_NAMES[t.kind]
 
@@ -82,12 +87,13 @@ def test_new_company_gets_starter_set(django_user_model):
 
 
 def test_backfill_seeds_existing_company_once(company):
+    """Историческая миграция 0002 по-прежнему создаёт docx-набор (до перехода на HTML)."""
     mod = importlib.import_module("apps.documents.migrations.0002_seed_starter_templates")
     with tenant_context(company.id):
         DocumentTemplate.objects.all().delete()
     mod.run_backfill(django_apps)
     mod.run_backfill(django_apps)
-    check_complete(company)
+    check_complete(company, fmt="docx")
 
 
 def test_act_and_order_request_loops_render_all_rows():

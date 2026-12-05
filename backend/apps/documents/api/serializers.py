@@ -4,35 +4,62 @@ from apps.finance.models import Invoice
 from apps.forwarding.models import Client, Trip
 from apps.forwarding.orders.models import Order
 
-from ..models import KINDS
+from ..models import KINDS, LANGUAGES, PAGE_SIZES
+from ..snapshots import page_of
 
 
 def _user(user):
     return {"id": user.pk, "full_name": user.full_name} if user else None
 
 
-def version_data(version):
+def version_data(version, current_id=None):
     return {
         "id": version.pk,
         "number": version.number,
-        "sha256": version.sha256,
-        "is_starter": version.is_starter,
-        "uploaded_by": _user(version.uploaded_by),
         "created_at": version.created_at,
+        "created_by": _user(version.uploaded_by),
+        "is_starter": version.is_starter,
+        "is_current": version.pk == current_id,
+        "summary": version.summary,
+        "format": version.format,
     }
 
 
-def template_data(template):
-    version = template.current_version
+def seal_data(seal):
     return {
+        "id": seal.pk,
+        "name": seal.name,
+        "x_mm": seal.x_mm,
+        "y_mm": seal.y_mm,
+        "width_mm": seal.width_mm,
+        "enabled_default": seal.enabled_default,
+        "content_type": seal.content_type,
+    }
+
+
+def template_data(template, *, full=False, seals=None):
+    """Объект шаблона: в списке - без больших полей, в карточке - всё содержимое."""
+    data = {
         "id": template.pk,
         "kind": template.kind,
         "name": template.name,
         "language": template.language,
         "is_active": template.is_active,
-        "current_version": version_data(version) if version else None,
         "versions_count": template.versions_count,
+        "updated_at": template.updated_at,
     }
+    if full:
+        data.update(
+            {
+                "body_html": template.body_html or "",
+                "header_html": template.header_html or "",
+                "footer_html": template.footer_html or "",
+                "css": template.css or "",
+                "page": page_of(template),
+                "seals": [seal_data(s) for s in seals or []],
+            }
+        )
+    return data
 
 
 def _ref(obj, field):
@@ -58,20 +85,88 @@ def issued_data(doc):
             "number": version.number,
             "template": version.template_id,
         },
+        "template_name": version.template.name,
+        "format": version.format,
+        "seal_ids": list(doc.seal_ids or []),
         "created_by": _user(doc.created_by),
         "created_at": doc.created_at,
     }
 
 
-class TemplatePatchSerializer(serializers.Serializer):
+def _html_field():
+    return serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, trim_whitespace=False
+    )
+
+
+class PageSerializer(serializers.Serializer):
+    size = serializers.ChoiceField(choices=PAGE_SIZES, required=False)
+    landscape = serializers.BooleanField(required=False)
+    margin_top_mm = serializers.FloatField(min_value=0, max_value=100, required=False)
+    margin_right_mm = serializers.FloatField(min_value=0, max_value=100, required=False)
+    margin_bottom_mm = serializers.FloatField(min_value=0, max_value=100, required=False)
+    margin_left_mm = serializers.FloatField(min_value=0, max_value=100, required=False)
+
+
+def _clean_name(value):
+    value = value.strip()
+    if not value:
+        raise serializers.ValidationError("Название не может быть пустым")
+    return value
+
+
+class TemplateContentSerializer(serializers.Serializer):
+    """Поля содержимого шаблона (общие для правки, предпросмотра и PDF)."""
+
+    body_html = _html_field()
+    header_html = _html_field()
+    footer_html = _html_field()
+    css = _html_field()
+    page = PageSerializer(required=False, allow_null=True)
+
+
+class TemplatePatchSerializer(TemplateContentSerializer):
     name = serializers.CharField(max_length=200, required=False)
+    kind = serializers.ChoiceField(choices=KINDS, required=False)
+    language = serializers.ChoiceField(choices=LANGUAGES, required=False)
     is_active = serializers.BooleanField(required=False)
 
     def validate_name(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("Название не может быть пустым")
-        return value
+        return _clean_name(value)
+
+
+class TemplateCreateSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=KINDS)
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    language = serializers.ChoiceField(choices=LANGUAGES, required=False, default="ru")
+
+
+class PreviewSerializer(TemplateContentSerializer):
+    kind = serializers.ChoiceField(choices=KINDS, required=False)
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    language = serializers.ChoiceField(choices=LANGUAGES, required=False)
+    seals = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, allow_null=True,
+        max_length=50,
+    )  # fmt: skip
+
+
+class ChecklistSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=KINDS)
+    body_html = _html_field()
+    header_html = _html_field()
+    footer_html = _html_field()
+
+
+class SealSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100, required=False)
+    x_mm = serializers.FloatField(min_value=0, max_value=500, required=False)
+    y_mm = serializers.FloatField(min_value=0, max_value=500, required=False)
+    width_mm = serializers.FloatField(min_value=1, max_value=300, required=False)
+    enabled_default = serializers.BooleanField(required=False)
+
+    def validate_name(self, value):
+        return _clean_name(value)
 
 
 class TenantRefField(serializers.PrimaryKeyRelatedField):
@@ -96,6 +191,12 @@ class IssueSerializer(serializers.Serializer):
     # универсальный субъект (поставщики модулей): взамен client/order/trip/invoice
     subject_type = serializers.CharField(max_length=64, required=False, allow_null=True)
     subject_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    # выбор шаблона вместо активного и включённые печати (по умолчанию - enabled_default)
+    template = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    seals = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, allow_null=True,
+        max_length=50,
+    )  # fmt: skip
 
     def validate(self, attrs):
         from ..services import SOURCES

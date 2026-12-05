@@ -297,3 +297,77 @@ def context_keys(ctx: dict) -> set[str]:
 
     walk(ctx, "")
     return keys
+
+
+# --- каталог значений для меню редактора HTML-шаблонов ----------------------------------------
+
+GROUP_ORDER = ("doc", "company", "client", "carrier", "order", "trip", "invoice", "letter")
+GROUP_LABELS = {
+    "doc": "Документ",
+    "company": "Наша компания",
+    "client": "Клиент",
+    "carrier": "Перевозчик",
+    "order": "Заказ",
+    "trip": "Рейс",
+    "invoice": "Счёт",
+    "letter": "Письмо",
+}
+TABLE_LABELS = {
+    "order.consignments": "Грузы заказа",
+    "order.consignments[].stops": "Маршрут груза",
+    "order.stops": "Точки маршрута заказа",
+    "trip.orders": "Заказы в рейсе",
+    "trip.consignments": "Грузы рейса",
+    "trip.consignments[].stops": "Маршрут груза",
+    "trip.stops": "Точки маршрута рейса",
+    "trip.legs": "Участки рейса",
+    "invoice.items": "Позиции счёта",
+}
+ROW_FIELDS = (
+    {"name": "@n", "label": "Номер строки (с 1)", "example": "1"},
+    {"name": "@index", "label": "Номер строки (с 0)", "example": "0"},
+)
+
+
+def _example(make, language: str) -> str:
+    value = make(language, 0)
+    return "" if value is None else str(value)
+
+
+def placeholder_tree(kind: str, language: str = "ru") -> dict:
+    """Меню «Значение»: {groups:[{key,label,items}], tables:[{name,label,fields,parent?}]}.
+
+    Обычные метки группируются по первому сегменту имени; метки элементов списков
+    (``a.list[].x``) собираются в таблицы со списком полей элемента. Вложенный список
+    (``a.list[].sub[].x``) - отдельная таблица с ``name`` = имя внутри элемента и ``parent``.
+    """
+    language = language if language in ("ru", "kk") else "ru"
+    groups: dict[str, list[dict]] = {}
+    tables: dict[str, dict] = {}
+    for name, desc, make in _entries(kind):
+        if "[]" not in name:
+            group = name.split(".", 1)[0]
+            groups.setdefault(group, []).append(
+                {"name": name, "label": desc, "example": _example(make, language)}
+            )
+            continue
+        list_path, field = name.rsplit("[].", 1)
+        if list_path not in tables:
+            if "[]." in list_path:
+                parent, inner = list_path.rsplit("[].", 1)
+                table = {"name": inner, "parent": parent.replace("[]", "")}
+            else:
+                table = {"name": list_path}
+            table["label"] = TABLE_LABELS.get(list_path, list_path)
+            table["fields"] = [dict(f) for f in ROW_FIELDS]
+            tables[list_path] = table
+        tables[list_path]["fields"].append(
+            {"name": field, "label": desc, "example": _example(make, language)}
+        )
+    ordered = [g for g in GROUP_ORDER if g in groups] + sorted(set(groups) - set(GROUP_ORDER))
+    return {
+        "groups": [
+            {"key": g, "label": GROUP_LABELS.get(g, g), "items": groups[g]} for g in ordered
+        ],
+        "tables": list(tables.values()),
+    }
