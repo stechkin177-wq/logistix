@@ -5,11 +5,12 @@ import { ApiError, errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { EntityHistory } from '../../../shared/entity/EntityHistory'
+import { SubjectComments, useCommentsCount } from '../../../shared/entity/SubjectComments'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, Package, Paperclip, Route, Trash2, Wallet } from '../../../shared/ui/icons'
+import { Boxes, FileText, History, MessageSquare, Package, Paperclip, Route, Trash2, Wallet } from '../../../shared/ui/icons'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { ComposeMailButton } from '../../mail/ComposeMailButton'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -28,7 +29,7 @@ import { StatusControl } from '../components/StatusControl'
 import { TripsTab } from '../components/TripsTab'
 import { useDeleteOrder, useOrder, useTripsOfOrder } from '../hooks'
 
-const TABS = ['overview', 'cargo', 'finance', 'trips', 'documents', 'history'] as const
+const TABS = ['overview', 'cargo', 'finance', 'trips', 'documents', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'overview') }
 
 export function OrderDetailPage() {
@@ -45,6 +46,7 @@ export function OrderDetailPage() {
   // те же рейсы использует вкладка «Рейсы» (общий ключ запроса): сводка не добавляет лишнего запроса
   const tripsQuery = useTripsOfOrder({ id: id ?? 0, number: query.data?.number ?? '' }, hasPermission('trips.view') && query.data !== undefined)
   const trips = tripsQuery.data ?? []
+  const commentsCount = useCommentsCount('order', id ?? 0, query.data !== undefined)
 
   if (id === null || (query.isError && query.error instanceof ApiError && query.error.status === 404)) {
     return (
@@ -73,6 +75,7 @@ export function OrderDetailPage() {
     ...(canTrips ? [{ key: 'trips', label: t('orders.tabTrips'), icon: Route, count: trips.length }] : []),
     ...(canFinance ? [{ key: 'finance', label: t('orders.tabFinance'), icon: Wallet }] : []),
     ...(canDocs ? [{ key: 'documents', label: t('orders.tabDocuments'), icon: Paperclip }] : []),
+    { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('orders.tabHistory'), icon: History, count: (order.history ?? []).length },
   ]
   const active = tabs.some((x) => x.key === state.tab) ? state.tab : 'overview'
@@ -113,6 +116,7 @@ export function OrderDetailPage() {
         {active === 'finance' ? <FinanceTab order={order} /> : null}
         {active === 'trips' ? <TripsTab order={order} /> : null}
         {active === 'documents' ? <EntityDocuments source={{ order: order.id }} actions={<IssueDocumentButton kind="order_request" source={{ order: order.id }} label={t('documents.kind.order_request')} />} /> : null}
+        {active === 'comments' ? <SubjectComments kind="order" id={order.id} /> : null}
         {active === 'history' ? (
           <div className="space-y-4">
             <HistoryTab order={order} />

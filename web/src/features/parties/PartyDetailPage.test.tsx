@@ -13,6 +13,24 @@ const CLIENT = {
 const CARRIER = { ...CLIENT, id: 3, name: 'ИП Быстров', rating: '4.5', credit_limit: undefined, orders_count: undefined }
 const empty = { count: 0, next: null, previous: null, results: [] }
 
+describe('Карточка клиента: адреса', () => {
+  it('вкладка «Адреса»: список адресов клиента и добавление POST-ом', async () => {
+    const m = loggedIn([
+      ['GET', '/api/clients/7/', { body: CLIENT }],
+      ['GET', /^\/api\/addresses\/\?client=7/, { body: [{ id: 1, kind: 'load', place: 'Склад 5', country: null, country_name: null, city: 'Алматы', street: 'Абая 1', postal_code: '', lat: null, lng: null, contact: '', note: '' }] }],
+      ['POST', '/api/addresses/', { status: 201, body: { id: 2 } }],
+      ['GET', /^\/api\/handbooks\/\?code=/, { body: { code: 'country', name: 'x', group: 'g', values: [] } }],
+    ])
+    renderApp('/clients/7?tab=addresses')
+    expect(await screen.findByText(/Склад 5, Алматы, Абая 1/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить адрес' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/Город/), 'Астана')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST' && c.path === '/api/addresses/')?.body).toMatchObject({ client: 7, kind: 'load', city: 'Астана' }) })
+  })
+})
+
 describe('Карточка клиента', () => {
   it('шапка, вкладки со счётчиками, последние заказы и ссылка на все заказы', async () => {
     loggedIn([

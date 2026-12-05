@@ -14,6 +14,8 @@ export interface EntityComment {
   author: string
   created_at: string
   text: string
+  /** Можно ли удалить: автор или право на удаление (решает сервер). */
+  can_delete?: boolean
 }
 
 interface Props {
@@ -25,13 +27,15 @@ interface Props {
   error?: string
   /** Отправка идёт: поле и кнопка заблокированы. */
   busy?: boolean
+  /** Удаление комментария (кнопка видна у комментариев с can_delete). */
+  onDelete?: (id: EntityComment['id']) => void
 }
 
 /**
  * Сквозной блок комментариев записи (заказ, рейс, клиент...). Только вид и ввод: откуда приходят
  * комментарии и куда уходят, решает вызывающая сторона через comments/onAdd. Ctrl+Enter отправляет.
  */
-export function EntityComments({ comments, onAdd, loading, error, busy }: Props) {
+export function EntityComments({ comments, onAdd, loading, error, busy, onDelete }: Props) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const trimmed = text.trim()
@@ -52,15 +56,22 @@ export function EntityComments({ comments, onAdd, loading, error, busy }: Props)
     <div className="space-y-3">
       {error ? <Banner kind="error">{error}</Banner> : null}
       {loading ? <Spinner label={t('common.loading')} /> : null}
-      {!loading && comments.length === 0 ? <Card><EmptyState icon={MessageSquare} title={t('entity.commentsEmpty')} /></Card> : null}
+      {!loading && comments.length === 0 ? <Card><EmptyState icon={MessageSquare} title={t('entity.commentsEmpty')} hint={t('entity.commentsEmptyHint')} /></Card> : null}
       {comments.length > 0 ? (
         <Card>
           <ul aria-label={t('entity.comments')} className="divide-y divide-line">
             {comments.map((c) => (
               <li key={c.id} className="px-4 py-3">
-                <p className="text-xs text-muted">
-                  <span className="font-medium text-ink">{c.author}</span> · <DateTime value={c.created_at} />
-                </p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs text-muted">
+                    <span className="font-medium text-ink">{c.author}</span> · <DateTime value={c.created_at} />
+                  </p>
+                  {onDelete && c.can_delete ? (
+                    <Button variant="dangerGhost" aria-label={t('entity.commentDelete', { author: c.author })} onClick={() => { onDelete(c.id) }}>
+                      {t('common.delete')}
+                    </Button>
+                  ) : null}
+                </div>
                 <p className="mt-1 whitespace-pre-wrap text-sm">{c.text}</p>
               </li>
             ))}

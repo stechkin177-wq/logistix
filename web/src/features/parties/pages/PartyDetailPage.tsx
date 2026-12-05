@@ -1,9 +1,11 @@
+import { AddressesPanel } from '../components/AddressesPanel'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
 import { EntityHistory } from '../../../shared/entity/EntityHistory'
+import { SubjectComments, useCommentsCount } from '../../../shared/entity/SubjectComments'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
@@ -12,7 +14,7 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DateTime } from '../../../shared/ui/DateTime'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Building2, FileText, History, Landmark, Package, Phone, Route, Trash2, Truck, UserRound } from '../../../shared/ui/icons'
+import { Building2, FileText, History, Landmark, MapPin, MessageSquare, Package, Phone, Route, Trash2, Truck, UserRound } from '../../../shared/ui/icons'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Money } from '../../../shared/ui/Money'
 import { SubjectLabels } from '../../labels/SubjectLabels'
@@ -33,13 +35,13 @@ import { usePartyForm } from '../components/usePartyForm'
 import { useDeleteParty, useParty } from '../hooks'
 import type { Client, Party, PartyKind } from '../types'
 
-const TABS = ['main', 'contacts', 'requisites', 'contracts', 'documents', 'work', 'history'] as const
+const TABS = ['main', 'contacts', 'addresses', 'requisites', 'contracts', 'documents', 'work', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'main') }
 const FORM_ID = 'party-card-form'
 
 const NO_FILTERS = {
   q: '', status: [] as number[], client: null as number | null, carrier: null as number | null, label: null as number | null,
-  loading_from: '', loading_to: '', created_from: '', created_to: '', completed_from: '', completed_to: '', unassigned: false,
+  loading_from: '', loading_to: '', created_from: '', created_to: '', completed_from: '', completed_to: '', unassigned: false, manager: null,
 }
 
 /** Последние заказы клиента. */
@@ -124,13 +126,16 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
   const owner = { kind: kind === 'clients' ? ('client' as const) : ('carrier' as const), id: party.id }
   const permission = `${kind}.update`
 
+  const commentsCount = useCommentsCount(owner.kind, party.id, hasPermission(`${kind}.view`))
   const tabs: TabDef[] = [
     { key: 'main', label: t('parties.tabMain'), icon: kind === 'clients' ? Building2 : Truck },
     { key: 'contacts', label: t('parties.tabContacts'), icon: Phone, count: party.contacts.length },
+    { key: 'addresses', label: t('parties.addresses.title'), icon: MapPin },
     { key: 'requisites', label: t('parties.tabRequisites'), icon: Landmark },
     { key: 'contracts', label: t('parties.tabContracts'), icon: FileText },
     ...(kind === 'clients' ? [{ key: 'documents', label: t('parties.tabDocuments'), icon: FileText }] : []),
     { key: 'work', label: t(kind === 'clients' ? 'parties.tabOrders' : 'parties.tabTrips'), icon: kind === 'clients' ? Package : Route, count: kind === 'clients' ? (party as Client).orders_count : undefined },
+    { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('parties.tabHistory'), icon: History },
   ]
   const active = tabs.some((x) => x.key === state.tab) ? state.tab : 'main'
@@ -174,6 +179,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
           </div>
         </form>
         {active === 'requisites' ? <div className="mt-3"><BankAccountsPanel owner={owner} /></div> : null}
+        {active === 'addresses' ? <AddressesPanel owner={owner} /> : null}
         {active === 'contracts' ? <ContractsPanel owner={owner} /> : null}
         {active === 'documents' ? (
           <EntityDocuments
@@ -183,6 +189,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
           />
         ) : null}
         {active === 'work' ? (kind === 'clients' ? <ClientWork party={party} /> : <CarrierWork party={party} />) : null}
+        {active === 'comments' ? <SubjectComments kind={owner.kind} id={party.id} /> : null}
         {active === 'history' ? <EntityHistory objectType={`forwarding.${kind === 'clients' ? 'client' : 'carrier'}`} objectId={party.id} /> : null}
       </div>
       <p className="flex items-center gap-1.5 text-xs text-muted">

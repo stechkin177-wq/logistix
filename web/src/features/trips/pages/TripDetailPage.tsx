@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
 import { EntityHistory } from '../../../shared/entity/EntityHistory'
+import { SubjectComments, useCommentsCount } from '../../../shared/entity/SubjectComments'
 import { useFormat } from '../../../shared/format/useFormat'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { Badge } from '../../../shared/ui/Badge'
@@ -12,7 +13,7 @@ import { Button } from '../../../shared/ui/Button'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, MapPin, Paperclip, Route, Trash2, Wallet } from '../../../shared/ui/icons'
+import { Boxes, FileText, History, MapPin, MessageSquare, Paperclip, Route, Trash2, Wallet } from '../../../shared/ui/icons'
 import { Money } from '../../../shared/ui/Money'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -32,7 +33,7 @@ import { TripStatusControl } from '../components/TripStatusControl'
 import { useDeleteTrip, useTrip } from '../hooks'
 import type { Trip } from '../types'
 
-const TABS = ['main', 'cargo', 'route', 'finance', 'documents', 'history'] as const
+const TABS = ['main', 'cargo', 'route', 'finance', 'documents', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'main') }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -85,6 +86,7 @@ function Content({ trip }: { trip: Trip }) {
   const [reassigning, setReassigning] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
+  const commentsCount = useCommentsCount('trip', trip.id)
   const canFinance = hasPermission('finance.view') && hasModule('finance')
   const canDocs = hasModule('documents') && hasPermission('documents.view')
   const tabs: TabDef[] = [
@@ -93,6 +95,7 @@ function Content({ trip }: { trip: Trip }) {
     { key: 'route', label: t('trips.tabRoute'), icon: MapPin, count: (trip.legs ?? []).length },
     ...(canFinance ? [{ key: 'finance', label: t('trips.tabFinance'), icon: Wallet }] : []),
     ...(canDocs ? [{ key: 'documents', label: t('trips.tabDocuments'), icon: Paperclip }] : []),
+    { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('trips.tabHistory'), icon: History },
   ]
   const active = tabs.some((x) => x.key === state.tab) ? state.tab : 'main'
@@ -174,6 +177,7 @@ function Content({ trip }: { trip: Trip }) {
             }
           />
         ) : null}
+        {active === 'comments' ? <SubjectComments kind="trip" id={trip.id} /> : null}
         {active === 'history' ? <EntityHistory objectType="forwarding.trip" objectId={trip.id} /> : null}
       </div>
       {reassigning ? <ReassignDrawer trip={trip} onClose={() => { setReassigning(false) }} /> : null}
