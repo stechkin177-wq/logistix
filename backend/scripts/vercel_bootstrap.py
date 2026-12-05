@@ -111,6 +111,10 @@ def main() -> int:
     if not skip_app:
         run_manage(["check_rls"], app_url)
 
+    if os.environ.get("IMPORT_TRANSPRO") == "1":
+        # разово: шаблоны документов TransPRO вместо стартовых (прежний текст остаётся в истории версий)
+        run_manage(["import_transpro_templates", "--apply"], owner_url if skip_app else app_url)
+
     login = os.environ.get("DEMO_OWNER_LOGIN")
     password = os.environ.get("DEMO_OWNER_PW")
     if os.environ.get("DEMO_SEED") == "1":
