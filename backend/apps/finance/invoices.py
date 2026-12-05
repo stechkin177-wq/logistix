@@ -4,6 +4,7 @@
 вызываются внутри контекста компании (tenant_context) и работают в транзакции.
 """
 
+import re
 import uuid
 from datetime import date, timedelta
 from decimal import Decimal
@@ -59,7 +60,24 @@ DRAFT_FIELDS = (
     *FORM_FIELDS,
 )
 # разбивка фрахта на два счёта: плечо до границы и после (доли в процентах, в сумме 100)
-SPLITS = {"30_70": (30, 70), "50_50": (50, 50), "70_30": (70, 30)}
+SPLITS = {"30_70": (30, 70), "50_50": (50, 50), "70_30": (70, 30)}  # запас, если справочника нет
+
+
+def available_splits() -> dict[str, tuple[int, int]]:
+    """Правила разбивки из справочника «Правила разбивки счёта» (код «30_70» - доли в процентах).
+
+    Без корректных активных значений (справочник не заведён) - прежний набор SPLITS."""
+    from apps.core.handbooks.models import HandbookValue
+
+    result: dict[str, tuple[int, int]] = {}
+    values = HandbookValue.objects.filter(handbook__code="invoice_split_rule", is_active=True)
+    for value in values.order_by("order", "id"):
+        match = re.fullmatch(r"(\d{1,2})_(\d{1,2})", value.code or "")
+        if match and int(match[1]) > 0 and int(match[1]) + int(match[2]) == 100:
+            result[value.code] = (int(match[1]), int(match[2]))
+    return result or dict(SPLITS)
+
+
 _MONEY = DecimalField(max_digits=18, decimal_places=2)
 
 
@@ -244,9 +262,10 @@ def _split_amounts(amount: Decimal, shares: tuple[int, int]) -> tuple[Decimal, D
 def create_split(*, split: str, suffixes=("", ""), items, **kwargs) -> list[Invoice]:
     """Разбивка фрахта на два счёта (30/70, 50/50, 70/30): каждая позиция делится по долям,
     части связаны общим split_group; обе - черновики, выставляются по отдельности."""
-    if split not in SPLITS:
+    splits = available_splits()
+    if split not in splits:
         raise FinanceError("split_invalid", "Неизвестная разбивка счёта")
-    shares = SPLITS[split]
+    shares = splits[split]
     group = uuid.uuid4().hex
     parts: list[Invoice] = []
     for n in (0, 1):

@@ -200,3 +200,11 @@ def test_isolation_between_companies(make_company):
     assert send(api_b).status_code == 409  # у компании B нет ящика
     with tenant_context(b.id):
         assert MailMessage.objects.count() == 0
+
+
+def test_account_name_and_send_only_roundtrip(admin_client):
+    body = setup_account(admin_client)
+    assert body["name"] == "" and body["send_only"] is True
+    body = setup_account(admin_client, name="Основной", send_only=False)
+    assert body["name"] == "Основной" and body["send_only"] is False
+    assert admin_client.get(ACCOUNT).json()["name"] == "Основной"

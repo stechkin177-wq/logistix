@@ -1,4 +1,4 @@
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -83,7 +83,10 @@ class TemplateViewSet(viewsets.GenericViewSet):
         return super().get_throttles()
 
     def get_queryset(self):
-        return editing.visible_templates().annotate(versions_count=Count("versions"))
+        return editing.visible_templates().annotate(
+            versions_count=Count("versions", distinct=True),
+            seals_count=Count("seals", filter=Q(seals__deleted=False), distinct=True),
+        )
 
     def respond(self, template, code=status.HTTP_200_OK):
         fresh = self.get_queryset().get(pk=template.pk)

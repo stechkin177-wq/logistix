@@ -62,16 +62,21 @@ with _shim_conn.cursor() as _shim_cur:
         _ShimCompany._meta.local_fields.remove(_ShimCompany._meta.get_field("require_odometer"))
         _ShimCompany._meta._expire_cache()
 # состояние ДО новых колонок юрлица (core.0041+): поля модели без колонки в БД временно убираются
-from apps.core.models import LegalEntity as _ShimEntity
-with _shim_conn.cursor() as _shim_cur:
-    _shim_cur.execute(
-        "select column_name from information_schema.columns where table_name = 'core_legalentity'"
-    )
-    _shim_have = {_r[0] for _r in _shim_cur.fetchall()}
-for _shim_f in list(_ShimEntity._meta.local_fields):
-    if _shim_f.column not in _shim_have:
-        _ShimEntity._meta.local_fields.remove(_shim_f)
-_ShimEntity._meta._expire_cache()
+# то же для карточки сотрудника, значений справочников и оформления (колонки появились позже)
+from apps.core.models import CompanyBranding as _ShimBranding, LegalEntity as _ShimEntity
+from apps.core.models import Membership as _ShimMember
+from apps.core.handbooks.models import HandbookValue as _ShimValue
+for _shim_model in (_ShimEntity, _ShimMember, _ShimValue, _ShimBranding):
+    with _shim_conn.cursor() as _shim_cur:
+        _shim_cur.execute(
+            "select column_name from information_schema.columns where table_name = %s",
+            [_shim_model._meta.db_table],
+        )
+        _shim_have = {_r[0] for _r in _shim_cur.fetchall()}
+    for _shim_f in list(_shim_model._meta.local_fields):
+        if _shim_f.column not in _shim_have:
+            _shim_model._meta.local_fields.remove(_shim_f)
+    _shim_model._meta._expire_cache()
 # состояние ДО подзадачи 1.4.1: нет справочника категорий и обработчика финансовых настроек
 defaults.DEFAULTS.pop("expense_category", None)
 company_created.receivers = []

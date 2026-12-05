@@ -267,14 +267,61 @@ DEFAULTS["document_status"] = {
     "name": "Статусы документов контрагента",
     "group": "Контрагенты",
     "values": [
-        {"name": "Черновик", "code": "draft"},
+        {"name": "Черновик", "code": "draft", "is_initial": True},
         {"name": "На подписании"},
         {"name": "Подписан"},
-        {"name": "Расторгнут"},
+        {"name": "Расторгнут", "is_final": True},
     ],
 }
 DEFAULTS["transport_group"] = {
     "name": "Транспортные группы",
     "group": "Грузы и маршруты",
     "values": _names("Тягач", "Полуприцеп", "Грузовик", "Прицеп", "Фургон"),
+}
+
+
+# --- блок D паритета: справочники настроек и карточки сотрудника -------------------------------
+# группы как в TransPRO: Статусы, Финансы, Грузы и маршруты, Контрагенты, Транспорт (+ Автопарк)
+DEFAULTS["work_region"].update({"name": "Регионы", "group": "Грузы и маршруты"})
+DEFAULTS["carrier_permit"].update({"name": "Разрешения", "group": "Транспорт"})
+DEFAULTS["transport_type"]["group"] = "Транспорт"
+DEFAULTS["transport_group"]["group"] = "Транспорт"
+DEFAULTS["document_status"]["name"] = "Статусы документов"
+DEFAULTS["service_subcategory"]["name"] = "Подкатегории расходов"
+DEFAULTS["service_unit"]["name"] = "Единицы услуг заказа"
+DEFAULTS["invoice_unit"] = {
+    "name": "Единицы в строке счёта",
+    "group": "Финансы",
+    "values": _names("усл.", "рейс", "тонна", "час"),
+}
+DEFAULTS["invoice_split_rule"] = {
+    "name": "Правила разбивки счёта",
+    "group": "Финансы",
+    # код - доли двух счетов в процентах («30_70»), сумма долей 100: его читает форма счёта
+    "values": _coded(("30% / 70%", "30_70"), ("50% / 50%", "50_50"), ("70% / 30%", "70_30")),
+}
+DEFAULTS["invoice_default_line"] = {
+    "name": "Строки счёта по умолчанию",
+    "group": "Финансы",
+    "values": _names("Транспортно-экспедиционные услуги"),
+}
+DEFAULTS["payment_type"] = {
+    "name": "Типы оплаты",
+    "group": "Финансы",
+    "values": _names("Банковский перевод", "Наличные", "Взаимозачёт"),
+}
+DEFAULTS["unloading_method"] = {
+    "name": "Способы выгрузки",
+    "group": "Грузы и маршруты",
+    "values": _names("Боковая", "Задняя", "Верхняя"),
+}
+DEFAULTS["contact_position"] = {
+    "name": "Должности контактных лиц",
+    "group": "Контрагенты",
+    "values": _names("Директор", "Главный бухгалтер", "Менеджер по закупкам", "Логист"),
+}
+DEFAULTS["employee_position"] = {
+    "name": "Должности сотрудников",
+    "group": "Контрагенты",
+    "values": [],
 }

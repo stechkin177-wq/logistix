@@ -118,7 +118,9 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
         """Справочные значения формы счёта: варианты разбивки и языки печатной формы."""
         return Response(
             {
-                "splits": [{"code": c, "parts": list(p)} for c, p in svc.SPLITS.items()],
+                "splits": [
+                    {"code": c, "parts": list(p)} for c, p in svc.available_splits().items()
+                ],
                 "languages": [c for c, _ in Invoice.LANGUAGES if c],
             }
         )

@@ -33,8 +33,8 @@ class AccountSerializer(serializers.ModelSerializer):
     class Meta:
         model = MailAccount
         fields = [
-            "host", "port", "security", "username", "password", "has_password", "from_email",
-            "from_name", "is_active", "updated_at",
+            "name", "host", "port", "security", "username", "password", "has_password",
+            "from_email", "from_name", "is_active", "send_only", "updated_at",
         ]  # fmt: skip
         read_only_fields = ["updated_at"]
 

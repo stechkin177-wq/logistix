@@ -1,3 +1,4 @@
+import re
 from copy import copy
 
 from django.db import IntegrityError, transaction
@@ -17,6 +18,7 @@ from . import system_codes
 from .models import Handbook, HandbookValue
 from .services import is_status_handbook, make_initial, validate_value_change
 
+_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 CONFLICT_MESSAGE = "Конфликт данных: значение с таким кодом или начальный статус уже есть"
 IN_USE_MESSAGE = "Значение используется в записях и не может быть удалено; деактивируйте его"
 
@@ -39,6 +41,8 @@ class HandbookValueSerializer(serializers.ModelSerializer):
             "is_initial",
             "is_final",
             "is_active",
+            "bg_color",
+            "text_color",
             "is_system",
         ]
         read_only_fields = ["id", "is_system"]
@@ -49,6 +53,19 @@ class HandbookValueSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("Название не может быть пустым")
         return value
+
+    @staticmethod
+    def _color(value):
+        value = (value or "").strip()
+        if value and not _COLOR_RE.match(value):
+            raise serializers.ValidationError("Цвет задаётся как #RRGGBB")
+        return value.upper()
+
+    def validate_bg_color(self, value):
+        return self._color(value)
+
+    def validate_text_color(self, value):
+        return self._color(value)
 
     def validate_code(self, value):
         if value and not value.strip():

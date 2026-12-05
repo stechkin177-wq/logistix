@@ -7,7 +7,9 @@ from apps.core.models import TenantModel
 from . import system_codes
 
 # Справочники статусов: у каждого ровно одно активное начальное значение
-STATUS_HANDBOOK_CODES = frozenset({"order_status", "consignment_status", "trip_status"})
+STATUS_HANDBOOK_CODES = frozenset(
+    {"order_status", "consignment_status", "trip_status", "document_status"}
+)
 
 
 class Handbook(TenantModel):
@@ -147,6 +149,9 @@ class HandbookValue(TenantModel):
     is_initial = models.BooleanField(default=False)
     is_final = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    # цвета плашки значения в списках и карточках (#RRGGBB; пусто - стандартный вид)
+    bg_color = models.CharField(max_length=7, blank=True, default="")
+    text_color = models.CharField(max_length=7, blank=True, default="")
 
     objects = HandbookValueManager()
     all_objects = HandbookValueAllManager()

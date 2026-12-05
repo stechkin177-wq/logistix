@@ -46,6 +46,7 @@ def template_data(template, *, full=False, seals=None):
         "language": template.language,
         "is_active": template.is_active,
         "versions_count": template.versions_count,
+        "seals_count": getattr(template, "seals_count", 0),
         "updated_at": template.updated_at,
     }
     if full:

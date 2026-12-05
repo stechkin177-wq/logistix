@@ -15,6 +15,7 @@ class MailAccount(TenantModel):
     NONE = "none"
     SECURITY = [(SSL, "SSL/TLS"), (STARTTLS, "STARTTLS"), (NONE, "Без шифрования")]
 
+    name = models.CharField(max_length=120, blank=True)
     host = models.CharField(max_length=255)
     port = models.PositiveIntegerField(default=587)
     security = models.CharField(max_length=10, choices=SECURITY, default=STARTTLS)
@@ -23,6 +24,8 @@ class MailAccount(TenantModel):
     from_email = models.EmailField()
     from_name = models.CharField(max_length=120, blank=True)
     is_active = models.BooleanField(default=True)
+    # «только отправка»: ящик используется лишь для исходящих писем, входящие не читаются
+    send_only = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

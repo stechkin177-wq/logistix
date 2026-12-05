@@ -1,7 +1,8 @@
 """Нумерация документов по шаблонам.
 
-Шаблон: литералы и плейсхолдеры {year}, {index}, {order}, {n}.
-- {year} - текущий год в часовом поясе компании (Company.timezone);
+Шаблон: литералы и плейсхолдеры {year}, {yy}, {month}, {index}, {order}, {n}.
+- {year} - текущий год в часовом поясе компании (Company.timezone), {yy} - его две последние
+  цифры, {month} - текущий месяц двумя цифрами;
 - {index} - значение счётчика, с ведущими нулями до `digits` (0 - без нулей);
 - {order}, {n} - из контекста (номер заявки и порядковый номер рейса в ней).
 
@@ -22,7 +23,7 @@ from apps.core.tenancy import NoTenantContext, get_current_company_id, tenant_co
 from .models import NumberingRule
 
 CONTEXT_PLACEHOLDERS = frozenset({"order", "n"})
-BASE_PLACEHOLDERS = frozenset({"year", "index"})
+BASE_PLACEHOLDERS = frozenset({"year", "yy", "month", "index"})
 MAX_DIGITS = 10
 
 KINDS: dict[str, dict] = {
@@ -140,14 +141,13 @@ def validate_template(kind: str, template: str) -> list[str]:
     return errors
 
 
-def _company_year(tz_name: str) -> int:
-    """Текущий год в часовом поясе компании."""
+def _company_now(tz_name: str) -> datetime:
+    """Текущий момент в часовом поясе компании."""
     try:
         tz = ZoneInfo(tz_name)
     except Exception:  # noqa: BLE001 - неизвестная зона не должна ронять нумерацию
         tz = ZoneInfo("Asia/Almaty")
-    now: datetime = timezone.now()
-    return now.astimezone(tz).year
+    return timezone.now().astimezone(tz)
 
 
 def _render(rule: NumberingRule, tz_name: str, context: dict) -> str:
@@ -157,7 +157,11 @@ def _render(rule: NumberingRule, tz_name: str, context: dict) -> str:
         if field is None:
             continue
         if field == "year":
-            out.append(str(_company_year(tz_name)))
+            out.append(str(_company_now(tz_name).year))
+        elif field == "yy":
+            out.append(f"{_company_now(tz_name).year % 100:02d}")
+        elif field == "month":
+            out.append(f"{_company_now(tz_name).month:02d}")
         elif field == "index":
             out.append(
                 f"{rule.next_value:0{rule.digits}d}" if rule.digits else str(rule.next_value)

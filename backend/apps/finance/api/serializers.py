@@ -81,7 +81,7 @@ class InvoiceWriteSerializer(serializers.Serializer):
     number = serializers.CharField(max_length=64, required=False, allow_blank=True)
     issue_date = serializers.DateField(required=False, allow_null=True)
     # разбивка фрахта на два счёта (только при создании) и подписи частей
-    split = serializers.ChoiceField(choices=list(svc.SPLITS), required=False)
+    split = serializers.CharField(max_length=16, required=False)  # допустимость - в create_split
     split_suffixes = serializers.ListField(
         child=serializers.CharField(max_length=60, allow_blank=True),
         required=False,

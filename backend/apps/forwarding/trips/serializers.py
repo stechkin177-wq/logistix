@@ -129,7 +129,7 @@ class TripSerializer(serializers.ModelSerializer):
     carrier_contact = CarrierContactField(allow_null=True, required=False)
     transport_type = ActiveHandbookField("transport_type", allow_null=True, required=False)
     load_method = ActiveHandbookField("loading_method", allow_null=True, required=False)
-    unload_method = ActiveHandbookField("loading_method", allow_null=True, required=False)
+    unload_method = ActiveHandbookField("unloading_method", allow_null=True, required=False)
     vat_rate = ActiveHandbookField("vat_rate", allow_null=True, required=False)
     forwarder = CompanyUserField(allow_null=True, required=False)
     currency = ActiveHandbookField("currency", required=False)

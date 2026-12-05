@@ -515,3 +515,12 @@ def test_mail_attachment_follows_format(admin_client, company, settings, monkeyp
         assert services.render_attachment(doc)[2].endswith(".html")  # сбой PDF - уходит HTML
     assert _attachment_name("Д-1.docx", "contract-Д-1.pdf") == "Д-1.pdf"
     assert _attachment_name("", "contract-Д-1.html") == "contract-Д-1.html"
+
+
+def test_list_has_seals_count(admin_client, company):
+    pk = tid(company)
+    listed = {t["id"]: t for t in admin_client.get(T).json()}
+    assert listed[pk]["seals_count"] == 0
+    assert add_seal(admin_client, pk).status_code == 201
+    listed = {t["id"]: t for t in admin_client.get(T).json()}
+    assert listed[pk]["seals_count"] == 1
