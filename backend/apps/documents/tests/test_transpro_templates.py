@@ -18,7 +18,7 @@ PARTS = ("body_html", "header_html", "footer_html")
 
 # ключи, ради которых добавлены поля (реквизиты юрлица, дата договора, условия, прицеп)
 EXPECTED = {
-    "contract": {"company.city", "company.signer_name", "company.signer_position", "company.bic"},
+    "contract": {"company.city", "company.signer_name", "company.signer_genitive", "company.bic"},
     "order_request": {
         "order.contract_date", "order.transport_condition", "company.signer_name",
         "company.signer_position",

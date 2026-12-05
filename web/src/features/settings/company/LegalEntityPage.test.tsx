@@ -5,78 +5,108 @@ import { loggedIn, type MockRoutes } from '../../../test/harness'
 import { ALL_PERMISSIONS } from '../../../test/permissions'
 import { renderApp } from '../../../test/renderApp'
 
-const ENTITY = {
-  id: 5, name: 'ТОО Логистикс', bin: '987654321098', address: 'пр. Республики, 10', city: 'Астана', phone: '', email: '',
-  signer_name: 'Иванов И. И.', signer_position: 'Директор', payment_code: '859', bank: 'Kaspi', iban: 'KZ12722S000012345678',
+const BLANK = {
+  full_name: '', vat_certificate: '', country: '', postal_code: '', fax: '', website: '', mail_country: '', mail_city: '',
+  mail_address: '', mail_postal_code: '', mail_phone: '', mail_email: '', signer_genitive: '', inn: '', kpp: '', okpo: '', ogrn: '',
 }
+const ENTITY = {
+  ...BLANK, id: 5, name: 'ТОО Логистикс', bin: '987654321098', address: 'пр. Республики, 10', city: 'Астана', phone: '', email: '',
+  signer_name: 'Иванов И. И.', signer_position: 'Директор', payment_code: '859', bank: 'Kaspi', iban: 'KZ12722S000012345678',
+  bic: 'CASPKZKA', kbe: '17', currency: 'KZT', is_default: true, missing: [],
+}
+const INCOMPLETE = { ...ENTITY, id: 6, name: 'ИП Юсубов', is_default: false, bank: '', iban: '', bic: '', kbe: '', payment_code: '', missing: ['bank', 'bic', 'iban', 'kbe', 'payment_code'] }
 const ACCOUNT = { id: 1, client: null, carrier: null, legal_entity: 5, bank: 'Kaspi', bic: 'CASPKZKA', iban: 'KZ12722S000012345678', kbe: '17', currency: 'KZT', is_default: true, note: '', created_at: '2026-10-01T05:00:00Z' }
 const base: MockRoutes = [
-  ['GET', '/api/company/legal-entity/', { body: ENTITY }],
+  ['GET', '/api/company/legal-entities/', { body: [ENTITY, INCOMPLETE] }],
   ['GET', /^\/api\/bank-accounts\/\?/, { body: [ACCOUNT] }],
 ]
 
-const form = async () => (await screen.findByLabelText(/^Название юрлица/)).closest('form')!
-const saveButton = async () => within(await form()).getByRole('button', { name: 'Сохранить' })
+const openFirst = async () => {
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Изменить' }))[0]!)
+  return screen.findByRole('dialog')
+}
+const saveButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Сохранить' })
 
 describe('Реквизиты компании', () => {
-  it('показывает реквизиты, подписанта и счета юрлица', async () => {
+  it('показывает юрлица и предупреждение о неполных реквизитах', async () => {
+    loggedIn(base)
+    renderApp('/settings/legal-entity')
+    expect(await screen.findByText('ТОО Логистикс')).toBeInTheDocument()
+    expect(screen.getByText('основное')).toBeInTheDocument()
+    expect(screen.getByText('Счёт напечатается неполным')).toBeInTheDocument()
+    expect(screen.getByText(/Не заполнено: банк, БИК, счёт, Кбе, код назначения платежа/)).toBeInTheDocument()
+  })
+
+  it('форма юрлица: поля, подписант и счета', async () => {
     const m = loggedIn(base)
     renderApp('/settings/legal-entity')
-    expect(await screen.findByDisplayValue('ТОО Логистикс')).toBeInTheDocument()
-    expect(screen.getByLabelText(/^Город/)).toHaveValue('Астана')
-    expect(screen.getByLabelText(/^ФИО подписанта/)).toHaveValue('Иванов И. И.')
-    expect(screen.getByLabelText(/^Должность подписанта/)).toHaveValue('Директор')
-    expect(screen.getByLabelText(/^КНП/)).toHaveValue('859')
-    expect(await screen.findByText(/CASPKZKA/)).toBeInTheDocument()
+    const dialog = await openFirst()
+    expect(within(dialog).getByLabelText(/^Сокращённое название/)).toHaveValue('ТОО Логистикс')
+    expect(within(dialog).getByLabelText(/^ФИО подписанта/)).toHaveValue('Иванов И. И.')
+    expect(within(dialog).getByLabelText(/^В лице кого/)).toHaveValue('')
+    expect(within(dialog).getByLabelText(/^Свидетельство НДС/)).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/^ОГРН/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/CASPKZKA/)).toBeInTheDocument()
     expect(m.calls.some((c) => c.method === 'GET' && c.path === '/api/bank-accounts/?legal_entity=5')).toBe(true)
   })
 
-  it('сохранение шлёт PATCH со всеми полями (без bank/iban), строки обрезаны', async () => {
-    const m = loggedIn([['PATCH', '/api/company/legal-entity/', { body: ENTITY }], ...base])
+  it('сохранение шлёт PATCH на юрлицо, строки обрезаны', async () => {
+    const m = loggedIn([['PATCH', '/api/company/legal-entities/5/', { body: ENTITY }], ...base])
     renderApp('/settings/legal-entity')
-    const phone = await screen.findByLabelText(/^Телефон/)
-    await userEvent.type(phone, ' +7 717 200 00 00 ')
-    await userEvent.type(screen.getByLabelText(/^Email/), 'office@logistix.kz')
-    await userEvent.click(await saveButton())
+    const dialog = await openFirst()
+    await userEvent.type(within(dialog).getByLabelText(/^В лице кого/), ' директора Иванова И. И. ')
+    await userEvent.click(saveButton(dialog))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH')).toBe(true) })
-    expect(m.calls.find((c) => c.method === 'PATCH')!.body).toEqual({
-      name: 'ТОО Логистикс', bin: '987654321098', address: 'пр. Республики, 10', city: 'Астана', phone: '+7 717 200 00 00',
-      email: 'office@logistix.kz', signer_name: 'Иванов И. И.', signer_position: 'Директор', payment_code: '859',
-    })
+    const body = m.calls.find((c) => c.method === 'PATCH')!.body as Record<string, string>
+    expect(body.signer_genitive).toBe('директора Иванова И. И.')
+    expect(body.name).toBe('ТОО Логистикс')
+    expect(body).not.toHaveProperty('bank')
+    expect(body).not.toHaveProperty('is_default')
   })
 
   it('неверный БИН и КНП ловятся до отправки', async () => {
     const m = loggedIn(base)
     renderApp('/settings/legal-entity')
-    const bin = await screen.findByLabelText(/^БИН/)
+    const dialog = await openFirst()
+    const bin = within(dialog).getByLabelText(/^БИН/)
     await userEvent.clear(bin)
     await userEvent.type(bin, '12345')
-    const code = screen.getByLabelText(/^КНП/)
+    const code = within(dialog).getByLabelText(/^Код назначения платежа/)
     await userEvent.clear(code)
     await userEvent.type(code, '85')
-    await userEvent.click(await saveButton())
-    expect(await screen.findByText('БИН - 12 цифр')).toBeInTheDocument()
-    expect(screen.getByText('КНП - 3 цифры')).toBeInTheDocument()
+    await userEvent.click(saveButton(dialog))
+    expect(await within(dialog).findByText('БИН - 12 цифр')).toBeInTheDocument()
+    expect(within(dialog).getByText('КНП - 3 цифры')).toBeInTheDocument()
     expect(bin).toHaveAttribute('aria-invalid', 'true')
     expect(m.calls.some((c) => c.method === 'PATCH')).toBe(false)
   })
 
-  it('ошибка сервера ложится на поле', async () => {
-    loggedIn([['PATCH', '/api/company/legal-entity/', { status: 400, body: { email: ['Введите правильный адрес электронной почты.'] } }], ...base])
+  it('новое юрлицо создаётся POST-ом, счета - после сохранения', async () => {
+    const m = loggedIn([['POST', '/api/company/legal-entities/', { status: 201, body: { ...ENTITY, id: 7 } }], ...base])
     renderApp('/settings/legal-entity')
-    const email = await screen.findByLabelText(/^Email/)
-    await userEvent.type(email, 'a@b.kz')
-    await userEvent.click(await saveButton())
-    expect(await screen.findByText('Введите правильный адрес электронной почты.')).toBeInTheDocument()
-    expect(email).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.click(await screen.findByRole('button', { name: /Добавить юрлицо/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Банковские счета можно добавить после сохранения/)).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/^Сокращённое название/), 'ТОО Новое')
+    await userEvent.click(saveButton(dialog))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST')).toBe(true) })
+    expect((m.calls.find((c) => c.method === 'POST')!.body as Record<string, string>).name).toBe('ТОО Новое')
   })
 
-  it('без company.update поля и кнопки отключены', async () => {
+  it('ошибка сервера ложится на поле', async () => {
+    loggedIn([['PATCH', '/api/company/legal-entities/5/', { status: 400, body: { email: ['Введите правильный адрес электронной почты.'] } }], ...base])
+    renderApp('/settings/legal-entity')
+    const dialog = await openFirst()
+    await userEvent.type(within(dialog).getByLabelText(/^Эл\. почта/, { selector: '#' + (within(dialog).getAllByLabelText(/^Эл\. почта/)[0] as HTMLElement).id }), 'a@b.kz')
+    await userEvent.click(saveButton(dialog))
+    expect(await within(dialog).findByText('Введите правильный адрес электронной почты.')).toBeInTheDocument()
+  })
+
+  it('без company.update кнопки отключены', async () => {
     loggedIn(base, { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'company.update') } })
     renderApp('/settings/legal-entity')
-    expect(await screen.findByLabelText(/^Название юрлица/)).toBeDisabled()
-    expect(await saveButton()).toBeDisabled()
-    expect(await screen.findByRole('button', { name: 'Добавить счёт' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: /Добавить юрлицо/ })).toBeDisabled()
+    expect((await screen.findAllByRole('button', { name: 'Изменить' }))[0]).toBeDisabled()
   })
 
   it('без company.view прямой заход даёт 403', async () => {
@@ -85,10 +115,12 @@ describe('Реквизиты компании', () => {
     expect(await screen.findByText('Нет доступа')).toBeInTheDocument()
   })
 
-  it('компания без юрлица: форма пустая, вместо счетов подсказка', async () => {
-    loggedIn([['GET', '/api/company/legal-entity/', { body: { ...ENTITY, id: null, name: '', bin: '', city: '', signer_name: '', signer_position: '', payment_code: '', address: '', bank: '', iban: '' } }]])
+  it('удаление неосновного юрлица с подтверждением', async () => {
+    const m = loggedIn([['DELETE', '/api/company/legal-entities/6/', { status: 204, body: null }], ...base])
     renderApp('/settings/legal-entity')
-    expect(await screen.findByText(/Юрлицо ещё не создано/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Добавить счёт' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Удалить юрлицо ИП Юсубов' }))
+    const confirm = await screen.findByRole('alertdialog')
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE')).toBe(true) })
   })
 })

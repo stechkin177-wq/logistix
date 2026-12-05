@@ -87,7 +87,10 @@ _EXPECTED_BLOCKS = {
     "company": _expand(
         "company",
         ["name", "bin", "address", "city", "phone", "email", "bank", "iban", "bic", "kbe"]
-        + ["payment_code", "signer_name", "signer_position"],
+        + ["payment_code", "signer_name", "signer_position", "full_name", "signer_genitive"]
+        + ["vat_certificate", "country", "postal_code", "fax", "website", "inn", "kpp"]
+        + ["okpo", "ogrn", "mail_country", "mail_city", "mail_address", "mail_postal_code"]
+        + ["mail_phone", "mail_email"],
     ),
     "client": _expand("client", _PARTY),
     "carrier": _expand("carrier", _PARTY),

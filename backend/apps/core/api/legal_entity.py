@@ -6,29 +6,95 @@
 """
 
 import re
+from copy import copy
 
 from django.db import transaction
-from rest_framework import serializers
+from django.db.models import ProtectedError
+from rest_framework import serializers, viewsets
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.api_permissions import permission_required
 from apps.core.audit import services as audit
+from apps.core.audit.mixins import AuditedMixin
 from apps.core.models import LegalEntity
 
 EDITABLE = (
-    "name", "bin", "address", "city", "phone", "email", "signer_name", "signer_position",
-    "payment_code",
+    "name", "full_name", "bin", "vat_certificate", "payment_code",
+    "country", "city", "address", "postal_code", "phone", "fax", "email", "website",
+    "mail_country", "mail_city", "mail_address", "mail_postal_code", "mail_phone", "mail_email",
+    "signer_name", "signer_position", "signer_genitive",
+    "inn", "kpp", "okpo", "ogrn",
 )  # fmt: skip
+EMAIL_FIELDS = ("email", "mail_email")
+# что нужно для полного счёта/платёжки: ключ -> где берётся (счёт по умолчанию юрлица)
+ACCOUNT_REQUIRED = ("bank", "bic", "iban", "kbe")
 BIN_RE = re.compile(r"\d{12}")
 PAYMENT_CODE_RE = re.compile(r"\d{3}")
+EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 
 class LegalEntitySerializer(serializers.ModelSerializer):
     class Meta:
         model = LegalEntity
-        fields = ["id", *EDITABLE, "bank", "iban"]
+        fields = [
+            "id",
+            *EDITABLE,
+            "bank",
+            "iban",
+            "bic",
+            "kbe",
+            "currency",
+            "is_default",
+            "missing",
+        ]
         read_only_fields = ["id", "bank", "iban"]
+
+    bic = serializers.SerializerMethodField()
+    kbe = serializers.SerializerMethodField()
+    currency = serializers.SerializerMethodField()
+    missing = serializers.SerializerMethodField()
+
+    def _account(self, obj):
+        if obj.pk is None:
+            return None
+        cache = self.context.setdefault("_accounts", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = obj.accounts.filter(is_default=True).first()
+        return cache[obj.pk]
+
+    def get_bic(self, obj):
+        a = self._account(obj)
+        return a.bic if a else ""
+
+    def get_kbe(self, obj):
+        a = self._account(obj)
+        return a.kbe if a else ""
+
+    def get_currency(self, obj):
+        a = self._account(obj)
+        return a.currency if a else "KZT"
+
+    def get_missing(self, obj):
+        """Чего не хватает для полного счёта и платёжки: bank, bic, iban, kbe, payment_code."""
+        a = self._account(obj)
+        out = [f for f in ACCOUNT_REQUIRED if not (a and getattr(a, f))]
+        if not obj.payment_code:
+            out.append("payment_code")
+        return out
+
+    def validate_is_default(self, value):
+        return value
+
+    def _check_email(self, value):
+        if value and not EMAIL_RE.fullmatch(value):
+            raise serializers.ValidationError("Некорректный email")
+        return value
+
+    def validate_mail_email(self, value):
+        return self._check_email(value)
 
     def to_internal_value(self, data):
         # строки обрезаются до проверок: «  » в названии - пусто, БИН с пробелами - ошибка формата
@@ -88,3 +154,57 @@ class LegalEntityView(APIView):
                 action = "create" if created else "update"
                 audit.log(action, entity, request.user, changes, ip=audit.client_ip(request))
         return Response(LegalEntitySerializer(entity).data)
+
+
+class LegalEntityViewSet(AuditedMixin, viewsets.ModelViewSet):
+    """Юрлица компании: /api/company/legal-entities/ (company.view / company.update).
+
+    «Основное» - одно: выставление флага снимает его с остальных. Удалить нельзя основное юрлицо
+    и юрлицо, на которое ссылаются заказы. Банковские счета - через /api/bank-accounts/.
+    """
+
+    serializer_class = LegalEntitySerializer
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_permissions(self):
+        code = "company.view" if self.request.method in SAFE_METHODS else "company.update"
+        return [permission_required(code)()]
+
+    def get_queryset(self):
+        return LegalEntity.objects.order_by("-is_default", "id")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        make_default = (
+            serializer.validated_data.get("is_default") or not LegalEntity.objects.exists()
+        )
+        if make_default:
+            LegalEntity.objects.filter(is_default=True).update(is_default=False)
+        serializer.save(is_default=bool(make_default))
+        self.audit_created(serializer.instance)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        before = audit.snapshot(serializer.instance)
+        if serializer.validated_data.get("is_default"):
+            LegalEntity.objects.exclude(pk=serializer.instance.pk).filter(is_default=True).update(
+                is_default=False
+            )
+        elif (
+            serializer.validated_data.get("is_default") is False and serializer.instance.is_default
+        ):
+            raise ValidationError({"is_default": "Выберите другое основное юрлицо"})
+        serializer.save()
+        self.audit_updated(before, serializer.instance)
+
+    def perform_destroy(self, instance):
+        if instance.is_default:
+            raise ValidationError({"detail": "Основное юрлицо удалить нельзя: назначьте другое"})
+        before = copy(instance)
+        try:
+            with transaction.atomic():
+                instance.delete()
+        except ProtectedError as exc:
+            raise ValidationError({"detail": "Юрлицо используется в заказах и договорах"}) from exc
+        self.audit_deleted(before)

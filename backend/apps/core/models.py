@@ -321,6 +321,25 @@ class LegalEntity(TenantModel):
     signer_name = models.CharField("ФИО подписанта", max_length=255, blank=True)
     signer_position = models.CharField("Должность подписанта", max_length=255, blank=True)
     payment_code = models.CharField("Код назначения платежа (КНП)", max_length=3, blank=True)
+    # полное название для договоров, налоговые и расширенные адресные реквизиты
+    full_name = models.CharField("Полное название (для договоров)", max_length=500, blank=True)
+    vat_certificate = models.CharField("Свидетельство НДС", max_length=64, blank=True)
+    country = models.CharField("Страна", max_length=100, blank=True)
+    postal_code = models.CharField("Индекс", max_length=16, blank=True)
+    fax = models.CharField("Факс", max_length=64, blank=True)
+    website = models.CharField("Сайт", max_length=255, blank=True)
+    mail_country = models.CharField("Корреспонденция: страна", max_length=100, blank=True)
+    mail_city = models.CharField("Корреспонденция: город", max_length=100, blank=True)
+    mail_address = models.CharField("Корреспонденция: адрес", max_length=500, blank=True)
+    mail_postal_code = models.CharField("Корреспонденция: индекс", max_length=16, blank=True)
+    mail_phone = models.CharField("Корреспонденция: телефон", max_length=64, blank=True)
+    mail_email = models.EmailField("Корреспонденция: email", max_length=254, blank=True)
+    # «в лице кого» в родительном падеже: «директора Иванова И. И.»
+    signer_genitive = models.CharField("В лице кого (род. падеж)", max_length=255, blank=True)
+    inn = models.CharField("ИНН", max_length=20, blank=True)
+    kpp = models.CharField("КПП", max_length=20, blank=True)
+    okpo = models.CharField("ОКПО", max_length=20, blank=True)
+    ogrn = models.CharField("ОГРН", max_length=20, blank=True)
     is_default = models.BooleanField(default=False)
 
     def __str__(self):

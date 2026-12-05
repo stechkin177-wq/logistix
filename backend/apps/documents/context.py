@@ -101,10 +101,16 @@ def _company(order=None, invoice=None, trip=None) -> dict:
     account = entity.accounts.filter(is_default=True).first() if entity else None
     fields = (
         "name", "bin", "address", "city", "phone", "email", "bank", "iban", "signer_name",
-        "signer_position", "payment_code",
+        "signer_position", "payment_code", "full_name", "vat_certificate", "country",
+        "postal_code", "fax", "website", "mail_country", "mail_city", "mail_address",
+        "mail_postal_code", "mail_phone", "mail_email", "signer_genitive", "inn", "kpp",
+        "okpo", "ogrn",
     )  # fmt: skip
+    values = {f: _str(getattr(entity, f, "")) for f in fields}
+    if not values["signer_genitive"]:  # не заполнено - «Должность ФИО» без склонения
+        values["signer_genitive"] = f"{values['signer_position']} {values['signer_name']}".strip()
     return {
-        **{f: _str(getattr(entity, f, "")) for f in fields},
+        **values,
         "bic": _str(account and account.bic),
         "kbe": _str(account and account.kbe),
     }

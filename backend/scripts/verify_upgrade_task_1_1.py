@@ -54,7 +54,10 @@ from apps.core.signals import company_created
 from django.db import connection as _shim_conn
 from apps.core.models import Company as _ShimCompany
 with _shim_conn.cursor() as _shim_cur:
-    _shim_cur.execute("select 1 from information_schema.columns where table_name = 'core_company' and column_name = 'require_odometer'")
+    _shim_cur.execute(
+        "select 1 from information_schema.columns "
+        "where table_name = 'core_company' and column_name = 'require_odometer'"
+    )
     if not _shim_cur.fetchone():
         _ShimCompany._meta.local_fields.remove(_ShimCompany._meta.get_field("require_odometer"))
         _ShimCompany._meta._expire_cache()

@@ -33,7 +33,7 @@ from apps.core.api.branding import CompanyBrandingView, PublicBrandingView
 from apps.core.api.company import CompanySettingsView
 from apps.core.api.document_types import DocumentTypeViewSet
 from apps.core.api.labels import LabelViewSet, SubjectLabelsView
-from apps.core.api.legal_entity import LegalEntityView
+from apps.core.api.legal_entity import LegalEntityView, LegalEntityViewSet
 from apps.core.api.modules import (
     ActivityProfilesView,
     ApplyProfileView,
@@ -137,6 +137,7 @@ from apps.reports import api_money as money_api
 
 router = SimpleRouter()
 router.register("roles", RoleViewSet, basename="role")
+router.register("company/legal-entities", LegalEntityViewSet, basename="legal-entity")
 router.register("departments", DepartmentViewSet, basename="department")
 router.register("users", MembershipViewSet, basename="user")
 router.register("handbooks", HandbookViewSet, basename="handbook")

@@ -50,6 +50,33 @@ def test_get_shape(admin_client, company):
         "payment_code": "",
         "bank": "",
         "iban": "",
+        "bic": "",
+        "kbe": "",
+        "currency": "KZT",
+        "is_default": True,
+        "missing": ["bank", "bic", "iban", "kbe", "payment_code"],
+        **{
+            f: ""
+            for f in (
+                "full_name",
+                "vat_certificate",
+                "country",
+                "postal_code",
+                "fax",
+                "website",
+                "mail_country",
+                "mail_city",
+                "mail_address",
+                "mail_postal_code",
+                "mail_phone",
+                "mail_email",
+                "signer_genitive",
+                "inn",
+                "kpp",
+                "okpo",
+                "ogrn",
+            )
+        },
     }
 
 
@@ -165,3 +192,44 @@ def test_company_without_entity(admin_client, company):
     assert r.status_code == 200, r.content
     entity = _entity(company)
     assert entity.name == "Новое" and entity.is_default and r.data["id"] == entity.pk
+
+
+LIST_URL = "/api/company/legal-entities/"
+
+
+def test_list_create_default_and_delete(admin_client, company):
+    first = _entity(company)
+    r = admin_client.post(
+        LIST_URL, {"name": "ИП Юсубов", "bin": "180440021234", "is_default": True}
+    )
+    assert r.status_code == 201, r.data
+    new_id = r.data["id"]
+    assert r.data["is_default"] is True
+    first.refresh_from_db()
+    with tenant_context(company.id):
+        assert LegalEntity.objects.filter(is_default=True).count() == 1
+        assert LegalEntity.objects.get(pk=new_id).is_default
+    rows = admin_client.get(LIST_URL).data
+    assert [row["id"] for row in rows][0] == new_id  # основное первым
+    # основное удалить нельзя, прежнее - можно
+    assert admin_client.delete(f"{LIST_URL}{new_id}/").status_code == 400
+    assert admin_client.delete(f"{LIST_URL}{first.pk}/").status_code == 204
+
+
+def test_patch_full_requisites(admin_client, company):
+    entity = _entity(company)
+    r = admin_client.patch(
+        f"{LIST_URL}{entity.pk}/",
+        {
+            "full_name": "ТОО Логистикс",
+            "signer_genitive": "директора Иванова И. И.",
+            "mail_email": "bad",
+        },
+    )
+    assert r.status_code == 400 and "mail_email" in r.data
+    r = admin_client.patch(
+        f"{LIST_URL}{entity.pk}/",
+        {"full_name": "ТОО Логистикс", "signer_genitive": "директора Иванова И. И.", "ogrn": "123"},
+    )
+    assert r.status_code == 200, r.data
+    assert r.data["signer_genitive"] == "директора Иванова И. И."
