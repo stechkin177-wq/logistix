@@ -13,18 +13,27 @@ import type { MailContext } from './types'
 const splitAddresses = (raw: string) => raw.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean)
 
 /** Новое письмо: получатели, тема, текст, шаблон с подстановкой; отправка или черновик. */
-export function ComposeMailDialog({ context, onClose }: { context?: MailContext; onClose: () => void }) {
+export function ComposeMailDialog({
+  context, defaults, attachments, onClose,
+}: {
+  context?: MailContext
+  /** Тема и текст по умолчанию (например, при отправке счёта). */
+  defaults?: { subject?: string; body?: string }
+  /** Выданные документы-вложения. */
+  attachments?: { id: number; name: string }[]
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const send = useSendMail()
   const templates = useMailTemplates()
   const [to, setTo] = useState(context?.to ?? '')
   const [cc, setCc] = useState('')
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
+  const [subject, setSubject] = useState(defaults?.subject ?? '')
+  const [body, setBody] = useState(defaults?.body ?? '')
   const [templateError, setTemplateError] = useState<string | null>(null)
   const submit = (asDraft: boolean) => {
     send.mutate(
-      { to: splitAddresses(to), cc: splitAddresses(cc), subject: subject.trim(), body, order: context?.order, trip: context?.trip, client: context?.client, send: !asDraft },
+      { to: splitAddresses(to), cc: splitAddresses(cc), subject: subject.trim(), body, order: context?.order, trip: context?.trip, client: context?.client, send: !asDraft, ...(attachments && attachments.length > 0 ? { attachments: attachments.map((a) => a.id) } : {}) },
       { onSuccess: onClose },
     )
   }
@@ -61,6 +70,9 @@ export function ComposeMailDialog({ context, onClose }: { context?: MailContext;
         ) : null}
         <TextField label={t('mail.subject')} required maxLength={200} value={subject} onChange={(e) => { setSubject(e.target.value) }} />
         <TextArea label={t('mail.body')} rows={8} value={body} onChange={(e) => { setBody(e.target.value) }} />
+        {attachments && attachments.length > 0 ? (
+          <p className="text-sm text-muted">{t('mail.attachments')}: {attachments.map((a) => a.name).join(', ')}</p>
+        ) : null}
       </form>
     </Dialog>
   )

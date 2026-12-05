@@ -1,14 +1,14 @@
 import { api, type Query } from '../../shared/api/client'
 import type { Paginated } from '../../shared/ui/Pagination'
 import type {
-  DebtsResponse, FinanceSummary, Invoice, InvoiceListFilters, InvoicePayload, OperationsFilters, OperationsResponse,
-  Payment, PaymentPayload, PaymentsResponse, Rate, RateFilters, RatePayload, TripExpenseData,
+  DebtsResponse, FinanceSummary, Invoice, InvoiceListFilters, InvoiceOptions, InvoicePayload, OperationsFilters, OperationsResponse,
+  Payment, PaymentPayload, PaymentsResponse, Rate, RateFilters, RatePayload, ReconcileFilters, ReconcileResponse, TripExpenseData,
 } from './types'
 
 const id = (value: number) => String(value)
 
 export const listRates = (f: RateFilters, signal?: AbortSignal) =>
-  api.get<Paginated<Rate>>('/finance/rates/', { currency: f.currency ?? undefined, page: f.page, page_size: f.pageSize }, { signal })
+  api.get<Paginated<Rate>>('/finance/rates/', { currency: f.currency ?? undefined, source: f.source || undefined, page: f.page, page_size: f.pageSize }, { signal })
 export interface NbrkResult { date: string; source: string; results: Rate[] }
 /** Курсы USD, EUR, RUB, CNY на сегодня у Нацбанка РК: запрос и сохранение. */
 export const requestNbrkRates = () => api.post<NbrkResult>('/finance/rates/nbrk/', {})
@@ -20,6 +20,7 @@ export function invoiceQuery(f: InvoiceListFilters): Query {
   return {
     direction: f.direction || undefined,
     status: f.status || undefined,
+    with_balance: f.withBalance ? 1 : undefined,
     client: f.client ?? undefined,
     carrier: f.carrier ?? undefined,
     order: f.order ?? undefined,
@@ -75,3 +76,12 @@ export const getTripExpense = (tripId: number, signal?: AbortSignal) =>
   api.get<TripExpenseData>(`/finance/trips/${id(tripId)}/expense-lines/`, undefined, { signal })
 export const createTripExpense = (tripId: number, allocations: { order_id: number; amount: string }[]) =>
   api.post<unknown>(`/finance/trips/${id(tripId)}/expense-lines/`, { allocations })
+
+export const getInvoiceOptions = (signal?: AbortSignal) => api.get<InvoiceOptions>('/finance/invoices/options/', undefined, { signal })
+
+export const listReconcile = (f: ReconcileFilters, signal?: AbortSignal) =>
+  api.get<ReconcileResponse>(
+    '/finance/reconcile/',
+    { date_from: f.date_from || undefined, date_to: f.date_to || undefined, tolerance: f.tolerance || undefined, only_diff: f.only_diff ? 1 : 0, page: f.page, page_size: f.pageSize },
+    { signal },
+  )

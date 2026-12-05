@@ -4,10 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/errors'
+import { useSession } from '../../shared/auth/useSession'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { useFormat } from '../../shared/format/useFormat'
+import { toInputDateTime } from '../../shared/format/datetime'
 import { useHandbookValues } from '../../shared/handbooks/useHandbook'
+import { useUsers, userLabel } from '../../shared/users/useUsers'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
@@ -20,24 +23,28 @@ import { ReceiptText, Plus } from '../../shared/ui/icons'
 import type { Paginated } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
-import { TextField } from '../../shared/ui/TextField'
+import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
+import { ContractSelect } from '../contracts/ContractSelect'
 import { listOrderLines } from '../orders/api'
-import { useCurrencies, useOrder } from '../orders/hooks'
+import { useCurrencies, useLegalEntities, useOrder } from '../orders/hooks'
 import type { Order, OrderLine } from '../orders/types'
 import { searchActiveCarriers } from '../trips/api'
 import { listTrips } from '../trips/api'
 import { useTrip } from '../trips/hooks'
-import { useInvoice, useSaveInvoice } from './hooks'
-import { computeTotals, toCents, vatPercent } from './invoiceMath'
+import { useInvoice, useInvoiceOptions, useIssueInvoice, useSaveInvoice } from './hooks'
+import { addDays, computeTotals, daysBetween, grossToNet, netToGross, toCents, vatPercent } from './invoiceMath'
 import { TripExpenseDialog } from './TripExpenseDialog'
-import type { Invoice, InvoiceDirection, InvoicePayload } from './types'
+import type { Invoice, InvoiceDirection, InvoiceLanguage, InvoicePayload, PriceMode } from './types'
 
 interface Pick {
   checked: boolean
   title: string
+  /** Сумма в выбранном «типе расчёта цены»: без НДС или с НДС. */
   amount: string
 }
+
+const LANGUAGES: InvoiceLanguage[] = ['', 'ru', 'en', 'kk']
 
 const searchOrders = async (q: string, signal: AbortSignal): Promise<ComboOption[]> => {
   const page = await api.get<Paginated<Order>>('/orders/', { q, page_size: 20 }, { signal })
@@ -46,8 +53,11 @@ const searchOrders = async (q: string, signal: AbortSignal): Promise<ComboOption
 
 function initialPicks(invoice: Invoice | null): Record<number, Pick> {
   const picks: Record<number, Pick> = {}
+  const percent = invoice ? (vatPercent(invoice.vat_rate.code) ?? 0) : 0
   for (const item of invoice?.items ?? []) {
-    if (item.line !== null) picks[item.line] = { checked: true, title: item.title, amount: item.amount_net }
+    if (item.line !== null) {
+      picks[item.line] = { checked: true, title: item.title, amount: invoice?.price_mode === 'gross' ? netToGross(item.amount_net, percent) : item.amount_net }
+    }
   }
   return picks
 }
@@ -63,9 +73,13 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const { t } = useTranslation()
   const { money } = useFormat()
   const navigate = useNavigate()
+  const { session } = useSession()
   const isOut = direction === 'out'
   const { codeOf } = useCurrencies()
   const vatValues = useHandbookValues('vat_rate', { activeOnly: true })
+  const options = useInvoiceOptions()
+  const legalEntities = useLegalEntities()
+  const { users } = useUsers()
   const [orderId, setOrderId] = useState<number | null>(initialOrder)
   const [tripId, setTripId] = useState<number | null>(initialTrip)
   const [carrier, setCarrier] = useState<ComboOption | null>(null)
@@ -73,15 +87,28 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const tripQuery = useTrip(isOut ? null : tripId)
   const order = orderQuery.data
   const trip = tripQuery.data
+  const today = toInputDateTime(new Date().toISOString(), session?.company.timezone).slice(0, 10)
 
   const [picks, setPicks] = useState<Record<number, Pick>>(() => initialPicks(invoice))
   const [vatId, setVatId] = useState(invoice ? String(invoice.vat_rate.id) : '')
-  const [dueDate, setDueDate] = useState(invoice?.due_date ?? '')
   const [external, setExternal] = useState(invoice?.external_number ?? '')
   const [comment, setComment] = useState(invoice?.comment ?? '')
+  // null - значение по умолчанию из заказа (договор, исполнитель, отсрочка) или текущего пользователя
+  const [contract, setContract] = useState<string | null>(invoice ? (invoice.contract ? String(invoice.contract.id) : '') : null)
+  const [composedBy, setComposedBy] = useState<string | null>(invoice ? (invoice.composed_by ? String(invoice.composed_by.id) : '') : null)
+  const [legalEntity, setLegalEntity] = useState<string | null>(invoice ? (invoice.legal_entity ? String(invoice.legal_entity.id) : '') : null)
+  const [language, setLanguage] = useState<InvoiceLanguage>(invoice?.language ?? '')
+  const [number, setNumber] = useState(invoice?.number ?? '')
+  const [issueDate, setIssueDate] = useState(invoice?.issue_date ?? today)
+  const [delay, setDelay] = useState<string | null>(invoice ? (invoice.delay_days === null ? '' : String(invoice.delay_days)) : null)
+  const [due, setDue] = useState<string | null>(invoice ? (invoice.due_date ?? '') : null)
+  const [priceMode, setPriceMode] = useState<PriceMode>(invoice?.price_mode ?? 'net')
+  const [split, setSplit] = useState('')
+  const [noStamps, setNoStamps] = useState(invoice?.no_stamps ?? false)
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const [expenseOpen, setExpenseOpen] = useState(false)
   const save = useSaveInvoice()
+  const issueNow = useIssueInvoice()
   const ref = useRef<HTMLFormElement>(null)
   useFocusInvalid(ref, errors)
 
@@ -104,21 +131,62 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const vatValue = vatValues.values.find((v) => String(v.id) === vatId)
   const percent = vatValue ? vatPercent(vatValue.code) : null
   const picked = rows.filter((r) => picks[r.line.id]?.checked)
-  const totals = computeTotals(picked.map((r) => picks[r.line.id]?.amount ?? ''), percent ?? 0)
+  // позиции на сервере всегда без НДС: цену «с НДС» переводим по выбранной ставке
+  const netOf = (amount: string) => (priceMode === 'gross' ? grossToNet(amount, percent ?? 0) : amount)
+  const amountOf = (line: OrderLine) => picks[line.id]?.amount ?? (isOut ? line.income : line.expense)
+  const totals = computeTotals(picked.map((r) => netOf(amountOf(r.line))), percent ?? 0)
+
+  const contractValue = contract ?? (order?.contract ? String(order.contract) : '')
+  const legalValue = legalEntity ?? (order ? String(order.legal_entity) : '')
+  const composedValue = composedBy ?? (session ? String(session.user.id) : '')
+  const delayValue = delay ?? (order?.payment_delay_days != null ? String(order.payment_delay_days) : '')
+  const dueValue = due ?? (delayValue !== '' ? addDays(issueDate, Number(delayValue)) : '')
 
   const toggle = (line: OrderLine, checked: boolean) => {
     setPicks((p) => ({
       ...p,
-      [line.id]: { checked, title: p[line.id]?.title ?? line.title, amount: p[line.id]?.amount ?? (isOut ? line.income : line.expense) },
+      [line.id]: { checked, title: p[line.id]?.title ?? line.title, amount: p[line.id]?.amount ?? (priceMode === 'gross' ? netOf2(isOut ? line.income : line.expense) : isOut ? line.income : line.expense) },
     }))
   }
+  // сумма строки по умолчанию - без НДС; при цене «с НДС» показываем её с НДС
+  const netOf2 = (net: string) => netToGross(net, percent ?? 0)
   const patchPick = (id: number, patch: Partial<Pick>) => { setPicks((p) => ({ ...p, [id]: { ...(p[id] ?? { checked: true, title: '', amount: '' }), ...patch } })) }
+  /** «Подобрать»: включает все доступные для счёта услуги заказа с их названиями и суммами. */
+  const pickAll = () => {
+    const next: Record<number, Pick> = {}
+    for (const { line } of rows) {
+      const net = isOut ? line.income : line.expense
+      next[line.id] = { checked: true, title: line.title, amount: priceMode === 'gross' ? netOf2(net) : net }
+    }
+    setPicks(next)
+  }
+  const changePriceMode = (mode: PriceMode) => {
+    if (mode === priceMode) return
+    const p = percent ?? 0
+    setPicks((prev) => Object.fromEntries(Object.entries(prev).map(([id, pick]) => [id, { ...pick, amount: mode === 'gross' ? netToGross(pick.amount, p) : grossToNet(pick.amount, p) }])))
+    setPriceMode(mode)
+  }
+  const changeIssueDate = (value: string) => {
+    setIssueDate(value)
+    if (delay !== null || order?.payment_delay_days != null) setDue(null)
+  }
+  const changeDelay = (value: string) => {
+    setDelay(value)
+    setDue(null)
+  }
+  const changeDue = (value: string) => {
+    setDue(value)
+    const days = daysBetween(issueDate, value)
+    setDelay(days !== null && days >= 0 ? String(days) : '')
+  }
 
-  const submit = () => {
+  const build = (): InvoicePayload | null => {
     const local: Record<string, string> = {}
     if (isOut ? !order : !trip) local.source = isOut ? t('finance.invoices.pickOrder') : t('finance.invoices.pickTrip')
     if (picked.length === 0) local.items = t('finance.invoices.pickLine')
     if (!vatValue || percent === null) local.vat_rate = t('finance.invoices.pickVat')
+    if (!issueDate) local.issue_date = t('errors.invalidDate')
+    if (delayValue !== '' && !/^\d{1,4}$/.test(delayValue)) local.delay_days = t('errors.invalidNumber')
     for (const r of picked) {
       const pick = picks[r.line.id]
       if (!pick || toCents(pick.amount) === null) local[`amount.${String(r.line.id)}`] = t('errors.invalidNumber')
@@ -126,41 +194,88 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
     }
     if (Object.keys(local).length > 0 || !vatValue || currencyId === undefined) {
       setErrors({ fields: local, banner: undefined })
-      return
+      return null
     }
     setErrors(NO_ERRORS)
-    const items = picked.map((r) => ({ title: (picks[r.line.id]?.title ?? '').trim(), amount_net: (picks[r.line.id]?.amount ?? '').trim(), line: r.line.id }))
+    const items = picked.map((r) => ({ title: (picks[r.line.id]?.title ?? '').trim(), amount_net: netOf((picks[r.line.id]?.amount ?? '').trim()), line: r.line.id }))
     const body: InvoicePayload = isOut && order
       ? { direction: 'out', party: order.client, order: order.id, currency: currencyId, vat_rate: vatValue.id, items }
       : { direction: 'in', party: trip?.carrier ?? 0, trip: trip?.id, currency: currencyId, vat_rate: vatValue.id, items }
     // при правке черновика пустое значение отправляется явно: иначе очистка поля молча игнорируется
-    if (invoice) {
-      body.due_date = dueDate || null
+    const editing = invoice !== null
+    if (editing) {
+      body.due_date = dueValue || null
       body.comment = comment.trim()
       if (!isOut) body.external_number = external.trim()
+      body.contract = contractValue ? Number(contractValue) : null
+      body.composed_by = composedValue ? Number(composedValue) : null
+      body.legal_entity = legalValue ? Number(legalValue) : null
+      body.language = language
+      body.delay_days = delayValue === '' ? null : Number(delayValue)
+      body.price_mode = priceMode
+      body.no_stamps = noStamps
+      body.issue_date = issueDate || null
+      body.number = number.trim()
     } else {
-      if (dueDate) body.due_date = dueDate
+      if (dueValue) body.due_date = dueValue
       if (comment.trim()) body.comment = comment.trim()
       if (!isOut && external.trim()) body.external_number = external.trim()
+      if (contractValue) body.contract = Number(contractValue)
+      if (composedValue) body.composed_by = Number(composedValue)
+      if (legalValue && legalValue !== String(order?.legal_entity ?? '')) body.legal_entity = Number(legalValue)
+      if (language) body.language = language
+      if (delayValue !== '') body.delay_days = Number(delayValue)
+      if (priceMode !== 'net') body.price_mode = priceMode
+      if (noStamps) body.no_stamps = true
+      if (issueDate && issueDate !== today) body.issue_date = issueDate
+      if (number.trim()) body.number = number.trim()
+      if (split && isOut) {
+        body.split = split
+        body.split_suffixes = [t('finance.invoices.splitBefore'), t('finance.invoices.splitAfter')]
+      }
     }
+    return body
+  }
+
+  const submit = (thenIssue: boolean) => {
+    const body = build()
+    if (!body) return
     save.mutate(
       { id: invoice?.id ?? null, body },
       {
-        onSuccess: (saved) => { void navigate(`/finance/invoices/${String(saved.id)}`) },
-        onError: (error) => { setErrors(serverErrors(error, t, (p) => /^(due_date|external_number|comment)$/.test(p))) },
+        onSuccess: (saved) => {
+          const ids = (saved.siblings ?? [saved]).map((i) => i.id)
+          const finish = () => { void navigate(`/finance/invoices/${String(saved.id)}`) }
+          if (!thenIssue) {
+            finish()
+            return
+          }
+          // «Выставить»: черновик сразу выставляется; если сервер откажет (лимит, период), остаётся черновик в карточке
+          void (async () => {
+            for (const id of ids) {
+              try { await issueNow.mutateAsync({ id }) } catch { break }
+            }
+            finish()
+          })()
+        },
+        onError: (error) => { setErrors(serverErrors(error, t, (p) => /^(due_date|external_number|comment|number|delay_days|issue_date|contract|composed_by|legal_entity|language|split)$/.test(p))) },
       },
     )
   }
   const f = errors.fields
   const noExpense = !isOut && trip !== undefined && !linesLoading && rows.length === 0
+  const busy = save.isPending || issueNow.isPending
 
   const orderOption: ComboOption | null = order ? { id: order.id, label: `${order.number} · ${order.client_name}` } : orderId ? { id: orderId, label: `#${String(orderId)}` } : null
   const tripOption: ComboOption | null = trip ? { id: trip.id, label: trip.number } : tripId ? { id: tripId, label: `#${String(tripId)}` } : null
   const carrierOption: ComboOption | null = carrier ?? (trip?.carrier ? { id: trip.carrier, label: trip.carrier_name ?? `#${String(trip.carrier)}` } : null)
   const title = invoice ? t('finance.invoices.editTitle', { id: invoice.id }) : isOut ? t('finance.invoices.createTitle') : t('finance.invoices.createTitleIn')
+  const partyOwner = isOut ? (order ? { kind: 'client' as const, id: order.client } : null) : trip?.carrier ? { kind: 'carrier' as const, id: trip.carrier } : null
+  const splitOptions = (options.data?.splits ?? []).map((s) => ({ value: s.code, label: t('finance.invoices.splitOption', { a: s.parts[0], b: s.parts[1] }) }))
+  const nothingToBill = sourceOrders.length > 0 && !linesLoading && rows.length === 0 && isOut
 
   return (
-    <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); submit() }} className="max-w-3xl space-y-4">
+    <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); submit(false) }} className="max-w-4xl space-y-4">
       <PageHeader icon={ReceiptText} back={{ to: '/finance?tab=invoices', label: t('finance.invoices.backToList') }} title={title} />
       <FormBanner message={errors.banner} />
 
@@ -175,7 +290,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
               value={orderOption}
               error={f.source}
               disabled={invoice !== null}
-              onChange={(o) => { setOrderId(o?.id ?? null); setPicks({}) }}
+              onChange={(o) => { setOrderId(o?.id ?? null); setPicks({}); setContract(null); setLegalEntity(null); setDelay(null); setDue(null) }}
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
@@ -206,14 +321,105 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
       </Card>
 
       <Card>
+        <CardHeader title={t('finance.invoices.terms')} />
+        <CardBody className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-4">
+            <ContractSelect
+              owner={partyOwner}
+              value={contractValue}
+              label={t('finance.invoices.contract')}
+              error={f.contract}
+              fieldClassName="md:col-span-2"
+              onChange={(v) => { setContract(v) }}
+            />
+            {users.length > 0 ? (
+              <Select
+                label={t('finance.invoices.composedBy')}
+                value={composedValue}
+                placeholder="—"
+                options={users.filter((u) => u.is_active || String(u.user_id) === composedValue).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))}
+                error={f.composed_by}
+                onChange={setComposedBy}
+              />
+            ) : null}
+            {isOut ? (
+              <Select
+                label={t('finance.invoices.language')}
+                value={language}
+                options={LANGUAGES.map((l) => ({ value: l, label: l === '' ? t('finance.invoices.languageCompany') : t(`finance.invoices.languages.${l}`) }))}
+                error={f.language}
+                onChange={(v) => { setLanguage(v as InvoiceLanguage) }}
+              />
+            ) : null}
+          </div>
+          <div className="grid gap-3 md:grid-cols-4">
+            <TextField label={t('finance.invoices.number')} value={number} placeholder={t('finance.invoices.numberAuto')} error={f.number} onChange={(e) => { setNumber(e.target.value) }} />
+            <DateInput label={t('finance.invoices.issuedOn')} required value={issueDate} error={f.issue_date} onChange={changeIssueDate} />
+            <TextField label={t('finance.invoices.delayDays')} inputMode="numeric" value={delayValue} error={f.delay_days} onChange={(e) => { changeDelay(e.target.value) }} />
+            <DateInput label={t('finance.invoices.dueDate')} value={dueValue} error={f.due_date} onChange={changeDue} />
+          </div>
+          <div className="grid gap-3 md:grid-cols-4">
+            {isOut && legalEntities.data && legalEntities.data.length > 0 ? (
+              <Select
+                label={t('finance.invoices.executor')}
+                value={legalValue}
+                options={legalEntities.data.map((e) => ({ value: String(e.id), label: e.name }))}
+                error={f.legal_entity}
+                onChange={setLegalEntity}
+              />
+            ) : null}
+            <TextField label={isOut ? t('finance.invoices.payer') : t('finance.invoices.carrier')} value={isOut ? (order?.client_name ?? '') : (trip?.carrier_name ?? '')} disabled readOnly />
+            <TextField label={t('finance.invoices.currency')} value={currency} disabled readOnly />
+            <Select
+              label={t('finance.invoices.priceMode')}
+              value={priceMode}
+              options={[{ value: 'net', label: t('finance.invoices.priceNet') }, { value: 'gross', label: t('finance.invoices.priceGross') }]}
+              onChange={(v) => { changePriceMode(v as PriceMode) }}
+            />
+            <Select
+              label={t('finance.invoices.vatRate')}
+              required
+              value={vatId}
+              placeholder="—"
+              options={vatValues.values.map((v) => ({ value: String(v.id), label: v.name }))}
+              error={f.vat_rate}
+              onChange={setVatId}
+            />
+            {isOut && invoice === null ? (
+              <Select
+                label={t('finance.invoices.split')}
+                value={split}
+                placeholder={t('finance.invoices.splitNone')}
+                options={splitOptions}
+                hint={t('finance.invoices.splitHint')}
+                error={f.split}
+                fieldClassName="md:col-span-2"
+                onChange={setSplit}
+              />
+            ) : null}
+            {!isOut ? <TextField label={t('finance.invoices.externalNumber')} value={external} error={f.external_number} onChange={(e) => { setExternal(e.target.value) }} /> : null}
+          </div>
+          <TextArea label={t('finance.invoices.note')} rows={2} value={comment} error={f.comment} onChange={(e) => { setComment(e.target.value) }} />
+          {isOut ? <Checkbox label={t('finance.invoices.noStamps')} checked={noStamps} onChange={(e) => { setNoStamps(e.target.checked) }} /> : null}
+        </CardBody>
+      </Card>
+
+      <Card>
         <fieldset>
           <legend className="sr-only">{t('finance.invoices.lines')}</legend>
-          <CardHeader title={t('finance.invoices.lines')} />
+          <CardHeader
+            title={t('finance.invoices.linesOfInvoice')}
+            actions={rows.length > 0 ? <Button icon={Plus} onClick={pickAll}>{t('finance.invoices.pickAll')}</Button> : null}
+          />
           <CardBody className="space-y-2">
             {(isOut ? orderQuery.isError : tripQuery.isError) ? <Banner kind="error">{errorMessage(isOut ? orderQuery.error : tripQuery.error, t)}</Banner> : null}
             {sourceOrders.length === 0 ? <p className="text-sm text-muted">{isOut ? t('finance.invoices.pickOrderFirst') : t('finance.invoices.pickTripFirst')}</p> : null}
             {linesLoading && sourceOrders.length > 0 ? <Spinner /> : null}
-            {sourceOrders.length > 0 && !linesLoading && rows.length === 0 && isOut ? <p className="text-sm text-muted">{t('finance.invoices.noLines')}</p> : null}
+            {nothingToBill ? (
+              <Banner kind="warning">
+                <b>{t('finance.invoices.emptyLinesTitle')}</b> {t('finance.invoices.noLines')}
+              </Banner>
+            ) : null}
             {noExpense ? (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm text-muted">{t('finance.invoices.noTripLines')}</p>
@@ -241,50 +447,34 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
                     onChange={(e) => { patchPick(line.id, { title: e.target.value }) }}
                   />
                   <TextField
-                    label={`${t('finance.invoices.amountNet')}: ${line.title}`}
+                    label={`${priceMode === 'gross' ? t('finance.invoices.amountGross') : t('finance.invoices.amountNet')}: ${line.title}`}
                     hideLabel
                     inputMode="decimal"
                     disabled={!pick?.checked}
-                    value={pick?.amount ?? (isOut ? line.income : line.expense)}
+                    value={pick?.amount ?? (priceMode === 'gross' ? netOf2(isOut ? line.income : line.expense) : isOut ? line.income : line.expense)}
                     error={f[`amount.${String(line.id)}`]}
                     onChange={(e) => { patchPick(line.id, { amount: e.target.value }) }}
                   />
                 </div>
               )
             })}
+            <div role="group" aria-label={t('finance.invoices.totals')} className="ml-auto grid max-w-xs grid-cols-2 gap-x-3 gap-y-1 rounded-control bg-surface-2 p-3 text-sm">
+              <span className="text-muted">{t('finance.invoices.net')}</span><span className="text-right tabular-nums">{money(totals.net, currency)}</span>
+              <span className="text-muted">{t('finance.invoices.vat')}</span><span className="text-right tabular-nums">{money(totals.vat, currency)}</span>
+              <span className="border-t border-line pt-1 font-semibold">{t('finance.invoices.totalWithVat')}</span><span className="border-t border-line pt-1 text-right font-semibold tabular-nums">{money(totals.gross, currency)}</span>
+            </div>
           </CardBody>
         </fieldset>
       </Card>
 
-      <Card>
-        <CardHeader title={t('finance.invoices.terms')} />
-        <CardBody className="space-y-3">
-          <div className="grid gap-3 md:grid-cols-3">
-            <Select
-              label={t('finance.invoices.vatRate')}
-              required
-              value={vatId}
-              placeholder="—"
-              options={vatValues.values.map((v) => ({ value: String(v.id), label: v.name }))}
-              error={f.vat_rate}
-              onChange={setVatId}
-            />
-            <DateInput label={t('finance.invoices.dueDate')} value={dueDate} error={f.due_date} onChange={setDueDate} />
-            {!isOut ? <TextField label={t('finance.invoices.externalNumber')} value={external} error={f.external_number} onChange={(e) => { setExternal(e.target.value) }} /> : null}
-          </div>
-          <TextField label={t('finance.invoices.comment')} value={comment} error={f.comment} onChange={(e) => { setComment(e.target.value) }} />
-          <div role="group" aria-label={t('finance.invoices.totals')} className="ml-auto grid max-w-xs grid-cols-2 gap-x-3 gap-y-1 border-t border-line pt-3 text-sm">
-            <span className="text-muted">{t('finance.invoices.net')}</span><span className="text-right tabular-nums">{money(totals.net, currency)}</span>
-            <span className="text-muted">{t('finance.invoices.vat')}</span><span className="text-right tabular-nums">{money(totals.vat, currency)}</span>
-            <span className="font-semibold">{t('finance.invoices.gross')}</span><span className="text-right font-semibold tabular-nums">{money(totals.gross, currency)}</span>
-          </div>
-        </CardBody>
-      </Card>
-
-      <div className="flex justify-end gap-2">
-        <Button onClick={() => { void navigate('/finance?tab=invoices') }} disabled={save.isPending}>{t('common.cancel')}</Button>
-        <WriteButton type="submit" variant="primary" permission={invoice ? 'finance.update' : 'finance.create'} disabled={save.isPending}>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {picked.length === 0 ? <span className="mr-auto text-sm text-muted">{t('finance.invoices.nothingToIssue')}</span> : null}
+        <Button onClick={() => { void navigate('/finance?tab=invoices') }} disabled={busy}>{t('common.cancel')}</Button>
+        <WriteButton type="submit" permission={invoice ? 'finance.update' : 'finance.create'} disabled={busy}>
           {save.isPending ? t('common.saving') : t('finance.invoices.saveDraft')}
+        </WriteButton>
+        <WriteButton variant="primary" permission="finance.update" disabled={busy || picked.length === 0} onClick={() => { submit(true) }}>
+          {t('finance.invoices.issue')}
         </WriteButton>
       </div>
       {expenseOpen && trip ? <TripExpenseDialog tripId={trip.id} currency={currency} onClose={() => { setExpenseOpen(false) }} /> : null}

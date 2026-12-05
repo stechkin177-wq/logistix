@@ -1,10 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addPayment, cancelInvoice, createInvoice, createRate, createTripExpense, deleteInvoice, deletePayment, deleteRate,
-  getFinanceSummary, getInvoice, getTripExpense, issueInvoice, listDebts, listInvoicePayments, listInvoices,
-  listOperations, listPayments, listRates, requestNbrkRates, updateInvoice, updateRate,
+  getFinanceSummary, getInvoice, getInvoiceOptions, getTripExpense, issueInvoice, listDebts, listInvoicePayments, listInvoices,
+  listOperations, listPayments, listRates, listReconcile, requestNbrkRates, updateInvoice, updateRate,
 } from './api'
-import type { InvoiceListFilters, InvoicePayload, OperationsFilters, PaymentPayload, RateFilters, RatePayload } from './types'
+import type { InvoiceListFilters, InvoicePayload, OperationsFilters, PaymentPayload, RateFilters, RatePayload, ReconcileFilters } from './types'
 
 /** Любое изменение финансов обновляет счета, оплаты, долги, операции, сводку и заказы (блок «Счета и оплаты»). */
 function useInvalidateFinance() {
@@ -153,5 +153,17 @@ export function useCreateTripExpense() {
     mutationFn: ({ tripId, allocations }: { tripId: number; allocations: { order_id: number; amount: string }[] }) =>
       createTripExpense(tripId, allocations),
     onSuccess: invalidate,
+  })
+}
+
+export function useInvoiceOptions() {
+  return useQuery({ queryKey: ['finance', 'invoice-options'], queryFn: ({ signal }) => getInvoiceOptions(signal), staleTime: 5 * 60_000 })
+}
+
+export function useReconcile(filters: ReconcileFilters) {
+  return useQuery({
+    queryKey: ['finance', 'reconcile', filters],
+    queryFn: ({ signal }) => listReconcile(filters, signal),
+    placeholderData: keepPreviousData,
   })
 }

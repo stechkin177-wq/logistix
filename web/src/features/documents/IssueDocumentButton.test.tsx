@@ -194,10 +194,10 @@ describe('Выдача документов: счёт', () => {
     ['GET', /^\/api\/finance\/invoices\/1\/payments\//, { body: page([]) }],
   ]
 
-  it('у выставленного счёта клиенту есть «Счёт на оплату» и «Акт»; акт отправляет invoice', async () => {
+  it('у выставленного счёта клиенту есть «Печать» и «Акт»; акт отправляет invoice', async () => {
     const m = loggedIn([...invoiceRoutes(), caps(true), ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'АКТ-1' }) }]])
     renderApp('/finance/invoices/1')
-    expect(await screen.findByRole('button', { name: 'Счёт на оплату' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Печать' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Акт' }))
     await screen.findByText('Документ АКТ-1 выдан')
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'act', invoice: 1 })
@@ -208,7 +208,7 @@ describe('Выдача документов: счёт', () => {
     renderApp('/finance/invoices/1')
     await screen.findByRole('heading', { name: /СЧ-2026-00001/ })
     expect(screen.queryByRole('button', { name: 'Акт' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Счёт на оплату' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Печать' })).not.toBeInTheDocument()
   })
 
   it('у счёта перевозчика кнопок документов нет', async () => {

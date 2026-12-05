@@ -115,6 +115,7 @@ export interface IssuedFilters {
   order?: number
   trip?: number
   client?: number
+  invoice?: number
   kind: DocumentKind | ''
   date_from: string
   date_to: string

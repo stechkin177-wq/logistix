@@ -13,6 +13,10 @@ export interface Rate {
   currency: CurrencyRef
   date: string
   rate: string
+  /** «Свой курс» перекрывает официальный в расчётах; официальный остаётся в ленте. */
+  is_own: boolean
+  source: 'official' | 'own'
+  note: string
   created_at: string
 }
 
@@ -20,10 +24,14 @@ export interface RatePayload {
   currency: number
   date: string
   rate: string
+  is_own?: boolean
+  note?: string
 }
 
 export interface RateFilters {
   currency: number | null
+  source?: 'official' | 'own' | ''
+
   page: number
   pageSize: number
 }
@@ -58,13 +66,36 @@ export interface Invoice {
   paid: string
   balance: string
   comment: string
+  contract: { id: number; number: string; date: string } | null
+  composed_by: { id: number; name: string } | null
+  legal_entity: { id: number; name: string } | null
+  /** Язык печатной формы; пусто - язык компании. */
+  language: InvoiceLanguage
+  delay_days: number | null
+  price_mode: PriceMode
+  no_stamps: boolean
+  /** Часть разбивки фрахта на два счёта: общая группа и номер части (1 - до границы, 2 - после). */
+  split: { group: string; part: number } | null
   items: InvoiceItem[]
   created_at: string
+  updated_at?: string
+  /** Только в ответе на создание с разбивкой: обе части. */
+  siblings?: Invoice[]
+}
+
+export type InvoiceLanguage = '' | 'ru' | 'en' | 'kk'
+export type PriceMode = 'net' | 'gross'
+
+export interface InvoiceOptions {
+  splits: { code: string; parts: [number, number] }[]
+  languages: InvoiceLanguage[]
 }
 
 export interface InvoiceListFilters {
   direction: InvoiceDirection | ''
   status: InvoiceStatus | ''
+  /** «С остатком»: выставленные и не оплаченные полностью. */
+  withBalance?: boolean
   client: number | null
   carrier: number | null
   order: number | null
@@ -92,9 +123,20 @@ export interface InvoicePayload {
   external_number?: string
   comment?: string
   items?: InvoiceItemPayload[]
+  contract?: number | null
+  composed_by?: number | null
+  legal_entity?: number | null
+  language?: InvoiceLanguage
+  delay_days?: number | null
+  price_mode?: PriceMode
+  no_stamps?: boolean
+  number?: string
+  issue_date?: string | null
+  split?: string
+  split_suffixes?: [string, string]
 }
 
-export type PaymentMethod = 'bank' | 'cash' | 'other'
+export type PaymentMethod = 'bank' | 'cash' | 'offset' | 'other'
 
 /** Статус записи в курсовых разницах (1.4.14): ok / нет базового курса записи / снимок в прежней базе. */
 export type FxStatus = 'ok' | 'no_base_rate' | 'prior_base'
@@ -105,6 +147,7 @@ export interface Payment {
   date: string
   amount: string
   rate_to_kzt: string
+  rate_date?: string | null
   method: PaymentMethod
   payment_ref: string
   comment: string
@@ -137,8 +180,38 @@ export interface PaymentPayload {
   date: string
   amount: string
   method: PaymentMethod
+  /** Курс вручную; пусто - курс на дату курса (по умолчанию дата платежа). */
+  rate?: string
+  rate_date?: string | null
   payment_ref?: string
   comment?: string
+}
+
+export interface ReconcileRow {
+  order: { id: number; number: string }
+  client: { id: number; name: string }
+  date: string | null
+  currency: string
+  income: string
+  invoiced: string
+  income_diff: string
+  income_ok: boolean
+  expense: string
+  received: string
+  expense_diff: string
+  expense_ok: boolean
+  drafts: number
+}
+
+export type ReconcileResponse = Paginated<ReconcileRow> & { summary: { checked: number; with_diff: number } }
+
+export interface ReconcileFilters {
+  date_from: string
+  date_to: string
+  tolerance: string
+  only_diff: boolean
+  page: number
+  pageSize: number
 }
 
 export interface OperationRow {

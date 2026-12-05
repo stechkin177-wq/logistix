@@ -57,7 +57,7 @@ describe('Счёт клиенту: форма', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
     await waitFor(() => {
       expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({
-        direction: 'out', party: 7, order: 5, currency: 11, vat_rate: 31,
+        direction: 'out', party: 7, order: 5, currency: 11, vat_rate: 31, composed_by: 1,
         items: [{ title: 'Погрузка', amount_net: '50000.00', line: 101 }],
       })
     })
@@ -134,7 +134,7 @@ describe('Правка черновика', () => {
     const m = loggedIn([['GET', '/api/finance/invoices/4/', { body: draft }], ['PATCH', '/api/finance/invoices/4/', { body: draft }], ...orderRoutes, ...hb])
     const user = userEvent.setup()
     renderApp('/finance/invoices/4/edit')
-    const comment = await screen.findByLabelText('Комментарий')
+    const comment = await screen.findByLabelText('Примечание')
     await waitFor(() => { expect(comment).toHaveValue('старый') })
     await user.clear(comment)
     await user.clear(screen.getByLabelText(/Срок оплаты/))
@@ -172,7 +172,7 @@ describe('Счёт перевозчика: форма', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
     await waitFor(() => {
       expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({
-        direction: 'in', party: 6, trip: 90, currency: 11, vat_rate: 31, external_number: 'К-77',
+        direction: 'in', party: 6, trip: 90, currency: 11, vat_rate: 31, external_number: 'К-77', composed_by: 1,
         items: [{ title: 'Перевозка', amount_net: '80000.00', line: 103 }],
       })
     })

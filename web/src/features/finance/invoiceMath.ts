@@ -37,3 +37,35 @@ export function computeTotals(amounts: string[], percent: number): Totals {
   const vat = (net * basisPoints + 5000n) / 10000n
   return { net: fromCents(net), vat: fromCents(vat), gross: fromCents(net + vat) }
 }
+
+/** Сумма «с НДС» -> «без НДС» (бэкенд хранит позиции без НДС): gross * 100 / (100 + %), округление от половины. */
+export function grossToNet(gross: string, percent: number): string {
+  const cents = toCents(gross)
+  if (cents === null) return gross
+  const bp = BigInt(Math.round(percent * 100))
+  const base = 10000n + bp
+  return fromCents((cents * 10000n + base / 2n) / base)
+}
+
+/** Сумма «без НДС» -> «с НДС» для показа в форме при цене «с НДС». */
+export function netToGross(net: string, percent: number): string {
+  const cents = toCents(net)
+  if (cents === null) return net
+  const bp = BigInt(Math.round(percent * 100))
+  return fromCents((cents * (10000n + bp) + 5000n) / 10000n)
+}
+
+/** Дата + N дней (ГГГГ-ММ-ДД, без часовых поясов); некорректное -> пусто. */
+export function addDays(day: string, days: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(days)) return ''
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1))
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+/** Разница в днях между датами ГГГГ-ММ-ДД (to - from); некорректное -> null. */
+export function daysBetween(from: string, to: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
