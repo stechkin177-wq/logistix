@@ -44,6 +44,37 @@ function toDraft(t: DocTemplateDetail): TemplateDraft {
 }
 
 /** Поля черновика, отличающиеся от сохранённого шаблона (только они уходят в PATCH). */
+const PAGE_MM: Record<string, [number, number]> = { A4: [210, 297], A5: [148, 210], Letter: [216, 279] }
+const MM_PX = 96 / 25.4
+
+function ScaledPreview({ title, html, size, landscape }: { title: string; html: string; size: string; landscape: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(() => { setWidth(el.clientWidth) })
+    ro.observe(el)
+    return () => { ro.disconnect() }
+  }, [])
+  const [w, h] = PAGE_MM[size] ?? PAGE_MM.A4
+  const pageW = Math.round((landscape ? h : w) * MM_PX)
+  const pageH = Math.round((landscape ? w : h) * MM_PX)
+  const scale = width > 0 ? Math.min(1, width / pageW) : 1
+  return (
+    <div ref={box} className="w-full overflow-hidden rounded-card border border-line bg-white" style={{ height: Math.min(pageH * scale, 900) }}>
+      <iframe
+        title={title}
+        sandbox="allow-same-origin allow-modals"
+        srcDoc={html}
+        style={{ width: pageW, height: pageH, transform: `scale(${scale})`, transformOrigin: 'top left', border: 0 }}
+      />
+    </div>
+  )
+}
+
 export function diffDraft(saved: TemplateDraft, draft: TemplateDraft): TemplatePatch {
   const patch: Record<string, unknown> = {}
   for (const key of Object.keys(draft) as (keyof TemplateDraft)[]) {
@@ -346,11 +377,11 @@ function TemplateEditor({ template }: { template: DocTemplateDetail }) {
             {preview && preview.missing.length > 0 ? (
               <p className="text-xs text-muted">{t('documents.editor.previewMissing', { names: preview.missing.join(', ') })}</p>
             ) : null}
-            <iframe
+            <ScaledPreview
               title={t('documents.editor.previewFrame')}
-              sandbox="allow-same-origin allow-modals"
-              srcDoc={preview?.html ?? ''}
-              className="h-[80vh] w-full rounded-card border border-line bg-white"
+              html={preview?.html ?? ''}
+              size={draft.page.size}
+              landscape={draft.page.landscape}
             />
           </section>
         ) : null}
