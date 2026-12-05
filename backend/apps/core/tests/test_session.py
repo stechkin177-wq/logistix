@@ -139,7 +139,7 @@ def test_blocked_company_gets_403(make_company):
 
 def test_query_count_is_bounded(make_company, django_assert_max_num_queries):
     _, _, client = make_company()
-    with django_assert_max_num_queries(9):  # +1 запрос: оформление компании
+    with django_assert_max_num_queries(10):  # +оформление компании, +личные настройки интерфейса
         assert client.get(URL).status_code == 200
 
 
@@ -151,7 +151,7 @@ def test_branding_defaults_without_row_and_no_row_created(make_company):
 
     company, _, client = make_company()
     data = client.get(URL).json()["branding"]
-    assert set(data) == {"app_name", "logo_url", "primary_color", "theme"}
+    assert set(data) == {"app_name", "logo_url", "background_url", "primary_color", "theme"}
     assert data["logo_url"] is None
     assert not CompanyBranding.objects.filter(company=company).exists()
 

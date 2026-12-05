@@ -51,12 +51,12 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="handbookvalue",
             name="bg_color",
-            field=models.CharField(blank=True, default="", max_length=7),
+            field=models.CharField(blank=True, db_default="", default="", max_length=7),
         ),
         migrations.AddField(
             model_name="handbookvalue",
             name="text_color",
-            field=models.CharField(blank=True, default="", max_length=7),
+            field=models.CharField(blank=True, db_default="", default="", max_length=7),
         ),
         migrations.AddField(
             model_name="membership",

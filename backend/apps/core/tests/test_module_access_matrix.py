@@ -106,6 +106,8 @@ def test_session_modules_are_effective_list_and_format_unchanged(make_company):
         "permissions",
         "branding",
         "subscription",
+        "profile",
+        "interface",
     }
     assert set(enabled_module_codes(company.id)) >= {"forwarding", "fleet", "finance", "documents"}
 

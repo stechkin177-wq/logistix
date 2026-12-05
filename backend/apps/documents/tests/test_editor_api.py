@@ -30,7 +30,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
 WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 24
 FULL_KEYS = {
-    "id", "kind", "name", "language", "is_active", "versions_count", "updated_at",
+    "id", "kind", "name", "language", "is_active", "versions_count", "seals_count", "updated_at",
     "body_html", "header_html", "footer_html", "css", "page", "seals",
 }  # fmt: skip
 

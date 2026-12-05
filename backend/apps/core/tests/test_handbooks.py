@@ -48,9 +48,12 @@ def value_id(company, code, name):
 
 
 def test_defaults_has_exactly_the_required_codes():
-    assert sorted(DEFAULTS) == sorted(CODES)
+    # базовые справочники обязательны; блок D добавил недостающие (виды деятельности и т. д.)
+    assert set(CODES) <= set(DEFAULTS)
     for spec in DEFAULTS.values():
-        assert spec["name"] and spec["group"] and spec["values"]
+        assert spec["name"] and spec["group"]
+    for code in CODES:
+        assert DEFAULTS[code]["values"], code
 
 
 def test_order_status_seeded_in_order(company):
@@ -184,7 +187,8 @@ def test_list_handbooks(admin_client):
     r = admin_client.get("/api/handbooks/")
     assert r.status_code == 200
     rows = {h["code"]: h for h in r.json()}
-    assert sorted(rows) == sorted(CODES)
+    assert set(rows) == set(DEFAULTS)
+    assert set(CODES) <= set(rows)
     assert rows["order_status"]["values_count"] == 7
     assert rows["currency"]["name"] and rows["currency"]["group"]
     assert set(rows["country"]) == {"code", "name", "group", "values_count"}

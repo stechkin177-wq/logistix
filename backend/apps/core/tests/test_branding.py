@@ -351,6 +351,7 @@ def test_public_defaults_for_unknown_empty_and_missing_host():
     assert PLATFORM_DEFAULTS == {
         "app_name": "Logistix",
         "logo_url": None,
+        "background_url": None,
         "primary_color": "#2563EB",
         "theme": "system",
     }
@@ -367,7 +368,7 @@ def test_public_returns_branding_only_for_own_domain(two):
     anon = APIClient()
     r = anon.get(PUBLIC, {"host": "login.alfa.kz"})
     assert r.status_code == 200
-    assert set(r.data) == {"app_name", "logo_url", "primary_color", "theme"}
+    assert set(r.data) == {"app_name", "logo_url", "background_url", "primary_color", "theme"}
     assert r.data["app_name"] == "Альфа" and r.data["primary_color"] == "#112233"
     assert r.data["theme"] == "dark"
     assert r.data["logo_url"].startswith("http://testserver/media/branding/")

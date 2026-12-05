@@ -150,8 +150,8 @@ class HandbookValue(TenantModel):
     is_final = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     # цвета плашки значения в списках и карточках (#RRGGBB; пусто - стандартный вид)
-    bg_color = models.CharField(max_length=7, blank=True, default="")
-    text_color = models.CharField(max_length=7, blank=True, default="")
+    bg_color = models.CharField(max_length=7, blank=True, default="", db_default="")
+    text_color = models.CharField(max_length=7, blank=True, default="", db_default="")
 
     objects = HandbookValueManager()
     all_objects = HandbookValueAllManager()

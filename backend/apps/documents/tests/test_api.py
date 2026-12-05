@@ -74,7 +74,7 @@ def test_templates_list_has_starter_set(admin_client):
     t = r.data[0]
     assert t["versions_count"] == 1 and t["is_active"] and t["updated_at"]
     assert set(t) == {
-        "id", "kind", "name", "language", "is_active", "versions_count", "updated_at"
+        "id", "kind", "name", "language", "is_active", "versions_count", "seals_count", "updated_at"
     }  # fmt: skip
 
 
