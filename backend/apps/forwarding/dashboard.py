@@ -10,6 +10,9 @@
 валюты и без курса не конвертируются задним числом, а перечисляются в excluded. Запросов к БД
 фиксированное число (не зависит от числа заказов).
 
+Динамика: new_clients/new_carriers - заведённые за последние 30 дней (с даты trend_since);
+top_carriers - до 5 перевозчиков по рейсам за то же окно (сумма цены - только с finance.view).
+
 Период прибыли настраивается: ?profit_from=YYYY-MM-DD&profit_to=YYYY-MM-DD (границы включительно, не
 более 3 лет); без параметров - текущий месяц. В ответе profit_from/profit_to - фактический период.
 """
@@ -31,8 +34,13 @@ from .finance_lines.models import OrderService, company_zone
 from .finance_lines.services import ZERO, margin_pct
 from .models import Carrier, Client, Order
 from .orders.services import BASE_CURRENCY_CODE, COMPLETED_CODE, carried_with_carrier
+from .trips.models import Trip
 
 CANCELLED_CODE = "cancelled"
+TRIP_CANCELLED_CODE = "CANCELLED"
+# окно динамики «+N за 30 дней» и рейтинга перевозчиков
+TREND_DAYS = 30
+TOP_CARRIERS_LIMIT = 5
 
 
 def _money(value) -> str:
@@ -92,6 +100,42 @@ def _month_finance_legacy(company, today, bounds=None) -> dict:
     }
 
 
+def _top_carriers(company: Company, since, *, with_finance: bool) -> tuple[list[dict], str | None]:
+    """Топ перевозчиков рейсов, созданных с даты since (локальной): по сумме цены перевозчика в
+    базовой валюте (нужна finance.view), без неё - по числу рейсов. Свой транспорт и отменённые
+    рейсы не считаются; цены в другой валюте в сумму не входят."""
+    from apps.finance.engine import use_new_engine
+    from apps.finance.reports_new import base_currency_code
+
+    zone = company_zone(company.pk)
+    start = datetime.combine(since, time.min, tzinfo=zone)
+    currency = base_currency_code(company) if use_new_engine(company) else BASE_CURRENCY_CODE
+    rows = (
+        Trip.objects.filter(created_at__gte=start, carrier__isnull=False, own_transport=False)
+        .exclude(status__code=TRIP_CANCELLED_CODE)
+        .values("carrier_id", "carrier__name")
+        .annotate(
+            trips=Count("pk"),
+            amount=Sum("carrier_price", filter=Q(currency__code=currency)),
+        )
+    )
+    rows = (
+        rows.order_by("-amount", "-trips", "carrier__name")
+        if with_finance
+        else (rows.order_by("-trips", "carrier__name"))
+    )
+    top = [
+        {
+            "carrier_id": r["carrier_id"],
+            "name": r["carrier__name"],
+            "trips": r["trips"],
+            "amount": _money(r["amount"] or ZERO) if with_finance else None,
+        }
+        for r in rows[:TOP_CARRIERS_LIMIT]
+    ]
+    return top, (currency if with_finance else None)
+
+
 def dashboard_summary(company: Company, *, with_finance: bool, period=None) -> dict:
     """Сводка компании (в её контексте). Деньги - Decimal; сериализует представление.
 
@@ -111,14 +155,29 @@ def dashboard_summary(company: Company, *, with_finance: bool, period=None) -> d
         .annotate(has_carrier=Exists(carried_with_carrier()))
         .filter(has_carrier=False)
     )
+    since = today - timedelta(days=TREND_DAYS)
+    since_start = datetime.combine(since, time.min, tzinfo=zone)
+    top_carriers, top_currency = _top_carriers(company, since, with_finance=with_finance)
     result = {
         "month": f"{today.year:04d}-{today.month:02d}",
+        "trend_since": since.isoformat(),
+        "new_clients": Client.objects.filter(created_at__gte=since_start).count(),
+        "new_carriers": Carrier.objects.filter(created_at__gte=since_start).count(),
+        "top_carriers": top_carriers,
+        "top_carriers_currency": top_currency,
         "active_orders": sum(counts.get(s.pk, 0) for s in statuses if not s.is_final),
         "completed_orders": completed.count(),
         "clients": Client.objects.count(),
         "carriers": Carrier.objects.count(),
         "orders_by_status": [
-            {"status_id": s.pk, "status": s.name, "count": counts.get(s.pk, 0)} for s in statuses
+            {
+                "status_id": s.pk,
+                "status": s.name,
+                "code": s.code,
+                "is_final": s.is_final,
+                "count": counts.get(s.pk, 0),
+            }
+            for s in statuses
         ],
         "unassigned_orders": unassigned.count(),
         "profit_from": None,

@@ -5,6 +5,8 @@ from rest_framework.exceptions import ValidationError
 
 from apps.core.labels import apply_label_filter
 from apps.core.search import search
+from apps.core.tenancy import get_current_company_id
+from apps.forwarding.finance_lines.models import company_zone
 
 STATUS_VALUES = ("active", "inactive")
 DEFAULT_ORDERING = "name"
@@ -19,7 +21,7 @@ def _ordering_expression(field: str):
 
 
 def filter_parties(qs, params, ordering_fields):
-    """q (название или БИН/ИИН, без учёта регистра), type (id), status, ordering."""
+    """q (название или БИН/ИИН, без учёта регистра), type (id), status, created_from/to, ordering."""
     if q := (params.get("q") or "").strip():
         qs = search(qs, q, fields=("name", "bin_iin"))
     if (type_id := params.get("type")) not in (None, ""):
@@ -31,6 +33,11 @@ def filter_parties(qs, params, ordering_fields):
             raise ValidationError({"status": "Допустимо: active, inactive"})
         qs = qs.filter(status=value)
     qs = apply_label_filter(qs, params)
+    # created_from/created_to: даты создания (локальные даты компании, включительно)
+    from apps.forwarding.orders.filters import filter_local_dates
+
+    zone = company_zone(get_current_company_id())
+    qs = filter_local_dates(qs, "created_at", params, "created", zone)
     ordering = params.get("ordering") or DEFAULT_ORDERING
     allowed = {*ordering_fields, *(f"-{f}" for f in ordering_fields)}
     if ordering not in allowed:

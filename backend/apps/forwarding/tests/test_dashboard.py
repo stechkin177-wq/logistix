@@ -253,6 +253,87 @@ def test_dashboard_without_finance_hides_currency_fields(company):
     assert s["currency"] is None and s["excluded_orders"] is None
 
 
+# --- динамика за 30 дней и топ перевозчиков ---
+
+
+def _make_trip(company, carrier, price, **data):
+    _, ids = make_cargos(company, 1)
+    return svc_create(company, ids, carrier=carrier, data={"carrier_price": price, **data})
+
+
+def test_dashboard_new_parties_in_last_30_days(company):
+    _, api = client_with_role(company, "Менеджер")
+    old_client = make_client(company, name="Старый")
+    old_carrier = make_carrier(company, name="Старый перевозчик")
+    make_client(company, name="Новый")
+    make_carrier(company, name="Новый перевозчик")
+    with tenant_context(company.id):
+        old = datetime(2026, 8, 1, 12, 0, tzinfo=dt_tz.utc)
+        type(old_client).objects.filter(pk=old_client.pk).update(created_at=old)
+        type(old_carrier).objects.filter(pk=old_carrier.pk).update(created_at=old)
+    s = summary(api)
+    assert s["clients"] == 2 and s["new_clients"] == 1
+    assert s["carriers"] == 2 and s["new_carriers"] == 1
+    assert s["trend_since"] == "2026-09-15"
+
+
+def test_dashboard_status_rows_have_code_and_final_flag(company):
+    _, api = client_with_role(company, "Менеджер")
+    rows = summary(api)["orders_by_status"]
+    assert all({"code", "is_final"} <= set(r) for r in rows)
+    assert any(r["code"] == "completed" and r["is_final"] for r in rows)
+
+
+def test_dashboard_top_carriers_ranked_by_amount(company):
+    _, api = client_with_role(company, "Менеджер")
+    big, small = make_carrier(company, name="Большой"), make_carrier(company, name="Малый")
+    _make_trip(company, small, D(1000))
+    _make_trip(company, big, D(5000))
+    _make_trip(company, big, D(2500))
+    s = summary(api)
+    assert [r["name"] for r in s["top_carriers"]] == ["Большой", "Малый"]
+    assert s["top_carriers"][0]["trips"] == 2 and s["top_carriers"][0]["amount"] == "7500.00"
+    assert s["top_carriers"][0]["carrier_id"] == big.pk
+    assert s["top_carriers_currency"] == "KZT"
+
+
+def test_dashboard_top_carriers_without_finance_has_no_amounts(company):
+    _, api = client_with_role(company, "Диспетчер")
+    few, many = make_carrier(company, name="Мало"), make_carrier(company, name="Много")
+    _make_trip(company, few, D(99999))
+    _make_trip(company, many, D(10))
+    _make_trip(company, many, D(10))
+    s = summary(api)
+    assert [r["name"] for r in s["top_carriers"]] == ["Много", "Мало"]
+    assert all(r["amount"] is None for r in s["top_carriers"])
+    assert s["top_carriers_currency"] is None
+
+
+def test_dashboard_top_carriers_skip_own_transport_and_old_trips(company):
+    _, api = client_with_role(company, "Менеджер")
+    carrier = make_carrier(company, name="Давний")
+    trip = _make_trip(company, carrier, D(700))
+    with tenant_context(company.id):
+        type(trip).objects.filter(pk=trip.pk).update(
+            created_at=datetime(2026, 8, 1, 12, 0, tzinfo=dt_tz.utc)
+        )
+    assert summary(api)["top_carriers"] == []
+
+
+def test_party_list_created_from_filter(admin_client, company):
+    old = make_client(company, name="Старый")
+    make_client(company, name="Новый")
+    with tenant_context(company.id):
+        type(old).objects.filter(pk=old.pk).update(
+            created_at=datetime(2026, 8, 1, 12, 0, tzinfo=dt_tz.utc)
+        )
+    r = admin_client.get("/api/clients/?created_from=2026-09-15")
+    assert r.status_code == 200, r.content
+    assert [c["name"] for c in r.data["results"]] == ["Новый"]
+    r = admin_client.get("/api/clients/?created_to=2026-09-15")
+    assert [c["name"] for c in r.data["results"]] == ["Старый"]
+
+
 def test_driver_has_no_dashboard(company):
     _, api = client_with_role(company, "Водитель")
     assert api.get(SUMMARY).status_code == 403
@@ -406,7 +487,7 @@ def test_dashboard_summary_function_scopes_by_company(two):
 
 # --- запросы ---
 
-DASHBOARD_QUERY_BOUND = 14  # измерено: 14 на любой размер данных (+1 запрос режима учёта)
+DASHBOARD_QUERY_BOUND = 19  # измерено на любой размер данных (+1 запрос режима учёта)
 
 
 def test_dashboard_query_count_is_flat(admin_client, company, django_assert_max_num_queries):
