@@ -6,6 +6,7 @@ import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/ser
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { useHandbookValues } from '../../shared/handbooks/useHandbook'
+import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Landmark, Pencil, Trash2 } from '../../shared/ui/icons'
@@ -25,14 +26,16 @@ import type { Rate } from './types'
 import { Plus } from '../../shared/ui/icons'
 
 const RATE_RE = /^\d{1,12}(\.\d{1,6})?$/
-const KNOWN = /^(currency|date|rate)$/
+const KNOWN = /^(currency|date|rate|note)$/
 const BASE_CURRENCY = 'KZT'
 
 function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void }) {
   const { t } = useTranslation()
   const currencies = useHandbookValues('currency', { activeOnly: true })
   const options = currencies.values.filter((v) => v.code !== BASE_CURRENCY)
-  const [form, setForm] = useState({ currency: rate ? String(rate.currency.id) : '', date: rate?.date ?? '', rate: rate?.rate ?? '' })
+  const [form, setForm] = useState({ currency: rate ? String(rate.currency.id) : '', date: rate?.date ?? '', rate: rate?.rate ?? '', note: rate?.note ?? '' })
+  // новый курс из этого окна - «свой»: он ляжет рядом с официальным и будет использоваться в расчётах
+  const own = rate ? rate.is_own : true
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const save = useSaveRate()
   const ref = useRef<HTMLFormElement>(null)
@@ -49,7 +52,7 @@ function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void 
     }
     setErrors(NO_ERRORS)
     save.mutate(
-      { id: rate?.id ?? null, body: { currency: Number(form.currency), date: form.date, rate: form.rate.trim() } },
+      { id: rate?.id ?? null, body: { currency: Number(form.currency), date: form.date, rate: form.rate.trim(), note: form.note.trim(), ...(rate ? {} : { is_own: true }) } },
       { onSuccess: onClose, onError: (error) => { setErrors(serverErrors(error, t, (p) => KNOWN.test(p))) } },
     )
   }
@@ -57,7 +60,7 @@ function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void 
   return (
     <Drawer
       open
-      title={rate ? t('finance.rates.edit') : t('finance.rates.add')}
+      title={rate ? t('finance.rates.edit') : t('finance.rates.ownTitle')}
       onClose={onClose}
       busy={save.isPending}
       footer={
@@ -71,6 +74,7 @@ function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void 
     >
       <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); submit() }} className="space-y-3">
         <FormBanner message={errors.banner} />
+        {own ? <p className="text-sm text-muted">{t('finance.rates.ownHint')}</p> : null}
         <Select
           label={t('finance.rates.currency')}
           required
@@ -81,7 +85,8 @@ function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void 
           onChange={(value) => { setForm((x) => ({ ...x, currency: value })) }}
         />
         <DateInput label={t('finance.rates.date')} required value={form.date} error={f.date} onChange={(value) => { setForm((x) => ({ ...x, date: value })) }} />
-        <TextField label={t('finance.rates.rate')} required inputMode="decimal" value={form.rate} error={f.rate} onChange={(e) => { setForm((x) => ({ ...x, rate: e.target.value })) }} />
+        <TextField label={t('finance.rates.perUnit')} required inputMode="decimal" value={form.rate} error={f.rate} hint={t('finance.rates.perUnitHint')} onChange={(e) => { setForm((x) => ({ ...x, rate: e.target.value })) }} />
+        <TextField label={t('finance.rates.note')} value={form.note} maxLength={255} error={f.note} placeholder={t('finance.rates.notePlaceholder')} onChange={(e) => { setForm((x) => ({ ...x, note: e.target.value })) }} />
       </form>
     </Drawer>
   )
@@ -103,7 +108,9 @@ export function RatesTab() {
   const columns: Column<Rate>[] = [
     { key: 'date', header: t('finance.rates.date'), cell: (r) => <DateTime value={r.date} dateOnly /> },
     { key: 'currency', header: t('finance.rates.currency'), cell: (r) => r.currency.code },
-    { key: 'rate', header: t('finance.rates.rate'), align: 'right', cell: (r) => <span className="tabular-nums">{Number(r.rate).toLocaleString('ru-RU', { maximumFractionDigits: 6 })}</span> },
+    { key: 'rate', header: t('finance.rates.perUnit'), align: 'right', cell: (r) => <span className="tabular-nums">{Number(r.rate).toLocaleString('ru-RU', { maximumFractionDigits: 6 })}</span> },
+    { key: 'source', header: t('finance.rates.source'), cell: (r) => <Badge tone={r.is_own ? 'info' : 'neutral'}>{r.is_own ? t('finance.rates.sourceOwn') : t('finance.rates.sourceOfficial')}</Badge> },
+    { key: 'note', header: t('finance.rates.note'), cell: (r) => r.note || '—' },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
@@ -139,10 +146,11 @@ export function RatesTab() {
             {nbrk.isPending ? t('finance.rates.nbrkLoading') : t('finance.rates.nbrk')}
           </WriteButton>
           <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { setEditor({ rate: null, nonce: Date.now() }) }}>
-            {t('finance.rates.add')}
+            {t('finance.rates.own')}
           </WriteButton>
         </div>
       </div>
+      <p className="text-sm text-muted">{t('finance.rates.intro')}</p>
       {nbrk.isError ? <Banner kind="error">{errorMessage(nbrk.error, t)}</Banner> : null}
       {nbrk.data ? (
         <Banner kind="info">

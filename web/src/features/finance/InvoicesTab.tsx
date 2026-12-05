@@ -17,6 +17,9 @@ import { useInvoices } from './hooks'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceListFilters } from './types'
 import { Plus } from '../../shared/ui/icons'
+import { Checkbox } from '../../shared/ui/Checkbox'
+import { Tabs } from '../../shared/ui/Tabs'
+import { fromCents, toCents } from './invoiceMath'
 
 const STATUSES = ['', 'draft', 'issued', 'partial', 'paid', 'overdue', 'cancelled'] as const
 const DIRECTIONS = ['', 'out', 'in'] as const
@@ -24,6 +27,7 @@ const DIRECTIONS = ['', 'out', 'in'] as const
 export const INVOICES_SCHEMA = {
   direction: codecs.oneOf(DIRECTIONS, ''),
   status: codecs.oneOf(STATUSES, ''),
+  withBalance: codecs.flag(),
   client: codecs.id(),
   carrier: codecs.id(),
   order: codecs.id(),
@@ -40,7 +44,7 @@ export function InvoicesTab() {
   const [state, setState] = useUrlState(INVOICES_SCHEMA, { pageKey: 'page' })
   const filters: InvoiceListFilters = state
   const list = useInvoices(filters)
-  const hasFilters = Boolean(state.direction || state.status || state.search || state.date_from || state.date_to || state.client || state.carrier || state.order)
+  const hasFilters = Boolean(state.direction || state.status || state.withBalance || state.search || state.date_from || state.date_to || state.client || state.carrier || state.order)
 
   const columns: Column<Invoice>[] = [
     {
@@ -59,11 +63,28 @@ export function InvoicesTab() {
     { key: 'status', className: 'whitespace-nowrap', header: t('finance.invoices.status'), cell: (i) => <StatusBadge status={i.display_status} /> },
   ]
 
+  // итоги страницы: выставлено и не получено (черновики и отменённые не считаются); суммы - в валюте счёта
+  const issued = (list.data?.results ?? []).filter((i) => i.status === 'issued')
+  const currencies = new Set(issued.map((i) => i.currency.code))
+  const sum = (pick: (i: Invoice) => string) => fromCents(issued.reduce((acc, i) => acc + (toCents(pick(i)) ?? 0n), 0n))
+  const totalCode = currencies.size === 1 ? [...currencies][0] : undefined
+
   return (
     <div className="space-y-3">
+      <Tabs
+        label={t('finance.invoices.directionTabs')}
+        variant="pills"
+        active={state.direction || 'all'}
+        tabs={[
+          { key: 'all', label: t('finance.invoices.allDirections') },
+          { key: 'out', label: t('finance.invoices.issuedOut') },
+          { key: 'in', label: t('finance.invoices.receivedIn') },
+        ]}
+        onChange={(key) => { setState({ direction: key === 'all' ? '' : (key as 'out' | 'in') }) }}
+      />
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('finance.invoices.search')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}
         canReset={hasFilters}
-        onReset={() => { setState({ direction: '', status: '', search: '', date_from: '', date_to: '', client: null, carrier: null, order: null }) }}
+        onReset={() => { setState({ direction: '', status: '', withBalance: false, search: '', date_from: '', date_to: '', client: null, carrier: null, order: null }) }}
         actions={
           <>
             <WriteButton icon={Plus} permission="finance.create" onClick={() => { void navigate('/finance/invoices/new?direction=in') }}>
@@ -94,6 +115,12 @@ export function InvoicesTab() {
           />
         </FilterItem>
         <FilterItem>
+          <Checkbox label={t('finance.invoices.withBalance')} checked={state.withBalance} onChange={(e) => { setState({ withBalance: e.target.checked }) }} />
+        </FilterItem>
+        <FilterItem>
+          <Checkbox label={t('finance.invoices.onlyOverdue')} checked={state.status === 'overdue'} onChange={(e) => { setState({ status: e.target.checked ? 'overdue' : '' }) }} />
+        </FilterItem>
+        <FilterItem>
           <DateInput label={t('finance.invoices.dateFrom')} value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
         </FilterItem>
         <FilterItem>
@@ -112,6 +139,11 @@ export function InvoicesTab() {
         onRetry={() => { void list.refetch() }}
         empty={<EmptyState title={t('finance.invoices.empty')} hint={t('finance.invoices.emptyHint')} />}
       />
+      {issued.length > 0 && totalCode ? (
+        <p className="text-sm text-muted tabular-nums">
+          {t('finance.invoices.pageTotal')}: <Money value={sum((i) => i.totals.gross)} currency={totalCode} /> · {t('finance.invoices.notReceived')}: <Money value={sum((i) => i.balance)} currency={totalCode} />
+        </p>
+      ) : null}
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
     </div>
   )
