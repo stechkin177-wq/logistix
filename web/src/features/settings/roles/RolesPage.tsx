@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { WriteButton } from '../../../shared/ui/WriteButton'
-import { useUsers } from '../../../shared/users/useUsers'
+import { SECTIONS } from './catalog'
 import { RoleDrawer, type Role } from './RoleDrawer'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { ShieldCheck, Plus } from '../../../shared/ui/icons'
@@ -21,7 +21,6 @@ export function useRoles(enabled = true) {
 export function RolesPage() {
   const { t } = useTranslation()
   const roles = useRoles()
-  const { users, allowed: usersAllowed } = useUsers()
   const qc = useQueryClient()
   const [editor, setEditor] = useState<{ role: Role | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Role | null>(null)
@@ -41,12 +40,20 @@ export function RolesPage() {
       ),
     },
     { key: 'system', header: t('roles.kind'), cell: (r) => (r.is_system ? <Badge tone="info">{t('roles.system')}</Badge> : <Badge>{t('roles.custom')}</Badge>) },
+    {
+      key: 'sections',
+      header: t('roles.availableSections'),
+      cell: (r) => {
+        const names = SECTIONS.filter((s) => r.permissions.includes(`${s}.view`)).map((s) => t(`roles.sections.${s}`))
+        return names.length > 0 ? <span className="block max-w-md whitespace-normal text-xs" title={names.join(', ')}>{names.join(', ')}</span> : '—'
+      },
+    },
     { key: 'perms', header: t('roles.permissionsCount'), align: 'right', cell: (r) => r.permissions.length },
     {
       key: 'members',
       header: t('roles.members'),
       align: 'right',
-      cell: (r) => (usersAllowed ? users.filter((u) => u.role === r.id).length : '—'),
+      cell: (r) => r.members_count ?? 0,
     },
   ]
 

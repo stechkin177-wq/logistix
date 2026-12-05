@@ -5,6 +5,8 @@ import { errorMessage } from '../../../shared/api/errors'
 import type { AuditEntry } from '../../../shared/entity/EntityHistory'
 import { usePageFallback } from '../../../shared/hooks/usePageFallback'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
+import { browserLabel } from '../../../shared/format/userAgent'
+import { Banner } from '../../../shared/ui/Banner'
 import { Badge } from '../../../shared/ui/Badge'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
 import { DateInput } from '../../../shared/ui/DateInput'
@@ -58,29 +60,25 @@ export function LoginAuditPage() {
     { key: 'who', header: t('audit.who'), cell: (e) => who(e.user) },
     {
       key: 'event',
-      header: t('audit.event'),
-      cell: (e) => (
-        <span className="inline-flex flex-wrap items-center gap-1.5">
-          <Badge tone={e.action === 'login' ? 'success' : 'danger'}>{t(`audit.${e.action}`)}</Badge>
-          {e.changes.switched_to !== undefined ? <span className="text-xs text-muted">{t('audit.switched')}</span> : null}
-        </span>
-      ),
+      header: t('audit.result'),
+      cell: (e) => {
+        const reason = e.changes.reason
+        return (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Badge tone={e.action === 'login' ? 'success' : 'danger'}>{t(e.action === 'login' ? 'audit.resultOk' : 'audit.resultFail')}</Badge>
+            {e.changes.switched_to !== undefined ? <span className="text-xs text-muted">{t('audit.switched')}</span> : null}
+            {typeof reason === 'string' ? <span className="text-xs text-muted">{t(`audit.reasons.${reason}`, { defaultValue: reason })}</span> : null}
+          </span>
+        )
+      },
     },
     { key: 'ip', header: t('audit.ip'), cell: (e) => <span className="tabular-nums">{e.ip ?? '—'}</span> },
     {
       key: 'device',
-      header: t('audit.device'),
+      header: t('audit.browser'),
       cell: (e) => {
         const agent = typeof e.changes.user_agent === 'string' ? e.changes.user_agent : ''
-        return <span className="block max-w-xs truncate" title={agent}>{agent || '—'}</span>
-      },
-    },
-    {
-      key: 'reason',
-      header: t('audit.reason'),
-      cell: (e) => {
-        const reason = e.changes.reason
-        return typeof reason === 'string' ? t(`audit.reasons.${reason}`, { defaultValue: reason }) : '—'
+        return <span className="block max-w-xs truncate" title={agent}>{agent ? browserLabel(agent) : '—'}</span>
       },
     },
   ]
@@ -88,13 +86,14 @@ export function LoginAuditPage() {
   return (
     <div className="space-y-4">
       <PageHeader icon={KeyRound} title={t('audit.title')} hint="audit" />
+      <Banner kind="info">{t('audit.bruteForceHint')}</Banner>
       <FilterBar canReset={filtered} onReset={reset}>
         <FilterItem>
           <Select
-            label={t('audit.event')}
+            label={t('audit.attempts')}
             value={state.event}
-            placeholder={t('audit.allEvents')}
-            options={[{ value: 'login', label: t('audit.login') }, { value: 'login_failed', label: t('audit.login_failed') }]}
+            placeholder={t('audit.allAttempts')}
+            options={[{ value: 'login', label: t('audit.resultOk') }, { value: 'login_failed', label: t('audit.failedOnly') }]}
             onChange={(v) => { setState({ event: v === 'login' || v === 'login_failed' ? v : '', page: 1 }) }}
           />
         </FilterItem>

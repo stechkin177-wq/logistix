@@ -90,7 +90,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
 
   return (
     <>
-      <DataTable
+      <DataTable tableId="orders"
         onRowClick={(o) => { void navigate(`/orders/${String(o.id)}`) }}
         mobileRow={(o) => (
           <div className="space-y-0.5">

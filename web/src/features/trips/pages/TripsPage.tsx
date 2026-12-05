@@ -135,7 +135,7 @@ export function TripsPage() {
           </FilterItem>
         ) : null}
       </FilterBar>
-      <DataTable
+      <DataTable tableId="trips"
         onRowClick={(trip) => { void navigate(`/trips/${String(trip.id)}`) }}
         mobileRow={(trip) => (
           <TripStatusControl

@@ -19,7 +19,21 @@ import { Hash } from '../../../shared/ui/icons'
 
 interface Rule { kind: string; name: string; description: string; template: string; digits: number; next_value: number; sample: string }
 
-const PLACEHOLDERS = ['{year}', '{index}', '{order}', '{n}']
+const PLACEHOLDERS = ['{index}', '{year}', '{yy}', '{month}', '{order}', '{n}']
+
+/** Клиентский предпросмотр следующего номера (как _render на сервере; {order}/{n} - условные). */
+export function previewNumber(template: string, digits: number, next: number, now = new Date()): string {
+  const index = digits > 0 ? String(next).padStart(digits, '0') : String(next)
+  const values: Record<string, string> = {
+    index,
+    year: String(now.getFullYear()),
+    yy: String(now.getFullYear() % 100).padStart(2, '0'),
+    month: String(now.getMonth() + 1).padStart(2, '0'),
+    order: 'З-0001',
+    n: '1',
+  }
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m)
+}
 
 function RuleDrawer({ rule, onClose }: { rule: Rule; onClose: () => void }) {
   const { t } = useTranslation()
@@ -70,6 +84,13 @@ function RuleDrawer({ rule, onClose }: { rule: Rule; onClose: () => void }) {
           <TextField label={t('numbering.digits')} inputMode="numeric" value={form.digits} error={f.digits} hint={t('numbering.digitsHint')} onChange={(e) => { setForm((s) => ({ ...s, digits: e.target.value })) }} />
           <TextField label={t('numbering.nextValue')} inputMode="numeric" value={form.next_value} error={f.next_value} onChange={(e) => { setForm((s) => ({ ...s, next_value: e.target.value })) }} />
         </div>
+        <ul className="space-y-0.5 rounded-control border border-line bg-surface-2 p-2 text-xs text-muted">
+          {['index', 'year', 'yy', 'month', 'order'].map((k) => <li key={k}><code>{`{${k}}`}</code> - {t(`numbering.vars.${k}`)}</li>)}
+        </ul>
+        <p className="rounded-control border border-brand-200 bg-brand-50 px-3 py-2 text-sm dark:border-white/20 dark:bg-white/5">
+          {t('numbering.nextLooksLike')}: <code className="font-semibold" data-testid="numbering-preview">{/^\d{1,2}$/.test(form.digits) && /^\d{1,10}$/.test(form.next_value) ? previewNumber(form.template, Number(form.digits), Number(form.next_value)) : '—'}</code>
+        </p>
+        <p className="text-xs text-muted">{t('numbering.continueHint')}</p>
         {lowering ? <Banner kind="warning">{t('numbering.lowerWarning')}</Banner> : null}
       </form>
     </Drawer>

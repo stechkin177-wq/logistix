@@ -36,6 +36,8 @@ export interface DocTemplate {
   /** «Шаблон по умолчанию»: один на вид+язык. */
   is_active: boolean
   versions_count: number
+  /** Число печатей и подписей шаблона. */
+  seals_count?: number
   updated_at: string
 }
 

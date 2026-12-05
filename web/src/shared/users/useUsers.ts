@@ -8,6 +8,18 @@ export interface CompanyUser {
   role: number | null
   role_name: string | null
   department: number | null
+  /** Отделы сотрудника (состав отдела = сотрудники с этим отделом). */
+  departments?: number[]
+  position: number | null
+  position_name: string | null
+  contact_phone: string
+  orders_scope: 'all' | 'departments'
+  start_page: string
+  default_legal_entity: number | null
+  /** Последний вход в эту компанию (ISO), null - не входил. */
+  last_login: string | null
+  /** Это текущий пользователь. */
+  is_me: boolean
   /** id пользователя (поля manager/forwarder заказа), а не членства. */
   user_id: number
   full_name: string

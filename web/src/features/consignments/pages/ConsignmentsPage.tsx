@@ -140,7 +140,7 @@ export function ConsignmentsPage() {
           <Checkbox label={t('consignments.onlyConsolidated')} checked={state.consolidated} onChange={(e) => { setState({ consolidated: e.target.checked }) }} />
         </FilterItem>
       </FilterBar>
-      <DataTable
+      <DataTable tableId="consignments"
         caption={t('nav.consignments')}
         columns={columns}
         rows={rows}

@@ -27,7 +27,7 @@ describe('Отделы', () => {
     await userEvent.clear(within(dialog).getByLabelText(/^Название/))
     await userEvent.type(within(dialog).getByLabelText(/^Название/), 'Склад')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ name: 'Склад' }) })
+    await waitFor(() => { expect(m.calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ name: 'Склад', members: [] }) })
     // удаление - в окне отдела (клик по названию)
     await userEvent.click(await screen.findByRole('button', { name: 'Продажи' }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }))

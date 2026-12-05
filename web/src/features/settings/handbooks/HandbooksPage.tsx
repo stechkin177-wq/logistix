@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { api } from '../../../shared/api/client'
 import { errorMessage } from '../../../shared/api/errors'
 import { useCanWrite } from '../../../shared/auth/useCanWrite'
@@ -18,6 +19,7 @@ import { Drawer } from '../../../shared/ui/Drawer'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Spinner } from '../../../shared/ui/Spinner'
+import { Select } from '../../../shared/ui/Select'
 import { TextField } from '../../../shared/ui/TextField'
 import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
@@ -28,14 +30,40 @@ import { BookOpen, Plus } from '../../../shared/ui/icons'
 interface HandbookSummary { code: string; name: string; group: string; values_count: number }
 
 /** Справочники со статусами: у них есть «начальное» значение. */
-const STATUS_HANDBOOKS = ['order_status', 'consignment_status', 'trip_status']
+const STATUS_HANDBOOKS = ['order_status', 'consignment_status', 'trip_status', 'document_status']
+
+/** Порядок групп слева. */
+const GROUP_ORDER = ['Статусы', 'Финансы', 'Грузы и маршруты', 'Контрагенты', 'Транспорт', 'Автопарк']
+
+/** Разделы, которые живут на своих страницах, но в TransPRO входят в «Справочники». */
+const LINKS = [
+  { key: 'tags', group: 'Статусы', path: '/settings/labels' },
+  { key: 'serviceTemplates', group: 'Финансы', path: '/settings/finance' },
+]
 
 function useInvalidateHandbooks() {
   const qc = useQueryClient()
   return () => Promise.all([qc.invalidateQueries({ queryKey: ['handbooks'] }), qc.invalidateQueries({ queryKey: ['handbook-list'] })])
 }
 
-interface FormState { name: string; code: string; order: string; is_initial: boolean; is_final: boolean; is_active: boolean }
+interface FormState { name: string; code: string; order: string; is_initial: boolean; is_final: boolean; is_active: boolean; bg_color: string; text_color: string }
+
+const HEX = /^#[0-9a-fA-F]{6}$/
+
+function ColorField({ label, value, error, onChange }: { label: string; value: string; error?: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-1">
+      <span className="block text-sm font-medium text-slate-700 dark:text-slate-200">{label}</span>
+      <div className="flex items-center gap-2">
+        <input type="color" aria-label={label} className="h-9 w-12 cursor-pointer rounded border border-line bg-transparent" value={HEX.test(value) ? value : '#ffffff'} onChange={(e) => { onChange(e.target.value.toUpperCase()) }} />
+        <input type="text" aria-label={`${label} (HEX)`} placeholder="#RRGGBB" maxLength={7} className="h-9 w-28 rounded-control border border-line bg-surface px-2 text-sm" value={value} onChange={(e) => { onChange(e.target.value) }} />
+        {value ? <button type="button" className="text-xs text-muted hover:underline" onClick={() => { onChange('') }}>{t('handbooks.resetColor')}</button> : null}
+      </div>
+      {error ? <p role="alert" className="text-xs text-red-600">{error}</p> : null}
+    </div>
+  )
+}
 
 function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; value: HandbookValue | null; onClose: () => void }) {
   const { t } = useTranslation()
@@ -52,6 +80,8 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
     is_initial: value?.is_initial ?? false,
     is_final: value?.is_final ?? false,
     is_active: value?.is_active ?? true,
+    bg_color: value?.bg_color ?? '',
+    text_color: value?.text_color ?? '',
   })
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const ref = useRef<HTMLFormElement>(null)
@@ -60,12 +90,14 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
     mutationFn: (body: Record<string, unknown>) =>
       value ? api.patch<HandbookValue>(`/handbook-values/${String(value.id)}/`, body) : api.post<HandbookValue>('/handbook-values/', { handbook: handbook.code, ...body }),
     onSuccess: async () => { await invalidate(); onClose() },
-    onError: (error) => { setErrors(serverErrors(error, t, (p) => ['name', 'code', 'order', 'is_initial', 'is_final', 'is_active', 'handbook'].includes(p))) },
+    onError: (error) => { setErrors(serverErrors(error, t, (p) => ['name', 'code', 'order', 'is_initial', 'is_final', 'is_active', 'handbook', 'bg_color', 'text_color'].includes(p))) },
   })
   const submit = () => {
     const local: Record<string, string> = {}
     if (!form.name.trim()) local.name = t('errors.requiredField')
     if (form.order.trim() && !/^\d{1,9}$/.test(form.order.trim())) local.order = t('errors.invalidNumber')
+    if (form.bg_color && !HEX.test(form.bg_color)) local.bg_color = t('handbooks.invalidColor')
+    if (form.text_color && !HEX.test(form.text_color)) local.text_color = t('handbooks.invalidColor')
     if (Object.keys(local).length > 0) {
       setErrors({ fields: local, banner: undefined })
       return
@@ -75,6 +107,8 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
     save.mutate({
       name: form.name.trim(),
       ...(isSystem ? {} : { code: form.code.trim(), is_final: form.is_final, is_active: form.is_active }),
+      ...(form.bg_color !== (value?.bg_color ?? '') ? { bg_color: form.bg_color } : {}),
+      ...(form.text_color !== (value?.text_color ?? '') ? { text_color: form.text_color } : {}),
       ...(form.order.trim() ? { order: Number(form.order) } : {}),
       ...(isStatus && !isSystem ? { is_initial: form.is_initial } : {}),
     })
@@ -100,9 +134,30 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
           <TextField label={t('handbooks.code')} value={form.code} error={f.code} disabled={isSystem} hint={isSystem ? t('handbooks.systemHint') : t('handbooks.codeHint')} onChange={(e) => { setForm((s) => ({ ...s, code: e.target.value })) }} />
           <TextField label={t('handbooks.order')} inputMode="numeric" value={form.order} error={f.order} hint={editing ? undefined : t('handbooks.orderHint')} onChange={(e) => { setForm((s) => ({ ...s, order: e.target.value })) }} />
         </div>
+        {isStatus ? (
+          <Select
+            label={t('handbooks.statusType')}
+            value={form.is_initial ? 'initial' : form.is_final ? 'final' : 'normal'}
+            disabled={isSystem}
+            options={[
+              { value: 'normal', label: t('handbooks.typeNormal') },
+              { value: 'initial', label: t('handbooks.typeInitial') },
+              { value: 'final', label: t('handbooks.typeFinal') },
+            ]}
+            onChange={(v) => { setForm((s) => ({ ...s, is_initial: v === 'initial', is_final: v === 'final' })) }}
+          />
+        ) : null}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ColorField label={t('handbooks.bgColor')} value={form.bg_color} error={f.bg_color} onChange={(v) => { setForm((s) => ({ ...s, bg_color: v })) }} />
+          <ColorField label={t('handbooks.textColor')} value={form.text_color} error={f.text_color} onChange={(v) => { setForm((s) => ({ ...s, text_color: v })) }} />
+        </div>
+        {form.bg_color || form.text_color ? (
+          <p className="text-xs text-muted">
+            {t('handbooks.preview')}: <span className="rounded px-2 py-0.5" style={{ backgroundColor: HEX.test(form.bg_color) ? form.bg_color : undefined, color: HEX.test(form.text_color) ? form.text_color : undefined }}>{form.name || '—'}</span>
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-x-4">
-          {isStatus ? <Checkbox label={t('handbooks.isInitial')} checked={form.is_initial} disabled={isSystem || handbook.values.some((x) => x.is_initial && x.is_system && x.id !== value?.id)} onChange={(e) => { setForm((s) => ({ ...s, is_initial: e.target.checked })) }} /> : null}
-          <Checkbox label={t('handbooks.isFinal')} checked={form.is_final} disabled={isSystem} onChange={(e) => { setForm((s) => ({ ...s, is_final: e.target.checked })) }} />
+          {isStatus ? null : <Checkbox label={t('handbooks.isFinal')} checked={form.is_final} disabled={isSystem} onChange={(e) => { setForm((s) => ({ ...s, is_final: e.target.checked })) }} />}
           <Checkbox label={t('handbooks.isActive')} checked={form.is_active} disabled={isSystem} onChange={(e) => { setForm((s) => ({ ...s, is_active: e.target.checked })) }} />
         </div>
         {f.is_final ? <p role="alert" className="text-xs text-red-600">{f.is_final}</p> : null}
@@ -145,7 +200,7 @@ function ValuesPanel({ code }: { code: string }) {
       header: t('handbooks.name'),
       cell: (v) => (
         <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ value: v, nonce: Date.now() }) }}>
-          {v.name}
+          {v.bg_color || v.text_color ? <span className="rounded px-2 py-0.5" style={{ backgroundColor: v.bg_color || undefined, color: v.text_color || undefined }}>{v.name}</span> : v.name}
         </button>
       ),
     },
@@ -219,8 +274,12 @@ export function HandbooksPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA)
   const list = useQuery({ queryKey: ['handbook-list'], queryFn: ({ signal }) => api.get<HandbookSummary[]>('/handbooks/', undefined, { signal }) })
-  const groups = new Map<string, HandbookSummary[]>()
-  for (const b of list.data ?? []) groups.set(b.group, [...(groups.get(b.group) ?? []), b])
+  const navigate = useNavigate()
+  const { hasPermission } = useSession()
+  const grouped = new Map<string, HandbookSummary[]>()
+  for (const b of list.data ?? []) grouped.set(b.group, [...(grouped.get(b.group) ?? []), b])
+  const groups = new Map([...grouped.entries()].sort(([a], [b]) => (GROUP_ORDER.indexOf(a) + 1 || 99) - (GROUP_ORDER.indexOf(b) + 1 || 99)))
+  for (const l of LINKS) if (!groups.has(l.group)) groups.set(l.group, [])
   const selected = state.code && (list.data ?? []).some((b) => b.code === state.code) ? state.code : (list.data?.[0]?.code ?? '')
 
   return (
@@ -246,10 +305,18 @@ export function HandbooksPage() {
                         type="button"
                         aria-current={b.code === selected ? 'true' : undefined}
                         onClick={() => { setState({ code: b.code }) }}
-                        className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-control px-2.5 text-left text-sm ${b.code === selected ? 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100' : 'text-muted hover:bg-surface-2 hover:text-ink'}`}
+                        className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-control px-2.5 py-1.5 text-left text-sm leading-snug ${b.code === selected ? 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100' : 'text-muted hover:bg-surface-2 hover:text-ink'}`}
                       >
                         <span>{b.name}</span>
                         <span className="text-xs text-muted">{b.values_count}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {LINKS.filter((l) => l.group === group && hasPermission(l.key === 'tags' ? 'labels.manage' : 'finance.view')).map((l) => (
+                    <li key={l.key}>
+                      <button type="button" onClick={() => { void navigate(l.path) }} className="flex min-h-9 w-full items-center justify-between gap-2 rounded-control px-2.5 py-1.5 text-left text-sm leading-snug text-muted hover:bg-surface-2 hover:text-ink">
+                        <span>{t(`handbooks.links.${l.key}`)}</span>
+                        <span className="text-xs">→</span>
                       </button>
                     </li>
                   ))}

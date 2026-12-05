@@ -5,6 +5,7 @@ import { ApiError } from '../../shared/api/errors'
 import { safeRedirect } from '../../shared/auth/redirect'
 import { useAuth } from '../../shared/auth/useAuth'
 import { useSession } from '../../shared/auth/useSession'
+import { START_DONE_KEY } from '../../layout/StartPageRedirect'
 import { holdLightTheme } from '../../shared/branding/applyBranding'
 import { useBranding } from '../../shared/branding/useBranding'
 import { Banner } from '../../shared/ui/Banner'
@@ -45,6 +46,7 @@ export function LoginPage() {
     return holdLightTheme()
   }, [])
 
+  useEffect(() => { sessionStorage.removeItem(START_DONE_KEY) }, [])
   const target = safeRedirect(params.get('next'))
   if (hasTokens && context === 'platform' && !busy) return <Navigate to="/platform" replace />
   if (status === 'authenticated' && !busy) return <Navigate to={target} replace />
@@ -91,7 +93,10 @@ export function LoginPage() {
   const card = 'w-full max-w-sm space-y-4 rounded-card border border-line bg-surface p-7 shadow-pop'
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas p-4">
+    <div
+      className="flex min-h-dvh items-center justify-center bg-canvas bg-cover bg-center p-4"
+      style={branding.background_url ? { backgroundImage: `url("${branding.background_url}")` } : undefined}
+    >
       {totp ? (
         <div className={card}>
           {header}

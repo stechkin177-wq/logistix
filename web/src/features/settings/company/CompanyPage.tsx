@@ -84,7 +84,7 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
           <datalist id="tz-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
         </div>
         <TextField label={t('company.loginAuditRetention')} type="number" min={30} max={1095} inputMode="numeric" value={form.retention} disabled={!canSave} error={f.login_audit_retention_days} hint={t('company.loginAuditRetentionHint')} onChange={(e) => { setForm((s) => ({ ...s, retention: e.target.value })) }} />
-        <DateInput label={t('company.accountingStart')} value={form.accounting_start} disabled={!canSave} error={f.accounting_start} onChange={(v) => { setForm((s) => ({ ...s, accounting_start: v })) }} />
+        <DateInput label={t('company.accountingStart')} value={form.accounting_start} disabled={!canSave} error={f.accounting_start} hint={t('company.accountingStartHint')} onChange={(v) => { setForm((s) => ({ ...s, accounting_start: v })) }} />
         <div className="sm:col-span-2">
           <Checkbox label={t('company.requireOdometer')} checked={form.require_odometer} disabled={!canSave} onChange={(e) => { setForm((s) => ({ ...s, require_odometer: e.target.checked })) }} />
           <p className="mt-1 text-xs text-muted">{t('company.requireOdometerHint')}</p>

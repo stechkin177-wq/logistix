@@ -6,6 +6,7 @@ import { useBranding } from '../shared/branding/useBranding'
 import { useSession } from '../shared/auth/useSession'
 import { ChevronDown } from '../shared/ui/icons'
 import { visibleNav, type NavItem } from './nav'
+import { applyNavPrefs, isDivider } from './navPrefs'
 
 const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-2 text-sm transition-colors'
 const ACTIVE = 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100'
@@ -76,7 +77,8 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
   const { t } = useTranslation()
   const { session } = useSession()
   const branding = useBranding()
-  const items = session ? visibleNav(session) : []
+  // порядок, вложенность, разделители, скрытие и иконки - личные настройки сотрудника (хранятся на сервере)
+  const items = session ? applyNavPrefs(visibleNav(session), session.interface?.nav) : []
 
   return (
     <aside
@@ -97,9 +99,7 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
           if (link && !link.dataset.keepOpen) onNavigate?.()
           if (link) delete link.dataset.keepOpen }}>
         <ul className="space-y-0.5">
-          {items.map((item) => (
-            <NavEntry key={item.key} item={item} />
-          ))}
+          {items.map((item) => (isDivider(item) ? <li key={item.key} role="separator" className="my-1.5 border-t border-line" /> : <NavEntry key={item.key} item={item} />))}
         </ul>
       </nav>
     </aside>

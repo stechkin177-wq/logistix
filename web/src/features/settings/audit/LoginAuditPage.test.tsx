@@ -23,7 +23,7 @@ describe('Аудит входов', () => {
     renderApp('/settings/audit')
     expect(await screen.findByRole('heading', { name: 'Аудит входов' })).toBeInTheDocument()
     const table = await screen.findByRole('table')
-    expect(await within(table).findByText('Неудачная попытка')).toBeInTheDocument()
+    expect(await within(table).findByText('Неудачно')).toBeInTheDocument()
     expect(within(table).getByText('Неверный пароль')).toBeInTheDocument()
     expect(within(table).getAllByText('Анна Админова').length).toBeGreaterThan(0)
     expect(within(table).getAllByText('10.0.0.5')).toHaveLength(2)
@@ -34,7 +34,7 @@ describe('Аудит входов', () => {
   it('фильтр события сужает запрос', async () => {
     const m = loggedIn([['GET', /^\/api\/audit\//, { body: { count: 0, next: null, previous: null, results: [] } }], USERS])
     renderApp('/settings/audit')
-    await userEvent.selectOptions(await screen.findByLabelText('Событие'), 'login_failed')
+    await userEvent.selectOptions(await screen.findByLabelText('Попытки'), 'login_failed')
     await screen.findByText('Событий входа за период нет')
     const last = m.calls.filter((c) => c.path.startsWith('/api/audit/')).at(-1)!
     expect(new URL(last.path, 'http://x').searchParams.get('actions')).toBe('login_failed')

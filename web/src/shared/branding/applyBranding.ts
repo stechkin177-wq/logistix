@@ -8,6 +8,7 @@ const APP_NAME_MAX = 64
 export const DEFAULT_BRANDING: Branding = {
   app_name: DEFAULT_APP_NAME,
   logo_url: null,
+  background_url: null,
   primary_color: DEFAULT_COLOR,
   theme: 'system',
 }
@@ -41,6 +42,7 @@ export function sanitizeBranding(raw: Partial<Record<keyof Branding, unknown>>):
   return {
     app_name: safeAppName(raw.app_name),
     logo_url: safeLogoUrl(raw.logo_url),
+    background_url: safeLogoUrl(raw.background_url),
     primary_color: isHexColor(raw.primary_color) ? raw.primary_color : DEFAULT_COLOR,
     theme: safeTheme(raw.theme),
   }

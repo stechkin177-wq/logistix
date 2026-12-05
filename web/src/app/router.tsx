@@ -6,6 +6,7 @@ import { CompaniesPage } from '../features/platform/CompaniesPage'
 import { HistoryPage } from '../features/platform/HistoryPage'
 import { PlatformDashboardPage } from '../features/platform/PlatformDashboardPage'
 import { PlansPage } from '../features/platform/PlansPage'
+import { SeatRequestsPage } from '../features/platform/SeatRequestsPage'
 import { TelegramPage } from '../features/platform/TelegramPage'
 import { BoardSettingsPage } from '../features/platform/BoardSettingsPage'
 import { SignupPage } from '../features/platform/SignupPage'
@@ -61,6 +62,7 @@ import { RolesPage } from '../features/settings/roles/RolesPage'
 import { SettingsIndex } from '../features/settings/SettingsIndex'
 import { SettingsLayout } from '../features/settings/SettingsLayout'
 import { UsersPage } from '../features/settings/users/UsersPage'
+import { ProfilePage } from '../features/profile/ProfilePage'
 import { TrashPage } from '../features/trash/TrashPage'
 import { PartyDetailPage } from '../features/parties/pages/PartyDetailPage'
 import { TripDetailPage } from '../features/trips/pages/TripDetailPage'
@@ -192,6 +194,7 @@ export function createRoutes(): RouteObject[] {
                 { path: 'telegram', element: <TelegramPage /> },
                 { path: 'signup', element: <SignupPage /> },
                 { path: 'board', element: <BoardSettingsPage /> },
+                { path: 'seats', element: <SeatRequestsPage /> },
                 { path: '*', element: <NotFoundPage /> },
               ],
             },
@@ -228,7 +231,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, settingsPages, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

@@ -115,6 +115,7 @@ export function TemplatesPage() {
       header: t('documents.templates.default'),
       cell: (r) => (r.is_active ? <Badge tone="success">{t('documents.templates.defaultBadge')}</Badge> : null),
     },
+    { key: 'seals', header: t('documents.templates.seals'), align: 'right', cell: (r) => r.seals_count ?? 0 },
     { key: 'updated', header: t('documents.templates.updated'), cell: (r) => <DateTime value={r.updated_at} /> },
     {
       key: 'actions',

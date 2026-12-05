@@ -16,8 +16,12 @@ import { TextField } from '../../../shared/ui/TextField'
 import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { userLabel, type CompanyUser } from '../../../shared/users/useUsers'
+import { useHandbookValues } from '../../../shared/handbooks/useHandbook'
+import { useLegalEntities } from '../../orders/hooks'
 import { useDepartments } from '../departments/useDepartments'
 import { useRoles } from '../roles/RolesPage'
+
+const START_PAGE_CODES = ['', 'clients', 'carriers', 'orders', 'consignments', 'trips', 'mail']
 
 interface CreateResult {
   id: number
@@ -38,8 +42,17 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState(member?.role != null ? String(member.role) : '')
-  const [department, setDepartment] = useState(member?.department != null ? String(member.department) : '')
   const [active, setActive] = useState(member?.is_active ?? true)
+  const positions = useHandbookValues('employee_position', { activeOnly: true })
+  const legalEntities = useLegalEntities()
+  const [position, setPosition] = useState(member?.position != null ? String(member.position) : '')
+  const [phone, setPhone] = useState(member?.contact_phone ?? '')
+  const [scope, setScope] = useState<'all' | 'departments'>(member?.orders_scope ?? 'all')
+  const [deptIds, setDeptIds] = useState<number[]>(member?.departments ?? (member?.department != null ? [member.department] : []))
+  const [startPage, setStartPage] = useState(member?.start_page ?? '')
+  const [entity, setEntity] = useState(member?.default_legal_entity != null ? String(member.default_legal_entity) : '')
+  const [newName, setNewName] = useState(member?.full_name ?? '')
+  const [newPassword, setNewPassword] = useState('')
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const formRef = useRef<HTMLFormElement>(null)
   useFocusInvalid(formRef, errors)
@@ -60,7 +73,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         setErrors({ fields: {}, banner: t('users.limitExceeded') })
         return
       }
-      setErrors(serverErrors(error, t, (p) => ['login', 'password', 'full_name', 'role', 'department', 'is_active'].includes(p)))
+      setErrors(serverErrors(error, t, (p) => ['login', 'password', 'new_password', 'full_name', 'role', 'department', 'departments', 'position', 'contact_phone', 'orders_scope', 'start_page', 'default_legal_entity', 'is_active'].includes(p)))
     },
   })
 
@@ -78,16 +91,29 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
       // только изменившиеся поля: лишний role для самого себя сервер отвергает
       const body: Record<string, unknown> = {}
       if (role !== String(member.role ?? '')) body.role = Number(role)
-      if (department !== String(member.department ?? '')) body.department = department ? Number(department) : null
       if (active !== member.is_active) body.is_active = active
+      if (position !== String(member.position ?? '')) body.position = position ? Number(position) : null
+      if (phone !== member.contact_phone) body.contact_phone = phone.trim()
+      if (scope !== member.orders_scope) body.orders_scope = scope
+      const before = [...(member.departments ?? [])].sort((a, b) => a - b).join(',')
+      if ([...deptIds].sort((a, b) => a - b).join(',') !== before) body.departments = deptIds
+      if (startPage !== member.start_page) body.start_page = startPage
+      if (entity !== String(member.default_legal_entity ?? '')) body.default_legal_entity = entity ? Number(entity) : null
+      if (newName.trim() !== member.full_name) body.full_name = newName.trim()
+      if (newPassword) body.new_password = newPassword
       save.mutate(body)
     } else {
       save.mutate({
         login: login.trim(),
         full_name: fullName.trim(),
         role: Number(role),
-        department: department ? Number(department) : null,
         password,
+        position: position ? Number(position) : null,
+        contact_phone: phone.trim(),
+        orders_scope: scope,
+        departments: deptIds,
+        start_page: startPage,
+        default_legal_entity: entity ? Number(entity) : null,
       })
     }
   }
@@ -130,12 +156,57 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         />
         {roles.isError ? <p className="text-xs text-amber-700">{t('users.rolesUnavailable')}</p> : null}
         <Select
-          label={t('users.department')}
-          value={department}
+          label={t('users.position')}
+          value={position}
           placeholder={t('common.none')}
-          error={f.department}
-          options={departments.map((d) => ({ value: String(d.id), label: d.name }))}
-          onChange={setDepartment}
+          error={f.position}
+          options={positions.values.map((v) => ({ value: String(v.id), label: v.name }))}
+          onChange={setPosition}
+        />
+        <TextField label={t('users.contactPhone')} type="tel" value={phone} error={f.contact_phone} onChange={(e) => { setPhone(e.target.value) }} />
+        {editing && !member.is_me ? (
+          <>
+            <TextField label={t('users.fullName')} value={newName} error={f.full_name} onChange={(e) => { setNewName(e.target.value) }} />
+            <TextField label={t('users.newPassword')} type="password" value={newPassword} error={f.new_password} hint={t('users.newPasswordHint')} autoComplete="new-password" onChange={(e) => { setNewPassword(e.target.value) }} />
+          </>
+        ) : null}
+        <Select
+          label={t('users.ordersScope')}
+          value={scope}
+          error={f.orders_scope}
+          options={[{ value: 'all', label: t('users.scopeAll') }, { value: 'departments', label: t('users.scopeDepartments') }]}
+          onChange={(v) => { setScope(v as 'all' | 'departments') }}
+        />
+        {scope === 'departments' ? <p className="text-xs text-slate-500">{t('users.scopeDepartmentsHint')}</p> : null}
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium text-slate-700 dark:text-slate-200">{t('users.departments')}</legend>
+          {departments.length === 0 ? <p className="text-xs text-slate-500">{t('departments.empty')}</p> : null}
+          <div className="flex flex-col gap-1">
+          {departments.map((d) => (
+            <Checkbox
+              key={d.id}
+              label={d.name}
+              checked={deptIds.includes(d.id)}
+              onChange={(e) => { setDeptIds((cur) => (e.target.checked ? [...cur, d.id] : cur.filter((x) => x !== d.id))) }}
+            />
+          ))}
+          </div>
+          {f.departments ? <p role="alert" className="text-xs text-red-600">{f.departments}</p> : null}
+        </fieldset>
+        <Select
+          label={t('users.startPage')}
+          value={startPage}
+          error={f.start_page}
+          options={START_PAGE_CODES.map((c) => ({ value: c, label: t(`users.startPages.${c || 'dashboard'}`) }))}
+          onChange={setStartPage}
+        />
+        <Select
+          label={t('users.defaultLegalEntity')}
+          value={entity}
+          placeholder={t('common.none')}
+          error={f.default_legal_entity}
+          options={(legalEntities.data ?? []).map((e) => ({ value: String(e.id), label: e.name }))}
+          onChange={setEntity}
         />
         {editing ? <Checkbox label={t('users.activeLabel')} checked={active} onChange={(e) => { setActive(e.target.checked) }} /> : null}
         {f.is_active ? <p role="alert" className="text-xs text-red-600">{f.is_active}</p> : null}

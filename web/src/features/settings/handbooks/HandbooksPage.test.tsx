@@ -62,7 +62,7 @@ describe('Справочники', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Добавить значение' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByLabelText(/^Название/), 'Отменён')
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Конечное значение' }))
+    await userEvent.selectOptions(within(dialog).getByLabelText('Тип статуса'), 'final')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ handbook: 'order_status', name: 'Отменён', code: '', is_initial: false, is_final: true, is_active: true }) })
   })
@@ -89,7 +89,7 @@ describe('Справочники', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Завершён' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Код')).toBeDisabled()
-    expect(within(dialog).getByRole('checkbox', { name: 'Конечное значение' })).toBeDisabled()
+    expect(within(dialog).getByLabelText('Тип статуса')).toBeDisabled()
     expect(within(dialog).getByRole('checkbox', { name: 'Активно' })).toBeDisabled()
     const name = within(dialog).getByLabelText(/^Название/)
     await userEvent.clear(name)
@@ -109,14 +109,14 @@ describe('Справочники', () => {
     expect(screen.queryByRole('button', { name: /Сделать начальным/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Планируется' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('checkbox', { name: 'Начальное значение' })).toBeDisabled()
+    expect(within(dialog).getByLabelText('Тип статуса')).toBeDisabled()
   })
 
-  it('«Начальное значение» только у справочников статусов', async () => {
+  it('«Тип статуса» только у справочников статусов', async () => {
     loggedIn(base)
     renderApp('/settings/handbooks?code=currency')
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить значение' }))
-    expect(within(await screen.findByRole('dialog')).queryByRole('checkbox', { name: 'Начальное значение' })).not.toBeInTheDocument()
+    expect(within(await screen.findByRole('dialog')).queryByLabelText('Тип статуса')).not.toBeInTheDocument()
   })
 
   it('в режиме только чтения и без прав кнопки записи отключены; без handbooks.view - 403', async () => {

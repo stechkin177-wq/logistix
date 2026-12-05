@@ -27,6 +27,7 @@ function AccountForm({ account }: { account: MailAccount }) {
   const save = useSaveMailAccount()
   const test = useTestMailAccount()
   const [form, setForm] = useState<MailAccountForm>({
+    name: account.name ?? '', send_only: account.send_only ?? true,
     host: account.host ?? '', port: account.port ?? 587, security: account.security ?? 'starttls', username: account.username ?? '',
     password: '', from_email: account.from_email ?? '', from_name: account.from_name ?? '', is_active: account.is_active ?? true,
   })
@@ -35,6 +36,8 @@ function AccountForm({ account }: { account: MailAccount }) {
     <Card>
       <CardHeader title={t('mail.accountTitle')} />
       <form className="grid gap-3 p-4 sm:grid-cols-2" noValidate onSubmit={(e) => { e.preventDefault(); save.mutate(form) }}>
+        <TextField label={t('mail.name')} value={form.name} onChange={(e) => { set('name', e.target.value) }} placeholder={t('mail.namePlaceholder')} />
+        <p className="self-end text-xs text-muted">{t('mail.defaultNote')}</p>
         <TextField label={t('mail.host')} required value={form.host} onChange={(e) => { set('host', e.target.value) }} placeholder="smtp.company.kz" />
         <Select label={t('mail.security')} value={form.security} options={SECURITY.map((s) => ({ value: s, label: t(`mail.securityKinds.${s}`) }))} onChange={(v) => { const s = SECURITY.find((x) => x === v) ?? 'starttls'; setForm((f) => ({ ...f, security: s, port: DEFAULT_PORT[s] })) }} />
         <TextField label={t('mail.port')} type="number" value={form.port} onChange={(e) => { set('port', Number(e.target.value)) }} hint={t('mail.portHint')} />
@@ -49,6 +52,7 @@ function AccountForm({ account }: { account: MailAccount }) {
         />
         <TextField label={t('mail.fromEmail')} type="email" required value={form.from_email} onChange={(e) => { set('from_email', e.target.value) }} />
         <TextField label={t('mail.fromName')} value={form.from_name} onChange={(e) => { set('from_name', e.target.value) }} />
+        <Checkbox className="self-end" label={t('mail.sendOnly')} checked={form.send_only} onChange={(e) => { set('send_only', e.target.checked) }} />
         <Checkbox className="self-end" label={t('mail.active')} checked={form.is_active} onChange={(e) => { set('is_active', e.target.checked) }} />
         <div className="space-y-2 sm:col-span-2">
           {save.isError ? <Banner kind="error">{errorMessage(save.error, t)}</Banner> : null}

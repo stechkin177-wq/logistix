@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useTranslation } from 'react-i18next'
 import { Banner } from './Banner'
 import { Button } from './Button'
 import { SelectBox } from './SelectBox'
 import { Spinner } from './Spinner'
+import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, useTableWidthsApi } from './tableWidths'
 
 export interface Column<T> {
   key: string
@@ -44,13 +45,23 @@ interface Props<T> {
   onRowClick?: (row: T) => void
   /** Короткая строка записи на телефоне (вместо карточки «подпись: значение»); на компьютере не используется. */
   mobileRow?: (row: T) => ReactNode
+  /** Код списка: ширину колонок можно тянуть за границу в заголовке, она запоминается у сотрудника. */
+  tableId?: string
 }
 
 /** Плотная таблица: горизонтальный скролл, состояния loading/error/empty, сортировка через ordering API. */
 export function DataTable<T>({
-  columns, rows, rowKey, loading, error, onRetry, empty, ordering, onOrderingChange, caption, bare = false, fit = false, onRowClick, mobileRow,
+  columns, rows, rowKey, loading, error, onRetry, empty, ordering, onOrderingChange, caption, bare = false, fit = false, onRowClick, mobileRow, tableId,
 }: Props<T>) {
   const isMobile = useIsMobile()
+  const widthsApi = useTableWidthsApi()
+  const saved = tableId && widthsApi ? widthsApi.widths(tableId) : undefined
+  // ширина колонки во время перетаскивания (до отпускания кнопки)
+  const [drag, setDrag] = useState<{ key: string; width: number } | null>(null)
+  const dragStart = useRef<{ x: number; width: number } | null>(null)
+  const widthOf = (key: string): number | undefined => (drag?.key === key ? drag.width : saved?.[key])
+  const clamp = (w: number) => Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, Math.round(w)))
+  const commit = (key: string, width: number | null) => { if (tableId) widthsApi?.commit(tableId, key, width) }
   const { t } = useTranslation()
 
   const toggle = (sortKey: string) => {
@@ -106,6 +117,7 @@ export function DataTable<T>({
           <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted max-md:sr-only">
             <tr>
               {columns.map((column) => {
+                const width = widthOf(column.key)
                 const sorted =
                   column.sortKey === undefined
                     ? undefined
@@ -119,7 +131,10 @@ export function DataTable<T>({
                     key={column.key}
                     scope="col"
                     aria-sort={sorted}
-                    className={`${fit ? 'px-2.5' : 'px-3'} h-10 py-2.5 align-middle font-semibold [overflow-wrap:normal] ${column.align === 'right' ? 'text-right' : ''} ${column.className ?? ''}`}
+                    // ручка ширины входит в содержимое ячейки: имя столбца задаём явно, чтобы оно не менялось
+                    aria-label={tableId && column.sortKey === undefined ? (column.headerLabel ?? (typeof column.header === 'string' ? column.header : undefined)) : undefined}
+                    style={width !== undefined ? { width, minWidth: width, maxWidth: width } : undefined}
+                    className={`${tableId ? 'relative ' : ''}${fit ? 'px-2.5' : 'px-3'} h-10 py-2.5 align-middle font-semibold [overflow-wrap:normal] ${column.align === 'right' ? 'text-right' : ''} ${column.className ?? ''}`}
                   >
                     {column.sortKey !== undefined && onOrderingChange ? (
                       <button
@@ -138,6 +153,42 @@ export function DataTable<T>({
                     ) : (
                       column.header
                     )}
+                    {tableId ? (
+                      <span
+                        role="separator"
+                        aria-orientation="vertical"
+                        tabIndex={0}
+                        aria-label={t('table.resizeColumn', { column: column.headerLabel ?? (typeof column.header === 'string' ? column.header : column.key) })}
+                        title={t('table.resizeHint')}
+                        className="absolute right-0 top-0 hidden h-full w-2 cursor-col-resize touch-none select-none after:absolute after:right-0.5 after:top-2 after:h-6 after:w-px after:bg-line hover:after:bg-brand-500 focus-visible:after:bg-brand-500 md:block"
+                        onPointerDown={(event) => {
+                          const cell = event.currentTarget.parentElement
+                          if (!cell) return
+                          event.preventDefault()
+                          event.currentTarget.setPointerCapture(event.pointerId)
+                          dragStart.current = { x: event.clientX, width: cell.getBoundingClientRect().width }
+                          setDrag({ key: column.key, width: dragStart.current.width })
+                        }}
+                        onPointerMove={(event) => {
+                          const start = dragStart.current
+                          if (start) setDrag({ key: column.key, width: clamp(start.width + event.clientX - start.x) })
+                        }}
+                        onPointerUp={(event) => {
+                          const start = dragStart.current
+                          dragStart.current = null
+                          if (start) commit(column.key, clamp(start.width + event.clientX - start.x))
+                          setDrag(null)
+                        }}
+                        onDoubleClick={() => { commit(column.key, null) }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                          event.preventDefault()
+                          const cell = event.currentTarget.parentElement
+                          const base = width ?? cell?.getBoundingClientRect().width ?? 120
+                          commit(column.key, clamp(base + (event.key === 'ArrowRight' ? 16 : -16)))
+                        }}
+                      />
+                    ) : null}
                   </th>
                 )
               })}

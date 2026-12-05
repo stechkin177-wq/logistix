@@ -4,6 +4,8 @@ export type MailState = 'draft' | 'sent' | 'failed'
 /** Ящик компании: пароль сервер никогда не отдаёт, только признак has_password. */
 export interface MailAccount {
   configured: boolean
+  name?: string
+  send_only?: boolean
   host?: string
   port?: number
   security?: MailSecurity
@@ -15,6 +17,8 @@ export interface MailAccount {
 }
 
 export interface MailAccountForm {
+  name: string
+  send_only: boolean
   host: string
   port: number
   security: MailSecurity

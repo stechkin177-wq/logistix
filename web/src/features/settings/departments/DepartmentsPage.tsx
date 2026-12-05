@@ -13,6 +13,8 @@ import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
+import { Checkbox } from '../../../shared/ui/Checkbox'
+import { userLabel, useUsersQuery, type CompanyUser } from '../../../shared/users/useUsers'
 import { useDepartments, type Department } from './useDepartments'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Network, Trash2, Plus } from '../../../shared/ui/icons'
@@ -21,14 +23,16 @@ function DepartmentDialog({ department, onClose, onDelete }: { department: Depar
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [name, setName] = useState(department?.name ?? '')
+  const users = useUsersQuery()
+  const [members, setMembers] = useState<number[]>(department?.members ?? [])
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const ref = useRef<HTMLFormElement>(null)
   useFocusInvalid(ref, errors)
   const permission = department ? 'users.update' : 'users.create'
   const save = useMutation({
-    mutationFn: (body: { name: string }) =>
+    mutationFn: (body: { name: string; members: number[] }) =>
       department ? api.patch<Department>(`/departments/${String(department.id)}/`, body) : api.post<Department>('/departments/', body),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['departments'] }); onClose() },
+    onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['departments'] }), qc.invalidateQueries({ queryKey: ['users'] })]); onClose() },
     onError: (error) => { setErrors(serverErrors(error, t, (p) => p === 'name')) },
   })
   const submit = () => {
@@ -37,7 +41,7 @@ function DepartmentDialog({ department, onClose, onDelete }: { department: Depar
       return
     }
     setErrors(NO_ERRORS)
-    save.mutate({ name: name.trim() })
+    save.mutate({ name: name.trim(), members })
   }
   return (
     <Dialog
@@ -56,6 +60,19 @@ function DepartmentDialog({ department, onClose, onDelete }: { department: Depar
       <form ref={ref} noValidate className="space-y-2" onSubmit={(e) => { e.preventDefault(); submit() }}>
         <FormBanner message={errors.banner} />
         <TextField label={t('departments.name')} required data-autofocus value={name} error={errors.fields.name} onChange={(e) => { setName(e.target.value) }} />
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium text-slate-700 dark:text-slate-200">{t('departments.members')}</legend>
+          <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+          {(users.data ?? []).map((u) => (
+            <Checkbox
+              key={u.id}
+              label={userLabel(u)}
+              checked={members.includes(u.id)}
+              onChange={(e) => { setMembers((cur) => (e.target.checked ? [...cur, u.id] : cur.filter((x) => x !== u.id))) }}
+            />
+          ))}
+          </div>
+        </fieldset>
       </form>
     </Dialog>
   )
@@ -66,6 +83,7 @@ export function DepartmentsPage() {
   const { t } = useTranslation()
   const list = useDepartments()
   const qc = useQueryClient()
+  const users = useUsersQuery()
   const [editor, setEditor] = useState<{ department: Department | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Department | null>(null)
   const remove = useMutation({
@@ -82,6 +100,14 @@ export function DepartmentsPage() {
           {d.name}
         </button>
       ),
+    },
+    {
+      key: 'members',
+      header: t('departments.members'),
+      cell: (d) => {
+        const names = (d.members ?? []).map((id) => users.data?.find((u) => u.id === id)).filter((u): u is CompanyUser => u !== undefined).map(userLabel)
+        return names.length > 0 ? <span title={names.join(', ')}>{names.slice(0, 4).join(', ')}{names.length > 4 ? ` +${String(names.length - 4)}` : ''}</span> : '—'
+      },
     },
   ]
 

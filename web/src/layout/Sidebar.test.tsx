@@ -144,4 +144,19 @@ describe('Sidebar', () => {
     expect(screen.getAllByText('Мой бренд').length).toBeGreaterThan(0)
     expect(m.calls.some((c) => c.path === '/api/company/branding/')).toBe(false)
   })
+
+  it('личная настройка: порядок, скрытие и разделитель применяются к меню', async () => {
+    setTokens({ access: 'a', refresh: 'r' })
+    mockFetch([
+      ...base(makeSession({ permissions: ALL_PERMISSIONS, interface: { nav: { items: [{ key: 'carriers' }, { divider: 'd1' }, { key: 'clients' }], hidden: ['orders'] }, table_widths: {} } })),
+      ['GET', /^\/api\/company\//, { body: {} }],
+    ])
+    renderApp('/')
+    const nav = await screen.findByRole('navigation', { name: 'Основное меню' })
+    const links = within(nav).getAllByRole('link').map((a) => a.textContent)
+    expect(links.indexOf('Перевозчики')).toBeGreaterThanOrEqual(0)
+    expect(links.indexOf('Перевозчики')).toBeLessThan(links.indexOf('Клиенты'))
+    expect(within(nav).queryByRole('link', { name: 'Заказы' })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('separator')).toBeInTheDocument()
+  })
 })

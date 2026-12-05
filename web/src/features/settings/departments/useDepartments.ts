@@ -5,6 +5,9 @@ import { useSession } from '../../../shared/auth/useSession'
 export interface Department {
   id: number
   name: string
+  /** id сотрудников (членств) отдела. */
+  members?: number[]
+  members_count?: number
 }
 
 /** Отделы компании (раздел прав users). */

@@ -4,6 +4,7 @@ import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import { DataTable, type Column } from './DataTable'
+import { TableWidthsContext } from './tableWidths'
 
 interface Row { id: number; name: string }
 const COLUMNS: Column<Row>[] = [
@@ -54,5 +55,34 @@ describe('DataTable', () => {
     expect(screen.getByRole('columnheader', { name: /Название/ })).toHaveAttribute('aria-sort', 'ascending')
     await userEvent.click(screen.getByRole('button', { name: 'Сортировать по: Название' }))
     expect(onChange).toHaveBeenLastCalledWith('-name')
+  })
+})
+
+describe('DataTable: ширина колонок', () => {
+  const renderResizable = (widths: Record<string, number>, commit = vi.fn()) =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <TableWidthsContext.Provider value={{ widths: () => widths, commit }}>
+          <DataTable caption="Тест" tableId="orders" columns={COLUMNS} rows={[{ id: 1, name: 'Альфа' }]} rowKey={(r) => r.id} />
+        </TableWidthsContext.Provider>
+      </I18nextProvider>,
+    )
+
+  it('применяет сохранённую ширину, стрелки меняют её, двойной щелчок сбрасывает', async () => {
+    Element.prototype.setPointerCapture = vi.fn()
+    const commit = vi.fn()
+    renderResizable({ plain: 200 }, commit)
+    expect(screen.getByRole('columnheader', { name: 'Без сортировки' })).toHaveStyle({ width: '200px' })
+    const handle = screen.getByRole('separator', { name: /Без сортировки/ })
+    handle.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(commit).toHaveBeenCalledWith('orders', 'plain', 216)
+    await userEvent.dblClick(handle)
+    expect(commit).toHaveBeenCalledWith('orders', 'plain', null)
+  })
+
+  it('без tableId ручек нет', () => {
+    setup()
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 })

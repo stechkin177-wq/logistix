@@ -110,6 +110,7 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
   const drivers = hasModule('drivers') && hasPermission('drivers.view')
   const transportTypes = useHandbookValues('transport_type')
   const methods = useHandbookValues('loading_method')
+  const unloadMethods = useHandbookValues('unloading_method')
   const vat = useHandbookValues('vat_rate')
   const users = useUsers()
   const labels = useLabels(withLabels)
@@ -176,7 +177,7 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
       {methods.allowed ? (
         <>
           <Select label={t('trips.loadMethod')} value={form.load_method} disabled={disabled} placeholder={t('common.none')} options={options(methods.all, form.load_method)} error={errors.load_method} onChange={(v) => { onChange('load_method', v) }} />
-          <Select label={t('trips.unloadMethod')} value={form.unload_method} disabled={disabled} placeholder={t('common.none')} options={options(methods.all, form.unload_method)} error={errors.unload_method} onChange={(v) => { onChange('unload_method', v) }} />
+          <Select label={t('trips.unloadMethod')} value={form.unload_method} disabled={disabled} placeholder={t('common.none')} options={options(unloadMethods.all, form.unload_method)} error={errors.unload_method} onChange={(v) => { onChange('unload_method', v) }} />
         </>
       ) : null}
       {vat.allowed ? <Select label={t('trips.vatRate')} value={form.vat_rate} disabled={disabled} placeholder={t('common.none')} options={options(vat.all, form.vat_rate)} error={errors.vat_rate} onChange={(v) => { onChange('vat_rate', v) }} /> : null}

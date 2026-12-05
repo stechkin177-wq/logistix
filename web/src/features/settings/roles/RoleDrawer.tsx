@@ -21,6 +21,7 @@ export interface Role {
   name: string
   is_system: boolean
   permissions: string[]
+  members_count?: number
 }
 
 /** Матрица прав: разделы x действия. Права, которых нет у вас самих, отключены (сервер проверяет это же правило). */
@@ -101,7 +102,10 @@ export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onC
             <tbody>
               {SECTIONS.map((section) => (
                 <tr key={section} className="border-t border-line">
-                  <th scope="row" className="px-2 py-1 text-left font-normal">{t(`roles.sections.${section}`)}</th>
+                  <th scope="row" className="px-2 py-1 text-left font-normal">
+                    {t(`roles.sections.${section}`)}
+                    <span className="block max-w-xs whitespace-normal text-xs font-normal text-muted">{t(`roles.sectionHints.${section}`)}</span>
+                  </th>
                   {ACTIONS.map((action) => {
                     const code = `${section}.${action}`
                     const held = hasPermission(code)

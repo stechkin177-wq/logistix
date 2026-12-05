@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Tabs } from '../../shared/ui/Tabs'
-import { CreditCard, History, Landmark, Radar, Send, Settings, UserPlus } from '../../shared/ui/icons'
+import { CreditCard, History, Landmark, Radar, Send, Settings, UserPlus, Users } from '../../shared/ui/icons'
 
-export type ManageTab = 'companies' | 'plans' | 'history' | 'telegram' | 'signup' | 'board'
+export type ManageTab = 'companies' | 'plans' | 'history' | 'telegram' | 'signup' | 'board' | 'seats'
 
 const TABS = [
   { key: 'companies', icon: Landmark },
@@ -14,6 +14,7 @@ const TABS = [
   { key: 'telegram', icon: Send },
   { key: 'signup', icon: UserPlus },
   { key: 'board', icon: Radar },
+  { key: 'seats', icon: Users },
 ] as const
 
 /** Шапка раздела «Управление» платформой - как в «Финансах»: название и три вкладки (подписки, тарифы, история изменений). */

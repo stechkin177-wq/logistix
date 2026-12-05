@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loggedIn, type MockRoutes } from '../../../test/harness'
 import { ALL_PERMISSIONS } from '../../../test/permissions'
 import { renderApp } from '../../../test/renderApp'
+import { previewNumber } from './NumberingPage'
 
 const rules = [
   { kind: 'order', name: 'Заявки', description: 'Номер заявки клиента', template: 'ORD-{year}-{index}', digits: 5, next_value: 42, sample: 'ORD-2026-00042' },
@@ -30,7 +31,7 @@ describe('Нумерация', () => {
     renderApp('/settings/numbering')
     await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заявки' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/\{year\} \{index\} \{order\} \{n\}/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/\{index\} \{year\} \{yy\} \{month\} \{order\} \{n\}/)).toBeInTheDocument()
     const template = within(dialog).getByLabelText(/^Шаблон/)
     await userEvent.clear(template)
     await userEvent.type(template, 'X-{{foo}')
@@ -86,5 +87,15 @@ describe('Нумерация', () => {
     loggedIn(base, { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'numbering.view') } })
     renderApp('/settings/numbering')
     expect(await screen.findByText('Нет доступа')).toBeInTheDocument()
+  })
+})
+
+describe('Нумерация: предпросмотр', () => {
+  it('подставляет разряды, год, месяц и условный заказ', () => {
+    const now = new Date(2026, 2, 5)
+    expect(previewNumber('ORD-{year}-{index}', 5, 42, now)).toBe('ORD-2026-00042')
+    expect(previewNumber('{yy}{month}/{index}', 0, 7, now)).toBe('2603/7')
+    expect(previewNumber('{order}-{n}', 3, 1, now)).toBe('З-0001-1')
+    expect(previewNumber('{unknown}', 3, 1, now)).toBe('{unknown}')
   })
 })

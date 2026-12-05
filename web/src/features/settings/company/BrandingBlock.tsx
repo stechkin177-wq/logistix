@@ -22,12 +22,22 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 
 export const LOGO_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp']
 export const LOGO_MAX_BYTES = 1024 * 1024
+export const BACKGROUND_MAX_BYTES = 5 * 1024 * 1024
 
 /** Предпроверка логотипа (как на сервере): расширение и размер. Возвращает ключ i18n ошибки или null. */
 export function logoProblem(file: File): 'badType' | 'tooBig' | 'empty' | null {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
   if (!LOGO_EXTENSIONS.includes(ext)) return 'badType'
   if (file.size > LOGO_MAX_BYTES) return 'tooBig'
+  if (file.size === 0) return 'empty'
+  return null
+}
+
+/** Предпроверка фона экрана входа: те же форматы, до 5 МБ. */
+export function backgroundProblem(file: File): 'badType' | 'tooBig' | 'empty' | null {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  if (!LOGO_EXTENSIONS.includes(ext)) return 'badType'
+  if (file.size > BACKGROUND_MAX_BYTES) return 'tooBig'
   if (file.size === 0) return 'empty'
   return null
 }
@@ -42,6 +52,9 @@ function BrandingForm({ branding }: { branding: Branding }) {
   const [form, setForm] = useState<FormState>({ app_name: branding.app_name, color: branding.primary_color, theme: branding.theme })
   const [logo, setLogo] = useState<File | null>(null)
   const [clearLogo, setClearLogo] = useState(false)
+  const [bg, setBg] = useState<File | null>(null)
+  const [clearBg, setClearBg] = useState(false)
+  const bgRef = useRef<HTMLInputElement>(null)
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const fileRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -66,11 +79,14 @@ function BrandingForm({ branding }: { branding: Branding }) {
     onSuccess: async () => {
       setLogo(null)
       setClearLogo(false)
+      setBg(null)
+      setClearBg(false)
       if (fileRef.current) fileRef.current.value = ''
+      if (bgRef.current) bgRef.current.value = ''
       await Promise.all([qc.invalidateQueries({ queryKey: ['session'] }), qc.invalidateQueries({ queryKey: ['company', 'branding'] })])
       pushToast('info', t('company.brandingSaved'))
     },
-    onError: (error) => { setErrors(serverErrors(error, t, (p) => ['app_name', 'primary_color', 'theme', 'logo'].includes(p))) },
+    onError: (error) => { setErrors(serverErrors(error, t, (p) => ['app_name', 'primary_color', 'theme', 'logo', 'background'].includes(p))) },
   })
 
   const submit = () => {
@@ -80,6 +96,10 @@ function BrandingForm({ branding }: { branding: Branding }) {
     if (logo) {
       const problem = logoProblem(logo)
       if (problem) local.logo = t(`company.logo.${problem}`)
+    }
+    if (bg) {
+      const problem = backgroundProblem(bg)
+      if (problem) local.background = t(`company.background.${problem}`)
     }
     if (Object.keys(local).length > 0) {
       setErrors({ fields: local, banner: undefined })
@@ -92,10 +112,13 @@ function BrandingForm({ branding }: { branding: Branding }) {
     body.set('theme', form.theme)
     if (logo) body.set('logo', logo)
     else if (clearLogo) body.set('logo', '')
+    if (bg) body.set('background', bg)
+    else if (clearBg) body.set('background', '')
     save.mutate(body)
   }
 
   const f = errors.fields
+  const bgUrl = clearBg ? null : safeLogoUrl(branding.background_url)
   const logoUrl = clearLogo ? null : safeLogoUrl(branding.logo_url)
   return (
     <form ref={formRef} noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (canSave) submit() }}>
@@ -145,6 +168,36 @@ function BrandingForm({ branding }: { branding: Branding }) {
             </div>
           )}
         </FormField>
+        <FormField label={t('company.backgroundFile')} error={f.background} hint={t('company.backgroundHint')}>
+          {(aria) => (
+            <div className="flex items-center gap-3">
+              <input
+                {...aria}
+                ref={bgRef}
+                type="file"
+                accept=".png,.jpg,.jpeg,.webp"
+                disabled={!canSave}
+                tabIndex={-1}
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null
+                  setBg(file)
+                  setClearBg(false)
+                  const problem = file ? backgroundProblem(file) : null
+                  setErrors(problem ? { fields: { background: t(`company.background.${problem}`) }, banner: undefined } : NO_ERRORS)
+                }}
+              />
+              <Button disabled={!canSave} onClick={() => { bgRef.current?.click() }}>{t('company.logo.choose')}</Button>
+              <span className="min-w-0 truncate text-sm text-muted">{bg ? bg.name : t('company.logo.noneChosen')}</span>
+            </div>
+          )}
+        </FormField>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {bgUrl ? <img src={bgUrl} alt={t('company.currentBackground')} className="h-10 max-w-40 rounded object-cover" /> : null}
+        {bgUrl || bg ? (
+          <WriteButton permission="company.update" onClick={() => { setBg(null); setClearBg(true); if (bgRef.current) bgRef.current.value = '' }}>{t('company.clearBackground')}</WriteButton>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         {logoUrl ? <img src={logoUrl} alt={t('company.currentLogo')} className="h-10 max-w-40 object-contain" /> : <span className="text-xs text-muted">{t('company.noLogo')}</span>}

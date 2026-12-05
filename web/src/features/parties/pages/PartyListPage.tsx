@@ -150,7 +150,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           />
         </FilterItem>
       </FilterBar>
-      <DataTable
+      <DataTable tableId={kind}
         onRowClick={(p) => { void navigate(`/${kind}/${String(p.id)}`) }}
         caption={t(`nav.${kind}`)}
         columns={columns}

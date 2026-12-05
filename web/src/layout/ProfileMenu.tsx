@@ -4,7 +4,8 @@ import { Link } from 'react-router'
 import { errorMessage } from '../shared/api/errors'
 import { useAuth } from '../shared/auth/useAuth'
 import { useSession } from '../shared/auth/useSession'
-import { ChevronDown, LogOut, UserRound } from '../shared/ui/icons'
+import { InterfaceDialog } from '../features/interface/InterfaceDialog'
+import { ChevronDown, LogOut, SlidersHorizontal, UserRound } from '../shared/ui/icons'
 import { SelectBox } from '../shared/ui/SelectBox'
 import { SELECT_CLASS } from '../shared/ui/fieldStyles'
 import { pushToast } from '../shared/ui/toast'
@@ -25,6 +26,7 @@ export function ProfileMenu() {
   const { logout, switchCompany } = useAuth()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [customizing, setCustomizing] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -102,7 +104,7 @@ export function ProfileMenu() {
           {user.platform_role ? <WorkspaceSwitcher mode="company" needsCode={user.platform_totp === true} companies={[]} /> : null}
           <div className="space-y-0.5 border-t border-line pt-2">
             <Link
-              to="/settings/company"
+              to="/profile"
               role="menuitem"
               onClick={() => { setOpen(false) }}
               className="flex w-full items-center gap-2 rounded-control px-2 py-2 text-sm text-ink hover:bg-surface-2"
@@ -110,6 +112,15 @@ export function ProfileMenu() {
               <UserRound className="size-4" aria-hidden="true" />
               {t('nav.profileTitle')}
             </Link>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); setCustomizing(true) }}
+              className="flex w-full items-center gap-2 rounded-control px-2 py-2 text-sm text-ink hover:bg-surface-2"
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              {t('interface.title')}
+            </button>
             <button
               type="button"
               role="menuitem"
@@ -122,6 +133,7 @@ export function ProfileMenu() {
           </div>
         </div>
       }
+      {customizing ? <InterfaceDialog onClose={() => { setCustomizing(false) }} /> : null}
     </div>
   )
 }

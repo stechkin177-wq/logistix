@@ -5,9 +5,10 @@ import { loggedIn, type MockRoutes } from '../../../test/harness'
 import { ALL_PERMISSIONS } from '../../../test/permissions'
 import { renderApp } from '../../../test/renderApp'
 
+const extra = { position: null, position_name: null, contact_phone: '', orders_scope: 'all', start_page: '', default_legal_entity: null, last_login: null, is_me: false }
 const users = [
-  { id: 1, user_id: 1, full_name: 'Админ Админов', email: 'a@x.kz', phone: null, role: 1, role_name: 'Администратор', department: null, is_active: true },
-  { id: 2, user_id: 2, full_name: 'Мария', email: 'm@x.kz', phone: null, role: 2, role_name: 'Менеджер', department: 4, is_active: true },
+  { id: 1, user_id: 1, full_name: 'Админ Админов', email: 'a@x.kz', phone: null, role: 1, role_name: 'Администратор', department: null, departments: [], ...extra, is_active: true },
+  { id: 2, user_id: 2, full_name: 'Мария', email: 'm@x.kz', phone: null, role: 2, role_name: 'Менеджер', department: 4, departments: [4], ...extra, is_active: true },
 ]
 const base: MockRoutes = [
   ['GET', '/api/users/', { body: users }],
@@ -44,7 +45,7 @@ describe('Сотрудники', () => {
     await userEvent.type(within(dialog).getByLabelText('Имя'), 'Новый')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'S3cret-pass!')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ login: 'n@x.kz', full_name: 'Новый', role: 2, department: null, password: 'S3cret-pass!' }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'n@x.kz', full_name: 'Новый', role: 2, departments: [], password: 'S3cret-pass!' }) })
     expect(await screen.findByText('Сотрудник создан')).toBeInTheDocument()
   })
 
@@ -54,7 +55,7 @@ describe('Сотрудники', () => {
     const dialog = await fillNew('old@x.kz')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'their-own-pass')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ login: 'old@x.kz', full_name: '', role: 2, department: null, password: 'their-own-pass' }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'old@x.kz', full_name: '', role: 2, departments: [], password: 'their-own-pass' }) })
     expect(await screen.findByText(/Существующий пользователь old@x.kz добавлен в компанию/)).toBeInTheDocument()
   })
 
@@ -154,5 +155,61 @@ describe('Сотрудники', () => {
     loggedIn(base, { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'users.view') } })
     renderApp('/settings/users')
     expect(await screen.findByText('Нет доступа')).toBeInTheDocument()
+  })
+})
+
+describe('Сотрудники: сеанс, последний вход, запрос мест', () => {
+  const rich = [
+    { ...users[0], is_me: true, last_login: '2026-10-01T09:00:00Z' },
+    { ...users[1], position_name: 'Менеджер по продажам', last_login: null },
+  ]
+  it('колонки «Последний вход», «Должность», подпись «это вы» и завершение сессии другого', async () => {
+    const m = loggedIn([
+      ['POST', '/api/users/2/terminate-session/', { body: { detail: 'ok' } }],
+      ['GET', '/api/users/', { body: rich }],
+      ...base.slice(1),
+    ])
+    renderApp('/settings/users')
+    const meRow = (await screen.findByRole('button', { name: 'Админ Админов' })).closest('tr')!
+    expect(within(meRow).getByText('это вы')).toBeInTheDocument()
+    expect(within(meRow).queryByRole('button', { name: 'Завершить сессию' })).not.toBeInTheDocument()
+    const row = screen.getByRole('button', { name: 'Мария' }).closest('tr')!
+    expect(within(row).getByText('не входил')).toBeInTheDocument()
+    expect(within(row).getByText('Менеджер по продажам')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'Завершить сессию' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Завершить сессию' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/users/2/terminate-session/')).toBe(true) })
+  })
+
+  it('«Запросить доп. пользователей» отправляет количество и комментарий', async () => {
+    const m = loggedIn([['POST', '/api/billing/seat-requests/', { status: 201, body: { id: 1 } }], ...base])
+    renderApp('/settings/users')
+    await userEvent.click(await screen.findByRole('button', { name: 'Запросить доп. пользователей' }))
+    const dialog = await screen.findByRole('dialog')
+    const count = within(dialog).getByLabelText('Сколько пользователей нужно')
+    await userEvent.clear(count)
+    await userEvent.type(count, '5')
+    await userEvent.type(within(dialog).getByLabelText('Комментарий'), 'Новый отдел продаж')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Отправить запрос' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/billing/seat-requests/')?.body).toEqual({ seats: 5, comment: 'Новый отдел продаж' }) })
+  })
+
+  it('карточка: должность, телефон, видимость заказов и стартовая страница уходят в PATCH', async () => {
+    const m = loggedIn([
+      ['GET', /^\/api\/handbooks\/\?code=employee_position/, { body: { code: 'employee_position', name: 'Должности', group: 'x', values: [{ id: 9, handbook: 'employee_position', name: 'Менеджер по продажам', code: '', order: 1, is_initial: false, is_final: false, is_active: true, is_system: false }] } }],
+      ['PATCH', '/api/users/2/', { body: rich[1] }],
+      ['GET', '/api/users/', { body: rich }],
+      ...base.slice(1),
+    ])
+    renderApp('/settings/users')
+    await userEvent.click(await screen.findByRole('button', { name: 'Мария' }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByRole('option', { name: 'Менеджер по продажам' })
+    await userEvent.selectOptions(within(dialog).getByLabelText('Должность'), '9')
+    await userEvent.type(within(dialog).getByLabelText('Телефон'), '+77011234567')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Видимость заказов'), 'departments')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Стартовая страница'), 'orders')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH' && c.path === '/api/users/2/')?.body).toEqual({ position: 9, contact_phone: '+77011234567', orders_scope: 'departments', start_page: 'orders' }) })
   })
 })
