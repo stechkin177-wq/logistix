@@ -23,6 +23,10 @@ import type { Order } from '../types'
 import { ContractSelect } from '../../contracts/ContractSelect'
 import { CargoFields, RouteFields } from './ConsignmentFields'
 import { Plus, Trash2 } from '../../../shared/ui/icons'
+import { DateInput } from '../../../shared/ui/DateInput'
+import { useLabels } from '../../labels/hooks'
+import { LabelChip } from '../../labels/LabelChip'
+import { useLegalEntities } from '../hooks'
 
 interface Props {
   mode: 'create' | 'edit'
@@ -30,7 +34,8 @@ interface Props {
   submitting: boolean
   /** Ошибка мутации (ApiError) - раскладывается по полям формы. */
   error: unknown
-  onSubmit: (body: Record<string, unknown>) => void
+  /** labels - метки нового заказа (ставятся отдельным запросом после создания). */
+  onSubmit: (body: Record<string, unknown>, labels: number[]) => void
   onCancel: () => void
 }
 
@@ -52,24 +57,19 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
   const currency = useHandbookValues('currency')
   const transport = useHandbookValues('transport_condition')
   const delay = useHandbookValues('payment_delay_condition')
+  const labels = useLabels(mode === 'create')
+  const legal = useLegalEntities()
   const defaultCurrency = currency.values.find((v) => v.code === 'KZT')?.id
   const [form, setForm] = useState<OrderFormState>(() =>
     initialOrderState(order, { manager: session?.user.id, currency: undefined }),
   )
   const [local, setLocal] = useState<Record<string, string>>({})
-  const [extraOpen, setExtraOpen] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const server: FormErrors = serverErrors(error, t, (path) => ORDER_KNOWN_PATH.test(path))
   const errors = { ...server.fields, ...local }
   useFocusInvalid(formRef, local)
   useFocusInvalid(formRef, error)
 
-  const EXTRA_KEYS = ['contract', 'contract_number', 'client_ref', 'contact', 'forwarder', 'extra_managers', 'transport_condition', 'delivery_days', 'payment_delay_days', 'payment_delay_condition'] as const
-  // дополнительные поля открыты сами, если в них уже есть значения (правка заказа) или ошибки проверки
-  const showExtra =
-    extraOpen ||
-    EXTRA_KEYS.some((k) => (k === 'extra_managers' ? form.extra_managers.length > 0 : Boolean(form[k]))) ||
-    EXTRA_KEYS.some((k) => errors[k])
   const clientId = form.client?.id ?? null
   const clientDetail = useQuery({
     queryKey: ['clients', 'detail', clientId],
@@ -96,7 +96,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
     const problems = validateOrder(form, mode, t)
     setLocal(problems)
     if (Object.keys(problems).length > 0) return
-    onSubmit(orderPayload({ ...form, currency: currencyValue }, mode, tz, { sendManagers: users.allowed }))
+    onSubmit(orderPayload({ ...form, currency: currencyValue }, mode, tz, { sendManagers: users.allowed }), form.labels)
   }
 
   return (
@@ -145,12 +145,12 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
         </div>
       </Block>
 
-      <section aria-label={t('orders.blockExtra')} className="space-y-2 rounded-card border border-line bg-surface p-4 shadow-card">
-        <Button variant="ghost" className="h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-left" aria-expanded={showExtra} onClick={() => { setExtraOpen(!showExtra) }}>
-          {showExtra ? '▾' : '▸'} {t('orders.blockExtra')}
-        </Button>
-        {showExtra ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <Block title={t('orders.blockExtra')}>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <DateInput label={t('orders.orderDate')} value={form.order_date} error={errors.order_date} onChange={(v) => { set('order_date', v) }} />
+          {legal.data && legal.data.length > 0 ? (
+            <Select label={t('orders.legalEntity')} value={form.legal_entity} placeholder={t('orders.legalEntityDefault')} options={legal.data.map((e) => ({ value: String(e.id), label: e.name }))} error={errors.legal_entity} onChange={(v) => { set('legal_entity', v) }} />
+          ) : null}
           <ContractSelect
             owner={form.client ? { kind: 'client', id: form.client.id } : null}
             value={form.contract}
@@ -198,9 +198,21 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
           {delay.allowed ? (
             <Select label={t('orders.paymentDelayCondition')} value={form.payment_delay_condition} placeholder={t('common.none')} options={selectableValues(delay.all, order?.payment_delay_condition).map((v) => ({ value: String(v.id), label: v.name }))} error={errors.payment_delay_condition} onChange={(v) => { set('payment_delay_condition', v) }} />
           ) : null}
-          </div>
-        ) : null}
-      </section>
+          {mode === 'create' && labels.data && labels.data.length > 0 ? (
+            <fieldset className="col-span-2 md:col-span-4">
+              <legend className="mb-1 text-xs font-medium text-muted">{t('orders.labels')}</legend>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {labels.data.map((l) => (
+                  <label key={l.id} className="flex items-center gap-1.5 text-sm">
+                    <input type="checkbox" checked={form.labels.includes(l.id)} onChange={(event) => { set('labels', event.target.checked ? [...form.labels, l.id] : form.labels.filter((id) => id !== l.id)) }} />
+                    <LabelChip label={l} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+        </div>
+      </Block>
 
       {mode === 'create' ? (
         <>
@@ -221,7 +233,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
                     {t('common.remove')}
                   </Button>
                 </div>
-                <CargoFields value={c} prefix={`consignments.${String(index)}.`} errors={errors} onChange={(next) => { setCargo(index, next) }} />
+                <CargoFields clientId={clientId} value={c} prefix={`consignments.${String(index)}.`} errors={errors} onChange={(next) => { setCargo(index, next) }} />
               </div>
             ))}
             <Button icon={Plus} className="w-full border-dashed! text-brand-700! hover:bg-brand-50!" onClick={() => { set('consignments', [...form.consignments, emptyConsignment()]) }}>{t('orders.addCargo')}</Button>
@@ -231,7 +243,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
             {form.consignments.map((c, index) => (
               <div key={c.key} className="space-y-2">
                 <h3 className="text-sm font-medium">{t('orders.cargoN', { n: index + 1 })}{c.name ? `: ${c.name}` : ''}</h3>
-                <RouteFields value={c} prefix={`consignments.${String(index)}.`} errors={errors} onChange={(next) => { setCargo(index, next) }} />
+                <RouteFields clientId={clientId} value={c} prefix={`consignments.${String(index)}.`} errors={errors} onChange={(next) => { setCargo(index, next) }} />
               </div>
             ))}
           </Block>

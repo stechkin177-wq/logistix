@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../../shared/api/client'
 import { useSession } from '../../shared/auth/useSession'
 import { useHandbookValues } from '../../shared/handbooks/useHandbook'
 import { getParty } from '../parties/api'
@@ -6,9 +7,9 @@ import type { ComboOption } from '../../shared/ui/Combobox'
 import {
   changeOrderStatus, createConsignment, createOrder, createOrderLine, deleteConsignment, deleteOrder,
   deleteOrderLine, fetchBoard, getOrder, listOrderLines, listOrders, tripsOfOrder, updateConsignment, updateOrder,
-  updateOrderLine,
+  updateOrderLine, listServiceTemplates, createServiceTemplate, updateServiceTemplate, deleteServiceTemplate,
 } from './api'
-import type { Order, OrderLinePayload, OrderListFilters, OrderListParams } from './types'
+import type { Order, OrderLinePayload, ServiceTemplate, OrderListFilters, OrderListParams } from './types'
 import { useDashboardSummary } from '../dashboard/hooks'
 
 export function useOrderList(params: OrderListParams) {
@@ -145,4 +146,39 @@ export function usePartyOption(kind: 'clients' | 'carriers', id: number | null):
   })
   if (id === null) return null
   return { id, label: query.data?.name ?? `#${String(id)}` }
+}
+
+export interface LegalEntityOption {
+  id: number
+  name: string
+  is_default: boolean
+}
+
+/** Наши юрлица для выбора в заказе; без права на раздел компании список пуст (сервер подставит по умолчанию). */
+export function useLegalEntities() {
+  const { hasPermission } = useSession()
+  return useQuery({
+    queryKey: ['company', 'legal-entity', 'list', 'order-form'],
+    queryFn: ({ signal }) => api.get<LegalEntityOption[]>('/company/legal-entities/', undefined, { signal }),
+    enabled: hasPermission('company.view'),
+    staleTime: 60_000,
+  })
+}
+
+/** Шаблоны услуг компании (active - только действующие, для выбора в услуге заказа). */
+export function useServiceTemplates(active: boolean, enabled = true) {
+  return useQuery({ queryKey: ['service-templates', active], queryFn: ({ signal }) => listServiceTemplates(active, signal), enabled, staleTime: 30_000 })
+}
+
+export function useSaveServiceTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number | null; body: Partial<ServiceTemplate> }) => (id === null ? createServiceTemplate(body) : updateServiceTemplate(id, body)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['service-templates'] }),
+  })
+}
+
+export function useDeleteServiceTemplate() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (id: number) => deleteServiceTemplate(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['service-templates'] }) })
 }

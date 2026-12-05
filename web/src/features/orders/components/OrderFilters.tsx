@@ -8,6 +8,7 @@ import { FilterBar, FilterItem } from '../../../shared/ui/FilterBar'
 import { TextField } from '../../../shared/ui/TextField'
 import { searchCarriers } from '../../carriers/api'
 import { Select } from '../../../shared/ui/Select'
+import { useUsers, userLabel } from '../../../shared/users/useUsers'
 import { useLabels } from '../../labels/hooks'
 import { searchClients } from '../../clients/api'
 import { useOrderStatuses, usePartyOption } from '../hooks'
@@ -16,7 +17,7 @@ import type { OrderListFilters } from '../types'
 
 export const EMPTY_FILTERS: OrderListFilters = {
   q: '', status: [], client: null, carrier: null, label: null, loading_from: '', loading_to: '', created_from: '', created_to: '',
-  completed_from: '', completed_to: '', unassigned: false,
+  completed_from: '', completed_to: '', unassigned: false, manager: null,
 }
 
 export function hasFilters(f: OrderListFilters): boolean {
@@ -26,7 +27,7 @@ export function hasFilters(f: OrderListFilters): boolean {
 /** Сколько дополнительных (скрытых по умолчанию) фильтров заполнено. */
 export function extraFiltersCount(f: OrderListFilters): number {
   const keys = ['loading_from', 'loading_to', 'created_from', 'created_to', 'completed_from', 'completed_to'] as const
-  return keys.filter((k) => f[k] !== EMPTY_FILTERS[k]).length + (f.unassigned ? 1 : 0)
+  return keys.filter((k) => f[k] !== EMPTY_FILTERS[k]).length + (f.unassigned ? 1 : 0) + (f.manager !== null ? 1 : 0)
 }
 
 type StatusItem = ReturnType<typeof useOrderStatuses>['statuses'][number]
@@ -102,6 +103,7 @@ export function OrderFilters({ value, onChange, actions }: Props) {
   const client = usePartyOption('clients', value.client)
   const carrier = usePartyOption('carriers', value.carrier)
   const labels = useLabels()
+  const users = useUsers()
   const extraCount = extraFiltersCount(value)
   const [more, setMore] = useState(false)
   const showMore = more || extraCount > 0
@@ -139,6 +141,11 @@ export function OrderFilters({ value, onChange, actions }: Props) {
       <FilterItem className="w-36"><DateInput label={t('orders.createdTo')} value={value.created_to} onChange={(v) => { onChange({ created_to: v }) }} /></FilterItem>
       <FilterItem className="w-36"><DateInput label={t('orders.completedFrom')} value={value.completed_from} onChange={(v) => { onChange({ completed_from: v }) }} /></FilterItem>
       <FilterItem className="w-36"><DateInput label={t('orders.completedTo')} value={value.completed_to} onChange={(v) => { onChange({ completed_to: v }) }} /></FilterItem>
+      {users.allowed ? (
+        <FilterItem className="w-44">
+          <Select label={t('orders.manager')} value={value.manager === null ? '' : String(value.manager)} placeholder={t('common.all')} options={users.users.map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} onChange={(v) => { onChange({ manager: v ? Number(v) : null }) }} />
+        </FilterItem>
+      ) : null}
       <Checkbox className="h-9" label={t('orders.unassigned')} checked={value.unassigned} onChange={(event) => { onChange({ unassigned: event.target.checked }) }} />
         </>
       ) : null}

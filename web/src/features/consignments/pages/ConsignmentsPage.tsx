@@ -18,6 +18,8 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 import { searchClients } from '../../clients/api'
 import { usePartyOption } from '../../orders/hooks'
 import { CreateTripDrawer } from '../components/CreateTripDrawer'
+import { ExcelButton } from '../../../shared/ui/ExcelButton'
+import { exportConsignments } from '../api'
 import { useConsignmentList } from '../hooks'
 import type { Consignment } from '../types'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -27,6 +29,7 @@ const SCHEMA = {
   q: codecs.string(''),
   client: codecs.id(),
   withoutTrip: codecs.flag(),
+  consolidated: codecs.flag(),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
 }
@@ -44,7 +47,7 @@ export function ConsignmentsPage() {
   const [selected, setSelected] = useState<Map<number, Consignment>>(new Map())
   const [creating, setCreating] = useState(false)
   const rows = list.data?.results
-  const filtered = state.q !== '' || state.client !== null || state.withoutTrip
+  const filtered = state.q !== '' || state.client !== null || state.withoutTrip || state.consolidated
   const allOnPage = (rows ?? []).length > 0 && (rows ?? []).every((c) => selected.has(c.id))
 
   const toggle = (c: Consignment) => {
@@ -65,7 +68,7 @@ export function ConsignmentsPage() {
       return next
     })
   }
-  const reset = () => { setState({ q: '', client: null, withoutTrip: false }) }
+  const reset = () => { setState({ q: '', client: null, withoutTrip: false, consolidated: false }) }
 
   const columns: Column<Consignment>[] = [
     {
@@ -75,7 +78,7 @@ export function ConsignmentsPage() {
       mobileLabel: t('consignments.selectShort'),
       cell: (c) => <Checkbox label={t('consignments.selectNamed', { name: c.name })} hideLabel checked={selected.has(c.id)} onChange={() => { toggle(c) }} />,
     },
-    { key: 'name', header: t('consignments.cargo'), cell: (c) => <span className="font-medium">{c.name}</span> },
+    { key: 'name', header: t('consignments.cargo'), cell: (c) => <Link to={`/consignments/${String(c.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{c.name}</Link> },
     {
       key: 'route',
       header: t('consignments.route'),
@@ -118,6 +121,7 @@ export function ConsignmentsPage() {
                   <Button variant="ghost" onClick={() => { setSelected(new Map()) }}>{t('consignments.clearSelection')}</Button>
                 </>
               ) : null}
+              <ExcelButton download={() => exportConsignments(state)} fallbackName="consignments.xlsx" />
               <WriteButton permission="trips.create" variant="primary" icon={Plus} disabled={selected.size === 0} onClick={() => { setCreating(true) }}>
                 {t('consignments.createTrip')}
               </WriteButton>
@@ -131,6 +135,9 @@ export function ConsignmentsPage() {
         </FilterItem>
         <FilterItem className="w-auto">
           <Checkbox label={t('consignments.queue')} checked={state.withoutTrip} onChange={(e) => { setState({ withoutTrip: e.target.checked }) }} />
+        </FilterItem>
+        <FilterItem className="w-auto">
+          <Checkbox label={t('consignments.onlyConsolidated')} checked={state.consolidated} onChange={(e) => { setState({ consolidated: e.target.checked }) }} />
         </FilterItem>
       </FilterBar>
       <DataTable

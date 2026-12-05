@@ -4,22 +4,20 @@ import type { Paginated } from '../../shared/ui/Pagination'
 import type { Party } from '../parties/types'
 import type { Trip, TripCreatePayload, TripListParams, TripPatchPayload } from './types'
 
+const query = (p: TripListParams) => ({
+  q: p.q,
+  order: p.order,
+  status: p.status,
+  carrier: p.carrier,
+  label: p.label ?? undefined,
+  only_consolidated: p.consolidated ? 1 : undefined,
+})
+
 export function listTrips(p: TripListParams, signal?: AbortSignal) {
-  return api.get<Paginated<Trip>>(
-    '/trips/',
-    {
-      q: p.q,
-      order: p.order,
-      status: p.status,
-      carrier: p.carrier,
-      label: p.label ?? undefined,
-      only_consolidated: p.consolidated ? 1 : undefined,
-      page: p.page,
-      page_size: p.pageSize,
-    },
-    { signal },
-  )
+  return api.get<Paginated<Trip>>('/trips/', { ...query(p), page: p.page, page_size: p.pageSize }, { signal })
 }
+
+export const exportTrips = (p: TripListParams) => api.download('/trips/export/', query(p))
 
 export const getTrip = (id: number, signal?: AbortSignal) => api.get<Trip>(`/trips/${String(id)}/`, undefined, { signal })
 

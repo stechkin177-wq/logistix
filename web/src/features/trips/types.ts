@@ -54,6 +54,17 @@ export interface Trip {
   driver?: number | null
   vehicle_plate: string
   driver_name: string
+  driver_phone?: string
+  trailer_plate?: string
+  own_transport?: boolean
+  carrier_contact?: number | null
+  transport_type?: number | null
+  load_method?: number | null
+  unload_method?: number | null
+  vat_rate?: number | null
+  carrier_ref?: string
+  note?: string
+  forwarder?: number | null
   /** Стоимость перевозчика: денежная строка API. */
   carrier_price: string
   /** Устаревший алиас carrier_price (удаляется отдельным решением); в коде не использовать. */
@@ -83,8 +94,23 @@ export interface TripListParams {
   pageSize: number
 }
 
+/** Дополнительные поля рейса (создание и правка). */
+export interface TripExtraPayload {
+  driver_phone?: string
+  trailer_plate?: string
+  own_transport?: boolean
+  carrier_contact?: number | null
+  transport_type?: number | null
+  load_method?: number | null
+  unload_method?: number | null
+  vat_rate?: number | null
+  carrier_ref?: string
+  note?: string
+  forwarder?: number | null
+}
+
 /** Тело создания рейса: consignments - id грузов. */
-export interface TripCreatePayload {
+export interface TripCreatePayload extends TripExtraPayload {
   /** Грузы на весь маршрут; для грузов с явными участками - в legs. */
   consignments: number[]
   legs?: TripLegInput[]
@@ -100,7 +126,7 @@ export interface TripCreatePayload {
 }
 
 /** PATCH рейса: ТОЛЬКО эти поля (номер, статус, грузы и признак сборного меняются другими путями). */
-export interface TripPatchPayload {
+export interface TripPatchPayload extends TripExtraPayload {
   carrier: number | null
   vehicle?: number | null
   trailer?: number | null

@@ -1,7 +1,7 @@
 import { api, type Query } from '../../shared/api/client'
 import type { ComboOption } from '../../shared/ui/Combobox'
 import type { Paginated } from '../../shared/ui/Pagination'
-import type { BoardColumn, Order, OrderLine, OrderLinePayload, OrderListFilters, OrderListParams, TripRef } from './types'
+import type { BoardColumn, Order, OrderLine, OrderLinePayload, OrderListFilters, OrderListParams, ServiceTemplate, TripRef } from './types'
 
 /** Параметры фильтров как их понимает бэкенд (список, канбан и Excel используют одни и те же). */
 export function filterQuery(f: OrderListFilters): Query {
@@ -18,6 +18,7 @@ export function filterQuery(f: OrderListFilters): Query {
     completed_from: f.completed_from,
     completed_to: f.completed_to,
     unassigned: f.unassigned ? 1 : undefined,
+    manager: f.manager,
   }
 }
 
@@ -66,3 +67,9 @@ export async function tripsOfOrder(order: { id: number }, signal?: AbortSignal):
 }
 
 export const orderOption = (o: Order): ComboOption => ({ id: o.id, label: o.number })
+
+export const listServiceTemplates = (active: boolean, signal?: AbortSignal) =>
+  api.get<ServiceTemplate[]>('/service-templates/', { active: active ? 1 : undefined }, { signal })
+export const createServiceTemplate = (body: Partial<ServiceTemplate>) => api.post<ServiceTemplate>('/service-templates/', body)
+export const updateServiceTemplate = (id: number, body: Partial<ServiceTemplate>) => api.patch<ServiceTemplate>(`/service-templates/${String(id)}/`, body)
+export const deleteServiceTemplate = (id: number) => api.delete(`/service-templates/${String(id)}/`)

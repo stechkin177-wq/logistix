@@ -118,7 +118,10 @@ describe('Рейс: карточка', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH')).toBe(true) })
     const body = m.calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>
-    expect(Object.keys(body).sort()).toEqual(['carrier', 'carrier_price', 'currency', 'driver_name', 'vehicle_plate'])
+    expect(Object.keys(body).sort()).toEqual([
+      'carrier', 'carrier_contact', 'carrier_price', 'carrier_ref', 'currency', 'driver_name', 'driver_phone', 'forwarder',
+      'load_method', 'note', 'own_transport', 'trailer_plate', 'transport_type', 'unload_method', 'vat_rate', 'vehicle_plate',
+    ])
     for (const forbidden of ['consignments', 'status', 'number', 'is_consolidated']) expect(body).not.toHaveProperty(forbidden)
     expect(body).toMatchObject({ driver_name: 'Пётр', carrier: 6, carrier_price: '100000.00' })
     expect(body).not.toHaveProperty('price') // устаревший алиас не отправляем

@@ -32,6 +32,7 @@ export const ORDERS_SCHEMA = {
   completed_from: codecs.date(),
   completed_to: codecs.date(),
   unassigned: codecs.flag(),
+  manager: codecs.id(),
   ordering: codecs.oneOf(ORDERINGS, '-created_at'),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
@@ -49,6 +50,7 @@ export function OrdersPage() {
     loading_from: state.loading_from, loading_to: state.loading_to, created_from: state.created_from,
     created_to: state.created_to, completed_from: state.completed_from, completed_to: state.completed_to,
     unassigned: state.unassigned,
+    manager: state.manager,
   }
   const params: OrderListParams = { ...filters, ordering: state.ordering, page: state.page, pageSize: state.pageSize }
 

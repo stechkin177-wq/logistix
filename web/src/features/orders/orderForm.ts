@@ -2,6 +2,7 @@ import { fromInputDateTime, toInputDateTime } from '../../shared/format/datetime
 import type { Order, OrderConsignment, OrderPoint, OrderStop, StopKind } from './types'
 
 export interface PointForm {
+  place: string
   window_from: string
   window_to: string
   country: string
@@ -34,6 +35,13 @@ export interface ConsignmentForm {
   volume_m3: string
   pallets: string
   packaging: string
+  container_number: string
+  waybill: string
+  temperature: string
+  insurance: string
+  cargo_value: string
+  cargo_value_currency: string
+  attributes: number[]
   /** [0] - погрузка, [1] - выгрузка: индексы совпадают с путями ошибок сервера (points.0 / points.1). */
   points: [PointForm, PointForm]
   /**
@@ -46,6 +54,10 @@ export interface ConsignmentForm {
 export interface OrderFormState {
   client: { id: number; label: string } | null
   client_ref: string
+  order_date: string
+  legal_entity: string
+  /** Метки нового заказа: ставятся отдельным запросом после создания. */
+  labels: number[]
   contract_number: string
   /** id выбранного договора из реестра ('' - не выбран) и его исходное значение (чтобы отправить снятие). */
   contract: string
@@ -68,11 +80,11 @@ let counter = 0
 const nextKey = () => `k${String((counter += 1))}`
 
 export const emptyPoint = (): PointForm => ({
-  window_from: '', window_to: '', country: '', city: '', street: '', method: '', contact: '', postal_code: '', lat: '', lng: '', note: '',
+  place: '', window_from: '', window_to: '', country: '', city: '', street: '', method: '', contact: '', postal_code: '', lat: '', lng: '', note: '',
 })
 
 export const emptyConsignment = (): ConsignmentForm => ({
-  key: nextKey(), name: '', weight_kg: '', volume_m3: '', pallets: '0', packaging: '', points: [emptyPoint(), emptyPoint()], stops: null,
+  key: nextKey(), name: '', weight_kg: '', volume_m3: '', pallets: '0', packaging: '', container_number: '', waybill: '', temperature: '', insurance: '', cargo_value: '', cargo_value_currency: '', attributes: [], points: [emptyPoint(), emptyPoint()], stops: null,
 })
 
 export const emptyStop = (kind: StopKind = 'transit'): StopForm => ({
@@ -99,6 +111,7 @@ const idText = (v: number | null | undefined) => (v === null || v === undefined 
 function pointFromApi(point: Omit<OrderPoint, 'kind'> | undefined, tz: string | undefined): PointForm {
   if (!point) return emptyPoint()
   return {
+    place: point.place ?? '',
     window_from: toInputDateTime(point.window_from, tz),
     window_to: toInputDateTime(point.window_to, tz),
     country: idText(point.country),
@@ -135,6 +148,13 @@ export function consignmentFromApi(c: OrderConsignment, tz: string | undefined):
     volume_m3: c.volume_m3,
     pallets: String(c.pallets),
     packaging: idText(c.packaging),
+    container_number: c.container_number ?? '',
+    waybill: c.waybill ?? '',
+    temperature: c.temperature ?? '',
+    insurance: c.insurance ?? '',
+    cargo_value: c.cargo_value ?? '',
+    cargo_value_currency: idText(c.cargo_value_currency),
+    attributes: c.attributes ?? [],
     points: [
       pointFromApi(c.points.find((p) => p.kind === 'load'), tz),
       pointFromApi(c.points.find((p) => p.kind === 'unload'), tz),
@@ -147,6 +167,9 @@ export function initialOrderState(order: Order | null, defaults: { manager?: num
   return {
     client: order ? { id: order.client, label: order.client_name } : null,
     client_ref: order?.client_ref ?? '',
+    order_date: order?.order_date ?? '',
+    legal_entity: idText(order?.legal_entity),
+    labels: [],
     contract_number: order?.contract_number ?? '',
     contract: idText(order?.contract),
     contract_initial: idText(order?.contract),
@@ -178,6 +201,7 @@ export function validateConsignment(c: ConsignmentForm, prefix: string, t: Trans
   if (!c.volume_m3.trim()) errors[`${prefix}.volume_m3`] = required
   else if (!DECIMAL.test(c.volume_m3.trim())) errors[`${prefix}.volume_m3`] = t('errors.invalidNumber')
   if (c.pallets.trim() && !INT.test(c.pallets.trim())) errors[`${prefix}.pallets`] = t('errors.invalidNumber')
+  if (c.cargo_value.trim() && !DECIMAL.test(c.cargo_value.trim())) errors[`${prefix}.cargo_value`] = t('errors.invalidNumber')
   if (c.stops === null) {
     c.points.forEach((p, i) => { validatePoint(p, `${prefix}.points.${String(i)}`, t, errors) })
     return
@@ -225,6 +249,7 @@ const idOrNull = (v: string) => (v ? Number(v) : null)
 const intOrNull = (v: string) => (v.trim() ? Number(v.trim()) : null)
 
 const pointBody = (p: PointForm, tz: string | undefined) => ({
+  place: p.place.trim(),
   window_from: fromInputDateTime(p.window_from, tz),
   window_to: p.window_to ? fromInputDateTime(p.window_to, tz) : null,
   country: idOrNull(p.country),
@@ -247,6 +272,13 @@ export function consignmentPayload(c: ConsignmentForm, tz: string | undefined) {
     volume_m3: c.volume_m3.trim(),
     pallets: Number(c.pallets.trim() || '0'),
     packaging: idOrNull(c.packaging),
+    container_number: c.container_number.trim(),
+    waybill: c.waybill.trim(),
+    temperature: c.temperature.trim(),
+    insurance: c.insurance.trim(),
+    cargo_value: c.cargo_value.trim() || null,
+    cargo_value_currency: idOrNull(c.cargo_value_currency),
+    attributes: c.attributes,
   }
   if (c.stops !== null) {
     return {
@@ -272,6 +304,8 @@ export function orderPayload(form: OrderFormState, mode: 'create' | 'edit', tz: 
   const body: Record<string, unknown> = {
     client: form.client?.id,
     client_ref: form.client_ref.trim(),
+    order_date: form.order_date || null,
+    ...(form.legal_entity ? { legal_entity: Number(form.legal_entity) } : {}),
     contract_number: form.contract_number.trim(),
     ...(form.contract ? { contract: Number(form.contract) } : form.contract_initial ? { contract: null } : {}),
     contact: idOrNull(form.contact),
@@ -296,7 +330,7 @@ export function orderPayload(form: OrderFormState, mode: 'create' | 'edit', tz: 
 
 /** Какие пути ошибок сервера есть в форме (остальные уходят в баннер). */
 export const ORDER_KNOWN_PATH =
-  /^(client|client_ref|contract_number|contract|contact|manager|forwarder|extra_managers|currency|client_rate|transport_condition|delivery_days|payment_delay_days|payment_delay_condition|comment)$|^consignments(\.\d+(\.(name|weight_kg|volume_m3|pallets|packaging|points(\.[01](\.(window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?|stops(\.\d+(\.(kind|status|weight_kg|volume_m3|pallets|window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?))?)?$/
+  /^(client|client_ref|order_date|legal_entity|contract_number|contract|contact|manager|forwarder|extra_managers|currency|client_rate|transport_condition|delivery_days|payment_delay_days|payment_delay_condition|comment)$|^consignments(\.\d+(\.(name|weight_kg|volume_m3|pallets|packaging|container_number|waybill|temperature|insurance|cargo_value|cargo_value_currency|attributes|points(\.[01](\.(place|window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?|stops(\.\d+(\.(kind|status|weight_kg|volume_m3|pallets|place|window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?))?)?$/
 
 export const CONSIGNMENT_KNOWN_PATH =
-  /^(name|weight_kg|volume_m3|pallets|packaging|points(\.[01](\.(window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?|stops(\.\d+(\.(kind|status|weight_kg|volume_m3|pallets|window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?)$/
+  /^(name|weight_kg|volume_m3|pallets|packaging|container_number|waybill|temperature|insurance|cargo_value|cargo_value_currency|attributes|points(\.[01](\.(place|window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?|stops(\.\d+(\.(kind|status|weight_kg|volume_m3|pallets|place|window_from|window_to|country|city|street|method|contact|postal_code|lat|lng|note))?)?)$/

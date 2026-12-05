@@ -5,6 +5,7 @@ import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Package } from '../../../shared/ui/icons'
 import { ForbiddenPage } from '../../errors/ForbiddenPage'
 import { OrderForm } from '../components/OrderForm'
+import { setSubjectLabels } from '../../labels/api'
 import { useCreateOrder } from '../hooks'
 
 /** /orders/new: форма «Новый заказ» (Контакты, Ценник, Груз, Маршрут). */
@@ -22,8 +23,14 @@ export function OrderFormPage() {
         order={null}
         submitting={create.isPending}
         error={create.error}
-        onSubmit={(body) => {
-          create.mutate(body, { onSuccess: (order) => void navigate(`/orders/${String(order.id)}`) })
+        onSubmit={(body, labelIds) => {
+          create.mutate(body, {
+            onSuccess: (order) => {
+              const go = () => void navigate(`/orders/${String(order.id)}`)
+              if (labelIds.length === 0) go()
+              else void setSubjectLabels('order', order.id, labelIds).finally(go)
+            },
+          })
         }}
         onCancel={() => void navigate('/orders')}
       />

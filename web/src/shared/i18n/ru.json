@@ -411,7 +411,21 @@
     "noOrders": "Заказов пока нет",
     "noTrips": "Рейсов пока нет",
     "documentsHint": "Документы выдаются по шаблонам компании",
-    "tabContracts": "Договоры"
+    "tabContracts": "Договоры",
+    "addresses": {
+      "title": "Адреса",
+      "add": "Добавить адрес",
+      "edit": "Адрес",
+      "kind": "Вид адреса",
+      "kinds": {
+        "load": "Погрузка",
+        "unload": "Выгрузка",
+        "legal": "Юридический",
+        "postal": "Почтовый"
+      },
+      "empty": "Адресов пока нет",
+      "emptyHint": "Сохраняйте точки из заказа кнопкой «Сохранить адрес у клиента» или добавьте здесь."
+    }
   },
   "orders": {
     "new": "Новый заказ",
@@ -559,7 +573,7 @@
     "segmentCovered": "рейс",
     "segmentUncovered": "Рейс не назначен",
     "moreFilters": "Дополнительные фильтры",
-    "blockExtra": "Дополнительно: договор, контакт, условия оплаты и доставки",
+    "blockExtra": "Условия заказа: договор, контакт, экспедитор, оплата и доставка",
     "createTrip": "Создать рейс",
     "createTripNoCargo": "Нет грузов: сначала добавьте груз в заказ",
     "pointDetails": "Подробнее: окно до, страна, способ, контакт, координаты",
@@ -571,7 +585,31 @@
     "summaryCompositionValue": "грузов: {{cargo}} · рейсов: {{trips}}",
     "summaryCarriers": "Перевозчики",
     "summaryLoading": "Плановая погрузка",
-    "summaryMargin": "Прибыль"
+    "summaryMargin": "Прибыль",
+    "orderDate": "Дата заказа",
+    "legalEntity": "Наше юрлицо",
+    "legalEntityDefault": "По умолчанию",
+    "labels": "Метки",
+    "containerNumber": "Номер контейнера",
+    "waybill": "Накладная",
+    "temperature": "Температурный режим",
+    "insurance": "Страховка",
+    "cargoValue": "Стоимость груза",
+    "cargoValueCurrency": "Валюта стоимости",
+    "cargoAttributes": "Атрибуты груза",
+    "place": "Место / компания",
+    "saveAddress": "Сохранить адрес у клиента",
+    "addressSaved": "Адрес сохранён в адресах клиента",
+    "lineQty": "Количество",
+    "lineUnit": "Единица",
+    "linePrice": "Цена",
+    "lineVat": "Ставка НДС",
+    "lineCurrency": "Валюта",
+    "lineRate": "Курс",
+    "lineAmountAuto": "Считается: количество × цена × курс",
+    "lineTemplate": "Шаблон услуги",
+    "lineSubcategory": "Подкатегория",
+    "lineTotals": "Доход {{income}} · Расход {{expense}} · Прибыль {{profit}}"
   },
   "consignments": {
     "createTrip": "Создать рейс",
@@ -594,7 +632,25 @@
     "searchPlaceholder": "Груз, заказ или город",
     "queue": "Очередь на распределение",
     "empty": "Грузов пока нет",
-    "emptyHint": "Грузы появляются в заказах"
+    "emptyHint": "Грузы появляются в заказах",
+    "onlyConsolidated": "Только консолидация",
+    "notFound": "Груз не найден",
+    "tabOverview": "Основное",
+    "tabParams": "Параметры груза",
+    "tabs": "Разделы карточки груза",
+    "boxesEmpty": "Строк пока нет: добавьте места с весом, упаковкой и габаритами.",
+    "boxAdd": "Добавить строку",
+    "boxRemove": "Удалить строку {{n}}",
+    "boxWeight": "Вес, кг",
+    "boxPackage": "Тип упаковки",
+    "boxQuantity": "Кол-во мест",
+    "boxLdm": "LDM",
+    "boxVolume": "Объём, м³",
+    "boxLength": "Длина, см",
+    "boxWidth": "Ширина, см",
+    "boxHeight": "Высота, см",
+    "boxQuantityInvalid": "Количество - целое число от 1",
+    "boxesTotal": "Итого: {{places}} мест · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
     "viewLabel": "Вид списка",
@@ -681,7 +737,20 @@
     "noLegsHint": "Без них маршрут рейса берётся из маршрута груза.",
     "financeLegacyHint": "Расчёты по рейсу ведутся в финансах заказа: цена перевозчика и расходы показаны на вкладке «Финансы» заказа.",
     "notFound": "Рейс не найден",
-    "tabDocuments": "Документы"
+    "tabDocuments": "Документы",
+    "ownTransport": "Свой транспорт",
+    "carrierContact": "Контактное лицо перевозчика",
+    "driverPhone": "Телефон водителя",
+    "trailerPlate": "Госномер прицепа",
+    "transportType": "Тип транспорта",
+    "loadMethod": "Способ погрузки",
+    "unloadMethod": "Способ выгрузки",
+    "vatRate": "Тариф НДС",
+    "carrierRef": "Номер в системе перевозчика",
+    "forwarder": "Экспедитор",
+    "note": "Примечание",
+    "otherOrdersCargo": "Грузы других заказов (сборный рейс)",
+    "new": "Новый рейс"
   },
   "trash": {
     "types": {
@@ -1079,7 +1148,17 @@
       }
     },
     "summaryTitle": "Сводка",
-    "summaryPartial": "Расчёт за месяц неполный: часть данных исключена из сводки"
+    "summaryPartial": "Расчёт за месяц неполный: часть данных исключена из сводки",
+    "serviceTemplates": {
+      "title": "Шаблоны услуг",
+      "hint": "Шаблон подставляет категорию, единицу, НДС и валюту при добавлении услуги в заказ.",
+      "add": "Добавить шаблон",
+      "edit": "Шаблон услуги",
+      "name": "Название",
+      "empty": "Шаблонов пока нет",
+      "deactivate": "Отключить",
+      "activate": "Включить"
+    }
   },
   "roles": {
     "viewTitle": "Роль «{{name}}»",
@@ -2136,7 +2215,9 @@
     "commentsEmpty": "Комментариев пока нет",
     "commentLabel": "Новый комментарий",
     "commentPlaceholder": "Напишите комментарий. Ctrl+Enter - отправить",
-    "commentSend": "Отправить"
+    "commentSend": "Отправить",
+    "commentsEmptyHint": "Здесь остаётся то, что не влезает в поля: договорённости, просьбы, предупреждения",
+    "commentDelete": "Удалить комментарий: {{author}}"
   },
   "audit": {
     "title": "Аудит входов",

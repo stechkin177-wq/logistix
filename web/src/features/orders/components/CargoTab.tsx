@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
 import { serverErrors, NO_ERRORS, type FormErrors } from '../../../shared/forms/serverErrors'
@@ -98,7 +99,7 @@ export function CargoTab({ order }: { order: Order }) {
           {order.consignments.map((c) => (
             <li key={c.id} className="space-y-2 rounded-card border border-line bg-surface p-4 text-sm shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">{c.name} <Badge>{c.status_name}</Badge> <LocationBadge status={c.location_status} /></p>
+                <p className="font-medium"><Link to={`/consignments/${String(c.id)}`} className="text-brand-700 hover:underline dark:text-brand-300">{c.name}</Link> <Badge>{c.status_name}</Badge> <LocationBadge status={c.location_status} /></p>
                 <div className="flex gap-1">
                   {hasPermission('consignments.view') ? (
                     <Button variant="ghost" aria-label={t('orders.editCargoNamed', { name: c.name })} onClick={() => { setEditor({ consignment: c, nonce: Date.now() }) }}>

@@ -24,6 +24,7 @@ import { RouteErrorPage } from '../features/errors/RouteErrorPage'
 import { NotFoundPage } from '../features/errors/NotFoundPage'
 import { RequireAccess } from '../features/errors/RequireAccess'
 import { ConsignmentsPage } from '../features/consignments/pages/ConsignmentsPage'
+import { ConsignmentDetailPage } from '../features/consignments/pages/ConsignmentDetailPage'
 import { DocumentsPage } from '../features/documents/DocumentsPage'
 import { TemplatesPage } from '../features/documents/TemplatesPage'
 import { FinancePage } from '../features/finance/FinancePage'
@@ -146,6 +147,10 @@ export function createRoutes(): RouteObject[] {
   const tripPages: RouteObject[] = tripsItem
     ? [{ path: '/trips/:id', element: <RequireAccess item={tripsItem}><TripDetailPage /></RequireAccess> }]
     : []
+  const consignmentsItem = flattenNav(NAV).find((item) => item.key === 'consignments')
+  const consignmentPages: RouteObject[] = consignmentsItem
+    ? [{ path: '/consignments/:id', element: <RequireAccess item={consignmentsItem}><ConsignmentDetailPage /></RequireAccess> }]
+    : []
   const partyPages: RouteObject[] = (['clients', 'carriers'] as const).flatMap((kind) => {
     const item = flattenNav(NAV).find((i) => i.key === kind)
     return item ? [{ path: `/${kind}/:id`, element: <RequireAccess item={item}><PartyDetailPage kind={kind} /></RequireAccess> }] : []
@@ -223,7 +228,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, settingsPages, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, settingsPages, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

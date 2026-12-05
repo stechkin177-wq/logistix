@@ -1,6 +1,8 @@
 export interface OrderPoint {
   id?: number
   kind: 'load' | 'unload'
+  /** Место/компания точки (склад, терминал). */
+  place?: string
   window_from: string
   window_to: string | null
   country: number | null
@@ -61,6 +63,12 @@ export interface ConsignmentRoute {
   coverage: RouteCoverage
 }
 
+export interface BoxesSummary {
+  places: number
+  weight_kg: string
+  volume_m3: string
+}
+
 export interface OrderConsignment {
   id: number
   name: string
@@ -69,6 +77,16 @@ export interface OrderConsignment {
   pallets: number
   packaging: number | null
   packaging_name: string | null
+  container_number?: string
+  waybill?: string
+  temperature?: string
+  insurance?: string
+  cargo_value?: string | null
+  cargo_value_currency?: number | null
+  attributes?: number[]
+  attribute_names?: string[]
+  /** Итог параметров груза (мест, кг, м³); null - строк нет. */
+  boxes_summary?: BoxesSummary | null
   status: number
   status_name: string
   /** Устаревшее поле: первая погрузка и последняя выгрузка маршрута. */
@@ -98,6 +116,7 @@ export interface Order {
   client: number
   client_name: string
   client_ref: string
+  order_date?: string | null
   contract_number: string
   /** Договор из реестра (необязательно): contract_number берётся из него. */
   contract: number | null
@@ -145,6 +164,8 @@ export interface OrderListFilters {
   completed_from: string
   completed_to: string
   unassigned: boolean
+  /** Менеджер заказа (id пользователя). */
+  manager: number | null
 }
 
 export interface OrderListParams extends OrderListFilters {
@@ -178,8 +199,25 @@ export interface OrderLine {
   order_number: string
   title: string
   category: string
+  template?: number | null
+  category_ref?: number | null
+  subcategory?: number | null
+  comment?: string
   income: string
+  income_qty?: string
+  income_unit?: number | null
+  income_price?: string | null
+  income_vat?: number | null
+  income_currency?: number | null
+  income_rate?: string
+  income_gross?: string
   expense: string
+  expense_qty?: string
+  expense_price?: string | null
+  expense_vat?: number | null
+  expense_currency?: number | null
+  expense_rate?: string
+  expense_gross?: string
   date: string
   /** Рейс, оплату перевозчику которого отражает строка (защита от двойного учёта). */
   trip?: number | null
@@ -193,10 +231,38 @@ export interface OrderLinePayload {
   order: number
   title: string
   category: string
+  template?: number | null
+  category_ref?: number | null
+  subcategory?: number | null
+  comment?: string
   income: string
+  income_qty?: string
+  income_unit?: number | null
+  income_price?: string | null
+  income_vat?: number | null
+  income_currency?: number | null
+  income_rate?: string
   expense: string
+  expense_qty?: string
+  expense_price?: string | null
+  expense_vat?: number | null
+  expense_currency?: number | null
+  expense_rate?: string
   date: string
   trip?: number | null
+}
+
+/** Шаблон услуги: подставляет категорию, единицу, НДС и валюту в новую услугу заказа. */
+export interface ServiceTemplate {
+  id: number
+  name: string
+  category: number | null
+  subcategory: number | null
+  unit: number | null
+  vat_rate: number | null
+  currency: number | null
+  is_active: boolean
+  created_at: string
 }
 
 export interface TripRef {

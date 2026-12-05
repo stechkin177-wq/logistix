@@ -8,9 +8,9 @@ import { FormBanner } from '../../../shared/ui/FormBanner'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { usePatchTrip } from '../hooks'
 import type { Trip } from '../types'
-import { TripFields, validateTrip, type TripFormState } from './TripFields'
+import { TripFields, tripExtraFromApi, tripExtraPayload, validateTrip, type TripFormState } from './TripFields'
 
-const KNOWN = /^(carrier|contract|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency)$/
+const KNOWN = /^(carrier|contract|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency|driver_phone|trailer_plate|own_transport|carrier_contact|transport_type|load_method|unload_method|vat_rate|carrier_ref|note|forwarder)$/
 
 /** Основные поля рейса: перевозчик, техника, водитель, цена. Сохранение - PATCH только редактируемых полей. */
 export function TripMainForm({ trip }: { trip: Trip }) {
@@ -29,6 +29,7 @@ export function TripMainForm({ trip }: { trip: Trip }) {
     carrier_price: trip.carrier_price,
     currency: String(trip.currency),
     contract: trip.contract ? String(trip.contract) : '',
+    ...tripExtraFromApi(trip),
   })
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   useFocusInvalid(formRef, errors)
@@ -54,6 +55,7 @@ export function TripMainForm({ trip }: { trip: Trip }) {
           ...(form.driver === null ? { driver_name: form.driver_name.trim() } : {}),
           // договор уходит только при изменении (смена перевозчика снимает его и на сервере)
           ...(form.contract !== (trip.contract ? String(trip.contract) : '') ? { contract: form.contract ? Number(form.contract) : null } : {}),
+          ...tripExtraPayload(form),
           carrier_price: form.carrier_price.trim(),
           ...(form.currency ? { currency: Number(form.currency) } : {}),
         },

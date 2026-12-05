@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
@@ -20,12 +21,16 @@ import { TextField } from '../../../shared/ui/TextField'
 import { searchCarriers } from '../../carriers/api'
 import { useCurrencies, usePartyOption } from '../../orders/hooks'
 import { TripStatusControl } from '../components/TripStatusControl'
+import { ExcelButton } from '../../../shared/ui/ExcelButton'
+import { exportTrips } from '../api'
 import { useTripList } from '../hooks'
 import type { Trip } from '../types'
 import { useLabels } from '../../labels/hooks'
 import { LabelChips } from '../../labels/LabelChip'
 import { PageHeader } from '../../../shared/ui/PageHeader'
-import { Route } from '../../../shared/ui/icons'
+import { Plus, Route } from '../../../shared/ui/icons'
+import { WriteButton } from '../../../shared/ui/WriteButton'
+import { CreateTripDrawer } from '../../consignments/components/CreateTripDrawer'
 
 const SCHEMA = {
   view: codecs.oneOf(['trips', 'transfers'] as const, 'trips'),
@@ -46,6 +51,7 @@ export function TripsPage() {
   const navigate = useNavigate()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const list = useTripList(state)
+  const [creating, setCreating] = useState(false)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const statuses = useHandbookValues('trip_status')
   const labels = useLabels()
@@ -109,7 +115,7 @@ export function TripsPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={Route} title={t('nav.trips')} hint="trips" actions={switcher} />
+      <PageHeader icon={Route} title={t('nav.trips')} hint="trips" actions={<div className="flex flex-wrap items-center gap-2"><ExcelButton download={() => exportTrips(state)} fallbackName="trips.xlsx" /><WriteButton permission="trips.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>{t('trips.new')}</WriteButton>{switcher}</div>} />
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('trips.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={reset}>
         <FilterItem>
           <Select label={t('common.status')} value={state.status === null ? '' : String(state.status)} placeholder={t('common.all')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null }) }} />
@@ -168,6 +174,7 @@ export function TripsPage() {
         }
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
+      {creating ? <CreateTripDrawer selected={[]} onClose={() => { setCreating(false) }} onCreated={() => { setCreating(false) }} /> : null}
     </div>
   )
 }

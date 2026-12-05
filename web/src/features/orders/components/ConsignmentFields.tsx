@@ -1,5 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMutation } from '@tanstack/react-query'
+import { api } from '../../../shared/api/client'
+import { errorMessage } from '../../../shared/api/errors'
+import { pushToast } from '../../../shared/ui/toast'
+import { Checkbox } from '../../../shared/ui/Checkbox'
 import { selectableValues, useHandbookValues } from '../../../shared/handbooks/useHandbook'
 import { DateInput } from '../../../shared/ui/DateInput'
 import { Select } from '../../../shared/ui/Select'
@@ -17,12 +22,16 @@ interface Props {
   prefix: string
   errors: Record<string, string>
   disabled?: boolean
+  /** Клиент заказа: по нему точку можно сохранить в адреса клиента. */
+  clientId?: number | null
 }
 
 /** Поля груза (блок «Груз»). */
 export function CargoFields({ value, onChange, prefix, errors, disabled }: Props) {
   const { t } = useTranslation()
   const packaging = useHandbookValues('packaging')
+  const currencies = useHandbookValues('currency')
+  const attributes = useHandbookValues('cargo_attribute')
   const err = (path: string) => errors[`${prefix}${path}`]
   const patch = (change: Partial<ConsignmentForm>) => { onChange({ ...value, ...change }) }
   return (
@@ -34,8 +43,36 @@ export function CargoFields({ value, onChange, prefix, errors, disabled }: Props
         <TextField label={t('orders.pallets')} inputMode="numeric" value={value.pallets} error={err('pallets')} onChange={(e) => { patch({ pallets: e.target.value }) }} />
         <Select fieldClassName="col-span-2 md:col-span-1" label={t('orders.packaging')} value={value.packaging} placeholder={t('common.none')} options={handbookOptions(packaging.all, value.packaging)} error={err('packaging')} onChange={(v) => { patch({ packaging: v }) }} />
       </div>
+      <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <TextField label={t('orders.containerNumber')} value={value.container_number} error={err('container_number')} onChange={(e) => { patch({ container_number: e.target.value }) }} />
+        <TextField label={t('orders.waybill')} value={value.waybill} error={err('waybill')} onChange={(e) => { patch({ waybill: e.target.value }) }} />
+        <TextField label={t('orders.temperature')} value={value.temperature} error={err('temperature')} onChange={(e) => { patch({ temperature: e.target.value }) }} />
+        <TextField label={t('orders.insurance')} value={value.insurance} error={err('insurance')} onChange={(e) => { patch({ insurance: e.target.value }) }} />
+        <TextField label={t('orders.cargoValue')} inputMode="decimal" value={value.cargo_value} error={err('cargo_value')} onChange={(e) => { patch({ cargo_value: e.target.value }) }} />
+        <Select label={t('orders.cargoValueCurrency')} value={value.cargo_value_currency} placeholder={t('common.none')} options={currencies.allowed ? handbookOptions(currencies.all, value.cargo_value_currency).map((o) => ({ ...o, label: currencyLabel(currencies.all, o.value) })) : []} error={err('cargo_value_currency')} onChange={(v) => { patch({ cargo_value_currency: v }) }} />
+        {attributes.allowed && attributes.all.length > 0 ? (
+          <fieldset className="col-span-2">
+            <legend className="mb-1 text-xs font-medium text-muted">{t('orders.cargoAttributes')}</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {selectableValues(attributes.all, null).map((a) => (
+                <Checkbox
+                  key={a.id}
+                  label={a.name}
+                  checked={value.attributes.includes(a.id)}
+                  onChange={(event) => { patch({ attributes: event.target.checked ? [...value.attributes, a.id] : value.attributes.filter((id) => id !== a.id) }) }}
+                />
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+      </div>
     </fieldset>
   )
+}
+
+const currencyLabel = (all: HandbookValue[], id: string) => {
+  const v = all.find((x) => String(x.id) === id)
+  return v ? v.code || v.name : id
 }
 
 function handbookOptions(all: HandbookValue[], current: string) {
@@ -49,12 +86,14 @@ interface PointFieldsProps {
   patch: (change: Partial<PointForm>) => void
   /** Простой режим: дата, город и адрес; остальное - в раскрываемом «Подробнее». */
   compact?: boolean
+  clientId?: number | null
+  kind?: 'load' | 'unload'
 }
 
 const DETAIL_KEYS = ['window_to', 'country', 'method', 'contact', 'postal_code', 'lat', 'lng', 'note'] as const
 
 /** Поля одной точки маршрута (окно, адрес, способ, контакт, координаты). */
-function PointFields({ point, base, err, patch, compact }: PointFieldsProps) {
+function PointFields({ point, base, err, patch, compact, clientId, kind }: PointFieldsProps) {
   const { t } = useTranslation()
   const countries = useHandbookValues('country')
   const methods = useHandbookValues('loading_method')
@@ -64,9 +103,13 @@ function PointFields({ point, base, err, patch, compact }: PointFieldsProps) {
   return (
     <div className="@container">
     <div className="grid grid-cols-1 gap-2 @lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+      <TextField fieldClassName="@lg:col-span-2" label={t('orders.place')} value={point.place} error={err(`${base}place`)} onChange={(e) => { patch({ place: e.target.value }) }} />
       <DateInput withTime label={t('orders.windowFrom')} required value={point.window_from} error={err(`${base}window_from`)} onChange={(v) => { patch({ window_from: v }) }} />
       <TextField label={t('orders.city')} required value={point.city} error={err(`${base}city`)} onChange={(e) => { patch({ city: e.target.value }) }} />
       <TextField fieldClassName="@lg:col-span-2" label={t('orders.street')} value={point.street} error={err(`${base}street`)} onChange={(e) => { patch({ street: e.target.value }) }} />
+      {clientId && kind && point.city.trim() ? (
+        <div className="@lg:col-span-2"><SaveAddressButton clientId={clientId} kind={kind} point={point} /></div>
+      ) : null}
       {compact ? (
         <div className="@lg:col-span-2">
           <Button variant="ghost" className="h-auto! whitespace-normal! py-1.5! text-left" aria-expanded={showDetails} onClick={() => { setOpen(!showDetails) }}>
@@ -77,6 +120,34 @@ function PointFields({ point, base, err, patch, compact }: PointFieldsProps) {
       {showDetails ? <PointDetails point={point} base={base} err={err} patch={patch} countries={countries.all} methods={methods.all} /> : null}
     </div>
     </div>
+  )
+}
+
+/** «Сохранить адрес»: кладёт точку в адреса клиента (потом подставляется выбором в карточке клиента). */
+function SaveAddressButton({ clientId, kind, point }: { clientId: number; kind: 'load' | 'unload'; point: PointForm }) {
+  const { t } = useTranslation()
+  const save = useMutation({
+    mutationFn: () =>
+      api.post('/addresses/', {
+        client: clientId,
+        kind,
+        place: point.place.trim(),
+        country: point.country ? Number(point.country) : null,
+        city: point.city.trim(),
+        street: point.street,
+        postal_code: point.postal_code,
+        lat: point.lat.trim() || null,
+        lng: point.lng.trim() || null,
+        contact: point.contact,
+        note: point.note,
+      }),
+    onSuccess: () => { pushToast('info', t('orders.addressSaved')) },
+    onError: (error) => { pushToast('error', errorMessage(error, t)) },
+  })
+  return (
+    <Button variant="ghost" disabled={save.isPending} onClick={() => { save.mutate() }}>
+      {t('orders.saveAddress')}
+    </Button>
   )
 }
 
@@ -101,7 +172,7 @@ function PointDetails({ point, base, err, patch, countries, methods }: Omit<Poin
 const STOP_KINDS: StopKind[] = ['load', 'transit', 'transfer', 'customs', 'unload']
 
 /** Редактор расширенного маршрута: остановки по порядку (вид, адрес, окно, доли), порядок и состав меняются. */
-function StopsEditor({ value, onChange, prefix, errors }: Props & { value: ConsignmentForm & { stops: StopForm[] } }) {
+function StopsEditor({ value, onChange, prefix, errors, clientId }: Props & { value: ConsignmentForm & { stops: StopForm[] } }) {
   const { t } = useTranslation()
   const err = (path: string) => errors[`${prefix}${path}`]
   const stops = value.stops
@@ -148,7 +219,7 @@ function StopsEditor({ value, onChange, prefix, errors }: Props & { value: Consi
                     </Button>
                   </div>
                 </div>
-                <PointFields point={stop} base={base} err={err} patch={(change) => { patchStop(index, change) }} />
+                <PointFields point={stop} base={base} err={err} clientId={clientId} kind={stop.kind === 'load' || stop.kind === 'unload' ? stop.kind : undefined} patch={(change) => { patchStop(index, change) }} />
                 <fieldset className="grid grid-cols-3 gap-2">
                   <legend className="text-xs text-muted">{t('orders.stopShares')} — {t('orders.stopSharesHint')}</legend>
                   <TextField label={t('orders.weightKg')} inputMode="decimal" value={stop.weight_kg} error={err(`${base}weight_kg`)} onChange={(e) => { patchStop(index, { weight_kg: e.target.value }) }} />
@@ -174,14 +245,14 @@ function StopsEditor({ value, onChange, prefix, errors }: Props & { value: Consi
 }
 
 /** Маршрут: по умолчанию погрузка и выгрузка (points), по кнопке - несколько остановок (stops). */
-export function RouteFields({ value, onChange, prefix, errors, disabled }: Props) {
+export function RouteFields({ value, onChange, prefix, errors, disabled, clientId }: Props) {
   const { t } = useTranslation()
   const err = (path: string) => errors[`${prefix}${path}`]
   const stops = value.stops
   if (stops !== null) {
     return (
       <fieldset disabled={disabled}>
-        <StopsEditor value={{ ...value, stops }} onChange={onChange} prefix={prefix} errors={errors} />
+        <StopsEditor value={{ ...value, stops }} onChange={onChange} prefix={prefix} errors={errors} clientId={clientId} />
       </fieldset>
     )
   }
@@ -201,7 +272,7 @@ export function RouteFields({ value, onChange, prefix, errors, disabled }: Props
           return (
             <section key={index} aria-label={title} className="space-y-2 rounded-control border border-line p-2">
               <h4 className="text-xs font-semibold uppercase text-muted">{title}</h4>
-              <PointFields compact point={point} base={base} err={err} patch={(change) => { patchPoint(index, change) }} />
+              <PointFields compact point={point} base={base} err={err} clientId={clientId} kind={index === 0 ? 'load' : 'unload'} patch={(change) => { patchPoint(index, change) }} />
             </section>
           )
         })}

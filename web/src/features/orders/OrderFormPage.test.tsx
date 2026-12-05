@@ -149,7 +149,7 @@ describe('Новый заказ', () => {
   it('ошибки уровня формы и неизвестных полей идут в баннер; 409 локализован', async () => {
     loggedIn([
       ...base,
-      ['POST', '/api/orders/', { status: 400, body: { non_field_errors: ['Что-то общее'], legal_entity: ['Укажите юрлицо'] } }],
+      ['POST', '/api/orders/', { status: 400, body: { non_field_errors: ['Что-то общее'], unknown_field: ['Укажите значение'] } }],
     ])
     renderApp('/orders/new')
     await screen.findByRole('region', { name: 'Контакты' })
@@ -157,7 +157,7 @@ describe('Новый заказ', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Что-то общее')
-    expect(alert).toHaveTextContent('legal_entity: Укажите юрлицо')
+    expect(alert).toHaveTextContent('unknown_field: Укажите значение')
   })
 
   it('лимит тарифа показывается понятным сообщением', async () => {
@@ -173,10 +173,10 @@ describe('Новый заказ', () => {
     loggedIn(base)
     renderApp('/orders/new')
     await screen.findByRole('region', { name: 'Контакты' })
-    // необязательные поля свёрнуты в «Дополнительно» и раскрываются по кнопке
-    expect(screen.queryByLabelText('Контакт клиента')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Номер договора')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Дополнительно/ }))
+    // условия заказа видны сразу (без сворачивания): дата заказа, номер у клиента, договор, контакт
+    expect(screen.getByLabelText('Дата заказа')).toBeInTheDocument()
+    expect(screen.getByLabelText('Номер заказа клиента')).toBeInTheDocument()
+    expect(screen.getByLabelText('Номер договора')).toBeInTheDocument()
     expect(screen.getByLabelText('Контакт клиента')).toBeDisabled()
     await pickClient()
     const contact = screen.getByLabelText('Контакт клиента')
