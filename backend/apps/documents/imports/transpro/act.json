@@ -1,0 +1,16 @@
+{
+ "kind": "act",
+ "name": "Акт выполненных работ",
+ "page": {
+  "size": "A4",
+  "landscape": false,
+  "margin_top_mm": 20,
+  "margin_right_mm": 15,
+  "margin_bottom_mm": 20,
+  "margin_left_mm": 20
+ },
+ "header_html": "",
+ "footer_html": "",
+ "css": "",
+ "body_html": "<h1>Акт выполненных работ № {{doc.number}} от {{doc.date}}</h1>\n\n<p><b>Исполнитель:</b> {{company.name}}, БИН {{company.bin}}, {{company.address}}</p>\n<p><b>Заказчик:</b> {{client.name}}, БИН {{client.bin_iin}}, {{client.address}}</p>\n\n<table style=\"width:100%\">\n  <tr><th>№</th><th>Наименование</th><th>Сумма без НДС</th></tr>\n  <tr data-repeat=\"invoice.items\"><td>{{@n}}</td><td>{{title}}</td><td>{{amount_net}}</td></tr>\n</table>\n\n<p style=\"text-align:right\">Итого: <b>{{invoice.gross}} {{invoice.currency}}</b><br>В том числе НДС: {{invoice.vat}} {{invoice.currency}}</p>\n\n<p><b>Всего оказано услуг на сумму:</b> {{invoice.gross_words}}</p>\n\n<p>Вышеперечисленные услуги выполнены полностью и в срок.\nЗаказчик претензий по объёму, качеству и срокам оказания услуг не имеет.</p>\n\n<table>\n  <tr><td>Исполнитель<br><br>____________________ / ______________ /<br></td>\n      <td>Заказчик<br><br>____________________ / ______________ /<br>\n      <span style=\"font-size:9pt\">М.П.</span></td></tr>\n</table>\n"
+}

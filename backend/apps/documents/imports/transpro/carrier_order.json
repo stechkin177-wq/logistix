@@ -1,0 +1,16 @@
+{
+ "kind": "carrier_order",
+ "name": "Договор-заявка перевозчику",
+ "page": {
+  "size": "A4",
+  "landscape": false,
+  "margin_top_mm": 20,
+  "margin_right_mm": 15,
+  "margin_bottom_mm": 20,
+  "margin_left_mm": 20
+ },
+ "header_html": "",
+ "footer_html": "",
+ "css": "",
+ "body_html": "<p style=\"text-align:center\"><b style=\"font-size:14pt\">Заявка № {{doc.number}}</b><br>\n<span style=\"font-size:11pt\">к договору № ________ от ________ г.</span></p>\n\n<table style=\"width:100%\">\n  <tr>\n    <td style=\"border:none\">{{company.name}}</td>\n    <td style=\"border:none;text-align:right\">{{doc.date}} г.</td>\n  </tr>\n</table>\n\n<p style=\"text-align:center\"><b>Условия перевозки: </b></p>\n\n<table style=\"width:100%\">\n  <tr><td style=\"width:40%\">Перевозчик</td><td>{{carrier.name}}, БИН {{carrier.bin_iin}}</td></tr>\n  <tr><td>Адрес и телефон Перевозчика</td><td>{{carrier.address}}<br>{{carrier.contact.phone}}</td></tr>\n  <tr><td>Стоимость перевозки</td><td>{{trip.carrier_price}} {{trip.currency}}<br>{{trip.carrier_price_words}}</td></tr>\n</table>\n\n<p><b>Грузовые места</b></p>\n\n<table style=\"width:100%\">\n  <tr><th>№</th><th>Наименование</th><th>Паллет</th><th>Вес, кг</th><th>Объём, м³</th></tr>\n  <tr data-repeat=\"trip.consignments\"><td>{{@n}}</td><td>{{name}}</td><td>{{pallets}}</td><td>{{weight_kg}}</td><td>{{volume_m3}}</td></tr>\n</table>\n\n<p><b>Маршрут</b></p>\n<table style=\"width:100%\">\n  <tr><th>№</th><th>Точка</th><th>Город</th><th>Адрес</th><th>Дата</th></tr>\n  <tr data-repeat=\"trip.stops\"><td>{{@n}}</td><td>{{kind_name}}</td><td>{{city}}</td><td>{{address}}</td><td>{{date}}</td></tr>\n</table>\n\n<table style=\"width:100%;margin-top:24pt\">\n  <tr>\n    <td style=\"border:none\">Исполнитель<br><br>____________________ / ______________ /<br></td>\n    <td style=\"border:none\">Перевозчик<br><br>____________________ / ______________ /<br>\n      <span style=\"font-size:9pt\">М.П.</span></td>\n  </tr>\n</table>\n"
+}
