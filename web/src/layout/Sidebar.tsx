@@ -5,12 +5,25 @@ import { NavLink, useLocation } from 'react-router'
 import { useBranding } from '../shared/branding/useBranding'
 import { useSession } from '../shared/auth/useSession'
 import { ChevronDown } from '../shared/ui/icons'
+import { useUnread } from '../features/messenger/hooks'
 import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
 
 const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-2 text-sm transition-colors'
 const ACTIVE = 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100'
 const IDLE = 'text-muted hover:bg-surface-2 hover:text-ink'
+
+/** Число непрочитанных сообщений рядом с пунктом «Мессенджер». */
+function MessengerBadge() {
+  const { t } = useTranslation()
+  const total = useUnread().data?.total ?? 0
+  if (total === 0) return null
+  return (
+    <span className="ml-auto min-w-5 shrink-0 rounded-full bg-brand-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-brand-fg" aria-label={t('messenger.unreadCount', { count: total })}>
+      {total > 99 ? '99+' : total}
+    </span>
+  )
+}
 
 function NavEntry({ item, child = false }: { item: NavItem; child?: boolean }) {
   const { t } = useTranslation()
@@ -41,6 +54,7 @@ function NavEntry({ item, child = false }: { item: NavItem; child?: boolean }) {
       >
         {Icon ? <Icon className={`${iconCls} shrink-0`} aria-hidden="true" /> : null}
         <span className="truncate">{t(item.labelKey)}</span>
+        {item.badge === 'messenger' ? <MessengerBadge /> : null}
       </NavLink>
       {dataItems.length > 0 ? (
         <>

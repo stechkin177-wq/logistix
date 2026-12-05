@@ -1,6 +1,6 @@
 import type { Session } from '../shared/api/types'
 import {
-  Bell, Blocks, Wrench, ClipboardList, BookOpen, Boxes, Building, Building2, CarFront, FileCog, FileStack, FileText, Hash, LayoutDashboard, Network,
+  Bell, Blocks, Wrench, ClipboardList, BookOpen, Boxes, Building, Building2, CarFront, FileCog, FileStack, FileText, Hash, LayoutDashboard, Library, MessageSquare, Network,
   KeyRound, Landmark, Mail, MapPin, Package, Palette, Radar, Route, ScanText, Settings, Tag, ShieldCheck, SlidersHorizontal, Trash2, Truck, UserRound, Users, Wallet,
   type LucideIcon,
 } from '../shared/ui/icons'
@@ -19,6 +19,8 @@ export interface NavItem {
   anyModule?: string[]
   /** Достаточно любого из прав. */
   anyPermission?: string[]
+  /** Значок со счётчиком справа от подписи (непрочитанные сообщения). */
+  badge?: 'messenger'
   /** Иконка пункта меню. */
   icon?: LucideIcon
   /** Раздел страницы настроек, в котором стоит пункт (для боковой навигации настроек). */
@@ -51,6 +53,8 @@ export const NAV: NavItem[] = [
   { key: 'drivers', labelKey: 'nav.drivers', path: '/drivers', permission: 'drivers.view', module: 'drivers', icon: UserRound },
   { key: 'finance', labelKey: 'nav.finance', path: '/finance', permission: 'finance.view', module: 'finance', icon: Wallet },
   { key: 'mail', labelKey: 'nav.mail', path: '/mail', permission: 'mail.view', icon: Mail },
+  { key: 'messenger', labelKey: 'nav.messenger', path: '/messenger', permission: 'messenger.use', badge: 'messenger', icon: MessageSquare },
+  { key: 'knowledge', labelKey: 'nav.knowledge', path: '/knowledge', permission: 'knowledge.view', icon: Library },
   { key: 'documents', labelKey: 'nav.documents', path: '/documents', permission: 'documents.view', module: 'documents', icon: FileText },
   { key: 'trash', labelKey: 'nav.trash', path: '/trash', permission: 'trash.view', icon: Trash2 },
   {

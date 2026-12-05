@@ -49,6 +49,8 @@ import { ReportsPage } from '../features/reports/ReportsPage'
 import { OcrPage } from '../features/ocr/OcrPage'
 import { OcrSettingsPage } from '../features/ocr/OcrSettingsPage'
 import { MailPage } from '../features/mail/MailPage'
+import { KnowledgePage } from '../features/knowledge/KnowledgePage'
+import { MessengerPage } from '../features/messenger/MessengerPage'
 import { MailSettingsPage } from '../features/mail/MailSettingsPage'
 import { LoginAuditPage } from '../features/settings/audit/LoginAuditPage'
 import { BrandingPage } from '../features/settings/company/BrandingPage'
@@ -114,6 +116,8 @@ const PAGES: Record<string, () => ReactElement> = {
   '/settings/ocr': OcrSettingsPage,
   '/settings/notifications': NotificationSettingsPage,
   '/mail': MailPage,
+  '/messenger': MessengerPage,
+  '/knowledge': KnowledgePage,
   '/settings/mail': MailSettingsPage,
   '/settings/modules': ModulesPage,
   '/settings/document-types': DocumentTypesPage,

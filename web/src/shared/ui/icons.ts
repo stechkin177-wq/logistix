@@ -3,11 +3,11 @@
  * так набор виден в одном месте, а сборка берёт лишь используемые.
  */
 export {
-  Activity, Archive, Bell, Camera, ArchiveRestore, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpRight, Ban, Banknote, BookOpen, Blocks, Boxes, Building, Building2, Calendar,
+  Activity, Archive, Bell, BellRing, Camera, ArchiveRestore, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpRight, Ban, Banknote, BookOpen, Blocks, Boxes, Building, Building2, Calendar,
   CarFront, ChartColumn, CloudOff, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleUserRound,
   ClipboardCheck, ClipboardList, Clock, Coins, Copy, CreditCard, Download, Ellipsis, ExternalLink, Eye, EyeOff, FileCog, FileStack, FileText,
   FlaskConical, Filter, Fuel, Gauge, Hash, History, Inbox, Info, KeyRound, Landmark, Languages, Layers, LayoutDashboard,
-  LayoutGrid, Link2, ListChecks, Lock, LogOut, Mail, Map, MapPin, Menu, MessageSquare, Network, Package, Palette, Paperclip,
+  LayoutGrid, Library, Link2, ListChecks, Lock, LogOut, Mail, Map, MapPin, Menu, MessageSquare, Network, Package, Palette, Paperclip,
   Moon, Pencil, Percent, Phone, Plus, Printer, Radar, ReceiptText, Repeat, Rocket, RotateCcw, Route, Rows3, Save, Scale, Search, Send,
   ScanText, Settings, Shield, ShieldCheck, SlidersHorizontal, Star, Sun, Tag, Trash2, TrendingDown, TrendingUp, TriangleAlert, Truck,
   Upload, UserPlus, UserRound, Users, Wallet, Wrench, X,

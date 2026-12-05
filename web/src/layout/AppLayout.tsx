@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { HeaderSlotContext, HintSlotContext } from '../shared/ui/headerBleed'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
+import { MessengerWatcher } from '../features/messenger/MessengerWatcher'
 import { useSession } from '../shared/auth/useSession'
 import { Toaster } from '../shared/ui/Toaster'
 import { LimitDialog } from './LimitBanner'
@@ -35,6 +36,7 @@ export function AppLayout() {
   return (
     <TableWidthsProvider>
     <StartPageRedirect />
+    <MessengerWatcher />
     <div className="fixed inset-0 flex overscroll-none bg-canvas text-ink">
       <div className="hidden p-3 pr-0 md:block">
         <Sidebar />

@@ -54,6 +54,8 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.board",
     "apps.reports",
+    "apps.messenger",
+    "apps.knowledge",
 ]
 
 # Админка Django: в продакшене выключается DJANGO_ADMIN_ENABLED=false (или закрывается по IP
@@ -168,6 +170,8 @@ REST_FRAMEWORK = {
         "password_setup": env("THROTTLE_PASSWORD_SETUP", "10/minute"),
         # исходящая почта: на пользователя (защита от рассылки)
         "mail_send": env("MAIL_SEND_THROTTLE_RATE", "30/hour"),
+        # внутренний мессенджер: отправка сообщений, на пользователя
+        "messenger_send": env("MESSENGER_SEND_THROTTLE_RATE", "120/min"),
         "gps_webhook": env("GPS_WEBHOOK_THROTTLE_RATE", "600/hour"),
         "ocr_upload": env("OCR_UPLOAD_THROTTLE_RATE", "120/hour"),
     },

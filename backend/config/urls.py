@@ -128,11 +128,13 @@ from apps.gps.api import GeofenceViewSet as GpsGeofenceViewSet
 from apps.gps.api import SyncView as GpsSyncView
 from apps.gps.api import UnitViewSet as GpsUnitViewSet
 from apps.gps.api import WialonWebhookView as GpsWebhookView
+from apps.knowledge.api import ArticleViewSet
 from apps.mail.api import AccountTestView as MailAccountTestView
 from apps.mail.api import AccountView as MailAccountView
 from apps.mail.api import MessageViewSet as MailMessageViewSet
 from apps.mail.api import StatusView as MailStatusView
 from apps.mail.api import TemplateViewSet as MailTemplateViewSet
+from apps.messenger import api as messenger_api
 from apps.notifications import api as notifications_api
 from apps.ocr.api import CronPurgeView as OcrCronPurgeView
 from apps.ocr.api import DocTypeViewSet as OcrDocTypeViewSet
@@ -156,6 +158,7 @@ router.register("ocr/doc-types", OcrDocTypeViewSet, basename="ocr-doc-type")
 router.register("gps/units", GpsUnitViewSet, basename="gps-unit")
 router.register("gps/geofences", GpsGeofenceViewSet, basename="gps-geofence")
 router.register("gps/events", GpsEventViewSet, basename="gps-event")
+router.register("knowledge/articles", ArticleViewSet, basename="knowledge-article")
 router.register("mail/templates", MailTemplateViewSet, basename="mail-template")
 router.register("mail/messages", MailMessageViewSet, basename="mail-message")
 router.register("handbook-values", HandbookValueViewSet, basename="handbook-value")
@@ -219,6 +222,14 @@ urlpatterns = [
     path("api/mail/account/", MailAccountView.as_view()),
     path("api/mail/account/test/", MailAccountTestView.as_view()),
     path("api/mail/status/", MailStatusView.as_view()),
+    path("api/messenger/users/", messenger_api.UsersView.as_view()),
+    path("api/messenger/unread/", messenger_api.UnreadView.as_view()),
+    path("api/messenger/conversations/", messenger_api.ConversationsView.as_view()),
+    path("api/messenger/conversations/<int:pk>/", messenger_api.ConversationView.as_view()),
+    path("api/messenger/conversations/<int:pk>/messages/", messenger_api.MessagesView.as_view()),
+    path("api/messenger/conversations/<int:pk>/read/", messenger_api.ReadView.as_view()),
+    path("api/messenger/conversations/<int:pk>/members/", messenger_api.MembersView.as_view()),
+    path("api/messenger/conversations/<int:pk>/leave/", messenger_api.LeaveView.as_view()),
     path("api/labels/subjects/<str:kind>/<int:pk>/", SubjectLabelsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/", SubjectCommentsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/<int:comment_id>/", CommentDetailView.as_view()),
