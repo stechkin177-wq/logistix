@@ -6,6 +6,7 @@ import { page } from '../../test/fixtures'
 import { loggedIn, type MockRoutes } from '../../test/harness'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
+import { printer } from './print'
 
 const caps = (pdf: boolean): MockRoutes[number] => ['GET', '/api/documents/capabilities/', { body: { pdf_available: pdf } }]
 const issuedList = (rows = [makeIssued()]): MockRoutes[number] => ['GET', /^\/api\/documents\/issued\/\?/, { body: page(rows) }]
@@ -52,6 +53,43 @@ describe('Журнал документов', () => {
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/1/download/?format=pdf')).toBe(true) })
     await userEvent.click(screen.getByRole('button', { name: /Скачать DOCX/ }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/1/download/?format=docx')).toBe(true) })
+  })
+
+  it('HTML-документ: только «PDF», без серверного PDF - печать страницы ?format=html браузером', async () => {
+    const print = vi.spyOn(printer, 'print').mockImplementation(() => undefined)
+    const m = loggedIn([
+      issuedList([makeIssued({ format: 'html', template_name: 'Акт с печатью' })]), caps(false),
+      ['GET', '/api/documents/issued/1/download/?format=html', { body: '<p>Акт АКТ-2026-00001</p>', headers: { 'Content-Type': 'text/html' } }],
+    ])
+    renderApp('/documents')
+    const button = await screen.findByRole('button', { name: /Скачать PDF/ })
+    expect(screen.queryByRole('button', { name: /Скачать DOCX/ })).not.toBeInTheDocument()
+    await userEvent.click(button)
+    await waitFor(() => { expect(print).toHaveBeenCalledTimes(1) })
+    expect(print.mock.calls[0]![0].document.body.textContent).toContain('Акт АКТ-2026-00001')
+    expect(m.calls.some((c) => c.path.endsWith('format=pdf'))).toBe(false)
+  })
+
+  it('HTML-документ с серверным PDF: скачивается PDF, при pdf_unavailable - печать браузером', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const print = vi.spyOn(printer, 'print').mockImplementation(() => undefined)
+    let down = false
+    loggedIn([
+      issuedList([makeIssued({ format: 'html' })]), caps(true),
+      ['GET', '/api/documents/issued/1/download/?format=pdf', () => (down
+        ? { status: 503, body: { detail: '', code: 'pdf_unavailable' } }
+        : { body: 'pdf', headers: { 'Content-Disposition': 'attachment; filename="act.pdf"' } })],
+      ['GET', '/api/documents/issued/1/download/?format=html', { body: '<p>Акт</p>' }],
+    ])
+    renderApp('/documents')
+    await userEvent.click(await screen.findByRole('button', { name: /Скачать PDF/ }))
+    await waitFor(() => { expect(click).toHaveBeenCalledTimes(1) })
+    expect(print).not.toHaveBeenCalled()
+    down = true
+    await userEvent.click(screen.getByRole('button', { name: /Скачать PDF/ }))
+    await waitFor(() => { expect(print).toHaveBeenCalledTimes(1) })
   })
 
   it('фильтры уходят в запрос и хранятся в адресе', async () => {
@@ -134,7 +172,7 @@ describe('Письмо на бланке', () => {
     const dialog = await open()
     await fill(dialog)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Выдать письмо' }))
-    expect(await within(dialog).findByText(/нет активного шаблона/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/нет шаблона по умолчанию/)).toBeInTheDocument()
   })
 
   it('без documents.create кнопка письма отключена', async () => {

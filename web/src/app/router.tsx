@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
 import { BoardPage } from '../features/board/BoardPage'
 import { CarriersPage } from '../features/carriers/CarriersPage'
@@ -73,7 +73,11 @@ import { VehiclePage as PocketVehiclePage } from '../features/pocket/VehiclePage
 import { PlatformLayout } from '../features/platform/PlatformLayout'
 import { RequirePlatform } from '../shared/auth/RequirePlatform'
 import { RequireAuth } from '../shared/auth/RequireAuth'
+import { Spinner } from '../shared/ui/Spinner'
 import { RootRoute } from './RootRoute'
+
+/** Редактор шаблонов тянет Tiptap: отдельный чанк, грузится только при открытии шаблона. */
+const TemplateEditorPage = lazy(() => import('../features/documents/TemplateEditorPage').then((m) => ({ default: m.TemplateEditorPage })))
 
 const PAGES: Record<string, () => ReactElement> = {
   '/': DashboardPage,
@@ -152,6 +156,11 @@ export function createRoutes(): RouteObject[] {
         { path: '/finance/invoices/:id', element: <RequireAccess item={financeItem}><InvoiceDetailPage /></RequireAccess> },
       ]
     : []
+  // редактор шаблона документа: на всю ширину (две колонки: текст и предпросмотр), вне боковой навигации настроек
+  const templatesItem = flattenNav(NAV).find((item) => item.key === 'doctemplates')
+  const templatePages: RouteObject[] = templatesItem
+    ? [{ path: '/settings/document-templates/:id', element: <RequireAccess item={templatesItem}><Suspense fallback={<div className="p-6"><Spinner /></div>}><TemplateEditorPage /></Suspense></RequireAccess> }]
+    : []
   return [
     {
       element: <RootRoute />,
@@ -212,7 +221,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, settingsPages, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, settingsPages, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

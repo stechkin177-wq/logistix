@@ -1,44 +1,70 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  getCapabilities, issueDocument, listIssued, listPlaceholders, listTemplates, patchTemplate, resetTemplate,
-  uploadTemplateVersion,
+  createTemplate, deleteTemplate, getCapabilities, getPlaceholders, getTemplate, issueDocument, listIssued, listTemplates,
+  listVersions, patchTemplate, resetTemplate, restoreVersion,
 } from './api'
-import type { DocumentKind, IssuedFilters, IssuePayload } from './types'
+import type { DocTemplateDetail, DocumentKind, IssuedFilters, IssuePayload, TemplatePatch } from './types'
 
-export function useTemplates() {
-  return useQuery({ queryKey: ['documents', 'templates'], queryFn: ({ signal }) => listTemplates(signal) })
+export function useTemplates(enabled = true) {
+  return useQuery({ queryKey: ['documents', 'templates'], queryFn: ({ signal }) => listTemplates(signal), enabled })
 }
 
-function useInvalidateTemplates() {
-  const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: ['documents', 'templates'] })
-}
-
-export function useUploadVersion() {
-  const invalidate = useInvalidateTemplates()
-  return useMutation({
-    mutationFn: ({ id, file }: { id: number; file: File }) => uploadTemplateVersion(id, file),
-    onSuccess: invalidate,
+export function useTemplate(id: number) {
+  return useQuery({
+    queryKey: ['documents', 'template', id],
+    queryFn: ({ signal }) => getTemplate(id, signal),
+    // правки живут в черновике страницы: фоновое обновление не должно их перетирать
+    refetchOnWindowFocus: false,
+    staleTime: Infinity,
   })
+}
+
+/** После сохранения: свежий объект шаблона в кеш, список и история - перечитать. */
+function useTemplateSaved() {
+  const qc = useQueryClient()
+  return (saved: DocTemplateDetail) => {
+    qc.setQueryData(['documents', 'template', saved.id], saved)
+    void qc.invalidateQueries({ queryKey: ['documents', 'templates'] })
+    void qc.invalidateQueries({ queryKey: ['documents', 'versions', saved.id] })
+  }
+}
+
+export function useCreateTemplate() {
+  const saved = useTemplateSaved()
+  return useMutation({ mutationFn: createTemplate, onSuccess: saved })
+}
+
+export function useSaveTemplate() {
+  const saved = useTemplateSaved()
+  return useMutation({ mutationFn: ({ id, body }: { id: number; body: TemplatePatch }) => patchTemplate(id, body), onSuccess: saved })
 }
 
 export function useResetTemplate() {
-  const invalidate = useInvalidateTemplates()
-  return useMutation({ mutationFn: (id: number) => resetTemplate(id), onSuccess: invalidate })
+  const saved = useTemplateSaved()
+  return useMutation({ mutationFn: (id: number) => resetTemplate(id), onSuccess: saved })
 }
 
-export function usePatchTemplate() {
-  const invalidate = useInvalidateTemplates()
+export function useRestoreVersion() {
+  const saved = useTemplateSaved()
+  return useMutation({ mutationFn: ({ id, number }: { id: number; number: number }) => restoreVersion(id, number), onSuccess: saved })
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, body }: { id: number; body: { name?: string; is_active?: boolean } }) => patchTemplate(id, body),
-    onSuccess: invalidate,
+    mutationFn: (id: number) => deleteTemplate(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['documents', 'templates'] }),
   })
 }
 
-export function usePlaceholders(kind: DocumentKind | null) {
+export function useVersions(id: number, enabled = true) {
+  return useQuery({ queryKey: ['documents', 'versions', id], queryFn: ({ signal }) => listVersions(id, signal), enabled })
+}
+
+export function usePlaceholders(kind: DocumentKind | null, language = 'ru') {
   return useQuery({
-    queryKey: ['documents', 'placeholders', kind],
-    queryFn: ({ signal }) => listPlaceholders(kind as DocumentKind, signal),
+    queryKey: ['documents', 'placeholders', kind, language],
+    queryFn: ({ signal }) => getPlaceholders(kind as DocumentKind, language, signal),
     enabled: kind !== null,
     staleTime: 5 * 60_000,
   })

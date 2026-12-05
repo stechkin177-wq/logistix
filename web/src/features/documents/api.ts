@@ -3,21 +3,58 @@ import { safeFilename } from '../../shared/api/filename'
 import { saveBlob } from '../../shared/api/saveBlob'
 import type { Paginated } from '../../shared/ui/Pagination'
 import type {
-  Capabilities, DocTemplate, DocumentKind, FileFormat, IssuedDocument, IssuedFilters, IssuePayload, Placeholder,
+  Capabilities, Checklist, DocTemplate, DocTemplateDetail, DocumentKind, FileFormat, IssuedDocument, IssuedFilters,
+  IssuePayload, PlaceholderCatalog, PreviewPayload, PreviewResult, Seal, TemplatePatch, TemplateVersion,
 } from './types'
 
-export const listTemplates = (signal?: AbortSignal) => api.get<DocTemplate[]>('/documents/templates/', undefined, { signal })
-export function uploadTemplateVersion(templateId: number, file: File) {
+const T = '/documents/templates/'
+const tpl = (id: number) => `${T}${String(id)}/`
+
+export const listTemplates = (signal?: AbortSignal) => api.get<DocTemplate[]>(T, undefined, { signal })
+export const getTemplate = (id: number, signal?: AbortSignal) => api.get<DocTemplateDetail>(tpl(id), undefined, { signal })
+export const createTemplate = (body: { kind: DocumentKind; name: string; language: string }) => api.post<DocTemplateDetail>(T, body)
+export const patchTemplate = (id: number, body: TemplatePatch) => api.patch<DocTemplateDetail>(tpl(id), body)
+export const deleteTemplate = (id: number) => api.delete(tpl(id))
+export const resetTemplate = (id: number) => api.post<DocTemplateDetail>(`${tpl(id)}reset/`, {})
+
+export const getPlaceholders = (kind: DocumentKind, language: string, signal?: AbortSignal) =>
+  api.get<PlaceholderCatalog>(`${T}placeholders/`, { kind, language }, { signal })
+
+/** Предпросмотр из текущего (несохранённого) состояния редактора; id = null - новый шаблон (kind обязателен). */
+export const previewTemplate = (id: number | null, body: PreviewPayload) =>
+  api.post<PreviewResult>(id === null ? `${T}preview/` : `${tpl(id)}preview/`, body)
+
+/**
+ * Серверный PDF шаблона (тестовые данные). В контракте API его нет: вызывается только при pdf_available,
+ * любой сбой - и редактор печатает предпросмотр браузером.
+ */
+export const templatePdf = (id: number | null, body: PreviewPayload) =>
+  api.downloadPost(id === null ? `${T}preview/` : `${tpl(id)}preview/`, body, { format: 'pdf' })
+
+export const checkTemplate = (body: { kind: DocumentKind; body_html: string; header_html: string; footer_html: string }) =>
+  api.post<Checklist>(`${T}checklist/`, body)
+
+export const listVersions = (id: number, signal?: AbortSignal) => api.get<TemplateVersion[]>(`${tpl(id)}versions/`, undefined, { signal })
+export const restoreVersion = (id: number, number: number) =>
+  api.post<DocTemplateDetail>(`${tpl(id)}versions/${String(number)}/restore/`, {})
+
+export interface SealFields { name: string; x_mm: number; y_mm: number; width_mm: number; enabled_default: boolean }
+
+export function uploadSeal(id: number, file: File, fields: SealFields) {
   const form = new FormData()
   form.append('file', file)
-  return api.upload<DocTemplate>(`/documents/templates/${String(templateId)}/versions/`, form)
+  form.append('name', fields.name)
+  form.append('x_mm', String(fields.x_mm))
+  form.append('y_mm', String(fields.y_mm))
+  form.append('width_mm', String(fields.width_mm))
+  form.append('enabled_default', fields.enabled_default ? 'true' : 'false')
+  return api.upload<Seal>(`${tpl(id)}seals/`, form)
 }
-export const downloadTemplate = (templateId: number) => api.download(`/documents/templates/${String(templateId)}/download/`)
-export const resetTemplate = (templateId: number) => api.post<DocTemplate>(`/documents/templates/${String(templateId)}/reset/`, {})
-export const patchTemplate = (templateId: number, body: { name?: string; is_active?: boolean }) =>
-  api.patch<DocTemplate>(`/documents/templates/${String(templateId)}/`, body)
-export const listPlaceholders = (kind: DocumentKind, signal?: AbortSignal) =>
-  api.get<Placeholder[]>('/documents/templates/placeholders/', { kind }, { signal })
+export const patchSeal = (id: number, sealId: number, body: Partial<SealFields>) =>
+  api.patch<Seal>(`${tpl(id)}seals/${String(sealId)}/`, body)
+export const deleteSeal = (id: number, sealId: number) => api.delete(`${tpl(id)}seals/${String(sealId)}/`)
+export const sealImage = (id: number, sealId: number, signal?: AbortSignal) =>
+  api.download(`${tpl(id)}seals/${String(sealId)}/image/`, undefined, { signal })
 
 export const listIssued = (f: IssuedFilters, signal?: AbortSignal) =>
   api.get<Paginated<IssuedDocument>>(

@@ -1,228 +1,135 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { Badge } from '../../shared/ui/Badge'
-import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
+import { DateTime } from '../../shared/ui/DateTime'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { WriteButton } from '../../shared/ui/WriteButton'
-import { downloadTemplate, saveDownloaded } from './api'
-import { usePatchTemplate, usePlaceholders, useResetTemplate, useTemplates, useUploadVersion } from './hooks'
-import type { DocTemplate } from './types'
+import { FormBanner } from '../../shared/ui/FormBanner'
+import { FileStack, Plus, Trash2 } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { Download, Ellipsis, FileStack, ListChecks, RotateCcw, Upload } from '../../shared/ui/icons'
+import { Select } from '../../shared/ui/Select'
+import { TextField } from '../../shared/ui/TextField'
+import { WriteButton } from '../../shared/ui/WriteButton'
+import { useCreateTemplate, useDeleteTemplate, useTemplates } from './hooks'
+import { DOCUMENT_KINDS, TEMPLATE_LANGUAGES, type DocTemplate, type DocumentKind } from './types'
 
-const ICON_BTN = 'inline-flex size-8 items-center justify-center p-0! rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
+const BASE = '/settings/document-templates'
+export const templatePath = (id: number) => `${BASE}/${String(id)}`
 
-/** Меню «⋯» у строки: редкие действия (вернуть стартовую, отключить). Закрывается по клику вне и Esc. */
-function RowMenu({ label, children }: { label: string; children: (close: () => void) => React.ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open])
-  return (
-    <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} className={ICON_BTN} onClick={() => { setOpen(!open) }}>
-        <Ellipsis className="size-4" aria-hidden="true" />
-      </button>
-      {open ? (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 flex w-52 flex-col gap-0.5 rounded-card border border-line bg-surface p-1 shadow-pop">
-          {children(() => { setOpen(false) })}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-function PlaceholdersDialog({ template, onClose }: { template: DocTemplate; onClose: () => void }) {
+/** «Новый шаблон»: вид, язык, название; сервер создаёт его из стартового HTML вида, дальше - редактор. */
+function NewTemplateDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
-  const list = usePlaceholders(template.kind)
+  const navigate = useNavigate()
+  const create = useCreateTemplate()
+  const [kind, setKind] = useState<DocumentKind>('contract')
+  const [language, setLanguage] = useState('ru')
+  const [name, setName] = useState('')
+  const [nameTouched, setNameTouched] = useState(false)
+  const [error, setError] = useState('')
+  const value = nameTouched ? name : t(`documents.kind.${kind}`)
+  const submit = () => {
+    if (!value.trim()) {
+      setError(t('documents.templates.nameRequired'))
+      return
+    }
+    setError('')
+    create.mutate(
+      { kind, language, name: value.trim() },
+      {
+        onSuccess: (tpl) => { void navigate(templatePath(tpl.id)) },
+        onError: (e) => { setError(errorMessage(e, t)) },
+      },
+    )
+  }
   return (
     <Dialog
       open
-      title={t('documents.templates.placeholdersTitle', { name: t(`documents.kind.${template.kind}`) })}
+      title={t('documents.templates.newTitle')}
       onClose={onClose}
-      width="max-w-2xl"
-      footer={<Button data-autofocus onClick={onClose}>{t('common.close')}</Button>}
+      busy={create.isPending}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={create.isPending}>{t('common.cancel')}</Button>
+          <WriteButton permission="documents.create" variant="primary" disabled={create.isPending} onClick={submit}>
+            {t('documents.templates.create')}
+          </WriteButton>
+        </>
+      }
     >
-      {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
-      {list.isPending ? <p className="text-sm">{t('common.loading')}</p> : null}
-      {list.data ? (
-        <table className="w-full text-sm">
-          <caption className="sr-only">{t('documents.templates.placeholders')}</caption>
-          <thead>
-            <tr className="text-left text-muted">
-              <th scope="col" className="py-1 pr-3">{t('documents.templates.placeholderName')}</th>
-              <th scope="col" className="py-1">{t('documents.templates.placeholderDescription')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.map((p) => (
-              <tr key={p.name} className="border-t border-line">
-                <td className="py-1 pr-3 align-top"><code className="text-xs">{`{{ ${p.name} }}`}</code></td>
-                <td className="py-1">{p.description}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
+      <form noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
+        <FormBanner message={error || undefined} />
+        <Select
+          label={t('documents.editor.kind')}
+          value={kind}
+          data-autofocus
+          options={DOCUMENT_KINDS.map((k) => ({ value: k, label: t(`documents.kind.${k}`) }))}
+          onChange={(v) => { setKind(v as DocumentKind) }}
+        />
+        <Select
+          label={t('documents.templates.language')}
+          value={language}
+          options={TEMPLATE_LANGUAGES.map((l) => ({ value: l, label: t(`documents.language.${l}`) }))}
+          onChange={setLanguage}
+        />
+        <TextField
+          label={t('documents.templates.name')}
+          required
+          maxLength={255}
+          value={value}
+          onChange={(e) => { setNameTouched(true); setName(e.target.value) }}
+        />
+        <p className="text-xs text-muted">{t('documents.templates.newHint')}</p>
+      </form>
     </Dialog>
   )
 }
 
-function UploadControl({ template, onError, onDone }: { template: DocTemplate; onError: (m: string) => void; onDone: () => void }) {
-  const { t } = useTranslation()
-  const input = useRef<HTMLInputElement>(null)
-  const upload = useUploadVersion()
-  const choose = (file: File | undefined) => {
-    if (!file) return
-    onError('')
-    upload.mutate(
-      { id: template.id, file },
-      { onSuccess: onDone, onError: (error) => { onError(errorMessage(error, t)) } },
-    )
-  }
-  return (
-    <>
-      <WriteButton
-        permission="documents.update"
-        className={ICON_BTN}
-        variant="ghost"
-        disabled={upload.isPending}
-        aria-label={upload.isPending ? t('documents.templates.uploading') : t('documents.templates.upload')}
-        title={upload.isPending ? t('documents.templates.uploading') : t('documents.templates.upload')}
-        onClick={() => { input.current?.click() }}
-      >
-        <Upload className="size-4" aria-hidden="true" />
-      </WriteButton>
-      <input
-        ref={input}
-        type="file"
-        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={t('documents.templates.fileFor', { name: template.name })}
-        onChange={(e) => {
-          choose(e.target.files?.[0])
-          e.target.value = ''
-        }}
-      />
-    </>
-  )
-}
-
-/** Настройки -> Шаблоны документов: скачать, загрузить новую версию, вернуть стартовую, метки, отключить. */
+/** Настройки -> Шаблоны документов: список HTML-шаблонов, создание, переход в редактор, удаление. */
 export function TemplatesPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const list = useTemplates()
-  const patch = usePatchTemplate()
-  const reset = useResetTemplate()
-  const [message, setMessage] = useState('')
-  const [notice, setNotice] = useState('')
-  const [labels, setLabels] = useState<DocTemplate | null>(null)
-  const [resetting, setResetting] = useState<DocTemplate | null>(null)
-  const [downloading, setDownloading] = useState<number | null>(null)
-
-  const download = async (template: DocTemplate) => {
-    setMessage('')
-    setDownloading(template.id)
-    try {
-      await saveDownloaded(downloadTemplate(template.id), `${template.kind}-${template.language}.docx`)
-    } catch (error) {
-      setMessage(errorMessage(error, t))
-    } finally {
-      setDownloading(null)
-    }
-  }
-  const toggle = (template: DocTemplate) => {
-    setMessage('')
-    patch.mutate(
-      { id: template.id, body: { is_active: !template.is_active } },
-      { onError: (error) => { setMessage(errorMessage(error, t)) } },
-    )
-  }
+  const remove = useDeleteTemplate()
+  const [creating, setCreating] = useState(false)
+  const [removing, setRemoving] = useState<DocTemplate | null>(null)
 
   const columns: Column<DocTemplate>[] = [
-    { key: 'kind', header: t('documents.templates.kind'), cell: (r) => <span className="font-medium">{t(`documents.kind.${r.kind}`)}</span> },
-    { key: 'name', header: t('documents.templates.name'), cell: (r) => r.name },
+    {
+      key: 'name',
+      header: t('documents.templates.name'),
+      cell: (r) => (
+        <Link to={templatePath(r.id)} className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={(e) => { e.stopPropagation() }}>
+          {r.name}
+        </Link>
+      ),
+    },
+    { key: 'kind', header: t('documents.templates.kind'), cell: (r) => t(`documents.kind.${r.kind}`) },
     { key: 'language', header: t('documents.templates.language'), cell: (r) => t(`documents.language.${r.language}`, { defaultValue: r.language }) },
     {
-      key: 'version',
-      header: t('documents.templates.version'),
-      cell: (r) =>
-        r.current_version ? (
-          <span className="inline-flex items-center gap-1">
-            {t('documents.templates.versionNumber', { number: r.current_version.number })}
-            {r.current_version.is_starter ? <Badge tone="neutral">{t('documents.templates.starter')}</Badge> : null}
-          </span>
-        ) : '—',
+      key: 'default',
+      header: t('documents.templates.default'),
+      cell: (r) => (r.is_active ? <Badge tone="success">{t('documents.templates.defaultBadge')}</Badge> : null),
     },
-    {
-      key: 'active',
-      header: t('documents.templates.active'),
-      cell: (r) => <Badge tone={r.is_active ? 'success' : 'neutral'}>{r.is_active ? t('common.yes') : t('common.no')}</Badge>,
-    },
+    { key: 'updated', header: t('documents.templates.updated'), cell: (r) => <DateTime value={r.updated_at} /> },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       headerLabel: t('common.actions'),
       cell: (r) => (
-        <div className="flex items-center justify-end gap-1">
-          <Button
-            variant="ghost"
-            className={ICON_BTN}
-            disabled={downloading === r.id || r.current_version === null}
-            aria-label={t('documents.templates.downloadNamed', { name: r.name })}
-            title={t('documents.templates.download')}
-            onClick={() => { void download(r) }}
-          >
-            <Download className="size-4" aria-hidden="true" />
-          </Button>
-          <UploadControl template={r} onError={setMessage} onDone={() => { setNotice(t('documents.templates.uploaded', { name: r.name })) }} />
-          <Button
-            variant="ghost"
-            className={ICON_BTN}
-            aria-label={t('documents.templates.placeholdersNamed', { name: r.name })}
-            title={t('documents.templates.placeholders')}
-            onClick={() => { setLabels(r) }}
-          >
-            <ListChecks className="size-4" aria-hidden="true" />
-          </Button>
-          <RowMenu label={t('documents.templates.more', { name: r.name })}>
-            {(close) => (
-              <>
-                <WriteButton
-                  variant="ghost"
-                  permission="documents.update"
-                  icon={RotateCcw}
-                  className="w-full justify-start font-normal"
-                  aria-label={t('documents.templates.resetNamed', { name: r.name })}
-                  onClick={() => { close(); setResetting(r) }}
-                >
-                  {t('documents.templates.reset')}
-                </WriteButton>
-                <WriteButton
-                  variant="ghost"
-                  permission={r.is_active ? 'documents.delete' : 'documents.update'}
-                  disabled={patch.isPending}
-                  className="w-full justify-start font-normal"
-                  aria-label={t(r.is_active ? 'documents.templates.disableNamed' : 'documents.templates.enableNamed', { name: r.name })}
-                  onClick={() => { close(); toggle(r) }}
-                >
-                  {r.is_active ? t('documents.templates.disable') : t('documents.templates.enable')}
-                </WriteButton>
-              </>
-            )}
-          </RowMenu>
+        <div className="flex justify-end">
+          <WriteButton
+            permission="documents.delete"
+            variant="dangerGhost"
+            icon={Trash2}
+            className="size-8 p-0!"
+            aria-label={t('documents.templates.deleteNamed', { name: r.name })}
+            onClick={(e) => { e.stopPropagation(); setRemoving(r) }}
+          />
         </div>
       ),
     },
@@ -230,9 +137,16 @@ export function TemplatesPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={FileStack} title={t('nav.doctemplates')} hint="doctemplates" />
-      {message ? <Banner kind="error">{message}</Banner> : null}
-      {notice && !message ? <Banner kind="info">{notice}</Banner> : null}
+      <PageHeader
+        icon={FileStack}
+        title={t('nav.doctemplates')}
+        hint="doctemplates"
+        actions={
+          <WriteButton permission="documents.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>
+            {t('documents.templates.new')}
+          </WriteButton>
+        }
+      />
       <DataTable
         caption={t('nav.doctemplates')}
         columns={columns}
@@ -241,20 +155,20 @@ export function TemplatesPage() {
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
+        onRowClick={(r) => { void navigate(templatePath(r.id)) }}
         empty={<EmptyState title={t('documents.templates.empty')} />}
       />
-      {labels ? <PlaceholdersDialog template={labels} onClose={() => { setLabels(null) }} /> : null}
+      {creating ? <NewTemplateDialog onClose={() => { setCreating(false) }} /> : null}
       <ConfirmDialog
-        open={resetting !== null}
-        title={t('documents.templates.resetTitle')}
-        message={t('documents.templates.resetMessage', { name: resetting?.name ?? '' })}
-        confirmLabel={t('documents.templates.reset')}
-        busy={reset.isPending}
-        error={reset.isError ? errorMessage(reset.error, t) : undefined}
-        onCancel={() => { setResetting(null); reset.reset() }}
-        onConfirm={() => {
-          if (resetting) reset.mutate(resetting.id, { onSuccess: () => { setResetting(null); setNotice(t('documents.templates.resetDone', { name: resetting.name })) } })
-        }}
+        open={removing !== null}
+        title={t('documents.templates.deleteTitle')}
+        message={t('documents.templates.deleteMessage', { name: removing?.name ?? '' })}
+        confirmLabel={t('common.delete')}
+        danger
+        busy={remove.isPending}
+        error={remove.isError ? errorMessage(remove.error, t) : undefined}
+        onCancel={() => { setRemoving(null); remove.reset() }}
+        onConfirm={() => { if (removing) remove.mutate(removing.id, { onSuccess: () => { setRemoving(null) } }) }}
       />
     </div>
   )

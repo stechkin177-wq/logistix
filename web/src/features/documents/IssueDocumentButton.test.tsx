@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeIssued } from '../../test/documents'
+import { makeIssued, makeSeal, makeTemplate, makeTemplateDetail } from '../../test/documents'
 import { makeInvoice } from '../../test/finance'
 import { page } from '../../test/fixtures'
 import { loggedIn, type MockRoutes } from '../../test/harness'
@@ -126,6 +126,65 @@ describe('Выдача документов: заказ', () => {
     release()
     expect(await screen.findByText('Документ ЗК-7 выдан')).toBeInTheDocument()
     expect(m.calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  })
+})
+
+describe('Выдача документов: выбор шаблона и печатей', () => {
+  const tpl = (id: number, over = {}) => makeTemplate({ id, kind: 'order_request', name: `Заявка ${String(id)}`, ...over })
+
+  it('несколько шаблонов вида и печати: диалог выбора, в запросе template и seals', async () => {
+    const m = loggedIn([
+      ...orderRoutes, caps(false),
+      ['GET', '/api/documents/templates/', { body: [tpl(1), tpl(2, { is_active: false, language: 'kk' }), makeTemplate({ id: 3, kind: 'act' })] }],
+      ['GET', '/api/documents/templates/1/', { body: makeTemplateDetail({ id: 1, kind: 'order_request', seals: [makeSeal({ id: 4, name: 'Печать' }), makeSeal({ id: 5, name: 'Подпись', enabled_default: false })] }) }],
+      ['GET', '/api/documents/templates/2/', { body: makeTemplateDetail({ id: 2, kind: 'order_request', seals: [makeSeal({ id: 6, name: 'Мөр' })] }) }],
+      ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-9', format: 'html' }) }],
+    ])
+    renderApp('/orders/5')
+    await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
+    const dialog = await screen.findByRole('dialog', { name: /Выдать документ/ })
+    expect(within(dialog).getByRole('checkbox', { name: 'Печать' })).toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: 'Подпись' })).not.toBeChecked()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Подпись' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Выдать' }))
+    expect(await screen.findByText('Документ ЗК-9 выдан')).toBeInTheDocument()
+    expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5, template: 1, seals: [4, 5] })
+    // HTML-документ: формата DOCX нет
+    const issued = screen.getByRole('dialog', { name: /выдан/ })
+    expect(within(issued).getByRole('button', { name: /Скачать PDF/ })).toBeInTheDocument()
+    expect(within(issued).queryByRole('button', { name: /Скачать DOCX/ })).not.toBeInTheDocument()
+  })
+
+  it('смена шаблона в диалоге подгружает его печати', async () => {
+    const m = loggedIn([
+      ...orderRoutes, caps(false),
+      ['GET', '/api/documents/templates/', { body: [tpl(1), tpl(2, { is_active: false })] }],
+      ['GET', '/api/documents/templates/1/', { body: makeTemplateDetail({ id: 1, kind: 'order_request', seals: [] }) }],
+      ['GET', '/api/documents/templates/2/', { body: makeTemplateDetail({ id: 2, kind: 'order_request', seals: [makeSeal({ id: 6, name: 'Мөр' })] }) }],
+      ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-10' }) }],
+    ])
+    renderApp('/orders/5')
+    await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
+    const dialog = await screen.findByRole('dialog', { name: /Выдать документ/ })
+    expect(within(dialog).getByText('У шаблона нет печатей')).toBeInTheDocument()
+    await userEvent.selectOptions(within(dialog).getByLabelText('Шаблон'), '2')
+    expect(await within(dialog).findByRole('checkbox', { name: 'Мөр' })).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Выдать' }))
+    await screen.findByText('Документ ЗК-10 выдан')
+    expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5, template: 2, seals: [6] })
+  })
+
+  it('один шаблон без печатей - документ выдаётся сразу, без диалога выбора', async () => {
+    const m = loggedIn([
+      ...orderRoutes, caps(false),
+      ['GET', '/api/documents/templates/', { body: [tpl(1)] }],
+      ['GET', '/api/documents/templates/1/', { body: makeTemplateDetail({ id: 1, kind: 'order_request', seals: [] }) }],
+      ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-11' }) }],
+    ])
+    renderApp('/orders/5')
+    await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
+    await screen.findByText('Документ ЗК-11 выдан')
+    expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5 })
   })
 })
 

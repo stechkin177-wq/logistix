@@ -187,6 +187,12 @@ export const api = {
     if (!response.ok) return failWith(response)
     return { blob: await response.blob(), filename: filenameFrom(response) }
   },
+  /** Скачивание файла, собираемого по телу запроса (PDF из несохранённого шаблона): как download, но POST. */
+  downloadPost: async (path: string, body: unknown, query?: Query) => {
+    const response = await execute('POST', path, { body, query })
+    if (!response.ok) return failWith(response)
+    return { blob: await response.blob(), filename: filenameFrom(response) }
+  },
   /** multipart/form-data (загрузки файлов). */
   upload: <T>(path: string, form: FormData, method: 'POST' | 'PATCH' | 'PUT' = 'POST') =>
     request<T>(method, path, { form }),
