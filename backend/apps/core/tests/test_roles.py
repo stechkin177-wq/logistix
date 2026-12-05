@@ -75,7 +75,7 @@ def test_catalog_has_72_unique_codes():
     # audit.view и labels.manage) + права почты (3) + права GPS (gps.view, gps.manage)
     # + распознавание: раздел ocr (4 действия) и ocr.manage; + driver.use (мобильная версия)
     # + notifications.manage (правила уведомлений) + права доски (board.view, board.publish)
-    assert len(ALL_PERMISSIONS) == 86 == len(set(ALL_PERMISSIONS))
+    assert len(ALL_PERMISSIONS) == 91 == len(set(ALL_PERMISSIONS))
     assert "orders.create" in ALL_PERMISSIONS and "numbering.delete" in ALL_PERMISSIONS
     assert "trips.revert_completed" in ALL_PERMISSIONS
 
@@ -93,7 +93,7 @@ def test_system_roles_content():
     assert SYSTEM_ROLES[ADMIN] == ALL_PERMISSIONS
     assert SYSTEM_ROLES["Механик"] == [
         "trips.view", "fleet.view", "fleet.create", "fleet.update", "gps.view",
-        "ocr.view", "ocr.create",
+        "ocr.view", "ocr.create", "knowledge.view", "messenger.use",
     ]  # fmt: skip
     assert "gps.view" in SYSTEM_ROLES["Диспетчер"] and "gps.manage" not in SYSTEM_ROLES["Диспетчер"]
     assert "gps.manage" in SYSTEM_ROLES[ADMIN] and "gps.view" in SYSTEM_ROLES["Наблюдатель"]
