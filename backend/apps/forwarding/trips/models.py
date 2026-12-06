@@ -78,6 +78,8 @@ class Trip(TenantModel, SoftDeleteModel):
     load_method = _handbook_fk("loading_method", null=True, blank=True)
     unload_method = _handbook_fk("loading_method", null=True, blank=True)
     vat_rate = _handbook_fk("vat_rate", null=True, blank=True)
+    # Устарело: поле больше не показывается и не принимается API (решение владельца), столбец
+    # оставлен ради прежних данных; удаление - отдельной миграцией, когда данные не понадобятся.
     carrier_ref = models.CharField(
         "Номер в системе перевозчика",
         max_length=64,

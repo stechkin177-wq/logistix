@@ -10,7 +10,7 @@ import { usePatchTrip } from '../hooks'
 import type { Trip } from '../types'
 import { TripFields, tripExtraFromApi, tripExtraPayload, validateTrip, type TripFormState } from './TripFields'
 
-const KNOWN = /^(carrier|contract|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency|driver_phone|trailer_plate|own_transport|carrier_contact|transport_type|load_method|unload_method|vat_rate|carrier_ref|note|forwarder)$/
+const KNOWN = /^(carrier|contract|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency|driver_phone|trailer_plate|own_transport|carrier_contact|transport_type|load_method|unload_method|vat_rate|note|forwarder)$/
 
 /** Основные поля рейса: перевозчик, техника, водитель, цена. Сохранение - PATCH только редактируемых полей. */
 export function TripMainForm({ trip }: { trip: Trip }) {

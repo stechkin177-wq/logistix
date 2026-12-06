@@ -180,14 +180,14 @@ def test_trip_new_fields(admin_client, company):
         carrier=carrier.pk,
         carrier_contact=contact.pk,
         own_transport=True,
-        carrier_ref="№ 55",
+        carrier_ref="№ 55",  # устаревшее поле игнорируется
         note="Позвонить",
         driver_phone="+7 700 000 00 00",
         trailer_plate="123ABC01",
         transport_type=first_hv(company, "transport_type").pk,
     )
     assert t["own_transport"] is True
-    assert t["carrier_ref"] == "№ 55"
+    assert "carrier_ref" not in t  # поле снято: ни в ответе, ни в приёме
     assert t["carrier_contact"] == contact.pk
     assert t["transport_type"]
 

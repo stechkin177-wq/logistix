@@ -49,7 +49,6 @@ TRIP_FIELDS = (
     "load_method",
     "unload_method",
     "vat_rate",
-    "carrier_ref",
     "note",
     "forwarder",
 )

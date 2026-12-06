@@ -145,7 +145,7 @@ def test_carrier_work_not_allowed_blocks_trip_assignment(admin_client, company):
     # уже назначенный перевозчик остаётся рабочим после снятия признака
     with tenant_context(company.id):
         Carrier.objects.filter(pk=ok.pk).update(work_allowed=False)
-    r = admin_client.patch(f"{TRIPS}{trip_id}/", {"carrier_ref": "X-1"}, format="json")
+    r = admin_client.patch(f"{TRIPS}{trip_id}/", {"note": "X-1"}, format="json")
     assert r.status_code == 200, r.content
 
 

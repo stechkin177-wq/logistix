@@ -119,7 +119,7 @@ describe('Рейс: карточка', () => {
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH')).toBe(true) })
     const body = m.calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>
     expect(Object.keys(body).sort()).toEqual([
-      'carrier', 'carrier_contact', 'carrier_price', 'carrier_ref', 'currency', 'driver_name', 'driver_phone', 'forwarder',
+      'carrier', 'carrier_contact', 'carrier_price', 'currency', 'driver_name', 'driver_phone', 'forwarder',
       'load_method', 'note', 'own_transport', 'trailer_plate', 'transport_type', 'unload_method', 'vat_rate', 'vehicle_plate',
     ])
     for (const forbidden of ['consignments', 'status', 'number', 'is_consolidated']) expect(body).not.toHaveProperty(forbidden)

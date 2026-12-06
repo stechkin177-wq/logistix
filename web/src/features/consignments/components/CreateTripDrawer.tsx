@@ -21,7 +21,7 @@ import type { TripLegInput } from '../../trips/types'
 import type { Consignment } from '../types'
 import { Plus } from '../../../shared/ui/icons'
 
-const KNOWN = /^(carrier|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency|consignments|legs|driver_phone|trailer_plate|own_transport|carrier_contact|transport_type|load_method|unload_method|vat_rate|carrier_ref|note|forwarder)$/
+const KNOWN = /^(carrier|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency|consignments|legs|driver_phone|trailer_plate|own_transport|carrier_contact|transport_type|load_method|unload_method|vat_rate|note|forwarder)$/
 
 /** Выбор участка для груза с несколькими остановками (необязателен: по умолчанию весь маршрут). */
 interface LegPick {

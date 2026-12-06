@@ -36,7 +36,6 @@ export interface TripFormState {
   load_method: string
   unload_method: string
   vat_rate: string
-  carrier_ref: string
   note: string
   forwarder: string
   /** Метки нового рейса: ставятся отдельным запросом после создания. */
@@ -45,7 +44,7 @@ export interface TripFormState {
 
 export const emptyTripExtra = () => ({
   driver_phone: '', trailer_plate: '', own_transport: false, carrier_contact: '', transport_type: '', load_method: '',
-  unload_method: '', vat_rate: '', carrier_ref: '', note: '', forwarder: '', labels: [] as number[],
+  unload_method: '', vat_rate: '', note: '', forwarder: '', labels: [] as number[],
 })
 
 const idText = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
@@ -60,7 +59,6 @@ export const tripExtraFromApi = (trip: Trip) => ({
   load_method: idText(trip.load_method),
   unload_method: idText(trip.unload_method),
   vat_rate: idText(trip.vat_rate),
-  carrier_ref: trip.carrier_ref ?? '',
   note: trip.note ?? '',
   forwarder: idText(trip.forwarder),
   labels: [] as number[],
@@ -78,7 +76,6 @@ export const tripExtraPayload = (f: TripFormState) => ({
   load_method: idOrNull(f.load_method),
   unload_method: idOrNull(f.unload_method),
   vat_rate: idOrNull(f.vat_rate),
-  carrier_ref: f.carrier_ref.trim(),
   note: f.note,
   forwarder: idOrNull(f.forwarder),
 })
@@ -181,7 +178,6 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
         </>
       ) : null}
       {vat.allowed ? <Select label={t('trips.vatRate')} value={form.vat_rate} disabled={disabled} placeholder={t('common.none')} options={options(vat.all, form.vat_rate)} error={errors.vat_rate} onChange={(v) => { onChange('vat_rate', v) }} /> : null}
-      <TextField label={t('trips.carrierRef')} value={form.carrier_ref} disabled={disabled} error={errors.carrier_ref} maxLength={64} onChange={(e) => { onChange('carrier_ref', e.target.value) }} />
       {users.allowed ? <Select label={t('trips.forwarder')} value={form.forwarder} disabled={disabled} placeholder={t('common.none')} options={users.users.filter((u) => u.is_active || String(u.user_id) === form.forwarder).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} error={errors.forwarder} onChange={(v) => { onChange('forwarder', v) }} /> : null}
       <TextArea fieldClassName="sm:col-span-2" label={t('trips.note')} value={form.note} disabled={disabled} error={errors.note} onChange={(e) => { onChange('note', e.target.value) }} />
       {withLabels && labels.data && labels.data.length > 0 ? (

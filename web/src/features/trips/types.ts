@@ -62,7 +62,6 @@ export interface Trip {
   load_method?: number | null
   unload_method?: number | null
   vat_rate?: number | null
-  carrier_ref?: string
   note?: string
   forwarder?: number | null
   /** Стоимость перевозчика: денежная строка API. */
@@ -104,7 +103,6 @@ export interface TripExtraPayload {
   load_method?: number | null
   unload_method?: number | null
   vat_rate?: number | null
-  carrier_ref?: string
   note?: string
   forwarder?: number | null
 }
