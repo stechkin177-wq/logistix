@@ -28,6 +28,27 @@ describe('Оплаты: журнал', () => {
     expect(within(row).getByText('П-7')).toBeInTheDocument()
   })
 
+  it('показывает контрагента, заказ, валюту, остаток и итог; фильтры способа и периода уходят на сервер', async () => {
+    const rich: Payment = {
+      ...P,
+      invoice: { ...P.invoice, currency: 'USD', balance: '300.00', party: { id: 4, name: 'ТОО Ромашка' }, order: { id: 9, number: 'ORD-2026-00009' } },
+    }
+    const body = { ...page([rich]), totals: { count: 1, by_currency: [{ currency: 'USD', out: '200.00', in: '0.00' }] } }
+    const m = loggedIn([['GET', /^\/api\/finance\/payments\/\?/, { body }]])
+    const user = userEvent.setup()
+    renderApp('/finance?tab=payments&date_from=2026-10-01')
+    const row = (await screen.findByRole('link', { name: 'СЧ-2026-00001' })).closest('tr')!
+    expect(within(row).getByText('ТОО Ромашка')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: 'ORD-2026-00009' })).toHaveAttribute('href', '/orders/9')
+    expect(within(row).getAllByText(/\$|USD/).length).toBeGreaterThanOrEqual(2)
+    const total = screen.getByRole('group', { name: 'Итог по платежам' })
+    expect(within(total).getByText('За период')).toBeInTheDocument()
+    expect(within(total).getByText(/Получено/)).toBeInTheDocument()
+    expect(within(total).getByText('Платежей: 1')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Способ'), 'cash')
+    await waitFor(() => { expect(m.calls.some((c) => c.path.includes('method=cash') && c.path.includes('date_from=2026-10-01'))).toBe(true) })
+  })
+
   it('фильтр направления уходит на сервер', async () => {
     const m = loggedIn([route()])
     const user = userEvent.setup()

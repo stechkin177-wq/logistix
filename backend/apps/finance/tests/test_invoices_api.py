@@ -186,6 +186,33 @@ def test_payments_endpoint_and_delete(admin_client, company, order):
     assert admin_client.get(url(d["id"])).data["balance"] == "100.00"
 
 
+def test_payments_journal_party_order_balance_filters_totals(admin_client, company, order):
+    line = add_line(company, order, income=100)
+    d = create(admin_client, company, order, [(line, 100)], percent="0")
+    admin_client.post(url(d["id"], "issue/"), {}, format="json")
+    for day, amount, method in (("2026-10-01", "40", "bank"), ("2026-11-05", "10", "cash")):
+        r = admin_client.post(
+            url(d["id"], "payments/"),
+            {"date": day, "amount": amount, "method": method},
+            format="json",
+        )
+        assert r.status_code == 201, r.content
+    jr = "/api/finance/payments/"
+    data = admin_client.get(jr).data
+    row = data["results"][0]["invoice"]
+    assert row["currency"] == "KZT" and row["balance"] == "50.00"
+    assert row["party"]["id"] == order.client_id and row["order"]["number"] == order.number
+    assert data["totals"]["count"] == 2
+    assert data["totals"]["by_currency"] == [{"currency": "KZT", "out": "50.00", "in": "0.00"}]
+    only = admin_client.get(jr + "?method=cash&date_from=2026-11-01").data
+    assert [p["amount"] for p in only["results"]] == ["10.00"]
+    assert only["totals"]["by_currency"][0]["out"] == "10.00"
+    assert admin_client.get(jr + "?date_to=2026-10-31").data["totals"]["count"] == 1
+    assert len(admin_client.get(jr + "?search=" + order.number).data["results"]) == 2
+    assert admin_client.get(jr + "?search=нетТакого").data["results"] == []
+    assert admin_client.get(jr + "?method=bogus").status_code == 400
+
+
 def test_audit_written_for_create_issue(admin_client, company, order):
     line = add_line(company, order, income=100)
     d = create(admin_client, company, order, [(line, 100)])

@@ -4,6 +4,7 @@ from django.db.models import F, Q
 from rest_framework.exceptions import ValidationError
 
 from apps.core.search import search
+from apps.finance.models import Payment
 from apps.forwarding.orders.filters import date_param, flag_param, int_param
 
 STATUSES = ("draft", "issued", "partial", "paid", "overdue", "cancelled")
@@ -66,9 +67,19 @@ def filter_payments(qs, params):
             raise ValidationError({"direction": "Допустимо: out или in"})
         qs = qs.filter(invoice__direction=direction)
     if method := params.get("method"):
+        if method not in {m for m, _ in Payment.METHODS}:
+            raise ValidationError({"method": "Неизвестный способ оплаты"})
         qs = qs.filter(method=method)
     if (day := date_param(params, "date_from")) is not None:
         qs = qs.filter(date__gte=day)
     if (day := date_param(params, "date_to")) is not None:
         qs = qs.filter(date__lte=day)
+    if term := (params.get("search") or "").strip():
+        qs = search(
+            qs, term,
+            fields=(
+                "invoice__number", "invoice__external_number", "invoice__client__name",
+                "invoice__carrier__name", "invoice__order__number", "payment_ref",
+            ),
+        )  # fmt: skip
     return qs

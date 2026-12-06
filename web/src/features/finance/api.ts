@@ -2,7 +2,7 @@ import { api, type Query } from '../../shared/api/client'
 import type { Paginated } from '../../shared/ui/Pagination'
 import type {
   DebtsResponse, FinanceSummary, Invoice, InvoiceListFilters, InvoiceOptions, InvoicePayload, OperationsFilters, OperationsResponse,
-  Payment, PaymentPayload, PaymentsResponse, Rate, RateFilters, RatePayload, ReconcileFilters, ReconcileResponse, TripExpenseData,
+  Payment, PaymentPayload, PaymentsFilters, PaymentsResponse, Rate, RateFilters, RatePayload, ReconcileFilters, ReconcileResponse, TripExpenseData,
 } from './types'
 
 const id = (value: number) => String(value)
@@ -48,8 +48,20 @@ export const listInvoicePayments = (invoiceId: number, signal?: AbortSignal) =>
   api.get<Paginated<Payment>>(`/finance/invoices/${id(invoiceId)}/payments/`, { page_size: 200 }, { signal })
 export const addPayment = (invoiceId: number, body: PaymentPayload) =>
   api.post<Payment>(`/finance/invoices/${id(invoiceId)}/payments/`, body)
-export const listPayments = (page: number, pageSize: number, direction: string, signal?: AbortSignal) =>
-  api.get<PaymentsResponse>('/finance/payments/', { page, page_size: pageSize, direction: direction || undefined }, { signal })
+export const listPayments = (f: PaymentsFilters, signal?: AbortSignal) =>
+  api.get<PaymentsResponse>(
+    '/finance/payments/',
+    {
+      page: f.page,
+      page_size: f.pageSize,
+      direction: f.direction || undefined,
+      method: f.method || undefined,
+      date_from: f.date_from || undefined,
+      date_to: f.date_to || undefined,
+      search: f.search || undefined,
+    },
+    { signal },
+  )
 export const deletePayment = (paymentId: number) => api.delete(`/finance/payments/${id(paymentId)}/`)
 
 export function operationsQuery(f: OperationsFilters): Query {

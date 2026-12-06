@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+from django.db.models import Count, Sum
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 
@@ -12,6 +15,8 @@ from ..models import Payment
 from .filters import filter_payments
 from .serializers import jsonable, payment_data
 
+ZERO = Decimal("0.00")
+
 
 class PaymentViewSet(viewsets.GenericViewSet):
     """Журнал оплат: /api/finance/payments/ (создание - через счёт)."""
@@ -23,7 +28,9 @@ class PaymentViewSet(viewsets.GenericViewSet):
         return [ModuleRequired("finance")(), permission_required(code)()]
 
     def get_queryset(self):
-        qs = Payment.objects.select_related("invoice").order_by("-date", "-id")
+        qs = Payment.objects.select_related(
+            "invoice", "invoice__currency", "invoice__client", "invoice__carrier", "invoice__order"
+        ).order_by("-date", "-id")
         if self.action == "list":
             qs = filter_payments(qs, self.request.query_params)
         return qs
@@ -37,7 +44,30 @@ class PaymentViewSet(viewsets.GenericViewSet):
         base = self.base(request)
         qs = self.get_queryset()
         page = self.paginate_queryset(qs)
-        response = self.get_paginated_response([payment_data(p, base) for p in page])
+        paid = {
+            row["invoice_id"]: row["s"]
+            for row in Payment.objects.filter(invoice_id__in={p.invoice_id for p in page})
+            .values("invoice_id")
+            .annotate(s=Sum("amount"))
+        }
+        response = self.get_paginated_response(
+            [payment_data(p, base, paid.get(p.invoice_id, ZERO)) for p in page]
+        )
+        # итог за период по всем оплатам фильтра: по валютам счетов и направлению
+        by_currency: dict[str, dict] = {}
+        for row in (
+            qs.order_by()
+            .values("invoice__currency__code", "invoice__direction")
+            .annotate(s=Sum("amount"), n=Count("id"))
+        ):
+            cur = by_currency.setdefault(row["invoice__currency__code"] or "", {"out": ZERO, "in": ZERO})
+            cur[row["invoice__direction"]] = row["s"]
+        response.data["totals"] = jsonable(
+            {
+                "count": qs.count(),
+                "by_currency": [{"currency": c, **v} for c, v in sorted(by_currency.items())],
+            }
+        )
         if base is not None:
             # реализованная курсовая разница по ВСЕМ оплатам фильтра, отдельным полем (не в доходах)
             summary = debts_base.realized_summary(debts_base.realized_rows(qs, base["id"]))

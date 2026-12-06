@@ -4,7 +4,7 @@ import {
   getFinanceSummary, getInvoice, getInvoiceOptions, getTripExpense, issueInvoice, listDebts, listInvoicePayments, listInvoices,
   listOperations, listPayments, listRates, listReconcile, requestNbrkRates, updateInvoice, updateRate,
 } from './api'
-import type { InvoiceListFilters, InvoicePayload, OperationsFilters, PaymentPayload, RateFilters, RatePayload, ReconcileFilters } from './types'
+import type { InvoiceListFilters, InvoicePayload, OperationsFilters, PaymentPayload, PaymentsFilters, RateFilters, RatePayload, ReconcileFilters } from './types'
 
 /** Любое изменение финансов обновляет счета, оплаты, долги, операции, сводку и заказы (блок «Счета и оплаты»). */
 function useInvalidateFinance() {
@@ -109,10 +109,10 @@ export function useAddPayment() {
   })
 }
 
-export function usePayments(page: number, pageSize: number, direction: string) {
+export function usePayments(filters: PaymentsFilters) {
   return useQuery({
-    queryKey: ['finance', 'payments', page, pageSize, direction],
-    queryFn: ({ signal }) => listPayments(page, pageSize, direction, signal),
+    queryKey: ['finance', 'payments', filters],
+    queryFn: ({ signal }) => listPayments(filters, signal),
     placeholderData: keepPreviousData,
   })
 }

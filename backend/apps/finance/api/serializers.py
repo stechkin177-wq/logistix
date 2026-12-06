@@ -261,12 +261,23 @@ def invoice_data(invoice: Invoice, today) -> dict:
     }
 
 
-def payment_data(payment: Payment, base: dict | None = None) -> dict:
-    """base={'id','code'} базовой валюты (engine=new): добавляет снимок и реализованную разницу."""
+def payment_data(
+    payment: Payment, base: dict | None = None, invoice_paid: Decimal | None = None
+) -> dict:
+    """base={'id','code'} базовой валюты (engine=new): добавляет снимок и реализованную разницу.
+    invoice_paid - оплачено по счёту (для остатка в журнале; без него поле balance не выводится)."""
     invoice = payment.invoice
     out = {
         "id": payment.pk,
-        "invoice": {"id": invoice.pk, "number": invoice.number, "direction": invoice.direction},
+        "invoice": {
+            "id": invoice.pk,
+            "number": invoice.number,
+            "direction": invoice.direction,
+            "currency": invoice.currency.code if invoice.currency_id else "",
+            "balance": None if invoice_paid is None else money(invoice.total_gross - invoice_paid),
+            "party": _ref(invoice.client if invoice.direction == "out" else invoice.carrier, "name"),
+            "order": _ref(invoice.order, "number"),
+        },
         "date": payment.date,
         "amount": money(payment.amount),
         "rate_to_kzt": money(payment.rate_to_kzt),

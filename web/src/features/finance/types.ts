@@ -156,7 +156,16 @@ export type FxStatus = 'ok' | 'no_base_rate' | 'prior_base'
 
 export interface Payment {
   id: number
-  invoice: { id: number; number: string; direction: InvoiceDirection }
+  invoice: {
+    id: number
+    number: string
+    direction: InvoiceDirection
+    currency?: string
+    /** Остаток по счёту сейчас; только в журнале оплат. */
+    balance?: string | null
+    party?: { id: number; name: string } | null
+    order?: { id: number; number: string } | null
+  }
   date: string
   amount: string
   rate_to_kzt: string
@@ -187,7 +196,23 @@ export interface RealizedSummary {
   }
 }
 
-export type PaymentsResponse = Paginated<Payment> & { summary?: RealizedSummary }
+/** Итог оплат по фильтру журнала: по валютам счетов, получено (out - счета клиентам) и выплачено (in). */
+export interface PaymentsTotals {
+  count: number
+  by_currency: { currency: string; out: string; in: string }[]
+}
+
+export interface PaymentsFilters {
+  direction: string
+  method: string
+  date_from: string
+  date_to: string
+  search: string
+  page: number
+  pageSize: number
+}
+
+export type PaymentsResponse = Paginated<Payment> & { summary?: RealizedSummary; totals?: PaymentsTotals }
 
 export interface PaymentPayload {
   date: string
