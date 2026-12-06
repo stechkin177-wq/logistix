@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
@@ -12,18 +13,20 @@ import { Money } from '../../shared/ui/Money'
 import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { TextField } from '../../shared/ui/TextField'
 import { Scale } from '../../shared/ui/icons'
+import { useSession } from '../../shared/auth/useSession'
+import { currentMonthStart, defaultedDate } from './periodDefault'
 import { useReconcile } from './hooks'
 import { ReconcileActPanel } from './ReconcileActPanel'
 import type { ReconcileRow } from './types'
 
-const SCHEMA = {
-  date_from: codecs.date(),
+const makeSchema = (monthStart: string) => ({
+  date_from: defaultedDate(monthStart), // по умолчанию - с 1-го числа текущего месяца
   date_to: codecs.date(),
   tolerance: codecs.string(''),
   only_diff: codecs.oneOf(['1', '0'] as const, '1'),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
-}
+})
 
 const TOLERANCE_RE = /^\d{1,12}(\.\d{1,2})?$/
 
@@ -33,7 +36,11 @@ const TOLERANCE_RE = /^\d{1,12}(\.\d{1,2})?$/
  */
 export function ReconcileTab() {
   const { t } = useTranslation()
-  const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
+  const { session, hasModule } = useSession()
+  const monthStart = currentMonthStart(session?.company.timezone)
+  const schema = useMemo(() => makeSchema(monthStart), [monthStart])
+  const [state, setState] = useUrlState(schema, { pageKey: 'page' })
+  const forwarding = hasModule('forwarding') // «Расход / Получено» (счета перевозчиков) - только у экспедитора
   // неверная «допустимая разница» не уходит на сервер (он вернёт 400): пока значение не число, берётся 0
   const toleranceValid = state.tolerance === '' || TOLERANCE_RE.test(state.tolerance)
   const list = useReconcile({
@@ -41,6 +48,7 @@ export function ReconcileTab() {
     date_to: state.date_to,
     tolerance: toleranceValid ? state.tolerance : '',
     only_diff: state.only_diff === '1',
+    expense: forwarding,
     page: state.page,
     pageSize: state.pageSize,
   })
@@ -55,9 +63,24 @@ export function ReconcileTab() {
     { key: 'income', header: t('finance.reconcile.income'), align: 'right', cell: (r) => <Money value={r.income} currency={r.currency} /> },
     { key: 'invoiced', header: t('finance.reconcile.invoiced'), align: 'right', cell: (r) => <Money value={r.invoiced} currency={r.currency} /> },
     { key: 'incomeDiff', header: t('finance.reconcile.diff'), align: 'right', cell: (r) => diffCell(r.income_diff, r.income_ok, r.currency) },
-    { key: 'expense', header: t('finance.reconcile.expense'), align: 'right', cell: (r) => <Money value={r.expense} currency={r.currency} /> },
-    { key: 'received', header: t('finance.reconcile.received'), align: 'right', cell: (r) => <Money value={r.received} currency={r.currency} /> },
-    { key: 'expenseDiff', header: t('finance.reconcile.diff'), align: 'right', cell: (r) => diffCell(r.expense_diff, r.expense_ok, r.currency) },
+    ...(forwarding
+      ? [
+          { key: 'expense', header: t('finance.reconcile.expense'), align: 'right' as const, cell: (r: ReconcileRow) => <Money value={r.expense} currency={r.currency} /> },
+          { key: 'received', header: t('finance.reconcile.received'), align: 'right' as const, cell: (r: ReconcileRow) => <Money value={r.received} currency={r.currency} /> },
+          { key: 'expenseDiff', header: t('finance.reconcile.diff'), align: 'right' as const, cell: (r: ReconcileRow) => diffCell(r.expense_diff, r.expense_ok, r.currency) },
+        ]
+      : []),
+    {
+      key: 'profit',
+      header: t('finance.reconcile.profit'),
+      align: 'right',
+      cell: (r) => (r.profit == null ? '—' : (
+        <span className="whitespace-nowrap tabular-nums">
+          <Money value={r.profit} currency={r.currency} />
+          {r.margin_pct != null ? <span className="ml-1 text-xs text-muted">{Number(r.margin_pct)} %</span> : null}
+        </span>
+      )),
+    },
   ]
   const summary = list.data?.summary
 
@@ -66,8 +89,8 @@ export function ReconcileTab() {
       <ReconcileActPanel />
       <p className="text-sm text-muted">{t('finance.reconcile.intro')}</p>
       <FilterBar
-        canReset={Boolean(state.date_from || state.date_to || state.tolerance || state.only_diff === '0')}
-        onReset={() => { setState({ date_from: '', date_to: '', tolerance: '', only_diff: '1' }) }}
+        canReset={Boolean(state.date_from !== monthStart || state.date_to || state.tolerance || state.only_diff === '0')}
+        onReset={() => { setState({ date_from: monthStart, date_to: '', tolerance: '', only_diff: '1' }) }}
       >
         <FilterItem><DateInput label={t('finance.reconcile.from')} placeholder={t('finance.reconcile.from')} hideLabel value={state.date_from} onChange={(v) => { setState({ date_from: v }) }} /></FilterItem>
         <FilterItem><DateInput label={t('finance.reconcile.to')} placeholder={t('finance.reconcile.to')} hideLabel value={state.date_to} onChange={(v) => { setState({ date_to: v }) }} /></FilterItem>

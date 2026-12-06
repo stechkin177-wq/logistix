@@ -1461,7 +1461,8 @@
         "currency": "Валюта",
         "currencyAuto": "Авто",
         "issue": "Сформировать акт"
-      }
+      },
+      "profit": "Прибыль"
     },
     "toInvoices": "К счетам"
   },

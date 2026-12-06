@@ -96,6 +96,6 @@ export const getInvoiceOptions = (signal?: AbortSignal) => api.get<InvoiceOption
 export const listReconcile = (f: ReconcileFilters, signal?: AbortSignal) =>
   api.get<ReconcileResponse>(
     '/finance/reconcile/',
-    { date_from: f.date_from || undefined, date_to: f.date_to || undefined, tolerance: f.tolerance || undefined, only_diff: f.only_diff ? 1 : 0, page: f.page, page_size: f.pageSize },
+    { date_from: f.date_from || undefined, date_to: f.date_to || undefined, tolerance: f.tolerance || undefined, only_diff: f.only_diff ? 1 : 0, expense: f.expense === false ? 0 : undefined, page: f.page, page_size: f.pageSize },
     { signal },
   )

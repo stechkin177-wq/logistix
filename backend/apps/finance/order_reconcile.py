@@ -11,7 +11,7 @@ from decimal import Decimal
 from django.db.models import Count, DateField, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 
-from apps.forwarding.finance_lines.services import annotate_order_totals
+from apps.forwarding.finance_lines.services import annotate_order_totals, margin_pct
 from apps.forwarding.orders.models import Order
 
 from .models import Invoice, InvoiceItem
@@ -30,6 +30,7 @@ def reconcile_orders(
     date_to=None,
     tolerance: Decimal = ZERO,
     only_diff: bool = True,
+    check_expense: bool = True,
 ) -> dict:
     """{'rows': [...], 'summary': {...}}; строка - заказ с суммами и расхождениями."""
     qs = (
@@ -85,7 +86,7 @@ def reconcile_orders(
         in_total = received.get(order.pk, ZERO)
         income_diff, expense_diff = income - out_total, expense - in_total
         bad_income = abs(income_diff) > tolerance
-        bad_expense = abs(expense_diff) > tolerance
+        bad_expense = check_expense and abs(expense_diff) > tolerance
         if bad_income or bad_expense:
             with_diff += 1
         elif only_diff:
@@ -105,6 +106,8 @@ def reconcile_orders(
                 "expense_diff": expense_diff,
                 "expense_ok": not bad_expense,
                 "drafts": drafts.get(order.pk, 0),
+                "profit": income - expense,
+                "margin_pct": margin_pct(income, income - expense),
             }
         )
     return {"rows": rows, "summary": {"checked": len(orders), "with_diff": with_diff}}

@@ -1461,7 +1461,8 @@
         "currency": "Валюта",
         "currencyAuto": "Авто",
         "issue": "Актіні жасау"
-      }
+      },
+      "profit": "Пайда"
     },
     "toInvoices": "Шоттарға"
   },

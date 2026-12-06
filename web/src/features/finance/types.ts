@@ -239,6 +239,9 @@ export interface ReconcileRow {
   expense_diff: string
   expense_ok: boolean
   drafts: number
+  profit?: string
+  /** Маржа в процентах; null - дохода нет. */
+  margin_pct?: string | null
 }
 
 export type ReconcileResponse = Paginated<ReconcileRow> & { summary: { checked: number; with_diff: number } }
@@ -248,6 +251,8 @@ export interface ReconcileFilters {
   date_to: string
   tolerance: string
   only_diff: boolean
+  /** Сверять расход с полученными счетами перевозчиков (только экспедитор). */
+  expense?: boolean
   page: number
   pageSize: number
 }

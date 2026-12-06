@@ -10,7 +10,7 @@ import type { ReconcileRow } from './types'
 const ROW: ReconcileRow = {
   order: { id: 5, number: 'ORD-2026-00005' }, client: { id: 1, name: 'ТОО Ромашка' }, date: '2026-12-01', currency: 'KZT',
   income: '150000.00', invoiced: '100000.00', income_diff: '50000.00', income_ok: false,
-  expense: '0.00', received: '0.00', expense_diff: '0.00', expense_ok: true, drafts: 0,
+  expense: '0.00', received: '0.00', expense_diff: '0.00', expense_ok: true, drafts: 0, profit: '150000.00', margin_pct: '100.00',
 }
 const reconcile = (rows: ReconcileRow[]): MockRoutes[number] => [
   'GET', /^\/api\/finance\/reconcile\//, { body: { ...page(rows), summary: { checked: 7, with_diff: rows.length } } },
@@ -27,6 +27,16 @@ describe('Финансы: сверка', () => {
     renderApp('/finance?tab=reconcile')
     expect(await screen.findByRole('link', { name: 'ORD-2026-00005' })).toHaveAttribute('href', '/orders/5?tab=invoices')
     expect(screen.getByText('Проверено заказов: 7, с расхождением: 1')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Прибыль' })).toBeInTheDocument()
+    expect(screen.getByText('100 %')).toBeInTheDocument()
+  })
+
+  it('по умолчанию период с 1-го числа месяца', async () => {
+    const m = loggedIn([reconcile([ROW]), ...common])
+    renderApp('/finance?tab=reconcile')
+    await screen.findByRole('link', { name: 'ORD-2026-00005' })
+    const first = m.calls.find((c) => c.path.startsWith('/api/finance/reconcile/'))!
+    expect(new URL(first.path, 'http://x').searchParams.get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
   })
 
   it('пустой список показывает «Расхождений нет», допуск и фильтр уходят в запрос', async () => {

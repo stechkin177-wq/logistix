@@ -183,6 +183,10 @@ def test_reconcile_finds_missing_invoice(admin_client, company, order):
     assert bad["income_diff"] == "1000.00" and bad["income_ok"] is False
     assert rows[ok.number]["income_ok"] is True and rows[ok.number]["expense_ok"] is False
     assert r.data["summary"]["with_diff"] == 2
+    assert bad["profit"] == "600.00" and bad["margin_pct"] == "60.00"
+    # без стороны перевозчиков расход не сверяется: у ok расхождения нет
+    no_exp = admin_client.get("/api/finance/reconcile/?expense=0")
+    assert [x["order"]["number"] for x in no_exp.data["results"]] == [order.number]
     # допустимая разница скрывает мелкое, «только расхождения» выключается
     loose = admin_client.get("/api/finance/reconcile/?tolerance=100000")
     assert loose.data["results"] == []
