@@ -54,7 +54,7 @@ export function OrderSummary({ order, trips, showMargin }: { order: Order; trips
           <Fact label={t('orders.summaryMargin')}>
             <span className={loss ? 'text-red-600 dark:text-red-400' : undefined}>
               <Money value={order.profit} currency={codeOf(order.currency) || undefined} />
-              {order.margin_pct !== null ? ` · ${order.margin_pct} %` : ''}
+              {order.margin_pct !== null ? ` · ${String(Math.round(Number(order.margin_pct)))} %` : ''}
             </span>
           </Fact>
         ) : null}

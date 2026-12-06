@@ -10,6 +10,7 @@ const query = (p: TripListParams) => ({
   status: p.status,
   carrier: p.carrier,
   label: p.label ?? undefined,
+  consignment: p.consignment ?? undefined,
   only_consolidated: p.consolidated ? 1 : undefined,
 })
 

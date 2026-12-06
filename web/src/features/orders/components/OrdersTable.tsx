@@ -27,6 +27,11 @@ export function loadingAt(order: Order): string | null {
   return best
 }
 
+/** Наименования грузов заказа через запятую (мелким шрифтом под номером). */
+export function cargoNames(order: Order): string {
+  return order.consignments.map((c) => c.name).filter(Boolean).join(', ')
+}
+
 interface Props {
   params: OrderListParams
   filtered: boolean
@@ -50,12 +55,15 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       header: t('orders.number'),
       sortKey: 'number',
       cell: (o) => (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Link to={`/orders/${String(o.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
-            {o.number}
-          </Link>
-          <LabelChips labels={o.labels} />
-        </span>
+        <div className="space-y-0.5">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Link to={`/orders/${String(o.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+              {o.number}
+            </Link>
+            <LabelChips labels={o.labels} />
+          </span>
+          {cargoNames(o) ? <p className="text-xs text-muted [overflow-wrap:anywhere] max-md:hidden">{cargoNames(o)}</p> : null}
+        </div>
       ),
     },
     { key: 'client', header: t('orders.client'), cell: (o) => o.client_name },
@@ -64,12 +72,17 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       key: 'carrier',
       hideOnMobile: true,
       header: t('orders.carrier'),
-      cell: (o) => (o.has_carrier ? <Badge tone="success">{t('orders.carrierAssigned')}</Badge> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>),
+      // у TransPRO в этой ячейке имя перевозчика, а не слово «Назначен»; без перевозчика - жёлтая пометка
+      cell: (o) => {
+        const names = o.carrier_names ?? []
+        if (names.length > 0) return <span className="[overflow-wrap:anywhere]">{names.join(', ')}</span>
+        return o.has_carrier ? <Badge tone="success">{t('orders.carrierAssigned')}</Badge> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>
+      },
     },
     {
       key: 'status',
       header: t('common.status'),
-      cell: (o) => <StatusControl orderId={o.id} number={o.number} statusId={o.status} statusName={o.status_name} />,
+      cell: (o) => <StatusControl orderId={o.id} number={o.number} statusId={o.status} statusName={o.status_name} bgColor={o.status_bg_color} textColor={o.status_text_color} />,
     },
     { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} /> },
     {

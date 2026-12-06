@@ -136,9 +136,14 @@ export interface Order {
   comment: string
   status: number
   status_name: string
+  /** Цвет плашки статуса (фон/текст) из справочника; пустая строка - не задан. */
+  status_bg_color?: string
+  status_text_color?: string
   completed_at: string | null
   route: string
   has_carrier: boolean
+  /** Перевозчики рейсов заказа (без повторов). */
+  carrier_names?: string[]
   revenue: string | null
   cost: string | null
   profit: string | null
@@ -187,7 +192,7 @@ export interface BoardCard {
 }
 
 export interface BoardColumn {
-  status: { id: number; name: string }
+  status: { id: number; name: string; bg_color?: string; text_color?: string }
   count: number
   orders: BoardCard[]
   has_more: boolean

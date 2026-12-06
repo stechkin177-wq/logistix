@@ -92,7 +92,7 @@ export function OrderDetailPage() {
         title={order.number}
         meta={
           <>
-            <StatusControl orderId={order.id} number={order.number} statusId={order.status} statusName={order.status_name} />
+            <StatusControl orderId={order.id} number={order.number} statusId={order.status} statusName={order.status_name} bgColor={order.status_bg_color} textColor={order.status_text_color} />
             <SubjectLabels kind="order" id={order.id} labels={order.labels} />
             <Link to={`/clients/${String(order.client)}`} className="text-sm text-brand-700 hover:underline dark:text-brand-300">
               {order.client_name}

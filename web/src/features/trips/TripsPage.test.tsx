@@ -6,6 +6,7 @@ import { loggedIn, type MockRoutes } from '../../test/harness'
 import { CURRENCIES, handbookBody } from '../../test/orders'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
+import { openStatus, pickStatus } from '../../test/statusMenu'
 import { TRIP_STATUSES, makeCargo, makeTrip } from '../../test/trips'
 
 const base = (trips = [makeTrip()]): MockRoutes => [
@@ -42,8 +43,7 @@ describe('Рейсы: список', () => {
     const m = loggedIn([...base(), ['POST', '/api/trips/90/status/', { body: makeTrip({ status: 22, status_name: 'В пути' }) }]])
     renderApp('/trips')
     const select = await screen.findByRole('combobox', { name: 'Статус рейса ORD-2026-00005-1' })
-    await within(select).findByRole('option', { name: 'В пути' })
-    await userEvent.selectOptions(select, '22')
+    await pickStatus(select, 'В пути')
     await waitFor(() => {
       expect(m.calls.find((c) => c.path === '/api/trips/90/status/')?.body).toEqual({ status: 22 })
     })
@@ -57,8 +57,7 @@ describe('Рейсы: список', () => {
     ])
     renderApp('/trips')
     const select = await screen.findByRole('combobox', { name: 'Статус рейса ORD-2026-00005-1' })
-    await within(select).findByRole('option', { name: 'В пути' })
-    await userEvent.selectOptions(select, '22')
+    await pickStatus(select, 'В пути')
     const dialog = await screen.findByRole('dialog', { name: 'Выход из статуса «Завершён»' })
     expect(m.count('POST', '/api/trips/90/status/')).toBe(0) // до ввода причины ничего не уходит
     await userEvent.click(within(dialog).getByRole('button', { name: 'Перевести' }))
@@ -76,18 +75,18 @@ describe('Рейсы: список', () => {
     loggedIn(base([done]), { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'trips.revert_completed') } })
     renderApp('/trips')
     const select = await screen.findByRole('combobox', { name: 'Статус рейса ORD-2026-00005-1' })
-    expect(await within(select).findByRole('option', { name: 'В пути' })).toBeDisabled()
-    expect(within(select).getByRole('option', { name: 'Планируется' })).toBeDisabled()
-    expect(within(select).getByRole('option', { name: 'Завершён' })).toBeEnabled()
-    expect(select).toHaveAttribute('title', expect.stringContaining('Рейсы: выводить рейс'))
+    const list = await openStatus(select)
+    expect(within(list).getByRole('option', { name: 'В пути' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(list).getByRole('option', { name: 'Планируется' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(list).getByRole('option', { name: 'Завершён' })).not.toHaveAttribute('aria-disabled')
+    expect(within(list).getByRole('option', { name: 'В пути' })).toHaveAttribute('title', expect.stringContaining('Рейсы: выводить рейс'))
   })
 
   it('обычный переход из незавершённого статуса не запрашивает причину', async () => {
     const m = loggedIn([['POST', '/api/trips/90/status/', { body: makeTrip({ status: 23, status_name: 'Завершён' }) }], ...base()])
     renderApp('/trips')
     const select = await screen.findByRole('combobox', { name: 'Статус рейса ORD-2026-00005-1' })
-    await within(select).findByRole('option', { name: 'Завершён' })
-    await userEvent.selectOptions(select, '23')
+    await pickStatus(select, 'Завершён')
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/90/status/')?.body).toEqual({ status: 23 }) })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

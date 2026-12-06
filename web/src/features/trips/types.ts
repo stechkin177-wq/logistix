@@ -71,6 +71,8 @@ export interface Trip {
   currency: number
   status: number
   status_name: string
+  status_bg_color?: string
+  status_text_color?: string
   is_consolidated: boolean
   /** Время перехода в статус COMPLETED (ISO) или null; только чтение. */
   completed_at: string | null
@@ -89,6 +91,8 @@ export interface TripListParams {
   carrier: number | null
   consolidated: boolean
   label?: number | null
+  /** Только рейсы этого груза (карточка груза). */
+  consignment?: number | null
   page: number
   pageSize: number
 }

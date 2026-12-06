@@ -13,7 +13,7 @@ import { Badge } from '../../../shared/ui/Badge'
 import { Button } from '../../../shared/ui/Button'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
-import { Boxes, FileText, History, MessageSquare, Package } from '../../../shared/ui/icons'
+import { Boxes, FileText, History, MessageSquare, Package, Route } from '../../../shared/ui/icons'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { Tabs, type TabDef } from '../../../shared/ui/Tabs'
@@ -26,9 +26,10 @@ import {
 } from '../../orders/orderForm'
 import type { OrderConsignment } from '../../orders/types'
 import { BoxesEditor } from '../components/BoxesEditor'
+import { ConsignmentTripsTab } from '../components/ConsignmentTripsTab'
 import { useConsignment } from '../hooks'
 
-const TABS = ['overview', 'params', 'comments', 'history'] as const
+const TABS = ['overview', 'params', 'trips', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'overview') }
 
 function Overview({ consignment, clientId }: { consignment: OrderConsignment & { order: number }; clientId: number }) {
@@ -97,6 +98,7 @@ export function ConsignmentDetailPage() {
   const tabs: TabDef[] = [
     { key: 'overview', label: t('consignments.tabOverview'), icon: FileText },
     { key: 'params', label: t('consignments.tabParams'), icon: Boxes },
+    ...(hasPermission('trips.view') ? [{ key: 'trips', label: t('consignments.tabTrips'), icon: Route }] : []),
     { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('orders.tabHistory'), icon: History },
   ]
@@ -126,6 +128,7 @@ export function ConsignmentDetailPage() {
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
         {active === 'overview' ? <Overview key={c.id} consignment={c} clientId={c.client} /> : null}
         {active === 'params' ? <BoxesEditor consignmentId={c.id} /> : null}
+        {active === 'trips' ? <ConsignmentTripsTab consignmentId={c.id} /> : null}
         {active === 'comments' ? <SubjectComments kind="consignment" id={c.id} /> : null}
         {active === 'history' ? <EntityHistory objectType="forwarding.consignment" objectId={c.id} /> : null}
       </div>

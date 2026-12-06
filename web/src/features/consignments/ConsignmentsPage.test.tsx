@@ -30,7 +30,7 @@ describe('Грузы', () => {
     expect(within(row).getByRole('link', { name: 'ORD-5' })).toHaveAttribute('href', '/orders/5')
     expect(within(row).getByText('ТОО Ромашка')).toBeInTheDocument()
     expect(within(row).getByText('без рейса')).toBeInTheDocument()
-    expect(within(screen.getByText('Ящики').closest('tr')!).getByText('2')).toBeInTheDocument()
+    expect(within(screen.getByText('Ящики').closest('tr')!).getByText('рейсов: 2')).toBeInTheDocument()
   })
 
   it('переключатель очереди и клиент уходят в запрос как without_trip=1 и client', async () => {

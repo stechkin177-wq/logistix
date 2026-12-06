@@ -6,6 +6,7 @@ import { loggedIn, type MockRoutes } from '../../test/harness'
 import { CURRENCIES, ORDER_STATUSES, handbookBody, makeLine, makeOrder } from '../../test/orders'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
+import { pickStatus } from '../../test/statusMenu'
 
 const common = [
   ['GET', '/api/handbooks/?code=order_status', { body: handbookBody('order_status', ORDER_STATUSES) }],
@@ -65,10 +66,10 @@ describe('Карточка заказа', () => {
     ])
     renderApp('/orders/5')
     const select = await screen.findByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })
-    await userEvent.selectOptions(select, 'В работе')
+    await pickStatus(select, 'В работе')
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 2 }) })
     await waitFor(() => { expect(m.calls.filter((c) => c.method === 'GET' && c.path === '/api/orders/5/').length).toBeGreaterThan(1) })
-    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })).toHaveValue('2') })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })).toHaveTextContent('В работе') })
   })
 
   it('отказ смены статуса показывается уведомлением', async () => {
@@ -78,7 +79,7 @@ describe('Карточка заказа', () => {
       ...common,
     ])
     renderApp('/orders/5')
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: /Статус заказа/ }), 'В работе')
+    await pickStatus(await screen.findByRole('combobox', { name: /Статус заказа/ }), 'В работе')
     expect((await screen.findAllByText(/только просмотр/)).length).toBeGreaterThan(0)
   })
 

@@ -776,6 +776,7 @@
     "boxWeight": "Салмағы, кг",
     "boxPackage": "Орам түрі",
     "boxQuantity": "Орын саны",
+    "tripsCount": "рейстер: {{count}}",
     "boxLdm": "LDM",
     "boxVolume": "Көлемі, м³",
     "boxLength": "Ұзындығы, см",
@@ -786,6 +787,9 @@
   },
   "trips": {
     "viewLabel": "Тізім түрі",
+    "tabTrips": "Рейстер",
+    "noTripsTitle": "Жүк әзірше рейссіз",
+    "noTripsHint": "Рейс жүктер тізімінен («Бөлу кезегі») немесе тапсырыстың «Рейстер» бөлімінен жасалады",
     "carrier": "Тасымалдаушы",
     "vehiclePlate": "Мемлекеттік нөмір",
     "driverName": "Жүргізуші",

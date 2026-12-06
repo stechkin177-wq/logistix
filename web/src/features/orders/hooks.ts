@@ -122,10 +122,10 @@ export function useOrderStatuses() {
   const canHandbooks = hasPermission('handbooks.view')
   const summary = useDashboardSummary(!canHandbooks)
   if (canHandbooks) {
-    return { statuses: handbook.values.map((v) => ({ id: v.id, name: v.name, code: v.code, isActive: v.is_active, order: v.order, isFinal: v.is_final })), isLoading: handbook.isLoading }
+    return { statuses: handbook.values.map((v) => ({ id: v.id, name: v.name, code: v.code, isActive: v.is_active, order: v.order, isFinal: v.is_final, bgColor: v.bg_color, textColor: v.text_color })), isLoading: handbook.isLoading }
   }
   return {
-    statuses: (summary.data?.orders_by_status ?? []).map((s) => ({ id: s.status_id, name: s.status, code: '', isActive: true, order: 0, isFinal: false })),
+    statuses: (summary.data?.orders_by_status ?? []).map((s) => ({ id: s.status_id, name: s.status, code: '', isActive: true, order: 0, isFinal: false, bgColor: undefined, textColor: undefined })),
     isLoading: summary.isPending,
   }
 }

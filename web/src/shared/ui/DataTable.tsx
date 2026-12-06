@@ -160,7 +160,8 @@ export function DataTable<T>({
                         tabIndex={0}
                         aria-label={t('table.resizeColumn', { column: column.headerLabel ?? (typeof column.header === 'string' ? column.header : column.key) })}
                         title={t('table.resizeHint')}
-                        className="absolute right-0 top-0 hidden h-full w-2 cursor-col-resize touch-none select-none after:absolute after:right-0.5 after:top-2 after:h-6 after:w-px after:bg-line hover:after:bg-brand-500 focus-visible:after:bg-brand-500 md:block"
+                        data-resizing={drag?.key === column.key ? 'true' : undefined}
+                        className="group absolute right-0 top-0 hidden h-full w-4 cursor-col-resize touch-none select-none items-center justify-center gap-[3px] outline-none md:flex"
                         onPointerDown={(event) => {
                           const cell = event.currentTarget.parentElement
                           if (!cell) return
@@ -187,7 +188,11 @@ export function DataTable<T>({
                           const base = width ?? cell?.getBoundingClientRect().width ?? 120
                           commit(column.key, clamp(base + (event.key === 'ArrowRight' ? 16 : -16)))
                         }}
-                      />
+                      >
+                        {/* двойной разделитель, как в TransPRO: при наведении темнеет, при перетаскивании - акцентный */}
+                        <span aria-hidden="true" className="h-[36%] w-[3px] rounded-full bg-line transition-[height,background-color] duration-150 group-hover:bg-muted group-focus-visible:bg-brand-500 group-data-[resizing=true]:h-[80%] group-data-[resizing=true]:bg-brand-500" />
+                        <span aria-hidden="true" className="h-[36%] w-[3px] rounded-full bg-line transition-[height,background-color] duration-150 group-hover:bg-muted group-focus-visible:bg-brand-500 group-data-[resizing=true]:h-[80%] group-data-[resizing=true]:bg-brand-500" />
+                      </span>
                     ) : null}
                   </th>
                 )

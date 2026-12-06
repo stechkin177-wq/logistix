@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../../shared/api/errors'
 import { useCanWrite } from '../../../shared/auth/useCanWrite'
-import { SelectBox } from '../../../shared/ui/SelectBox'
 import { Badge } from '../../../shared/ui/Badge'
+import { StatusMenu, StatusPill } from '../../../shared/ui/StatusMenu'
 import { pushToast } from '../../../shared/ui/toast'
 import { useChangeOrderStatus, useOrderStatuses } from '../hooks'
 
@@ -13,14 +13,17 @@ export function statusTone(code: string | undefined, name: string): 'success' | 
 }
 
 /**
- * Статус заказа: с правом orders.update - выпадающий список (POST /orders/{id}/status/), иначе значок.
- * Отказ сервера показывается уведомлением, список возвращается к фактическому статусу (после refetch).
+ * Статус заказа цветной плашкой (цвет из справочника): с правом orders.update - выпадающий список
+ * (POST /orders/{id}/status/), иначе просто плашка. Отказ сервера показывается уведомлением,
+ * плашка возвращается к фактическому статусу (после refetch).
  */
-export function StatusControl({ orderId, number, statusId, statusName, compact }: {
+export function StatusControl({ orderId, number, statusId, statusName, bgColor, textColor, compact }: {
   orderId: number
   number: string
   statusId: number
   statusName: string
+  bgColor?: string
+  textColor?: string
   compact?: boolean
 }) {
   const { t } = useTranslation()
@@ -28,31 +31,25 @@ export function StatusControl({ orderId, number, statusId, statusName, compact }
   const { statuses } = useOrderStatuses()
   const change = useChangeOrderStatus()
   const current = statuses.find((s) => s.id === statusId)
+  const bg = bgColor || current?.bgColor
+  const fg = textColor || current?.textColor
 
   if (!canUpdate || statuses.length === 0) {
-    return <Badge tone={statusTone(current?.code, statusName)}>{statusName}</Badge>
+    return bg ? <StatusPill name={statusName} bg={bg} fg={fg} /> : <Badge tone={statusTone(current?.code, statusName)}>{statusName}</Badge>
   }
-  const options = statuses.filter((s) => s.isActive || s.id === statusId)
   return (
-    <SelectBox className="inline-block">
-    <select
-      aria-label={t('orders.statusOf', { number })}
+    <StatusMenu
+      name={statusName}
+      bg={bg}
+      fg={fg}
       value={statusId}
+      ariaLabel={t('orders.statusOf', { number })}
       disabled={change.isPending}
-      onChange={(event) => {
-        change.mutate(
-          { id: orderId, status: Number(event.target.value) },
-          { onError: (error) => { pushToast('error', errorMessage(error, t)) } },
-        )
+      className={compact ? 'py-1' : ''}
+      options={statuses.filter((s) => s.isActive || s.id === statusId).map((s) => ({ id: s.id, name: s.name }))}
+      onSelect={(status) => {
+        change.mutate({ id: orderId, status }, { onError: (error) => { pushToast('error', errorMessage(error, t)) } })
       }}
-      className={`appearance-none max-md:text-[12px]! rounded-full border border-line bg-surface text-xs font-medium ${compact ? 'h-7 max-w-full pl-2.5 pr-7' : 'h-8 pl-3 pr-8'}`}
-    >
-      {options.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-        </option>
-      ))}
-    </select>
-    </SelectBox>
+    />
   )
 }

@@ -6,6 +6,7 @@ import { loggedIn, type MockRoutes } from '../../test/harness'
 import { BOARD, CURRENCIES, ORDER_STATUSES, handbookBody, makeOrder } from '../../test/orders'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
+import { openStatus, pickStatus } from '../../test/statusMenu'
 
 const common = [
   ['GET', '/api/handbooks/?code=order_status', { body: handbookBody('order_status', ORDER_STATUSES) }],
@@ -107,10 +108,36 @@ describe('Заказы: список', () => {
     ])
     renderApp('/orders')
     const select = await screen.findByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })
-    await userEvent.selectOptions(select, 'В работе')
+    await pickStatus(select, 'В работе')
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 2 }) })
     await waitFor(() => { expect(m.calls.filter((c) => c.path.startsWith('/api/orders/?')).length).toBeGreaterThan(1) })
-    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })).toHaveValue('2') })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })).toHaveTextContent('В работе') })
+  })
+
+  it('перевозчик в ячейке по имени, цвет статуса из справочника, груз мелко под номером', async () => {
+    loggedIn([
+      ordersRoute([makeOrder({ has_carrier: true, carrier_names: ['ИП Быстров', 'ТОО Барыс'], status_bg_color: '#dbeafe', status_text_color: '#111827' })]),
+      ...common,
+    ])
+    renderApp('/orders')
+    const row = (await screen.findByRole('link', { name: 'ORD-2026-00005' })).closest('tr')!
+    expect(within(row).getByText('ИП Быстров, ТОО Барыс')).toBeInTheDocument()
+    expect(within(row).queryByText('Назначен')).not.toBeInTheDocument()
+    expect(within(row).getByText('Станки')).toBeInTheDocument()
+    expect(within(row).getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })).toHaveStyle({ backgroundColor: '#dbeafe' })
+  })
+
+  it('клик вне открытого списка статусов только закрывает его и не открывает карточку', async () => {
+    loggedIn([ordersRoute(), ...common])
+    const { router } = renderApp('/orders')
+    const row = (await screen.findByRole('link', { name: 'ORD-2026-00005' })).closest('tr')!
+    const combo = within(row).getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })
+    await openStatus(combo)
+    await userEvent.click(within(row).getByText('ТОО Ромашка'))
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/orders')
+    await userEvent.click(within(row).getByText('ТОО Ромашка'))
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/orders/5') })
   })
 
   it('без orders.update статус - значок, без выпадающего списка', async () => {
@@ -146,7 +173,7 @@ describe('Заказы: канбан', () => {
     ])
     renderApp('/orders?view=board')
     const select = await screen.findByRole('combobox', { name: 'Статус заказа ORD-2026-00006' })
-    await userEvent.selectOptions(select, 'Завершён')
+    await pickStatus(select, 'Завершён')
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 6 }) })
   })
 

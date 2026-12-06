@@ -776,6 +776,7 @@
     "boxWeight": "Вес, кг",
     "boxPackage": "Тип упаковки",
     "boxQuantity": "Кол-во мест",
+    "tripsCount": "рейсов: {{count}}",
     "boxLdm": "LDM",
     "boxVolume": "Объём, м³",
     "boxLength": "Длина, см",
@@ -786,6 +787,9 @@
   },
   "trips": {
     "viewLabel": "Вид списка",
+    "tabTrips": "Рейсы",
+    "noTripsTitle": "Груз пока без рейса",
+    "noTripsHint": "Рейс создаётся из списка грузов («Очередь на распределение») или на вкладке «Рейсы» заказа",
     "carrier": "Перевозчик",
     "vehiclePlate": "Госномер",
     "driverName": "Водитель",

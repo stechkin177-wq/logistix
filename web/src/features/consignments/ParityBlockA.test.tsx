@@ -5,7 +5,7 @@ import { page } from '../../test/fixtures'
 import { loggedIn, type MockRoutes } from '../../test/harness'
 import { CURRENCIES, ORDER_STATUSES, handbookBody, hv, makeConsignment, makeLine, makeOrder } from '../../test/orders'
 import { renderApp } from '../../test/renderApp'
-import { makeCargo } from '../../test/trips'
+import { makeCargo, makeTrip } from '../../test/trips'
 import { boxTotals } from './components/BoxesEditor'
 import { sideAmount } from '../orders/components/FinanceTab'
 
@@ -72,6 +72,18 @@ describe('Карточка груза', () => {
     expect(screen.getByText('Хрупкий')).toBeInTheDocument()
     expect(screen.getByText('Итого: 3 мест · 250.50 кг · 3.500 м³')).toBeInTheDocument()
     expect(await screen.findByText(/Здесь остаётся то, что не влезает в поля/)).toBeInTheDocument()
+  })
+
+  it('вкладка «Рейсы» показывает рейсы груза (запрос с consignment) и пустое состояние', async () => {
+    const m = loggedIn([
+      ...cardRoutes,
+      ['GET', /^\/api\/trips\/\?/, { body: page([makeTrip()]) }],
+    ])
+    renderApp('/consignments/31?tab=trips')
+    const link = await screen.findByRole('link', { name: 'ORD-2026-00005-1' })
+    expect(link).toHaveAttribute('href', '/trips/90')
+    expect(within(link.closest('tr')!).getByText('ИП Быстров')).toBeInTheDocument()
+    expect(new URL(m.calls.find((c) => c.path.startsWith('/api/trips/'))!.path, 'http://x').searchParams.get('consignment')).toBe('31')
   })
 
   it('комментарий добавляется POST-ом и показывается в списке', async () => {

@@ -11,7 +11,7 @@ import { useOrderBoard } from '../hooks'
 import type { BoardCard, OrderListFilters } from '../types'
 import { StatusControl } from './StatusControl'
 
-function Card({ card, statusId, statusName }: { card: BoardCard; statusId: number; statusName: string }) {
+function Card({ card, statusId, statusName, bg, fg }: { card: BoardCard; statusId: number; statusName: string; bg?: string; fg?: string }) {
   const { t } = useTranslation()
   return (
     <li className="space-y-1 rounded-control border border-line bg-surface p-2 text-xs shadow-sm dark:bg-slate-900">
@@ -27,7 +27,7 @@ function Card({ card, statusId, statusName }: { card: BoardCard; statusId: numbe
         <Money value={card.rate} currency={card.currency} />
         {card.loading_at ? <DateTime value={card.loading_at} /> : null}
       </p>
-      <StatusControl compact orderId={card.id} number={card.number} statusId={statusId} statusName={statusName} />
+      <StatusControl compact orderId={card.id} number={card.number} statusId={statusId} statusName={statusName} bgColor={bg} textColor={fg} />
     </li>
   )
 }
@@ -50,7 +50,10 @@ export function OrdersBoard({ filters }: { filters: OrderListFilters }) {
       {board.data.map((column) => (
         <section key={column.status.id} aria-label={column.status.name} className="w-64 shrink-0 rounded bg-slate-100 p-2 dark:bg-slate-800">
           <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase text-muted">
-            <span className="truncate">{column.status.name}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10" style={{ backgroundColor: column.status.bg_color || '#f3f4f6' }} />
+              <span className="truncate">{column.status.name}</span>
+            </span>
             <span className="rounded-full bg-surface px-2 py-0.5 tabular-nums dark:bg-slate-900" aria-label={t('orders.columnCount', { count: column.count })}>{column.count}</span>
           </h3>
           {column.orders.length === 0 ? (
@@ -58,7 +61,7 @@ export function OrdersBoard({ filters }: { filters: OrderListFilters }) {
           ) : (
             <ul className="space-y-2">
               {column.orders.map((card) => (
-                <Card key={card.id} card={card} statusId={column.status.id} statusName={column.status.name} />
+                <Card key={card.id} card={card} statusId={column.status.id} statusName={column.status.name} bg={column.status.bg_color} fg={column.status.text_color} />
               ))}
             </ul>
           )}

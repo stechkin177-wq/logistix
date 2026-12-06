@@ -6,7 +6,7 @@ import { useSession } from '../../../shared/auth/useSession'
 import { selectableValues, useHandbookValues } from '../../../shared/handbooks/useHandbook'
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
-import { SelectBox } from '../../../shared/ui/SelectBox'
+import { StatusMenu, StatusPill } from '../../../shared/ui/StatusMenu'
 import { Button } from '../../../shared/ui/Button'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { TextArea, TextField } from '../../../shared/ui/TextField'
@@ -27,7 +27,7 @@ const ODOMETER_STEPS = ['IN_PROGRESS', 'COMPLETED']
  * Выход из «Завершён» доступен только с правом trips.revert_completed и запрашивает причину.
  */
 export function TripStatusControl({ trip, layout }: {
-  trip: Pick<Trip, 'id' | 'number' | 'status' | 'status_name'>
+  trip: Pick<Trip, 'id' | 'number' | 'status' | 'status_name' | 'status_bg_color' | 'status_text_color'>
   /** Своя раскладка: кнопка следующего шага и список статусов выдаются раздельно (короткая строка на телефоне). */
   layout?: (parts: { next: ReactNode; select: ReactNode }) => ReactNode
 }) {
@@ -43,7 +43,7 @@ export function TripStatusControl({ trip, layout }: {
   const [vehicleKm, setVehicleKm] = useState('')
   const [trailerKm, setTrailerKm] = useState('')
   if (!canUpdate || statuses.all.length === 0) {
-    const badge = <Badge tone="info">{trip.status_name}</Badge>
+    const badge = trip.status_bg_color ? <StatusPill name={trip.status_name} bg={trip.status_bg_color} fg={trip.status_text_color} /> : <Badge tone="info">{trip.status_name}</Badge>
     return layout ? <>{layout({ next: null, select: badge })}</> : badge
   }
 
@@ -91,27 +91,27 @@ export function TripStatusControl({ trip, layout }: {
     </Button>
   ) : null
   const selectNode = (
-    <SelectBox className="inline-block [&>svg]:right-2 [&>svg]:size-3.5">
-      <select
-        aria-label={t('trips.statusOf', { number: trip.number })}
-        value={trip.status}
-        disabled={change.isPending}
-        title={leavingLocked ? t('trips.revertNoPermission') : undefined}
-        onChange={(event) => {
-          const next = Number(event.target.value)
-          if (current?.code === COMPLETED) {
-            setPending(next) // причина обязательна: ставим статус только после диалога
-            return
-          }
-          change.mutate({ id: trip.id, status: next }, { onError: (e) => { pushToast('error', errorMessage(e, t)) } })
-        }}
-        className="h-7 max-w-44 cursor-pointer appearance-none truncate rounded-full border border-line bg-surface pl-2.5 pr-7 text-xs font-medium max-md:text-[12px]!"
-      >
-        {selectableValues(statuses.all, trip.status).map((s) => (
-          <option key={s.id} value={s.id} disabled={leavingLocked && s.id !== trip.status}>{s.name}</option>
-        ))}
-      </select>
-    </SelectBox>
+    <StatusMenu
+      name={trip.status_name}
+      bg={trip.status_bg_color}
+      fg={trip.status_text_color}
+      value={trip.status}
+      ariaLabel={t('trips.statusOf', { number: trip.number })}
+      disabled={change.isPending}
+      options={selectableValues(statuses.all, trip.status).map((s) => ({
+        id: s.id,
+        name: s.name,
+        disabled: leavingLocked && s.id !== trip.status,
+        title: leavingLocked && s.id !== trip.status ? t('trips.revertNoPermission') : undefined,
+      }))}
+      onSelect={(next) => {
+        if (current?.code === COMPLETED) {
+          setPending(next) // причина обязательна: ставим статус только после диалога
+          return
+        }
+        change.mutate({ id: trip.id, status: next }, { onError: (e) => { pushToast('error', errorMessage(e, t)) } })
+      }}
+    />
   )
 
   return (

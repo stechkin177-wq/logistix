@@ -38,6 +38,12 @@ const SCHEMA = {
 const place = (c: Consignment, kind: 'load' | 'unload') => c.points.find((p) => p.kind === kind)
 
 /** Грузы: очередь распределения по рейсам, выбор строк и создание (в том числе сборного) рейса. */
+/** Число из «12000.00» в «12 000» (до двух знаков, без лишних нулей). */
+const num = (value: string): string => {
+  const n = Number(value)
+  return Number.isFinite(n) ? n.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) : value
+}
+
 export function ConsignmentsPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
@@ -79,7 +85,17 @@ export function ConsignmentsPage() {
       mobileLabel: t('consignments.selectShort'),
       cell: (c) => <Checkbox label={t('consignments.selectNamed', { name: c.name })} hideLabel checked={selected.has(c.id)} onChange={() => { toggle(c) }} />,
     },
-    { key: 'name', header: t('consignments.cargo'), cell: (c) => <Link to={`/consignments/${String(c.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{c.name}</Link> },
+    {
+      key: 'name',
+      header: t('consignments.cargo'),
+      // как в TransPRO: число рейсов - пометкой рядом с названием, а не отдельным столбцом
+      cell: (c) => (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Link to={`/consignments/${String(c.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{c.name}</Link>
+          {c.trips_count === 0 ? <Badge tone="warning">{t('consignments.noTrip')}</Badge> : <Badge tone="info">{t('consignments.tripsCount', { count: c.trips_count })}</Badge>}
+        </span>
+      ),
+    },
     {
       key: 'route',
       header: t('consignments.route'),
@@ -99,15 +115,9 @@ export function ConsignmentsPage() {
       key: 'size',
       header: t('consignments.weightVolume'),
       align: 'right',
-      cell: (c) => <span className="whitespace-nowrap tabular-nums">{`${c.weight_kg} ${t('consignments.kg')} / ${c.volume_m3} ${t('consignments.m3')}`}</span>,
+      cell: (c) => <span className="whitespace-nowrap tabular-nums">{`${num(c.weight_kg)} ${t('consignments.kg')} · ${num(c.volume_m3)} ${t('consignments.m3')}`}</span>,
     },
     { key: 'loading', header: t('consignments.loading'), cell: (c) => <DateTime value={place(c, 'load')?.window_from} /> },
-    {
-      key: 'trips',
-      header: t('consignments.trips'),
-      align: 'right',
-      cell: (c) => (c.trips_count === 0 ? <Badge tone="warning">{t('consignments.noTrip')}</Badge> : <span className="tabular-nums">{c.trips_count}</span>),
-    },
   ]
 
   return (
