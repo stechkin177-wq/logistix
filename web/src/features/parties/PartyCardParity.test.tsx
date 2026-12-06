@@ -86,4 +86,11 @@ describe('Карточка контрагента: контакты, транс�
     renderApp('/carriers')
     expect(await screen.findByText('контактов: 2 · ТС: 1')).toBeInTheDocument()
   })
+
+  it('ТС перевозчика: у компании с автопарком вкладки нет (ТС берутся из автопарка)', async () => {
+    loggedIn([['GET', '/api/carriers/3/', { body: CARRIER }], handbook('carrier_type')], { session: { modules: ['logistics', 'forwarding', 'fleet'] } })
+    renderApp('/carriers/3?tab=vehicles')
+    expect(await screen.findByRole('tab', { name: /Реквизиты/ })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Транспорт/ })).not.toBeInTheDocument()
+  })
 })

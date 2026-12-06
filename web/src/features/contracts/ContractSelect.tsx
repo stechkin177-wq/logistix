@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
 import { Select } from '../../shared/ui/Select'
 import { useContracts } from './hooks'
@@ -20,9 +21,12 @@ export function ContractSelect({
 }) {
   const { t } = useTranslation()
   const { date } = useFormat()
+  const { hasFeature } = useSession()
   const list = useContracts(owner, !disabled || value !== '')
   if (owner === null) return null
   const rows = list.data?.results ?? []
+  // без функции «Документы контрагентов» реестр договоров не ведётся: пустой выбор не показываем (номер вводится текстом)
+  if (!hasFeature('counterparty_documents') && rows.length === 0 && value === '') return null
   const options = rows.map((c) => ({ value: String(c.id), label: `${c.number} · ${date(c.date)}${c.is_expired ? ` (${t('contracts.expired')})` : ''}` }))
   if (value !== '' && !options.some((o) => o.value === value)) options.push({ value, label: currentLabel ?? `#${value}` })
   return (

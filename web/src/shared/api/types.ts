@@ -21,6 +21,8 @@ export interface Session {
   /** Личные настройки интерфейса: порядок меню и ширина колонок (на сервере, не в браузере). */
   interface?: { nav: import('../../layout/navPrefs').NavPrefs; table_widths: Record<string, Record<string, number>> }
   modules: string[]
+  /** Функции тарифа, доступные компании: {код: true | уровень}. */
+  features?: Record<string, boolean | string>
   permissions: string[]
   branding: Branding
   subscription: {

@@ -39,6 +39,9 @@ FEATURES = [
      "description": "Работа с несколькими филиалами"},
     {"code": "priority_support", "module": "core", "kind": BOOL, "name": "Приоритетная поддержка",
      "description": "Приоритет в поддержке"},
+    {"code": "counterparty_documents", "module": "documents", "kind": BOOL,
+     "name": "Документы контрагентов",
+     "description": "Вкладка «Документы» у клиента и перевозчика: договоры, соглашения, файлы"},
 ]  # fmt: skip
 
 BY_CODE = {f["code"]: f for f in FEATURES}

@@ -118,7 +118,7 @@ function CarrierWork({ party }: { party: Party }) {
 function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSaved: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { hasPermission } = useSession()
+  const { hasPermission, hasModule, hasFeature } = useSession()
   const remove = useDeleteParty(kind)
   const [state, setState] = useUrlState(SCHEMA)
   const [deleting, setDeleting] = useState(false)
@@ -127,14 +127,17 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
   const owner = { kind: kind === 'clients' ? ('client' as const) : ('carrier' as const), id: party.id }
   const permission = `${kind}.update`
 
+  // «Документы» - функция тарифа; «ТС» перевозчика - только экспедиторам без автопарка (иначе ТС берутся из автопарка)
+  const counterpartyDocs = hasFeature('counterparty_documents')
+  const carrierVehicles = hasModule('forwarding') && !hasModule('fleet')
   const commentsCount = useCommentsCount(owner.kind, party.id, hasPermission(`${kind}.view`))
   const tabs: TabDef[] = [
     { key: 'main', label: t('parties.tabMain'), icon: kind === 'clients' ? Building2 : Truck },
     { key: 'contacts', label: t('parties.tabContacts'), icon: Phone, count: party.contacts_count },
     { key: 'addresses', label: t('parties.addresses.title'), icon: MapPin, count: party.addresses_count || undefined },
-    ...(kind === 'carriers' ? [{ key: 'vehicles', label: t('parties.tabVehicles'), icon: Truck, count: (party as Carrier).vehicles_count }] : []),
+    ...(kind === 'carriers' && carrierVehicles ? [{ key: 'vehicles', label: t('parties.tabVehicles'), icon: Truck, count: (party as Carrier).vehicles_count }] : []),
     { key: 'requisites', label: t('parties.tabRequisites'), icon: Landmark, count: party.accounts?.length || undefined },
-    { key: 'documents', label: t('parties.tabDocuments'), icon: FileText },
+    ...(counterpartyDocs ? [{ key: 'documents', label: t('parties.tabDocuments'), icon: FileText }] : []),
     { key: 'work', label: t(kind === 'clients' ? 'parties.tabOrders' : 'parties.tabTrips'), icon: kind === 'clients' ? Package : Route, count: kind === 'clients' ? (party as Client).orders_count : undefined },
     { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('parties.tabHistory'), icon: History },

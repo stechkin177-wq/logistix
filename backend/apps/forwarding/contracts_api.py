@@ -9,6 +9,7 @@ from rest_framework.exceptions import APIException, PermissionDenied, Validation
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
+from apps.billing.features import FeatureRequired
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
 from apps.documents.models import DocumentTemplate
@@ -192,13 +193,24 @@ class ContractSerializer(serializers.ModelSerializer):
 
 
 class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
-    """Договоры сторон: /api/contracts/?client=|carrier=<id>; active=1 - только действующие."""
+    """Договоры сторон: /api/contracts/?client=|carrier=<id>; active=1 - только действующие.
+
+    Изменение документов - только с функцией тарифа counterparty_documents (см. get_permissions)."""
 
     serializer_class = ContractSerializer
     permission_classes = [OwnerSectionPermission]
     owner_fields = ("client", "carrier")
     pagination_class = StandardPagination
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_permissions(self):
+        """Чтение (список и карточка) открыто всегда: договор выбирается в заказах, рейсах и счетах.
+        Ведение документов контрагента (создание, правка, удаление, файлы, выдача по шаблону) -
+        функция тарифа counterparty_documents (модуль documents)."""
+        perms = [permission() for permission in self.permission_classes]
+        if getattr(self, "action", None) in ("list", "retrieve"):
+            return perms
+        return [FeatureRequired("counterparty_documents")(), *perms]
 
     def get_queryset(self):
         qs = Contract.objects.select_related(

@@ -15,6 +15,8 @@ export interface UseSession {
   subscriptionStatus: SubscriptionState | undefined
   hasPermission: (code: string) => boolean
   hasModule: (module: string) => boolean
+  /** Функция тарифа доступна компании (тариф + включённый модуль-владелец). */
+  hasFeature: (code: string) => boolean
 }
 
 export function useSession(): UseSession {
@@ -37,5 +39,6 @@ export function useSession(): UseSession {
     subscriptionStatus: session?.subscription.status,
     hasPermission: (code) => session?.permissions.includes(code) ?? false,
     hasModule: (module) => session?.modules.includes(module) ?? false,
+    hasFeature: (code) => Boolean(session?.features?.[code]),
   }
 }

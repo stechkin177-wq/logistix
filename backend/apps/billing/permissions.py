@@ -55,6 +55,14 @@ def company_enabled_modules(request) -> set[str]:
     return cached
 
 
+def effective_modules(request) -> set[str]:
+    """Модули запроса: включены у компании И входят в тариф подписки (как в /api/session/)."""
+    sub, _ = subscription_state(request)
+    if sub is None:
+        return set()
+    return company_enabled_modules(request) & set(sub.plan.modules or [])
+
+
 def enforce_subscription(request):
     """Бросает отказ по подписке. Неаутентифицированные запросы не трогает.
 

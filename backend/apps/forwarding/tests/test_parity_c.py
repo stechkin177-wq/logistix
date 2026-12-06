@@ -3,6 +3,7 @@
 
 import pytest
 
+from apps.billing.testing import grant_plan_access
 from apps.core.handbooks.models import HandbookValue
 from apps.core.tenancy import tenant_context
 from apps.forwarding.models import BankAccount, Carrier, CarrierVehicle, Client, Contact
@@ -10,6 +11,12 @@ from apps.forwarding.tests.test_orders import ORDERS, make_client
 from apps.forwarding.tests.test_trips import TRIPS, make_cargos, make_carrier
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _carrier_documents_on(company):
+    """Документы контрагента - функция тарифа: включаем для компании теста."""
+    grant_plan_access(company, modules=["documents"], features=["counterparty_documents"])
 
 
 def first_hv(company, handbook, **filters):
@@ -313,6 +320,31 @@ def test_contract_document_fields_default_and_status(admin_client, company):
     assert bad.status_code == 400
 
 
+def test_contracts_write_needs_tariff_feature_but_read_stays_open(admin_client, company):
+    """Документы контрагента - функция тарифа: без неё запись закрыта, выбор договора работает."""
+    from apps.billing.models import Plan
+    from apps.billing.services import get_subscription
+
+    client = make_client(company)
+    body = {"client": client.pk, "number": "Д-9", "date": "2026-01-10"}
+    created = admin_client.post("/api/contracts/", body, format="json")
+    assert created.status_code == 201
+    cid = created.json()["id"]
+    plan = get_subscription(company.id).plan
+    Plan.objects.filter(pk=plan.pk).update(features={})
+    for response in (
+        admin_client.post("/api/contracts/", {**body, "number": "Д-10"}, format="json"),
+        admin_client.patch(f"/api/contracts/{cid}/", {"title": "x"}, format="json"),
+        admin_client.delete(f"/api/contracts/{cid}/"),
+        admin_client.post(f"/api/contracts/{cid}/issue/"),
+    ):
+        assert response.status_code == 403
+        assert response.json()["code"] == "feature_unavailable"
+    listed = admin_client.get(f"/api/contracts/?client={client.pk}&active=1")
+    assert listed.status_code == 200 and listed.json()["count"] == 1
+    assert admin_client.get(f"/api/contracts/{cid}/").status_code == 200
+
+
 def test_contract_file_upload_download_and_remove(admin_client, company):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -388,6 +420,26 @@ def test_carrier_vehicles_crud(admin_client, company):
     r = admin_client.patch(f"/api/carrier-vehicles/{d['id']}/", {"capacity_t": "25"}, format="json")
     assert r.status_code == 200 and r.json()["capacity_t"] == "25.00"
     assert admin_client.delete(f"/api/carrier-vehicles/{d['id']}/").status_code == 204
+
+
+def test_carrier_vehicles_closed_when_fleet_or_forwarding_off(admin_client, company):
+    """ТС перевозчика: только forwarding без fleet (с автопарком ТС берутся из автопарка)."""
+    from apps.billing.testing import grant_plan_access
+    from apps.core.module_services import enabled_module_codes, set_company_modules
+
+    carrier = make_carrier(company)
+    url = f"/api/carrier-vehicles/?carrier={carrier.pk}"
+    assert admin_client.get(url).status_code == 200
+    grant_plan_access(company, modules=["fleet"])
+    r = admin_client.get(url)
+    assert r.status_code == 403 and r.json()["code"] == "carrier_vehicles_unavailable"
+    r = admin_client.post(
+        "/api/carrier-vehicles/", {"carrier": carrier.pk, "plate": "A 1 B"}, format="json"
+    )
+    assert r.status_code == 403
+    codes = [m for m in enabled_module_codes(company.id) if m not in ("fleet", "forwarding")]
+    set_company_modules(company, codes)
+    assert admin_client.get(url).json()["code"] == "module_disabled"
 
 
 # --- документы: подписант, коды, счёт по валюте ---

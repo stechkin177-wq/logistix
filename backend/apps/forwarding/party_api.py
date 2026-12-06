@@ -8,8 +8,10 @@
 from django.db import transaction
 from django.db.models import ProtectedError
 from rest_framework import serializers, status, viewsets
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.permissions import BasePermission
 
+from apps.billing.permissions import ModuleRequired, effective_modules
 from apps.core.audit.mixins import AuditedMixin
 
 from .api import ChannelSerializer, ContactInUse
@@ -190,11 +192,32 @@ class CarrierVehicleSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class CarrierVehiclesUnavailable(PermissionDenied):
+    default_detail = "ТС перевозчиков ведутся в автопарке: отдельный список не нужен"
+    default_code = "carrier_vehicles_unavailable"
+
+
+class CarrierVehiclesAvailable(BasePermission):
+    """ТС перевозчика доступны, когда включено экспедирование и НЕ включён автопарк: у компании с
+    автопарком ТС берутся из автопарка, дублировать их у перевозчиков не нужно."""
+
+    def has_permission(self, request, view):
+        if "fleet" in effective_modules(request):
+            raise CarrierVehiclesUnavailable()
+        return True
+
+
 class CarrierVehicleViewSet(AuditedMixin, viewsets.ModelViewSet):
-    """Транспорт перевозчика: /api/carrier-vehicles/?carrier=<id>."""
+    """Транспорт перевозчика: /api/carrier-vehicles/?carrier=<id>.
+
+    Только при включённом forwarding и выключенном fleet (см. CarrierVehiclesAvailable)."""
 
     serializer_class = CarrierVehicleSerializer
-    permission_classes = [OwnerSectionPermission]
+    permission_classes = [
+        ModuleRequired("forwarding"),
+        CarrierVehiclesAvailable,
+        OwnerSectionPermission,
+    ]
     owner_fields = ("carrier",)
     pagination_class = None
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]

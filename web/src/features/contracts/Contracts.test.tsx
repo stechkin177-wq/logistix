@@ -12,6 +12,7 @@ const CLIENT = {
 }
 const ACCOUNT = { id: 1, client: 7, carrier: null, legal_entity: null, bank: 'Halyk', bic: 'HSBKKZKX', iban: 'KZ1', kbe: '17', currency: 'KZT', is_default: true, is_currency_default: true, bank_ref: null, swift: '', transit_account: '', corr_account: '', correspondent_bank: '', note: '', created_at: '2026-10-01T05:00:00Z' }
 const CONTRACT = { id: 3, client: 7, carrier: null, party_name: 'ТОО Ромашка', kind: 'main', number: 'Д-1', date: '2026-01-10', valid_until: null, title: '', comment: '', source: 'manual', is_expired: false, in_use: false, doc_type: null, doc_type_name: '', status: null, status_name: '', template: null, template_name: '', currency: '', is_default: false, has_file: false, file_name: '', document: null, trips: [], trips_count: 0, created_by_name: null, created_at: '2026-01-10T00:00:00Z' }
+const WITH_DOCS = { session: { features: { counterparty_documents: true } } }
 const base: MockRoutes = [
   ['GET', '/api/clients/7/', { body: CLIENT }],
   ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
@@ -74,7 +75,7 @@ describe('Договоры в карточке и выбор в заказе', (
       ...base,
       ['GET', /^\/api\/contracts\/\?/, { body: page([CONTRACT]) }],
       ['POST', '/api/contracts/', { status: 201, body: { ...CONTRACT, id: 4, number: 'Д-2' } }],
-    ])
+    ], WITH_DOCS)
     renderApp('/clients/7?tab=documents')
     expect(await screen.findByText('Д-1')).toBeInTheDocument()
     expect(screen.getByText(/бессрочно/)).toBeInTheDocument()
@@ -91,11 +92,19 @@ describe('Договоры в карточке и выбор в заказе', (
       ...base,
       ['GET', /^\/api\/contracts\/\?/, { body: page([{ ...CONTRACT, in_use: true }]) }],
       ['DELETE', '/api/contracts/3/', { status: 409, body: { detail: 'Договор выбран в заказах или рейсах и не может быть удалён', code: 'contract_in_use' } }],
-    ])
+    ], WITH_DOCS)
     renderApp('/clients/7?tab=documents')
     await userEvent.click(await screen.findByRole('button', { name: 'Удалить документ Д-1' }))
     const confirm = await screen.findByRole('alertdialog')
     await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
     expect(await within(confirm).findByText(/не может быть удалён/)).toBeInTheDocument()
+  })
+
+  it('без функции тарифа вкладки «Документы» нет, а запрос реестра не уходит', async () => {
+    const m = loggedIn([...base, ['GET', /^\/api\/contracts\/\?/, { body: page([CONTRACT]) }]])
+    renderApp('/clients/7?tab=documents')
+    expect(await screen.findByRole('tab', { name: /Реквизиты/ })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Документы/ })).not.toBeInTheDocument()
+    expect(m.calls.some((c) => c.path === '/api/contracts/')).toBe(false)
   })
 })

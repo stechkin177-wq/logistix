@@ -8,6 +8,7 @@ import pytest
 from django.apps import apps as global_apps
 from django.db import connection
 
+from apps.billing.testing import grant_plan_access
 from apps.core.models import LegalEntity
 from apps.core.tenancy import tenant_context
 from apps.documents.models import IssuedDocument
@@ -17,6 +18,13 @@ from apps.forwarding.tests.test_parties import client_with_role
 from apps.forwarding.tests.test_trips import make_cargos, make_carrier, new_trip, trip_url
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _carrier_documents_on(company):
+    """Документы контрагента - функция тарифа: включаем для компании теста."""
+    grant_plan_access(company, modules=["documents"], features=["counterparty_documents"])
+
 
 ACCOUNTS = "/api/bank-accounts/"
 CONTRACTS = "/api/contracts/"
