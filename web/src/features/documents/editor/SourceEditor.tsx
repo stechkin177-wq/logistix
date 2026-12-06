@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Maximize2, Minimize2, Type, WrapText } from '../../../shared/ui/icons'
+import { Toggle } from '../../../shared/ui/Toggle'
 import type { PlaceholderCatalog } from '../types'
 import { CodeArea, type CodeAreaHandle } from './CodeArea'
 import { formatHtml, placeholderPrefix } from './html'
@@ -105,11 +106,13 @@ export function SourceEditor({
         <button type="button" className={TOOL_BTN} disabled={readOnly} onClick={format}>
           <span aria-hidden="true">≡</span>{t('documents.editor.format')}
         </button>
-        <label className="inline-flex items-center gap-1.5 text-[13px]">
-          <input type="checkbox" role="switch" className="size-4 accent-brand-600" checked={wrap} onChange={(e) => { setWrap(e.target.checked) }} />
-          <WrapText className="size-4 text-muted" aria-hidden="true" />
-          {t('documents.editor.wrap')}
-        </label>
+        <Toggle
+          role="switch"
+          className="min-h-0 text-[13px]"
+          label={<span className="inline-flex items-center gap-1.5"><WrapText className="size-4 text-muted" aria-hidden="true" />{t('documents.editor.wrap')}</span>}
+          checked={wrap}
+          onChange={(e) => { setWrap(e.target.checked) }}
+        />
         <button type="button" className={TOOL_BTN} aria-pressed={full} onClick={() => { setFull(!full) }}>
           {full ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
           {full ? t('documents.editor.exitFullscreen') : t('documents.editor.fullscreen')}

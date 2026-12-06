@@ -46,9 +46,9 @@ export function MailPage() {
     { key: 'to', header: t('mail.to'), cell: (m) => m.to.join(', ') },
     { key: 'link', header: t('mail.linked'), cell: (m) => (
       <span className="flex flex-col gap-0.5 text-sm">
-        {m.order ? <Link className="text-brand-700 hover:underline dark:text-brand-300" to={`/orders/${String(m.order)}`}>{m.order_number}</Link> : null}
-        {m.trip ? <Link className="text-brand-700 hover:underline dark:text-brand-300" to={`/trips/${String(m.trip)}`}>{m.trip_number}</Link> : null}
-        {m.client ? <Link className="text-brand-700 hover:underline dark:text-brand-300" to={`/clients/${String(m.client)}`}>{m.client_name}</Link> : null}
+        {m.order ? <Link className="name-link" to={`/orders/${String(m.order)}`}>{m.order_number}</Link> : null}
+        {m.trip ? <Link className="name-link" to={`/trips/${String(m.trip)}`}>{m.trip_number}</Link> : null}
+        {m.client ? <Link className="name-link" to={`/clients/${String(m.client)}`}>{m.client_name}</Link> : null}
         {!m.order && !m.trip && !m.client ? <span className="text-muted">—</span> : null}
       </span>
     ) },

@@ -12,6 +12,7 @@ import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Drawer } from '../../../shared/ui/Drawer'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
+import { Toggle } from '../../../shared/ui/Toggle'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
 import { DeleteButton } from '../../../shared/ui/IconButton'
@@ -112,10 +113,11 @@ export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onC
                     const label = `${t(`roles.sections.${section}`)}: ${t(`roles.actions.${action}`)}`
                     return (
                       <td key={action} className="px-2 py-0.5 text-center">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 accent-brand-600"
-                          aria-label={label}
+                        <Toggle
+                          label={label}
+                          hideLabel
+                          variant="switch"
+                          className="min-h-0! justify-center"
                           checked={perms.has(code)}
                           disabled={readOnlyRole || !held}
                           title={!readOnlyRole && !held ? t('roles.cannotGrant') : undefined}
