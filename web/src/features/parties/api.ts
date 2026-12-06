@@ -16,6 +16,10 @@ export const createParty = (kind: PartyKind, body: PartyPayload) => api.post<Par
 export const updateParty = (kind: PartyKind, id: number, body: PartyPayload) =>
   api.patch<Party>(`/${kind}/${id}/`, body)
 
+/** Архив / восстановление: меняется только статус (в архиве запись скрыта из выбора в заказах, но остаётся в истории). */
+export const setPartyStatus = (kind: PartyKind, id: number, status: 'active' | 'inactive') =>
+  api.patch<Party>(`/${kind}/${id}/`, { status })
+
 export const deleteParty = (kind: PartyKind, id: number) => api.delete(`/${kind}/${id}/`)
 
 /** Поиск для Combobox (заказ, фильтры): первые 20 по названию/БИН. */

@@ -10,7 +10,7 @@ const CLIENT = {
   credit_limit: '1000.00', orders_count: 2, notes: '', address: '', bank: '', iban: '',
   contacts: [{ id: 5, name: 'Иван', position: '', phone: '', email: '' }], contacts_count: 1, addresses_count: 0, work_allowed: true, accounts: [], managers: [], managers_info: [], created_at: '2026-10-01T05:00:00Z',
 }
-const CARRIER = { ...CLIENT, id: 3, name: 'ИП Быстров', rating: '4.5', credit_limit: undefined, orders_count: undefined }
+const CARRIER = { ...CLIENT, id: 3, name: 'ИП Быстров', rating: '4.5', credit_limit: undefined, orders_count: undefined, geography: [], permits: [] }
 const empty = { count: 0, next: null, previous: null, results: [] }
 
 describe('Карточка клиента: адреса', () => {
@@ -32,19 +32,40 @@ describe('Карточка клиента: адреса', () => {
 })
 
 describe('Карточка клиента', () => {
-  it('шапка, вкладки со счётчиками, последние заказы и ссылка на все заказы', async () => {
+  it('шапка: статус, ссылка «Заказы» со счётчиком, вкладки со счётчиками; вкладки «Заказы» нет', async () => {
     loggedIn([
       ['GET', '/api/clients/7/', { body: CLIENT }],
-      ['GET', /^\/api\/orders\/\?/, { body: page([{ id: 11, number: 'ORD-11', route: 'Алматы → Астана', status_name: 'Новый', client_rate: '5000.00', currency: 1 }]) }],
       ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
     ])
-    renderApp('/clients/7?tab=work')
+    renderApp('/clients/7')
     expect(await screen.findByRole('heading', { name: 'ТОО Ромашка' })).toBeInTheDocument()
     const main = document.body
     expect(within(main).getByRole('tab', { name: /Контакты\s*1/ })).toBeInTheDocument()
-    expect(within(main).getByRole('tab', { name: /Заказы\s*2/ })).toBeInTheDocument()
-    expect(await within(main).findByRole('link', { name: 'ORD-11' })).toHaveAttribute('href', '/orders/11')
-    expect(within(main).getByRole('link', { name: 'Все заказы' })).toHaveAttribute('href', '/orders?client=7')
+    expect(within(main).queryByRole('tab', { name: /Заказы/ })).not.toBeInTheDocument()
+    expect(within(main).getByRole('link', { name: /Заказы\s*2/ })).toHaveAttribute('href', '/orders?client=7')
+    expect(within(main).getByText('Активен')).toBeInTheDocument()
+  })
+
+  it('архив: значок отправляет клиента в архив PATCH-ом статуса и показывает уведомление', async () => {
+    const m = loggedIn([
+      ['GET', '/api/clients/7/', { body: CLIENT }],
+      ['PATCH', '/api/clients/7/', { body: { ...CLIENT, status: 'inactive' } }],
+      ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
+    ])
+    renderApp('/clients/7')
+    await userEvent.click(await screen.findByRole('button', { name: 'Отправить в архив' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH' && c.path === '/api/clients/7/')?.body).toEqual({ status: 'inactive' }) })
+    expect(await screen.findByText('Клиент отправлен в архив')).toBeInTheDocument()
+  })
+
+  it('клиент в архиве: бейдж «В архиве» и значок восстановления', async () => {
+    loggedIn([
+      ['GET', '/api/clients/7/', { body: { ...CLIENT, status: 'inactive' } }],
+      ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
+    ])
+    renderApp('/clients/7')
+    expect(await screen.findByText('В архиве')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Восстановить из архива' })).toBeInTheDocument()
   })
 
   it('несуществующий клиент - пустое состояние со ссылкой на список', async () => {
@@ -70,16 +91,14 @@ describe('Карточка клиента', () => {
 })
 
 describe('Карточка перевозчика', () => {
-  it('вкладка «Рейсы» показывает рейсы перевозчика и запрашивает их по carrier', async () => {
-    const m = loggedIn([
+  it('шапка перевозчика: ссылка «Рейсы» ведёт в рейсы перевозчика', async () => {
+    loggedIn([
       ['GET', '/api/carriers/3/', { body: CARRIER }],
-      ['GET', /^\/api\/trips\/\?/, { body: page([{ id: 90, number: 'TRP-90', vehicle_plate: '123ABC', driver_name: 'Иван', status_name: 'В пути', carrier_price: '100000.00', currency: 1 }]) }],
       ['GET', /^\/api\/handbooks\/\?code=carrier_type/, { body: { code: 'carrier_type', name: 'x', group: 'g', values: [] } }],
     ])
-    renderApp('/carriers/3?tab=work')
-    expect(await screen.findByRole('link', { name: 'TRP-90' })).toHaveAttribute('href', '/trips/90')
-    const call = m.calls.find((c) => c.path.startsWith('/api/trips/?'))!
-    expect(new URL(call.path, 'http://x').searchParams.get('carrier')).toBe('3')
+    renderApp('/carriers/3')
+    await screen.findByRole('heading', { name: 'ИП Быстров' })
+    expect(screen.getAllByRole('link', { name: 'Рейсы' }).some((a) => a.getAttribute('href') === '/trips?carrier=3')).toBe(true)
   })
 
   it('вкладка «История» без права company.view объясняет, почему пусто', async () => {

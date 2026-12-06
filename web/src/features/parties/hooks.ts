@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createParty, deleteParty, getParty, listParties, updateParty } from './api'
+import { createParty, deleteParty, getParty, listParties, setPartyStatus, updateParty } from './api'
 import type { PartyKind, PartyListParams, PartyPayload } from './types'
 
 /** Ключ включает ВСЕ параметры списка: смена любого фильтра - новый запрос (старый отменяется). */
@@ -25,6 +25,14 @@ export function useSaveParty(kind: PartyKind) {
   return useMutation({
     mutationFn: ({ id, body }: { id: number | null; body: PartyPayload }) =>
       id === null ? createParty(kind, body) : updateParty(kind, id, body),
+    onSuccess: invalidate,
+  })
+}
+
+export function useSetPartyStatus(kind: PartyKind) {
+  const invalidate = useInvalidate(kind)
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: 'active' | 'inactive' }) => setPartyStatus(kind, id, status),
     onSuccess: invalidate,
   })
 }

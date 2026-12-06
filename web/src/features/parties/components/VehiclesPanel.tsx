@@ -6,11 +6,11 @@ import { errorMessage } from '../../../shared/api/errors'
 import { selectableValues, useHandbookValues } from '../../../shared/handbooks/useHandbook'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
-import { Card, CardHeader } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Pencil, Plus, Trash2, Truck } from '../../../shared/ui/icons'
+import { Plus, Truck } from '../../../shared/ui/icons'
+import { DeleteButton, EditButton } from '../../../shared/ui/IconButton'
 import { Select } from '../../../shared/ui/Select'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { TextArea, TextField } from '../../../shared/ui/TextField'
@@ -92,14 +92,14 @@ function VehicleDialog({ carrierId, vehicle, onClose }: { carrierId: number; veh
     >
       <form noValidate className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit() }}>
         {save.isError && !fieldError(save.error, 'plate') ? <div className="sm:col-span-2"><Banner kind="error">{errorMessage(save.error, t)}</Banner></div> : null}
-        <TextField label={t('parties.vehicles.plate')} required value={form.plate} error={local.plate ?? fieldError(save.error, 'plate')} onChange={(e) => { set('plate', e.target.value) }} />
+        <TextField label={t('parties.vehicles.plate')} required placeholder="123 ABC 02" value={form.plate} error={local.plate ?? fieldError(save.error, 'plate')} onChange={(e) => { set('plate', e.target.value) }} />
         <Select label={t('parties.vehicles.type')} value={form.vehicle_type} placeholder={t('common.none')} options={opts(types.all, form.vehicle_type)} onChange={(v) => { set('vehicle_type', v) }} />
         <Select label={t('parties.vehicles.group')} value={form.transport_group} placeholder={t('common.none')} options={opts(groups.all, form.transport_group)} onChange={(v) => { set('transport_group', v) }} />
         <span className="hidden sm:block" />
         <TextField label={t('parties.vehicles.capacity')} inputMode="decimal" value={form.capacity_t} error={fieldError(save.error, 'capacity_t')} onChange={(e) => { set('capacity_t', e.target.value) }} />
         <TextField label={t('parties.vehicles.volume')} inputMode="decimal" value={form.volume_m3} error={fieldError(save.error, 'volume_m3')} onChange={(e) => { set('volume_m3', e.target.value) }} />
         <TextField label={t('parties.vehicles.driverName')} value={form.driver_name} onChange={(e) => { set('driver_name', e.target.value) }} />
-        <TextField label={t('parties.vehicles.driverPhone')} type="tel" value={form.driver_phone} onChange={(e) => { set('driver_phone', e.target.value) }} />
+        <TextField label={t('parties.vehicles.driverPhone')} type="tel" placeholder="+7 700 000 00 00" value={form.driver_phone} onChange={(e) => { set('driver_phone', e.target.value) }} />
         <div className="sm:col-span-2"><TextArea label={t('parties.vehicles.note')} value={form.note} onChange={(e) => { set('note', e.target.value) }} /></div>
       </form>
     </Dialog>
@@ -119,39 +119,47 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
   const [toDelete, setToDelete] = useState<CarrierVehicle | null>(null)
   const rows = list.data ?? []
   return (
-    <Card>
-      <CardHeader
-        title={t('parties.vehicles.count', { count: rows.length })}
-        actions={<WriteButton permission={PERMISSION} variant="primary" icon={Plus} onClick={() => { setEditing('new') }}>{t('parties.vehicles.add')}</WriteButton>}
-      />
-      {list.isPending ? <div className="p-4"><Spinner label={t('common.loading')} /></div> : null}
-      {list.isError ? <div className="p-4"><Banner kind="error">{errorMessage(list.error, t)}</Banner></div> : null}
-      {list.data && rows.length === 0 ? <EmptyState icon={Truck} title={t('parties.vehicles.empty')} hint={t('parties.vehicles.emptyHint')} /> : null}
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">{t('parties.vehicles.count', { count: rows.length })}</p>
+        <WriteButton permission={PERMISSION} variant="primary" icon={Plus} onClick={() => { setEditing('new') }}>{t('parties.vehicles.add')}</WriteButton>
+      </div>
+      {list.isPending ? <Spinner label={t('common.loading')} /> : null}
+      {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
+      {list.data && rows.length === 0 ? <div className="rounded-card border border-line bg-surface"><EmptyState icon={Truck} title={t('parties.vehicles.empty')} hint={t('parties.vehicles.emptyHint')} /></div> : null}
       {rows.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-xs uppercase text-muted">
+            <thead className="border-b border-line text-sm text-ink">
               <tr>
-                <th className="px-4 py-2 font-medium">{t('parties.vehicles.plate')}</th>
-                <th className="px-4 py-2 font-medium">{t('parties.vehicles.kind')}</th>
-                <th className="px-4 py-2 font-medium">{t('parties.vehicles.load')}</th>
-                <th className="px-4 py-2 font-medium">{t('parties.vehicles.driver')}</th>
-                <th className="px-4 py-2 font-medium">{t('parties.contactPhone')}</th>
-                <th className="w-24 px-4 py-2" />
+                <th className="px-4 py-3 font-medium">{t('parties.vehicles.number')}</th>
+                <th className="px-4 py-3 font-medium">{t('parties.vehicles.kind')}</th>
+                <th className="px-4 py-3 font-medium">{t('parties.vehicles.load')}</th>
+                <th className="px-4 py-3 font-medium">{t('parties.vehicles.driver')}</th>
+                <th className="px-4 py-3 font-medium">{t('parties.contactPhone')}</th>
+                <th className="w-24 px-4 py-3" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((v) => (
                 <tr key={v.id}>
-                  <td className="px-4 py-2 font-medium">{v.plate}</td>
-                  <td className="px-4 py-2">{[v.vehicle_type_name, v.transport_group_name].filter(Boolean).join(' · ') || '—'}</td>
-                  <td className="px-4 py-2">{[v.capacity_t ? `${num(v.capacity_t)} ${t('parties.vehicles.tonsShort')}` : '', v.volume_m3 ? `${num(v.volume_m3)} ${t('parties.vehicles.m3Short')}` : ''].filter(Boolean).join(' · ') || '—'}</td>
-                  <td className="px-4 py-2">{v.driver_name || '—'}</td>
-                  <td className="px-4 py-2 tabular-nums">{v.driver_phone || '—'}</td>
-                  <td className="px-4 py-2">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px]">{v.plate}</td>
+                  <td className="px-4 py-3">
+                    {v.vehicle_type_name || v.transport_group_name ? (
+                      <span className="inline-flex flex-wrap gap-1">
+                        {[v.vehicle_type_name, v.transport_group_name].filter(Boolean).map((x) => (
+                          <span key={x} className="rounded border border-line bg-surface-2 px-1.5 text-[11px] leading-5 uppercase text-muted">{x}</span>
+                        ))}
+                      </span>
+                    ) : '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted">{[v.capacity_t ? `${num(v.capacity_t)} ${t('parties.vehicles.tonsShort')}` : '', v.volume_m3 ? `${num(v.volume_m3)} ${t('parties.vehicles.m3Short')}` : ''].filter(Boolean).join(' · ') || '—'}</td>
+                  <td className="px-4 py-3 text-muted">{v.driver_name || '—'}</td>
+                  <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">{v.driver_phone || '—'}</td>
+                  <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">
-                      <WriteButton permission={PERMISSION} variant="ghost" icon={Pencil} aria-label={t('parties.vehicles.editNamed', { plate: v.plate })} onClick={() => { setEditing(v) }} />
-                      <WriteButton permission={PERMISSION} variant="dangerGhost" icon={Trash2} aria-label={t('parties.vehicles.deleteNamed', { plate: v.plate })} onClick={() => { setToDelete(v) }} />
+                      <EditButton size="sm" permission={PERMISSION} label={t('parties.vehicles.editNamed', { plate: v.plate })} onClick={() => { setEditing(v) }} />
+                      <DeleteButton size="sm" permission={PERMISSION} label={t('parties.vehicles.deleteNamed', { plate: v.plate })} onClick={() => { setToDelete(v) }} />
                     </span>
                   </td>
                 </tr>
@@ -172,6 +180,6 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
         onConfirm={() => { if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => { setToDelete(null) } }) }}
         onCancel={() => { setToDelete(null); remove.reset() }}
       />
-    </Card>
+    </section>
   )
 }

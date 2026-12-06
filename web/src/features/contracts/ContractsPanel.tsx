@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { safeFilename } from '../../shared/api/filename'
@@ -11,22 +11,28 @@ import { selectableValues, useHandbookValues } from '../../shared/handbooks/useH
 import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
-import { Card, CardHeader } from '../../shared/ui/Card'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { FileText, Pencil, Plus, Trash2 } from '../../shared/ui/icons'
+import { FileText, Plus } from '../../shared/ui/icons'
 import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { listTemplates } from '../documents/api'
+import { downloadIssued, listTemplates } from '../documents/api'
+import { downloadIssuedPdf } from '../documents/IssuedDialog'
+import { useCapabilities } from '../documents/hooks'
+import { printHtml } from '../documents/print'
+import type { IssuedDocument } from '../documents/types'
 import { downloadContractFile, issueContractDocument, removeContractFile, uploadContractFile } from './api'
 import { useContracts, useDeleteContract, useSaveContract } from './hooks'
 import type { Contract, PartyOwner } from './types'
+import { Copy, Download, Ellipsis, Eye, Pencil, Printer, RefreshCw, Trash2 } from '../../shared/ui/icons'
+import { IconButton, WriteIconButton } from '../../shared/ui/IconButton'
+import { pushToast } from '../../shared/ui/toast'
 
 type Origin = 'template' | 'file'
 
@@ -78,6 +84,7 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
         }
       : empty(),
   )
+  const [limited, setLimited] = useState(Boolean(contract?.valid_until))
   const [local, setLocal] = useState<Record<string, string>>({})
   const [uploadError, setUploadError] = useState('')
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => { setForm((f) => ({ ...f, [key]: value })) }
@@ -147,10 +154,9 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
       <form noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
         {save.isError && !serverField('number') && !serverField('valid_until') && !serverField('currency') ? <Banner kind="error">{errorMessage(save.error, t)}</Banner> : null}
         {uploadError ? <Banner kind="error">{uploadError}</Banner> : null}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Select label={t('contracts.kind')} value={form.doc_type} placeholder={t('common.none')} options={idOpts(kinds.all, form.doc_type)} onChange={(v) => { set('doc_type', v) }} />
+        <div className="space-y-3">
           <div>
-            <span className="mb-1 block text-xs font-medium text-muted">{t('contracts.source')}</span>
+            <span className="mb-1 block text-[13px] font-medium text-slate-800 dark:text-slate-100">{t('contracts.source')}</span>
             <SegmentedControl
               label={t('contracts.source')}
               value={form.origin}
@@ -169,7 +175,7 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
             />
           ) : (
             <div>
-              <span className="mb-1 block text-xs font-medium text-muted">{t('contracts.file')}</span>
+              <span className="mb-1 block text-[13px] font-medium text-slate-800 dark:text-slate-100">{t('contracts.file')}</span>
               <input ref={fileRef} type="file" aria-label={t('contracts.file')} className="block w-full text-sm" onChange={(e) => { setFile(e.target.files?.[0] ?? null) }} />
               {contract?.has_file && !file ? (
                 <p className="mt-1 flex items-center gap-2 text-xs text-muted">
@@ -179,17 +185,23 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
               ) : null}
             </div>
           )}
+          <Select label={t('contracts.kind')} value={form.doc_type} placeholder={t('common.none')} options={idOpts(kinds.all, form.doc_type)} onChange={(v) => { set('doc_type', v) }} />
           {currencyCodes.length > 0 ? (
             <Select label={t('contracts.currency')} value={form.currency} placeholder={t('contracts.currencyAny')} hint={t('contracts.currencyHint')} options={currencyCodes.map((c) => ({ value: c, label: c }))} error={serverField('currency')} onChange={(v) => { set('currency', v) }} />
           ) : null}
-          <TextField label={t('contracts.number')} required value={form.number} error={local.number ?? serverField('number')} onChange={(e) => { set('number', e.target.value) }} />
-          <DateInput label={t('contracts.date')} required value={form.date} error={local.date} onChange={(v) => { set('date', v) }} />
-          <Select label={t('contracts.status')} value={form.status} placeholder={t('common.none')} options={idOpts(statuses.all, form.status)} onChange={(v) => { set('status', v) }} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <TextField label={t('contracts.number')} required value={form.number} error={local.number ?? serverField('number')} onChange={(e) => { set('number', e.target.value) }} />
+            <DateInput label={t('contracts.date')} required value={form.date} error={local.date} onChange={(v) => { set('date', v) }} />
+            <Select label={t('contracts.status')} value={form.status} placeholder={t('common.none')} options={idOpts(statuses.all, form.status)} onChange={(v) => { set('status', v) }} />
+          </div>
           <TextField label={t('contracts.titleColumn')} value={form.title} onChange={(e) => { set('title', e.target.value) }} />
-          <DateInput label={t('contracts.validUntil')} value={form.valid_until} error={local.valid_until ?? serverField('valid_until')} onChange={(v) => { set('valid_until', v) }} />
           <div>
             <Checkbox label={t('contracts.isDefault')} checked={form.is_default} onChange={(e) => { set('is_default', e.target.checked) }} />
-            <p className="ml-6 text-xs text-muted">{t('contracts.isDefaultHint')}</p>
+            <p className="ml-11 text-xs text-muted">{t('contracts.isDefaultHint')}</p>
+          </div>
+          <div>
+            <Checkbox label={t('contracts.validUntil')} checked={limited} onChange={(e) => { setLimited(e.target.checked); if (!e.target.checked) set('valid_until', '') }} />
+            {limited ? <div className="mt-2 max-w-48"><DateInput label={t('contracts.validUntil')} hideLabel value={form.valid_until} error={local.valid_until ?? serverField('valid_until')} onChange={(v) => { set('valid_until', v) }} /></div> : null}
           </div>
         </div>
         <TextArea label={t('common.comment')} value={form.comment} onChange={(e) => { set('comment', e.target.value) }} />
@@ -198,104 +210,223 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
   )
 }
 
-/** Документы стороны (договоры, соглашения, сканы): таблица с видом, шаблоном или файлом, статусом, сроком и рейсами. */
+/** Выпадающее меню «Ещё действия» строки: закрывается по клику снаружи и Escape. */
+function RowMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent) => { if (root.current && !root.current.contains(event.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    return () => { document.removeEventListener('mousedown', onDown) }
+  }, [open])
+  return (
+    <span ref={root} className="relative inline-flex" onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}>
+      <IconButton size="sm" icon={Ellipsis} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }} />
+      {open ? (
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-52 rounded-control border border-line bg-surface p-1 text-sm shadow-lg">
+          {children(() => { setOpen(false) })}
+        </div>
+      ) : null}
+    </span>
+  )
+}
+
+function MenuItem({ icon: Icon, danger, disabled, onClick, children }: { icon: typeof Copy; danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950' : 'text-ink hover:bg-surface-2'}`}
+    >
+      <Icon className="size-4 text-muted" aria-hidden="true" />
+      {children}
+    </button>
+  )
+}
+
+/** Просмотр документа: выданный по шаблону - готовая страница (с печатью), загруженный файл - PDF или картинка в окне. */
+function PreviewDialog({ contract, onClose }: { contract: Contract; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [content, setContent] = useState<{ kind: 'html'; html: string } | { kind: 'url'; url: string; image: boolean } | { kind: 'none' } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let url = ''
+    let alive = true
+    const run = async () => {
+      try {
+        if (contract.document !== null) {
+          const { blob } = await downloadIssued(contract.document, 'html')
+          const html = await blob.text()
+          if (alive) setContent({ kind: 'html', html })
+        } else if (contract.has_file) {
+          const { blob } = await downloadContractFile(contract.id)
+          const type = blob.type
+          if (type === 'application/pdf' || type.startsWith('image/')) {
+            url = URL.createObjectURL(blob)
+            if (alive) setContent({ kind: 'url', url, image: type.startsWith('image/') })
+          } else if (alive) setContent({ kind: 'none' })
+        } else if (alive) setContent({ kind: 'none' })
+      } catch (e) {
+        if (alive) setError(errorMessage(e, t))
+      }
+    }
+    void run()
+    return () => { alive = false; if (url) URL.revokeObjectURL(url) }
+  }, [contract, t])
+  return (
+    <Dialog
+      open
+      width="max-w-4xl"
+      title={contract.title || contract.template_name || contract.file_name || contract.number}
+      onClose={onClose}
+      footer={
+        <>
+          {content?.kind === 'html' ? <Button icon={Printer} onClick={() => { printHtml(content.html) }}>{t('contracts.print')}</Button> : null}
+          <Button onClick={onClose}>{t('common.close')}</Button>
+        </>
+      }
+    >
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      {!error && content === null ? <Spinner label={t('common.loading')} /> : null}
+      {content?.kind === 'html' ? <iframe title={contract.number} sandbox="" srcDoc={content.html} className="h-[60vh] w-full rounded-control border border-line bg-white" /> : null}
+      {content?.kind === 'url' && !content.image ? <iframe title={contract.number} src={content.url} className="h-[60vh] w-full rounded-control border border-line" /> : null}
+      {content?.kind === 'url' && content.image ? <img src={content.url} alt={contract.number} className="mx-auto max-h-[60vh]" /> : null}
+      {content?.kind === 'none' ? <p className="text-sm text-muted">{t('contracts.noPreview')}</p> : null}
+    </Dialog>
+  )
+}
+
+/**
+ * Документы стороны (договоры, соглашения, сканы) как в TransPRO: таблица «дата, номер, вид, шаблон, название, действителен,
+ * комментарий, создал» и значки справа: скачать, просмотр, пересоздать по шаблону, меню (ссылка, атрибуты, удалить).
+ */
 export function ContractsPanel({ owner }: { owner: PartyOwner }) {
   const { t } = useTranslation()
   const { date } = useFormat()
   const qc = useQueryClient()
   const list = useContracts(owner)
   const remove = useDeleteContract()
+  const caps = useCapabilities()
   const [editor, setEditor] = useState<{ contract: Contract | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Contract | null>(null)
+  const [preview, setPreview] = useState<Contract | null>(null)
   const [actionError, setActionError] = useState('')
   const permission = owner.kind === 'client' ? 'clients.update' : 'carriers.update'
   const rows = list.data?.results ?? []
   const refresh = () => qc.invalidateQueries({ queryKey: ['contracts'] })
-  const issue = useMutation({ mutationFn: (id: number) => issueContractDocument(id), onSuccess: refresh, onError: (e) => { setActionError(errorMessage(e, t)) } })
+  const issue = useMutation({
+    mutationFn: (id: number) => issueContractDocument(id),
+    onSuccess: () => { pushToast('success', t('contracts.regenerated')); return refresh() },
+    onError: (e) => { setActionError(errorMessage(e, t)) },
+  })
 
   const download = async (c: Contract) => {
     setActionError('')
     try {
-      const { blob, filename } = await downloadContractFile(c.id)
-      saveBlob(blob, safeFilename(filename, c.file_name || c.number))
+      if (c.has_file) {
+        const { blob, filename } = await downloadContractFile(c.id)
+        saveBlob(blob, safeFilename(filename, c.file_name || c.number))
+      } else if (c.document !== null) {
+        await downloadIssuedPdf({ id: c.document, number: c.number, format: 'html' } as IssuedDocument, caps.data?.pdf_available === true)
+      }
     } catch (error) {
       setActionError(errorMessage(error, t))
     }
   }
+  const copyLink = (close: () => void) => {
+    close()
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', 'documents')
+    void navigator.clipboard.writeText(url.toString()).then(() => { pushToast('success', t('contracts.linkCopied')) })
+  }
 
   return (
-    <Card>
-      <CardHeader
-        title={t('contracts.title')}
-        hint={t('contracts.hint')}
-        actions={<WriteButton permission={permission} variant="primary" icon={Plus} onClick={() => { setEditor({ contract: null, nonce: Date.now() }) }}>{t('contracts.add')}</WriteButton>}
-      />
-      {actionError ? <div className="p-4 pb-0"><Banner kind="error">{actionError}</Banner></div> : null}
-      {list.isPending ? <div className="p-4"><Spinner label={t('common.loading')} /></div> : null}
-      {list.isError ? <div className="p-4"><Banner kind="error">{errorMessage(list.error, t)}</Banner></div> : null}
-      {list.data && rows.length === 0 ? <EmptyState icon={FileText} title={t('contracts.empty')} hint={t('contracts.emptyHint')} /> : null}
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">{t('contracts.hint')}</p>
+        <WriteButton permission={permission} variant="primary" icon={Plus} onClick={() => { setEditor({ contract: null, nonce: Date.now() }) }}>{t('contracts.add')}</WriteButton>
+      </div>
+      {actionError ? <Banner kind="error">{actionError}</Banner> : null}
+      {list.isPending ? <Spinner label={t('common.loading')} /> : null}
+      {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
+      {list.data && rows.length === 0 ? <div className="rounded-card border border-line bg-surface"><EmptyState icon={FileText} title={t('contracts.empty')} hint={t('contracts.emptyHint')} /></div> : null}
       {rows.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-xs uppercase text-muted">
-              <tr>
-                <th className="px-4 py-2 font-medium">{t('contracts.date')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.number')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.kind')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.titleColumn')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.status')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.valid')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.trips')}</th>
-                <th className="px-4 py-2 font-medium">{t('contracts.createdBy')}</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((c) => (
-                <tr key={c.id}>
-                  <td className="whitespace-nowrap px-4 py-2">{date(c.date)}</td>
-                  <td className="px-4 py-2 font-medium">{c.number}</td>
-                  <td className="px-4 py-2">
-                    {c.doc_type_name ?? t(`contracts.kinds.${c.kind}`)}
-                    {c.currency ? <span className="block text-xs text-muted">{c.currency}</span> : null}
-                  </td>
-                  <td className="px-4 py-2">
-                    {c.title || c.template_name || c.file_name || '—'}
-                    {c.is_default ? <span className="ml-2"><Badge tone="success">{t('contracts.defaultBadge')}</Badge></span> : null}
-                    {c.template_name && c.title ? <span className="block text-xs text-muted">{t('contracts.template')}: {c.template_name}</span> : null}
-                    {c.comment ? <span className="block text-xs text-muted">{c.comment}</span> : null}
-                  </td>
-                  <td className="px-4 py-2">{c.status_name ?? '—'}</td>
-                  <td className="whitespace-nowrap px-4 py-2">
-                    {c.valid_until ? date(c.valid_until) : t('contracts.perpetual')}
-                    {c.is_expired ? <span className="ml-2"><Badge tone="warning">{t('contracts.expired')}</Badge></span> : null}
-                    {c.source === 'imported' ? <span className="ml-2"><Badge>{t('contracts.imported')}</Badge></span> : null}
-                  </td>
-                  <td className="px-4 py-2 text-xs">
-                    {c.trips.length === 0
-                      ? '—'
-                      : c.trips.map((tr) => <Link key={tr.id} to={`/trips/${String(tr.id)}`} className="mr-2 text-brand-700 hover:underline dark:text-brand-300">{tr.number}</Link>)}
-                    {c.trips_count > c.trips.length ? <span className="text-muted">+{c.trips_count - c.trips.length}</span> : null}
-                  </td>
-                  <td className="px-4 py-2 text-xs text-muted">{c.created_by_name ?? '—'}</td>
-                  <td className="px-4 py-2">
-                    <span className="flex items-center justify-end gap-1">
-                      {c.has_file ? <Button variant="ghost" onClick={() => { void download(c) }}>{t('contracts.download')}</Button> : null}
-                      {owner.kind === 'client' && c.template && !c.document ? (
-                        <WriteButton permission={permission} variant="ghost" disabled={issue.isPending} onClick={() => { setActionError(''); issue.mutate(c.id) }}>{t('contracts.issue')}</WriteButton>
-                      ) : null}
-                      {c.document ? <Badge tone="info">{t('contracts.issued')}</Badge> : null}
-                      <WriteButton permission={permission} variant="ghost" icon={Pencil} aria-label={t('contracts.editNamed', { number: c.number })} onClick={() => { setEditor({ contract: c, nonce: Date.now() }) }} />
-                      <WriteButton permission={permission} variant="dangerGhost" icon={Trash2} aria-label={t('contracts.deleteNamed', { number: c.number })} onClick={() => { setToDelete(c) }} />
-                    </span>
-                  </td>
+        <>
+          <h3 className="text-sm font-semibold">{t('contracts.inCard')} <span className="font-normal text-muted">· {list.data?.count ?? rows.length}</span></h3>
+          <div className="overflow-x-auto rounded-card border border-line bg-surface">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-line text-xs uppercase text-muted">
+                <tr>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.date')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.number')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.kind')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.template')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.titleColumn')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.status')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.valid')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('common.comment')}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.createdBy')}</th>
+                  <th className="px-3 py-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((c) => (
+                  <tr key={c.id}>
+                    <td className="whitespace-nowrap px-3 py-3">{date(c.date)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 font-mono text-[13px]">{c.number}</td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {c.doc_type_name ?? t(`contracts.kinds.${c.kind}`)}
+                      {c.currency ? <span className="block text-xs text-muted">{c.currency}</span> : null}
+                    </td>
+                    <td className="max-w-44 truncate px-3 py-3 text-muted" title={c.template_name ?? undefined}>{c.template_name ?? (c.has_file ? c.file_name : '—')}</td>
+                    <td className="px-3 py-3">
+                      <span className="font-medium">{c.title || c.template_name || c.file_name || '—'}</span>
+                      {c.is_default ? <span className="mt-1 block"><Badge tone="info">{t('contracts.defaultBadge')}</Badge></span> : null}
+                      {c.trips.length > 0 ? (
+                        <span className="mt-1 block text-xs">
+                          {c.trips.map((tr) => <Link key={tr.id} to={`/trips/${String(tr.id)}`} className="mr-2 text-brand-700 hover:underline dark:text-brand-300">{tr.number}</Link>)}
+                          {c.trips_count > c.trips.length ? <span className="text-muted">+{c.trips_count - c.trips.length}</span> : null}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">{c.status_name ?? '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {c.valid_until ? date(c.valid_until) : t('contracts.perpetual')}
+                      {c.is_expired ? <span className="ml-2"><Badge tone="warning">{t('contracts.expired')}</Badge></span> : null}
+                      {c.source === 'imported' ? <span className="ml-2"><Badge>{t('contracts.imported')}</Badge></span> : null}
+                    </td>
+                    <td className="max-w-48 px-3 py-3 text-xs text-muted">{c.comment || '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-muted">{c.created_by_name ?? '—'}</td>
+                    <td className="px-3 py-3">
+                      <span className="flex items-center justify-end gap-0.5">
+                        {c.has_file || c.document !== null ? <IconButton size="sm" icon={Download} label={t('contracts.download')} onClick={() => { void download(c) }} /> : null}
+                        {c.has_file || c.document !== null ? <IconButton size="sm" icon={Eye} label={t('contracts.preview')} onClick={() => { setPreview(c) }} /> : null}
+                        {owner.kind === 'client' && c.template ? (
+                          <WriteIconButton size="sm" permission={permission} icon={RefreshCw} label={c.document ? t('contracts.regenerate') : t('contracts.issue')} disabled={issue.isPending} onClick={() => { setActionError(''); issue.mutate(c.id) }} />
+                        ) : null}
+                        <RowMenu label={t('contracts.moreActions')}>
+                          {(close) => (
+                            <>
+                              <MenuItem icon={Copy} onClick={() => { copyLink(close) }}>{t('contracts.copyLink')}</MenuItem>
+                              <MenuItem icon={Pencil} onClick={() => { close(); setEditor({ contract: c, nonce: Date.now() }) }}>{t('contracts.editAttributes')}</MenuItem>
+                              <MenuItem icon={Trash2} danger onClick={() => { close(); setToDelete(c) }}>{t('common.delete')}</MenuItem>
+                            </>
+                          )}
+                        </RowMenu>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : null}
       {editor ? <ContractDialog key={editor.nonce} owner={owner} contract={editor.contract} onClose={() => { setEditor(null) }} /> : null}
+      {preview ? <PreviewDialog contract={preview} onClose={() => { setPreview(null) }} /> : null}
       <ConfirmDialog
         open={toDelete !== null}
         danger
@@ -307,6 +438,6 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
         onConfirm={() => { if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => { setToDelete(null) } }) }}
         onCancel={() => { setToDelete(null); remove.reset() }}
       />
-    </Card>
+    </section>
   )
 }

@@ -7,10 +7,11 @@ import { selectableValues, useHandbookValues } from '../../../shared/handbooks/u
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
-import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { Select } from '../../../shared/ui/Select'
+import { DeleteButton, EditButton } from '../../../shared/ui/IconButton'
+import { AddChips, useOptionalFields } from './AddChips'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { MapPin, Plus } from '../../../shared/ui/icons'
@@ -62,6 +63,10 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['addresses'] }).then(onClose),
   })
+  const optional = useOptionalFields([
+    ...(['phone', 'fax', 'email', 'website', 'postal_code', 'place', 'contact', 'note'] as const).filter((k) => (address?.[k] ?? '') !== ''),
+    ...(address?.lat || address?.lng ? ['coords'] : []),
+  ])
   const set = (k: keyof typeof form, v: string) => { setForm((f) => ({ ...f, [k]: v })) }
   return (
     <Dialog
@@ -78,22 +83,41 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         {save.isError ? <div className="col-span-2"><Banner kind="error">{errorMessage(save.error, t)}</Banner></div> : null}
-        <Select label={t('parties.addresses.kind')} value={form.kind} options={KINDS.map((k) => ({ value: k, label: t(`parties.addresses.kinds.${k}`) }))} onChange={(v) => { set('kind', v) }} />
-        <TextField label={t('orders.place')} value={form.place} onChange={(e) => { set('place', e.target.value) }} />
+        <Select fieldClassName="col-span-2" label={t('parties.addresses.kind')} required value={form.kind} options={KINDS.map((k) => ({ value: k, label: t(`parties.addresses.kinds.${k}`) }))} onChange={(v) => { set('kind', v) }} />
         <Select label={t('orders.country')} value={form.country} placeholder={t('common.none')} options={selectableValues(countries.all, form.country ? Number(form.country) : null).map((v) => ({ value: String(v.id), label: v.name }))} onChange={(v) => { set('country', v) }} />
         <TextField label={t('orders.city')} required value={form.city} onChange={(e) => { set('city', e.target.value) }} />
         <TextField fieldClassName="col-span-2" label={t('orders.street')} value={form.street} onChange={(e) => { set('street', e.target.value) }} />
-        <TextField label={t('orders.postalCode')} value={form.postal_code} onChange={(e) => { set('postal_code', e.target.value) }} />
-        <TextField label={t('orders.pointContact')} value={form.contact} onChange={(e) => { set('contact', e.target.value) }} />
-        <TextField label={t('parties.addresses.phone')} type="tel" value={form.phone} onChange={(e) => { set('phone', e.target.value) }} />
-        <TextField label={t('parties.addresses.fax')} value={form.fax} onChange={(e) => { set('fax', e.target.value) }} />
-        <TextField label={t('parties.contactEmail')} type="email" value={form.email} error={serverError(save.error, 'email')} onChange={(e) => { set('email', e.target.value) }} />
-        <TextField label={t('parties.addresses.website')} value={form.website} onChange={(e) => { set('website', e.target.value) }} />
-        <TextField label={t('parties.addresses.lat')} inputMode="decimal" value={form.lat} error={serverError(save.error, 'lat')} onChange={(e) => { set('lat', e.target.value) }} />
-        <TextField label={t('parties.addresses.lng')} inputMode="decimal" value={form.lng} error={serverError(save.error, 'lng')} onChange={(e) => { set('lng', e.target.value) }} />
-        <TextField fieldClassName="col-span-2" label={t('orders.pointNote')} value={form.note} onChange={(e) => { set('note', e.target.value) }} />
+        {optional.isShown('phone') ? <TextField label={t('parties.addresses.phone')} type="tel" value={form.phone} onChange={(e) => { set('phone', e.target.value) }} /> : null}
+        {optional.isShown('fax') ? <TextField label={t('parties.addresses.fax')} value={form.fax} onChange={(e) => { set('fax', e.target.value) }} /> : null}
+        {optional.isShown('email') ? <TextField label={t('parties.contactEmail')} type="email" value={form.email} error={serverError(save.error, 'email')} onChange={(e) => { set('email', e.target.value) }} /> : null}
+        {optional.isShown('website') ? <TextField label={t('parties.addresses.website')} value={form.website} onChange={(e) => { set('website', e.target.value) }} /> : null}
+        {optional.isShown('postal_code') ? <TextField label={t('orders.postalCode')} value={form.postal_code} onChange={(e) => { set('postal_code', e.target.value) }} /> : null}
+        {optional.isShown('place') ? <TextField label={t('orders.place')} value={form.place} onChange={(e) => { set('place', e.target.value) }} /> : null}
+        {optional.isShown('contact') ? <TextField label={t('orders.pointContact')} value={form.contact} onChange={(e) => { set('contact', e.target.value) }} /> : null}
+        {optional.isShown('coords') ? (
+          <>
+            <TextField label={t('parties.addresses.lat')} inputMode="decimal" value={form.lat} error={serverError(save.error, 'lat')} onChange={(e) => { set('lat', e.target.value) }} />
+            <TextField label={t('parties.addresses.lng')} inputMode="decimal" value={form.lng} error={serverError(save.error, 'lng')} onChange={(e) => { set('lng', e.target.value) }} />
+          </>
+        ) : null}
+        {optional.isShown('note') ? <TextField fieldClassName="col-span-2" label={t('orders.pointNote')} value={form.note} onChange={(e) => { set('note', e.target.value) }} /> : null}
+        <AddChips
+          className="col-span-2"
+          items={[
+            { key: 'phone', label: t('parties.addresses.phone') },
+            { key: 'fax', label: t('parties.addresses.fax') },
+            { key: 'email', label: t('parties.contactEmail') },
+            { key: 'website', label: t('parties.addresses.website') },
+            { key: 'postal_code', label: t('orders.postalCode') },
+            { key: 'coords', label: t('parties.addresses.coords') },
+            { key: 'place', label: t('orders.place') },
+            { key: 'contact', label: t('orders.pointContact') },
+            { key: 'note', label: t('orders.pointNote') },
+          ].filter((c) => !optional.isShown(c.key))}
+          onAdd={optional.open}
+        />
       </div>
     </Dialog>
   )
@@ -111,51 +135,49 @@ export function AddressesPanel({ owner }: { owner: Owner }) {
   const [editing, setEditing] = useState<PartyAddress | 'new' | null>(null)
   const permission = `${owner.kind}s.update`
   return (
-    <Card>
-      <CardHeader
-        title={list.data ? t('parties.addresses.count', { count: list.data.length }) : t('parties.addresses.title')}
-        actions={<WriteButton permission={permission} icon={Plus} onClick={() => { setEditing('new') }}>{t('parties.addresses.add')}</WriteButton>}
-      />
-      <CardBody className="space-y-2">
-        {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
-        {list.data && list.data.length === 0 ? <EmptyState icon={MapPin} title={t('parties.addresses.empty')} hint={t('parties.addresses.emptyHint')} /> : null}
-        {list.data && list.data.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-line text-xs uppercase text-muted">
-                <tr>
-                  <th className="py-2 pr-4 font-medium">{t('parties.addresses.kind')}</th>
-                  <th className="py-2 pr-4 font-medium">{t('parties.address')}</th>
-                  <th className="py-2 pr-4 font-medium">{t('parties.addresses.coords')}</th>
-                  <th className="w-24" />
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">{list.data ? t('parties.addresses.count', { count: list.data.length }) : t('parties.addresses.title')}</p>
+        <WriteButton permission={permission} variant="primary" icon={Plus} onClick={() => { setEditing('new') }}>{t('parties.addresses.add')}</WriteButton>
+      </div>
+      {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
+      {list.data && list.data.length === 0 ? <div className="rounded-card border border-line bg-surface"><EmptyState icon={MapPin} title={t('parties.addresses.empty')} hint={t('parties.addresses.emptyHint')} /></div> : null}
+      {list.data && list.data.length > 0 ? (
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-line text-sm text-ink">
+              <tr>
+                <th className="px-4 py-3 font-medium">{t('parties.addresses.type')}</th>
+                <th className="px-4 py-3 font-medium">{t('parties.address')}</th>
+                <th className="px-4 py-3 font-medium">{t('parties.addresses.coords')}</th>
+                <th className="w-24 px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {list.data.map((a) => (
+                <tr key={a.id}>
+                  <td className="px-4 py-3 align-top"><Badge tone="info">{t(`parties.addresses.kinds.${a.kind}`)}</Badge></td>
+                  <td className="px-4 py-3">
+                    {[a.postal_code, a.country_name, a.city, a.street].filter(Boolean).join(', ')}
+                    {a.place ? <span className="block text-xs text-muted">{a.place}</span> : null}
+                    {[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].some(Boolean) ? (
+                      <span className="block text-xs text-muted">{[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].filter(Boolean).join(' · ')}</span>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums text-muted">{a.lat && a.lng ? `${a.lat}, ${a.lng}` : '—'}</td>
+                  <td className="px-4 py-3">
+                    <span className="flex justify-end gap-1">
+                      <EditButton size="sm" permission={permission} onClick={() => { setEditing(a) }} />
+                      <DeleteButton size="sm" permission={permission} disabled={remove.isPending} onClick={() => { remove.mutate(a.id) }} />
+                    </span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {list.data.map((a) => (
-                  <tr key={a.id}>
-                    <td className="py-2 pr-4 align-top"><Badge>{t(`parties.addresses.kinds.${a.kind}`)}</Badge></td>
-                    <td className="py-2 pr-4">
-                      {[a.postal_code, a.country_name, a.city, a.street].filter(Boolean).join(', ')}
-                      {a.place ? <span className="block text-xs text-muted">{a.place}</span> : null}
-                      {[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].some(Boolean) ? (
-                        <span className="block text-xs text-muted">{[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].filter(Boolean).join(' · ')}</span>
-                      ) : null}
-                    </td>
-                    <td className="py-2 pr-4 tabular-nums">{a.lat && a.lng ? `${a.lat}, ${a.lng}` : '—'}</td>
-                    <td className="py-2">
-                      <span className="flex justify-end gap-1">
-                        <WriteButton variant="ghost" permission={permission} onClick={() => { setEditing(a) }}>{t('common.edit')}</WriteButton>
-                        <WriteButton variant="dangerGhost" permission={permission} disabled={remove.isPending} onClick={() => { remove.mutate(a.id) }}>{t('common.delete')}</WriteButton>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </CardBody>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       {editing ? <AddressDialog owner={owner} address={editing === 'new' ? null : editing} onClose={() => { setEditing(null) }} /> : null}
-    </Card>
+    </section>
   )
 }

@@ -36,13 +36,14 @@ describe('Карточка контрагента: контакты, транс�
     await userEvent.click(screen.getByRole('button', { name: 'Добавить контакт' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^ФИО(?! для)/ }), 'Пётр Петров')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Ещё способ связи' }))
-    await userEvent.type(within(dialog).getByLabelText('Значение'), 'https://wa.me/1')
+    // дополнительные способы связи добавляются кнопками «+ Ссылка» и т. п.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Ссылка' }))
+    await userEvent.type(within(dialog).getByLabelText('Ссылка'), 'https://wa.me/1')
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Подписант' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/contacts/')).toBe(true) })
     expect(m.calls.find((c) => c.method === 'POST')!.body).toMatchObject({
-      client: 7, name: 'Пётр Петров', is_signer: true, channels: [{ kind: 'phone', value: 'https://wa.me/1' }],
+      client: 7, name: 'Пётр Петров', is_signer: true, channels: [{ kind: 'link', value: 'https://wa.me/1' }],
     })
   })
 

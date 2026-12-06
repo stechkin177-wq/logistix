@@ -94,7 +94,8 @@ describe('Договоры в карточке и выбор в заказе', (
       ['DELETE', '/api/contracts/3/', { status: 409, body: { detail: 'Договор выбран в заказах или рейсах и не может быть удалён', code: 'contract_in_use' } }],
     ], WITH_DOCS)
     renderApp('/clients/7?tab=documents')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить документ Д-1' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ещё действия с документом' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Удалить' }))
     const confirm = await screen.findByRole('alertdialog')
     await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
     expect(await within(confirm).findByText(/не может быть удалён/)).toBeInTheDocument()
