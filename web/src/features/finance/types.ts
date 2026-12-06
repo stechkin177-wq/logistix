@@ -43,7 +43,15 @@ export interface InvoiceItem {
   id: number
   title: string
   amount_net: string
+  /** Услуга заказа; null - ручная строка без услуги. */
   line: number | null
+  manual: boolean
+  quantity: string
+  unit: string
+  /** Цена за единицу без НДС; у услуг заказа null. */
+  unit_price: string | null
+  /** Своя ставка НДС позиции; null - ставка счёта. */
+  vat_rate: { id: number; code: string; name: string } | null
 }
 
 export interface Invoice {
@@ -108,8 +116,13 @@ export interface InvoiceListFilters {
 
 export interface InvoiceItemPayload {
   title: string
-  amount_net: string
-  line: number
+  amount_net?: string
+  /** Услуга заказа; без поля - ручная строка (количество, единица, цена за единицу без НДС). */
+  line?: number
+  quantity?: string
+  unit?: string
+  unit_price?: string
+  vat_rate?: number | null
 }
 
 export interface InvoicePayload {

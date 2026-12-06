@@ -62,7 +62,7 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
                 "contract",
                 "composed_by",
                 "legal_entity",
-            ).prefetch_related("items")
+            ).prefetch_related("items__vat_rate")
         )
         if self.action == "list":
             qs = filter_invoices(qs, self.request.query_params, self.today())

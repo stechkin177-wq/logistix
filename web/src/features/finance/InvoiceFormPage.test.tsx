@@ -88,6 +88,25 @@ describe('Счёт клиенту: форма', () => {
     expect(m.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
+  it('ручная строка без услуги: итоги и отправка', async () => {
+    const m = loggedIn([...orderRoutes, ...hb, ['POST', '/api/finance/invoices/', { status: 201, body: makeInvoice({ id: 9 }) }]])
+    const user = userEvent.setup()
+    renderApp('/finance/invoices/new?order=5')
+    await screen.findByLabelText('Включить строку Погрузка')
+    await user.selectOptions(screen.getByLabelText(/^Ставка НДС/), '31')
+    await user.click(screen.getByRole('button', { name: 'Добавить строку вручную' }))
+    await user.type(screen.getByLabelText('Название строки 1'), 'Простой')
+    await user.clear(screen.getByLabelText('Кол-во 1'))
+    await user.type(screen.getByLabelText('Кол-во 1'), '2')
+    await user.type(screen.getByLabelText('Цена без НДС 1'), '500')
+    await user.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    await waitFor(() => {
+      expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+        items: [{ title: 'Простой', quantity: '2', unit_price: '500.0000', amount_net: '1000.00', vat_rate: null }],
+      })
+    })
+  })
+
   it('ошибка сервера «строка уже в другом счёте» показывается пользователю', async () => {
     loggedIn([
       ...orderRoutes, ...hb,
@@ -110,7 +129,7 @@ describe('Счёт клиенту: форма', () => {
 
 describe('Правка черновика', () => {
   it('предзаполняет позиции и отправляет PATCH', async () => {
-    const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100 }] })
+    const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null }] })
     const m = loggedIn([
       ['GET', '/api/finance/invoices/4/', { body: draft }],
       ['PATCH', '/api/finance/invoices/4/', { body: draft }],
@@ -130,7 +149,7 @@ describe('Правка черновика', () => {
   })
 
   it('очищенные срок оплаты и комментарий уходят на сервер явно (null и пустая строка)', async () => {
-    const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', due_date: '2026-12-01', comment: 'старый', items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100 }] })
+    const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', due_date: '2026-12-01', comment: 'старый', items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null }] })
     const m = loggedIn([['GET', '/api/finance/invoices/4/', { body: draft }], ['PATCH', '/api/finance/invoices/4/', { body: draft }], ...orderRoutes, ...hb])
     const user = userEvent.setup()
     renderApp('/finance/invoices/4/edit')

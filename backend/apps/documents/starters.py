@@ -260,11 +260,25 @@ def _carrier_order(lang: str) -> str:
     )  # fmt: skip
 
 
-def _items_table(lang: str) -> str:
+def _items_table(lang: str, detailed: bool = False) -> str:
+    """Таблица позиций счёта; detailed - с количеством, единицей и ценой (счёт на оплату)."""
+    if not detailed:
+        return _table(
+            ["№", W["title"][lang], f"{W['net'][lang]}, {{{{invoice.currency}}}}"],
+            "invoice.items",
+            ["{{n}}", "{{title}}", "{{amount_net}}"],
+        )
     return _table(
-        ["№", W["title"][lang], f"{W['net'][lang]}, {{{{invoice.currency}}}}"],
+        [
+            "№",
+            W["title"][lang],
+            _L("Кол-во", "Саны")[lang],
+            _L("Ед.", "Бірл.")[lang],
+            _L("Цена", "Бағасы")[lang],
+            f"{W['net'][lang]}, {{{{invoice.currency}}}}",
+        ],
         "invoice.items",
-        ["{{n}}", "{{title}}", "{{amount_net}}"],
+        ["{{n}}", "{{title}}", "{{quantity}}", "{{unit}}", "{{price}}", "{{amount_net}}"],
     )
 
 
@@ -318,7 +332,7 @@ def _invoice_print(lang: str) -> str:
         + t("Заказ № {{order.number}}. Срок оплаты: {{invoice.due_date}}",
             "Тапсырыс № {{order.number}}. Төлеу мерзімі: {{invoice.due_date}}")[lang]
         + "</p>\n"
-        + _items_table(lang)
+        + _items_table(lang, detailed=True)
         + _totals(lang, t("Всего к оплате", "Барлығы төлеуге")[lang])
         + _signatures(t("Руководитель", "Басшы")[lang] + ": {{company.name}}",
                       t("Главный бухгалтер", "Бас бухгалтер")[lang], lang)
@@ -372,20 +386,6 @@ def _letter(lang: str) -> str:
     )  # fmt: skip
 
 
-_BUILDERS = {
-    "contract": _contract,
-    "order_request": _order_request,
-    "carrier_order": _carrier_order,
-    "act": _act,
-    "invoice_print": _invoice_print,
-    "cmr": _cmr,
-    "letter": _letter,
-}
-
-
-def _header(lang: str) -> str:
-    return (
-        '<p style="font-size: 8pt; color: #666666; text-align: right">'
 def _reconcile_act(lang: str) -> str:
     t = _L
     sign_img = (
@@ -449,8 +449,22 @@ def _reconcile_act(lang: str) -> str:
     )  # fmt: skip
 
 
-        f"{{{{company.name}}}}, {W['bin'][lang]} {{{{company.bin}}}}<br>{{{{company.address}}}}</p>"
+_BUILDERS = {
     "reconcile_act": _reconcile_act,
+    "contract": _contract,
+    "order_request": _order_request,
+    "carrier_order": _carrier_order,
+    "act": _act,
+    "invoice_print": _invoice_print,
+    "cmr": _cmr,
+    "letter": _letter,
+}
+
+
+def _header(lang: str) -> str:
+    return (
+        '<p style="font-size: 8pt; color: #666666; text-align: right">'
+        f"{{{{company.name}}}}, {W['bin'][lang]} {{{{company.bin}}}}<br>{{{{company.address}}}}</p>"
     )
 
 

@@ -8,7 +8,7 @@
 
 from decimal import Decimal
 
-from django.db.models import Count, DateField, Sum
+from django.db.models import Count, DateField, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 
 from apps.forwarding.finance_lines.services import annotate_order_totals
@@ -44,12 +44,19 @@ def reconcile_orders(
     orders = list(annotate_order_totals(qs).order_by("-on_date", "-id"))
     ids = [o.pk for o in orders]
 
+    # ручные позиции счёта (без услуги заказа) к доходу заказа не относятся и в сверке не участвуют
     invoiced = {
-        row["order"]: row["t"]
-        for row in Invoice.objects.filter(direction="out", status="issued", order_id__in=ids)
+        row["invoice__order"]: row["t"]
+        for row in InvoiceItem.objects.filter(
+            invoice__direction="out",
+            invoice__status="issued",
+            invoice__deleted_at__isnull=True,
+            invoice__order_id__in=ids,
+        )
+        .filter(Q(line__isnull=False) | Q(income__isnull=False))
         .order_by()
-        .values("order")
-        .annotate(t=Sum("total_net"))
+        .values("invoice__order")
+        .annotate(t=Sum("amount_net"))
     }
     drafts = dict(
         Invoice.objects.filter(direction="out", status="draft", order_id__in=ids)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, computeTotals, daysBetween, grossToNet, netToGross, toCents, vatPercent } from './invoiceMath'
+import { addDays, computeTotals, daysBetween, grossToNet, netToGross, toCents, vatPercent, computeTotalsByRate, manualRowAmounts, toMilli } from './invoiceMath'
 
 describe('invoiceMath', () => {
   it('toCents разбирает суммы без потери копеек и отвергает мусор', () => {
@@ -41,5 +41,31 @@ describe('invoiceMath', () => {
     expect(addDays('мусор', 3)).toBe('')
     expect(daysBetween('2026-11-17', '2026-11-27')).toBe(10)
     expect(daysBetween('', '2026-11-27')).toBeNull()
+  })
+})
+
+describe('ручные строки счёта', () => {
+  it('количество в тысячных долях; ноль и мусор не принимаются', () => {
+    expect(toMilli('1.5')).toBe(1500n)
+    expect(toMilli('3')).toBe(3000n)
+    expect(toMilli('0')).toBeNull()
+    expect(toMilli('1.2345')).toBeNull()
+    expect(toMilli('')).toBeNull()
+  })
+
+  it('сумма строки = количество * цена; цена «с НДС» переводится в «без НДС» по ставке строки', () => {
+    expect(manualRowAmounts('3', '100', 'net', 16)).toEqual({ amountNet: '300.00', unitPrice: '100.0000' })
+    expect(manualRowAmounts('1.5', '200.50', 'net', 16)).toEqual({ amountNet: '300.75', unitPrice: '200.5000' })
+    expect(manualRowAmounts('1', '1160', 'gross', 16)).toEqual({ amountNet: '1000.00', unitPrice: '1000.0000' })
+    expect(manualRowAmounts('3', '1000', 'gross', 12)).toEqual({ amountNet: '2678.57', unitPrice: '892.8571' })
+    expect(manualRowAmounts('x', '1', 'net', 0)).toBeNull()
+    expect(manualRowAmounts('1', 'abc', 'net', 0)).toBeNull()
+  })
+
+  it('НДС считается по группам ставок; при одной ставке совпадает с НДС от общей суммы', () => {
+    expect(computeTotalsByRate([{ net: '1000.00', percent: 16 }, { net: '300.00', percent: 16 }, { net: '100.00', percent: 0 }])).toEqual({
+      net: '1400.00', vat: '208.00', gross: '1608.00',
+    })
+    expect(computeTotalsByRate([{ net: '33.33', percent: 12 }, { net: '33.33', percent: 12 }])).toEqual(computeTotals(['33.33', '33.33'], 12))
   })
 })

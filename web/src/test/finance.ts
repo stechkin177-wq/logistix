@@ -22,7 +22,7 @@ export function makeInvoice(over: Partial<Invoice> = {}): Invoice {
     issue_date: '2026-10-30', due_date: '2026-11-20', rate_to_kzt: '1.000000',
     totals: { net: '1000.00', vat: '160.00', gross: '1160.00' }, paid: '0.00', balance: '1160.00', comment: '',
     contract: null, composed_by: null, legal_entity: null, language: '', delay_days: null, price_mode: 'net', no_stamps: false, split: null,
-    items: [{ id: 1, title: 'Перевозка', amount_net: '1000.00', line: 100 }], created_at: '2026-10-30T05:00:00Z',
+    items: [{ id: 1, title: 'Перевозка', amount_net: '1000.00', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null }], created_at: '2026-10-30T05:00:00Z',
     ...over,
   }
 }

@@ -364,8 +364,19 @@ def _trip(trip, language: str) -> dict:
 def _invoice(invoice, language: str) -> dict:
     currency = _code(invoice.currency)
     items = [
-        {"n": str(n), "title": item.title, "amount_net": _money(item.amount_net)}
-        for n, item in enumerate(invoice.items.order_by("id"), start=1)
+        {
+            "n": str(n),
+            "title": item.title,
+            "amount_net": _money(item.amount_net),
+            "quantity": _qty(item.quantity),
+            "unit": item.unit,
+            # цена за единицу; у услуги заказа цены нет - показывается сумма позиции
+            "price": _money(item.unit_price if item.unit_price is not None else item.amount_net),
+            "vat_rate": _vat_percent(item.vat_rate)
+            if item.vat_rate_id
+            else _vat_percent(invoice.vat_rate),
+        }
+        for n, item in enumerate(invoice.items.select_related("vat_rate").order_by("id"), start=1)
     ]
     return {
         "number": invoice.number,

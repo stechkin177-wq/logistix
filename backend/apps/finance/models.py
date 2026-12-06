@@ -197,12 +197,33 @@ class InvoiceItem(TenantModel):
         on_delete=models.PROTECT,
         related_name="invoice_items",
     )
+    # Количество, единица и цена за единицу (без НДС) - сведения для печатной формы; сумма позиции
+    # (amount_net) остаётся главной. У позиций-услуг заказа: количество 1, единицы и цены нет.
+    quantity = models.DecimalField(max_digits=14, decimal_places=3, default=1)
+    unit = models.CharField(max_length=32, blank=True, default="")
+    unit_price = models.DecimalField(max_digits=14, decimal_places=4, null=True, blank=True)
+    # Своя ставка НДС позиции; пусто - ставка счёта (Invoice.vat_rate)
+    vat_rate = models.ForeignKey(
+        "core.HandbookValue",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Значение справочника vat_rate; пусто - ставка счёта",
+    )
 
     class Meta:
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(condition=Q(amount_net__gte=0), name="invoiceitem_amount_gte_0"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="invoiceitem_quantity_gt_0"),
         ]
+
+    @property
+    def is_manual(self) -> bool:
+        """Ручная позиция: не связана ни со строкой заказа, ни с доходом (у отменённого счёта
+        связь снимается, поэтому признак надёжен только у действующих счетов)."""
+        return self.line_id is None and self.income_id is None
 
 
 class Payment(TenantModel, SoftDeleteModel):

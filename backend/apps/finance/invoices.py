@@ -6,11 +6,12 @@
 
 import re
 import uuid
+from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import DecimalField, OuterRef, Subquery, Sum, Value
+from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from apps.core.audit import services as audit
@@ -22,7 +23,7 @@ from apps.forwarding.orders.models import Order
 from . import fx, invoice_links, periods, shadow
 from .errors import FinanceError
 from .models import Invoice, InvoiceItem, Payment
-from .money import ZERO, compute_totals, quantize_money, to_kzt, vat_percent
+from .money import HUNDRED, ZERO, quantize_money, to_kzt, vat_percent
 from .rates import rate_on
 
 CANCELLED_ORDER_CODE = "cancelled"
@@ -138,6 +139,7 @@ def _check_items(
     """Строки принадлежат заказу (рейса), заказ доступен, строка не в другом активном счёте."""
     direction, order, trip = invoice_like["direction"], invoice_like["order"], invoice_like["trip"]
     allowed = {order.pk} if order is not None else _order_ids_of_trip(trip)
+    items = [it for it in items if it.get("line") is not None]  # ручные позиции без строки заказа
     ids = [it["line"].pk for it in items]
     if len(set(ids)) != len(ids):
         raise FinanceError("item_already_invoiced", "Строка заказа указана в счёте дважды")
@@ -172,11 +174,56 @@ def _check_items(
 
 
 def _totals(items: list, vat_rate):
-    """(без НДС, НДС, всего) по позициям; сумма выше предела хранения - ошибка 400, не 500."""
-    net, vat, gross = compute_totals([i["amount_net"] for i in items], vat_percent(vat_rate))
+    """(без НДС, НДС, всего) по позициям; сумма выше предела хранения - ошибка 400, не 500.
+
+    НДС считается от суммы позиций каждой ставки (у позиции может быть своя ставка, иначе - ставка
+    счёта): при единой ставке это НДС от общей суммы, как и раньше."""
+    default = vat_percent(vat_rate)
+    groups: dict[Decimal, Decimal] = defaultdict(lambda: ZERO)
+    for it in items:
+        own = it.get("vat_rate")
+        groups[vat_percent(own) if own is not None else default] += Decimal(it["amount_net"])
+    net = quantize_money(sum(groups.values(), ZERO))
+    vat = sum(
+        (
+            quantize_money(quantize_money(amount) * percent / HUNDRED)
+            for percent, amount in groups.items()
+        ),
+        ZERO,
+    )
+    gross = net + vat
     if gross > MAX_TOTAL:
         raise FinanceError("amount_too_large", "Сумма счёта слишком велика")
     return net, vat, gross
+
+
+def _item_dicts(invoice: Invoice) -> list[dict]:
+    """Позиции счёта в виде, который понимают проверки, итоги и запись."""
+    return [
+        {
+            "title": i.title,
+            "amount_net": i.amount_net,
+            "line": i.line,
+            "quantity": i.quantity,
+            "unit": i.unit,
+            "unit_price": i.unit_price,
+            "vat_rate": i.vat_rate,
+        }
+        for i in invoice.items.select_related("line", "vat_rate")
+    ]
+
+
+def _check_manual(items: list[dict]) -> None:
+    """Ручная позиция (без строки заказа): название, количество > 0 и сумма заданы."""
+    for n, it in enumerate(items, start=1):
+        if it.get("line") is not None:
+            continue
+        if not str(it.get("title", "")).strip():
+            raise FinanceError("item_invalid", f"Позиция {n}: укажите название")
+        if Decimal(it.get("quantity", 1)) <= 0:
+            raise FinanceError("item_invalid", f"Позиция {n}: количество должно быть больше нуля")
+        if it.get("amount_net") is None:
+            raise FinanceError("item_invalid", f"Позиция {n}: укажите цену или сумму")
 
 
 def _write_items(invoice: Invoice, items: list[dict]):
@@ -187,8 +234,12 @@ def _write_items(invoice: Invoice, items: list[dict]):
             invoice=invoice,
             title=it["title"],
             amount_net=it["amount_net"],
-            line_id=it["line"].pk,
+            line_id=it["line"].pk if it.get("line") is not None else None,
             trip=invoice.trip,
+            quantity=it.get("quantity", 1),
+            unit=it.get("unit", ""),
+            unit_price=it.get("unit_price"),
+            vat_rate=it.get("vat_rate"),
         )
         for it in items
     )
@@ -224,6 +275,7 @@ def create_draft(
         raise ValueError(f"Недопустимые поля счёта: {sorted(unknown)}")
     _check_header(direction, party, order, trip, currency)
     _check_form(direction, party, form.get("contract"), form.get("number", ""))
+    _check_manual(items)
     _check_items(
         {"direction": direction, "order": order, "trip": trip},
         items,
@@ -273,7 +325,11 @@ def create_split(*, split: str, suffixes=("", ""), items, **kwargs) -> list[Invo
         for it in items:
             amount = _split_amounts(it["amount_net"], shares)[n]
             suffix = f" ({suffixes[n]})" if suffixes[n] else ""
-            part_items.append({**it, "amount_net": amount, "title": f"{it['title']}{suffix}"[:255]})
+            part = {**it, "amount_net": amount, "title": f"{it['title']}{suffix}"[:255]}
+            quantity = Decimal(it.get("quantity", 1))
+            if it.get("line") is None and it.get("unit_price") is not None and quantity > 0:
+                part["unit_price"] = (amount / quantity).quantize(Decimal("0.0001"))
+            part_items.append(part)
         parts.append(create_draft(items=part_items, split_group=group, split_part=n + 1, **kwargs))
     return parts
 
@@ -299,10 +355,8 @@ def update_draft(invoice: Invoice, *, items=None, **fields) -> Invoice:
     _check_header(invoice.direction, party, invoice.order, invoice.trip, invoice.currency)
     _check_form(invoice.direction, party, invoice.contract, invoice.number, exclude=invoice)
     if items is None:
-        items = [
-            {"title": i.title, "amount_net": i.amount_net, "line": i.line}
-            for i in invoice.items.select_related("line")
-        ]
+        items = _item_dicts(invoice)
+    _check_manual(items)
     _check_items(
         {"direction": invoice.direction, "order": invoice.order, "trip": invoice.trip},
         items,
@@ -347,10 +401,17 @@ def _order_income(order: Order) -> Decimal:
 
 
 def _active_out_net(order: Order, exclude: Invoice) -> Decimal:
+    """Сумма позиций-услуг заказа в выставленных счетах (без ручных позиций)."""
     total = (
-        Invoice.objects.filter(order=order, direction="out", status="issued")
-        .exclude(pk=exclude.pk)
-        .aggregate(t=Sum("total_net"))["t"]
+        InvoiceItem.objects.filter(
+            invoice__order=order,
+            invoice__direction="out",
+            invoice__status="issued",
+            invoice__deleted_at__isnull=True,
+        )
+        .filter(Q(line__isnull=False) | Q(income__isnull=False))
+        .exclude(invoice=exclude)
+        .aggregate(t=Sum("amount_net"))["t"]
     )
     return total or ZERO
 
@@ -398,7 +459,7 @@ def issue(
     if invoice.status != "draft":
         raise _not_editable()
     periods.assert_finance_writable(invoice.company_id)
-    items = list(invoice.items.select_related("line"))
+    items = _item_dicts(invoice)
     if not items:
         raise FinanceError("invoice_empty", "В счёте нет позиций")
     if invoice.direction == "out":
@@ -409,7 +470,7 @@ def issue(
     _check_header(invoice.direction, _party(invoice), invoice.order, invoice.trip, invoice.currency)
     _check_items(
         {"direction": invoice.direction, "order": invoice.order, "trip": invoice.trip},
-        [{"title": i.title, "amount_net": i.amount_net, "line": i.line} for i in items],
+        items,
         invoice,
         invoice.currency,
         invoice.split_group,
@@ -417,11 +478,13 @@ def issue(
     issue_date = issue_date or invoice.issue_date or company_today(invoice.company_id)
     adjusted = periods.check_system_date(invoice.company_id, issue_date, perms, adjust_reason)
     rate = rate_on(invoice.currency, issue_date)
-    net, vat, gross = _totals([{"amount_net": i.amount_net} for i in items], invoice.vat_rate)
+    net, vat, gross = _totals(items, invoice.vat_rate)
     override_used = None
     if invoice.direction == "out":
         order = invoice.order
-        if _active_out_net(order, invoice) + net > _order_income(order):
+        # ручные позиции (без услуги заказа) доход заказа не расходуют и в проверке не участвуют
+        service_net = sum((i["amount_net"] for i in items if i["line"] is not None), ZERO)
+        if _active_out_net(order, invoice) + service_net > _order_income(order):
             raise FinanceError(
                 "invoice_exceeds_order_income", "Сумма счетов превышает доход заказа"
             )

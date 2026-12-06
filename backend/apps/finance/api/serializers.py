@@ -11,6 +11,7 @@ from apps.forwarding.orders.models import Order
 
 from .. import invoices as svc
 from ..models import Invoice, Payment
+from ..money import quantize_money
 from ..payments import payment_fx_difference
 
 
@@ -42,15 +43,47 @@ class TenantRefField(serializers.PrimaryKeyRelatedField):
 
 
 class ItemSerializer(serializers.Serializer):
+    """Позиция счёта: услуга заказа (line) либо ручная строка без услуги (line не задан).
+
+    У ручной строки: название, количество, единица, цена за единицу без НДС (unit_price) и
+    необязательная своя ставка НДС; сумма без НДС берётся из amount_net или считается как
+    количество * цена."""
+
     title = serializers.CharField(max_length=255)
-    amount_net = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0)
-    line = TenantRefField(OrderService)
+    amount_net = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0, required=False
+    )
+    line = TenantRefField(OrderService, required=False, allow_null=True)
+    quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal("0.001"), required=False
+    )
+    unit = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    unit_price = serializers.DecimalField(
+        max_digits=14, decimal_places=4, min_value=0, required=False, allow_null=True
+    )
+    vat_rate = HandbookField("vat_rate", required=False, allow_null=True)
 
     def validate_title(self, value):
         value = value.strip()
         if not value:
             raise serializers.ValidationError("Название не может быть пустым")
         return value
+
+    def validate(self, attrs):
+        if attrs.get("line") is not None:  # услуга заказа: сумма обязательна, остального нет
+            if "amount_net" not in attrs:
+                raise serializers.ValidationError({"amount_net": "Обязательное поле"})
+            for key in ("quantity", "unit", "unit_price"):
+                attrs.pop(key, None)
+            return attrs
+        attrs["line"] = None
+        quantity = attrs.setdefault("quantity", Decimal("1"))
+        price = attrs.get("unit_price")
+        if "amount_net" not in attrs:
+            if price is None:
+                raise serializers.ValidationError({"amount_net": "Укажите цену или сумму"})
+            attrs["amount_net"] = quantize_money(quantity * price)
+        return attrs
 
 
 class InvoiceWriteSerializer(serializers.Serializer):
@@ -130,6 +163,12 @@ def money(value):
     return format(value, "f")
 
 
+def _qty(value):
+    """Количество и цена за единицу без хвостовых нулей: 2.000 -> «2», 12.5000 -> «12.5»."""
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def jsonable(value):
     """Decimal -> строка, date -> ISO, вложенные словари и списки (ответы 1.4.14)."""
     if isinstance(value, Decimal):
@@ -204,7 +243,17 @@ def invoice_data(invoice: Invoice, today) -> dict:
             else {"group": invoice.split_group, "part": invoice.split_part}
         ),
         "items": [
-            {"id": i.pk, "title": i.title, "amount_net": money(i.amount_net), "line": i.line_id}
+            {
+                "id": i.pk,
+                "title": i.title,
+                "amount_net": money(i.amount_net),
+                "line": i.line_id,
+                "manual": i.is_manual,
+                "quantity": _qty(i.quantity),
+                "unit": i.unit,
+                "unit_price": None if i.unit_price is None else _qty(i.unit_price),
+                "vat_rate": _ref(i.vat_rate, "code", "name"),
+            }
             for i in invoice.items.all()
         ],
         "created_at": invoice.created_at,

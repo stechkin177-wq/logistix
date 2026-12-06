@@ -28,7 +28,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import {
   useCancelInvoice, useDeleteInvoice, useDeletePayment, useInvoice, useInvoicePayments, useIssueInvoice, useSaveInvoice,
 } from './hooks'
-import { computeTotals, vatPercent } from './invoiceMath'
+import { computeTotalsByRate, vatPercent } from './invoiceMath'
 import { OverrideDialog } from './OverrideDialog'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
@@ -182,7 +182,7 @@ export function InvoiceDetailPage() {
   const isDraft = invoice.status === 'draft'
   const isIssued = invoice.status === 'issued'
   // у черновика итоги на сервере ещё не зафиксированы (пишутся при выставлении): считаем из позиций, как в форме
-  const totals = isDraft ? computeTotals(invoice.items.map((i) => i.amount_net), vatPercent(invoice.vat_rate.code) ?? 0) : invoice.totals
+  const totals = isDraft ? computeTotalsByRate(invoice.items.map((i) => ({ net: i.amount_net, percent: (i.manual && i.vat_rate ? vatPercent(i.vat_rate.code) : null) ?? vatPercent(invoice.vat_rate.code) ?? 0 }))) : invoice.totals
 
   const runIssue = (reason?: string) => {
     setError(undefined)
@@ -202,6 +202,12 @@ export function InvoiceDetailPage() {
 
   const itemColumns: Column<InvoiceItem>[] = [
     { key: 'title', header: t('finance.invoices.lineTitle'), cell: (i) => i.title },
+    ...(invoice.items.some((i) => i.manual)
+      ? [
+          { key: 'qty', header: t('finance.invoices.manualQuantity'), align: 'right' as const, cell: (i: InvoiceItem) => (i.manual ? `${String(Number(i.quantity))} ${i.unit}`.trim() : '') },
+          { key: 'vat', header: t('finance.invoices.vatRate'), cell: (i: InvoiceItem) => (i.manual && i.vat_rate ? i.vat_rate.name : '') },
+        ]
+      : []),
     { key: 'amount', header: t('finance.invoices.amountNet'), align: 'right', cell: (i) => <Money value={i.amount_net} currency={code} /> },
   ]
 

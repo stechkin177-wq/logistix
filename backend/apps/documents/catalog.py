@@ -351,15 +351,15 @@ def _build_blocks() -> dict[str, list[tuple]]:
                 "Сумма позиции без НДС",
                 lambda lang, i: str(558035 + i),
             ),
+            ("invoice.items[].quantity", "Количество позиции счёта", _const("1")),
+            ("invoice.items[].unit", "Единица измерения позиции", _s("усл.", "қызм.")),
+            ("invoice.items[].price", "Цена за единицу без НДС", lambda lang, i: str(558035 + i)),
+            ("invoice.items[].vat_rate", "Ставка НДС позиции, %", _const("12")),
             ("invoice.net", "Итого без НДС", _const(str(_NET))),
             ("invoice.vat", "Сумма НДС", _const(str(_VAT))),
             ("invoice.gross", "Итого с НДС", _const(str(_AMOUNT))),
             ("invoice.gross_words", "Итого с НДС прописью", _words(_AMOUNT)),
         ],
-        "letter": [
-            ("letter.recipient", "Адресат письма", _s('ТОО "Пример"', 'ЖШС "Мысал"')),
-            ("letter.subject", "Тема письма", _s("О сроках поставки", "Жеткізу мерзімдері туралы")),
-            (
         "reconcile": [
             ("reconcile.role", "Кто контрагент: Клиент или Перевозчик", _s("Клиент", "Клиент")),
             ("reconcile.date_from", "Начало периода сверки", _date(-30)),
@@ -391,6 +391,10 @@ def _build_blocks() -> dict[str, list[tuple]]:
             ("reconcile.rows[].credit", "Кредит", _const("900000.00")),
             ("reconcile.rows[].balance", "Сальдо после движения", lambda lang, i: str(250000 + i)),
         ],
+        "letter": [
+            ("letter.recipient", "Адресат письма", _s('ТОО "Пример"', 'ЖШС "Мысал"')),
+            ("letter.subject", "Тема письма", _s("О сроках поставки", "Жеткізу мерзімдері туралы")),
+            (
                 "letter.body",
                 "Текст письма",
                 _s("Уважаемые партнёры, сообщаем вам...", "Құрметті серіктестер..."),
@@ -461,12 +465,12 @@ GROUP_LABELS = {
     "company": "Наша компания",
     "client": "Клиент",
     "carrier": "Перевозчик",
+    "counterparty": "Контрагент",
+    "reconcile": "Акт сверки",
     "order": "Заказ",
     "trip": "Рейс",
     "invoice": "Счёт",
     "letter": "Письмо",
-    "counterparty": "Контрагент",
-    "reconcile": "Акт сверки",
 }
 TABLE_LABELS = {
     "order.consignments": "Грузы заказа",
@@ -478,11 +482,11 @@ TABLE_LABELS = {
     "trip.stops": "Точки маршрута рейса",
     "trip.legs": "Участки рейса",
     "invoice.items": "Позиции счёта",
+    "reconcile.rows": "Движения по расчётам",
 }
 ROW_FIELDS = (
     {"name": "@n", "label": "Номер строки (с 1)", "example": "1"},
     {"name": "@index", "label": "Номер строки (с 0)", "example": "0"},
-    "reconcile.rows": "Движения по расчётам",
 )
 
 

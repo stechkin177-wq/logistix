@@ -19,7 +19,7 @@ import { Combobox, type ComboOption } from '../../shared/ui/Combobox'
 import { DateInput } from '../../shared/ui/DateInput'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { ReceiptText, Plus } from '../../shared/ui/icons'
+import { ReceiptText, Plus, Trash2 } from '../../shared/ui/icons'
 import type { Paginated } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
@@ -33,15 +33,45 @@ import { searchActiveCarriers } from '../trips/api'
 import { listTrips } from '../trips/api'
 import { useTrip } from '../trips/hooks'
 import { useInvoice, useInvoiceOptions, useIssueInvoice, useSaveInvoice } from './hooks'
-import { addDays, computeTotals, daysBetween, grossToNet, netToGross, toCents, vatPercent } from './invoiceMath'
+import { addDays, computeTotalsByRate, daysBetween, grossToNet, manualRowAmounts, netToGross, toCents, vatPercent } from './invoiceMath'
 import { TripExpenseDialog } from './TripExpenseDialog'
-import type { Invoice, InvoiceDirection, InvoiceLanguage, InvoicePayload, PriceMode } from './types'
+import type { Invoice, InvoiceDirection, InvoiceItemPayload, InvoiceLanguage, InvoicePayload, PriceMode } from './types'
 
 interface Pick {
   checked: boolean
   title: string
   /** Сумма в выбранном «типе расчёта цены»: без НДС или с НДС. */
   amount: string
+}
+
+/** Ручная строка счёта без услуги заказа. price - в выбранном «типе расчёта цены»; vat - id ставки или '' (ставка счёта). */
+interface ManualRow {
+  key: string
+  title: string
+  quantity: string
+  unit: string
+  price: string
+  vat: string
+  /** Сумма без НДС сохранённой строки: пока строку не правили, остаётся как есть (без пересчёта из цены). */
+  keptNet?: string
+}
+
+let manualCounter = 0
+const newManual = (over: Partial<ManualRow> = {}): ManualRow => ({ key: `m${String((manualCounter += 1))}`, title: '', quantity: '1', unit: '', price: '', vat: '', ...over })
+
+function initialManual(invoice: Invoice | null): ManualRow[] {
+  const percent = invoice ? (vatPercent(invoice.vat_rate.code) ?? 0) : 0
+  return (invoice?.items ?? []).filter((i) => i.manual).map((i) => {
+    const rowPercent = i.vat_rate ? (vatPercent(i.vat_rate.code) ?? percent) : percent
+    const net = i.unit_price ?? (Number(i.quantity) === 1 ? i.amount_net : '')
+    const shown = net === '' ? '' : invoice?.price_mode === 'gross' ? netToGross(trimPrice(net), rowPercent) : trimPrice(net)
+    return newManual({ title: i.title, quantity: i.quantity, unit: i.unit, price: shown, vat: i.vat_rate ? String(i.vat_rate.id) : '', keptNet: i.amount_net })
+  })
+}
+
+/** "100.0000" -> "100", "892.8571" -> "892.8571" (в поле цены не показываем хвостовые нули). */
+function trimPrice(value: string): string {
+  return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
 }
 
 const LANGUAGES: InvoiceLanguage[] = ['', 'ru', 'en', 'kk']
@@ -90,6 +120,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const today = toInputDateTime(new Date().toISOString(), session?.company.timezone).slice(0, 10)
 
   const [picks, setPicks] = useState<Record<number, Pick>>(() => initialPicks(invoice))
+  const [manualRows, setManualRows] = useState<ManualRow[]>(() => initialManual(invoice))
   const [vatId, setVatId] = useState(invoice ? String(invoice.vat_rate.id) : '')
   const [external, setExternal] = useState(invoice?.external_number ?? '')
   const [comment, setComment] = useState(invoice?.comment ?? '')
@@ -134,7 +165,21 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   // позиции на сервере всегда без НДС: цену «с НДС» переводим по выбранной ставке
   const netOf = (amount: string) => (priceMode === 'gross' ? grossToNet(amount, percent ?? 0) : amount)
   const amountOf = (line: OrderLine) => picks[line.id]?.amount ?? (isOut ? line.income : line.expense)
-  const totals = computeTotals(picked.map((r) => netOf(amountOf(r.line))), percent ?? 0)
+  /** Сумма и цена ручной строки без НДС; null - строка заполнена неверно. */
+  const rowPercent = (row: ManualRow) => {
+    const own = row.vat === '' ? undefined : vatValues.values.find((v) => String(v.id) === row.vat)
+    return own ? (vatPercent(own.code) ?? percent ?? 0) : (percent ?? 0)
+  }
+  const rowAmounts = (row: ManualRow) => {
+    const calc = manualRowAmounts(row.quantity, row.price, priceMode, rowPercent(row))
+    if (row.keptNet !== undefined && calc) return { ...calc, amountNet: row.keptNet }
+    return calc
+  }
+  const totals = computeTotalsByRate([
+    ...picked.map((r) => ({ net: netOf(amountOf(r.line)), percent: percent ?? 0 })),
+    ...manualRows.map((row) => ({ net: rowAmounts(row)?.amountNet ?? '0', percent: rowPercent(row) })),
+  ])
+  const itemCount = picked.length + manualRows.length
 
   const contractValue = contract ?? (order?.contract ? String(order.contract) : '')
   const legalValue = legalEntity ?? (order ? String(order.legal_entity) : '')
@@ -164,7 +209,16 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
     if (mode === priceMode) return
     const p = percent ?? 0
     setPicks((prev) => Object.fromEntries(Object.entries(prev).map(([id, pick]) => [id, { ...pick, amount: mode === 'gross' ? netToGross(pick.amount, p) : grossToNet(pick.amount, p) }])))
+    setManualRows((rows) => rows.map((row) => {
+      const rp = rowPercent(row)
+      return { ...row, price: mode === 'gross' ? netToGross(row.price, rp) : grossToNet(row.price, rp) }
+    }))
     setPriceMode(mode)
+  }
+  const patchManual = (key: string, patch: Partial<ManualRow>) => {
+    // правка количества, цены или ставки отменяет сохранённую сумму: дальше она считается заново
+    const recalc = 'quantity' in patch || 'price' in patch || 'vat' in patch
+    setManualRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch, ...(recalc ? { keptNet: undefined } : {}) } : row)))
   }
   const changeIssueDate = (value: string) => {
     setIssueDate(value)
@@ -183,7 +237,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const build = (): InvoicePayload | null => {
     const local: Record<string, string> = {}
     if (isOut ? !order : !trip) local.source = isOut ? t('finance.invoices.pickOrder') : t('finance.invoices.pickTrip')
-    if (picked.length === 0) local.items = t('finance.invoices.pickLine')
+    if (itemCount === 0) local.items = t('finance.invoices.pickLine')
     if (!vatValue || percent === null) local.vat_rate = t('finance.invoices.pickVat')
     if (!issueDate) local.issue_date = t('errors.invalidDate')
     if (delayValue !== '' && !/^\d{1,4}$/.test(delayValue)) local.delay_days = t('errors.invalidNumber')
@@ -192,12 +246,25 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
       if (!pick || toCents(pick.amount) === null) local[`amount.${String(r.line.id)}`] = t('errors.invalidNumber')
       else if (!pick.title.trim()) local[`title.${String(r.line.id)}`] = t('errors.requiredField')
     }
+    for (const row of manualRows) {
+      if (!row.title.trim()) local[`manual.${row.key}.title`] = t('errors.requiredField')
+      if (!rowAmounts(row)) local[`manual.${row.key}.price`] = t('errors.invalidNumber')
+    }
     if (Object.keys(local).length > 0 || !vatValue || currencyId === undefined) {
       setErrors({ fields: local, banner: undefined })
       return null
     }
     setErrors(NO_ERRORS)
-    const items = picked.map((r) => ({ title: (picks[r.line.id]?.title ?? '').trim(), amount_net: netOf((picks[r.line.id]?.amount ?? '').trim()), line: r.line.id }))
+    const items: InvoiceItemPayload[] = [
+      ...picked.map((r) => ({ title: (picks[r.line.id]?.title ?? '').trim(), amount_net: netOf((picks[r.line.id]?.amount ?? '').trim()), line: r.line.id })),
+      ...manualRows.map((row) => {
+        const calc = rowAmounts(row)
+        return {
+          title: row.title.trim(), quantity: row.quantity.trim(), unit: row.unit.trim(), unit_price: calc?.unitPrice ?? '0',
+          amount_net: calc?.amountNet ?? '0', vat_rate: row.vat === '' ? null : Number(row.vat),
+        }
+      }),
+    ]
     const body: InvoicePayload = isOut && order
       ? { direction: 'out', party: order.client, order: order.id, currency: currencyId, vat_rate: vatValue.id, items }
       : { direction: 'in', party: trip?.carrier ?? 0, trip: trip?.id, currency: currencyId, vat_rate: vatValue.id, items }
@@ -458,6 +525,29 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
                 </div>
               )
             })}
+            {manualRows.map((row, idx) => {
+              const n = String(idx + 1)
+              const k = `manual.${row.key}`
+              return (
+                <div key={row.key} className="grid items-start gap-3 rounded-control border border-line bg-surface-2 p-3 md:grid-cols-[1fr_6rem_6rem_9rem_9rem_auto]">
+                  <TextField label={`${t('finance.invoices.manualTitle')} ${n}`} value={row.title} error={f[`${k}.title`]} onChange={(e) => { patchManual(row.key, { title: e.target.value }) }} />
+                  <TextField label={`${t('finance.invoices.manualQuantity')} ${n}`} inputMode="decimal" value={row.quantity} onChange={(e) => { patchManual(row.key, { quantity: e.target.value }) }} />
+                  <TextField label={`${t('finance.invoices.manualUnit')} ${n}`} value={row.unit} onChange={(e) => { patchManual(row.key, { unit: e.target.value }) }} />
+                  <TextField label={`${priceMode === 'gross' ? t('finance.invoices.manualPriceGross') : t('finance.invoices.manualPriceNet')} ${n}`} inputMode="decimal" value={row.price} error={f[`${k}.price`]} onChange={(e) => { patchManual(row.key, { price: e.target.value }) }} />
+                  <Select
+                    label={`${t('finance.invoices.vatRate')} ${n}`}
+                    value={row.vat}
+                    placeholder={t('finance.invoices.manualVatDefault')}
+                    options={vatValues.values.map((v) => ({ value: String(v.id), label: v.name }))}
+                    onChange={(v) => { patchManual(row.key, { vat: v }) }}
+                  />
+                  <Button icon={Trash2} aria-label={`${t('finance.invoices.manualRemove')} ${n}`} onClick={() => { setManualRows((rows) => rows.filter((r) => r.key !== row.key)) }} />
+                </div>
+              )
+            })}
+            <div>
+              <Button icon={Plus} onClick={() => { setManualRows((rows) => [...rows, newManual()]) }}>{t('finance.invoices.manualAdd')}</Button>
+            </div>
             <div role="group" aria-label={t('finance.invoices.totals')} className="ml-auto grid max-w-xs grid-cols-2 gap-x-3 gap-y-1 rounded-control bg-surface-2 p-3 text-sm">
               <span className="text-muted">{t('finance.invoices.net')}</span><span className="text-right tabular-nums">{money(totals.net, currency)}</span>
               <span className="text-muted">{t('finance.invoices.vat')}</span><span className="text-right tabular-nums">{money(totals.vat, currency)}</span>
@@ -468,12 +558,12 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
       </Card>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {picked.length === 0 ? <span className="mr-auto text-sm text-muted">{t('finance.invoices.nothingToIssue')}</span> : null}
+        {itemCount === 0 ? <span className="mr-auto text-sm text-muted">{t('finance.invoices.nothingToIssue')}</span> : null}
         <Button onClick={() => { void navigate('/finance?tab=invoices') }} disabled={busy}>{t('common.cancel')}</Button>
         <WriteButton type="submit" permission={invoice ? 'finance.update' : 'finance.create'} disabled={busy}>
           {save.isPending ? t('common.saving') : t('finance.invoices.saveDraft')}
         </WriteButton>
-        <WriteButton variant="primary" permission="finance.update" disabled={busy || picked.length === 0} onClick={() => { submit(true) }}>
+        <WriteButton variant="primary" permission="finance.update" disabled={busy || itemCount === 0} onClick={() => { submit(true) }}>
           {t('finance.invoices.issue')}
         </WriteButton>
       </div>

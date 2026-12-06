@@ -69,3 +69,47 @@ export function daysBetween(from: string, to: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
+
+const QTY_RE = /^\d{1,11}(\.\d{1,3})?$/
+
+/** Количество "1.5" -> тысячные доли (1500); не больше нуля или мусор -> null. */
+export function toMilli(value: string): bigint | null {
+  const text = value.trim()
+  if (!QTY_RE.test(text)) return null
+  const [whole = '0', frac = ''] = text.split('.')
+  const milli = BigInt(whole) * 1000n + BigInt(frac.padEnd(3, '0'))
+  return milli > 0n ? milli : null
+}
+
+/** НДС по группам ставок: у позиции своя ставка либо ставка счёта; при единой ставке равно НДС от общей суммы. */
+export function computeTotalsByRate(entries: { net: string; percent: number }[]): Totals {
+  const groups = new Map<number, bigint>()
+  for (const { net, percent } of entries) groups.set(percent, (groups.get(percent) ?? 0n) + (toCents(net) ?? 0n))
+  let netTotal = 0n
+  let vatTotal = 0n
+  for (const [percent, cents] of groups) {
+    netTotal += cents
+    vatTotal += (cents * BigInt(Math.round(percent * 100)) + 5000n) / 10000n
+  }
+  return { net: fromCents(netTotal), vat: fromCents(vatTotal), gross: fromCents(netTotal + vatTotal) }
+}
+
+/** Цена за единицу без НДС с точностью до 4 знаков (как хранит сервер): "892.8571". */
+function toFixed4(scaled: bigint): string {
+  return `${String(scaled / 10000n)}.${String(scaled % 10000n).padStart(4, '0')}`
+}
+
+/**
+ * Ручная строка: количество * цена. Цена задана «без НДС» либо «с НДС» (тип расчёта счёта) - сумма и цена
+ * за единицу для сервера всегда без НДС. null - количество или цена не заполнены правильно.
+ */
+export function manualRowAmounts(quantity: string, price: string, mode: 'net' | 'gross', percent: number): { amountNet: string; unitPrice: string } | null {
+  const milli = toMilli(quantity)
+  const cents = toCents(price)
+  if (milli === null || cents === null) return null
+  const product = (milli * cents + 500n) / 1000n // сумма в копейках: тысячные доли количества * копейки цены
+  if (mode === 'net') return { amountNet: fromCents(product), unitPrice: toFixed4(cents * 100n) }
+  const bp = BigInt(Math.round(percent * 100))
+  const base = 10000n + bp
+  return { amountNet: grossToNet(fromCents(product), percent), unitPrice: toFixed4((cents * 100n * 10000n + base / 2n) / base) }
+}
