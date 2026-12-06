@@ -5,7 +5,6 @@ import { ApiError } from '../../shared/api/errors'
 import { safeRedirect } from '../../shared/auth/redirect'
 import { useAuth } from '../../shared/auth/useAuth'
 import { useSession } from '../../shared/auth/useSession'
-import { START_DONE_KEY } from '../../layout/StartPageRedirect'
 import { holdLightTheme } from '../../shared/branding/applyBranding'
 import { useBranding } from '../../shared/branding/useBranding'
 import { Banner } from '../../shared/ui/Banner'
@@ -46,7 +45,6 @@ export function LoginPage() {
     return holdLightTheme()
   }, [])
 
-  useEffect(() => { sessionStorage.removeItem(START_DONE_KEY) }, [])
   const target = safeRedirect(params.get('next'))
   if (hasTokens && context === 'platform' && !busy) return <Navigate to="/platform" replace />
   if (status === 'authenticated' && !busy) return <Navigate to={target} replace />

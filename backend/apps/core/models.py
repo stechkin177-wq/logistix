@@ -413,7 +413,9 @@ ORDERS_SCOPES = [
     (ORDERS_SCOPE_ALL, "Видеть все"),
     (ORDERS_SCOPE_DEPARTMENTS, "Видеть по своим отделам"),
 ]
-# стартовая страница после входа: код -> путь в приложении (пусто - дашборд)
+# Стартовая страница отменена (решение владельца: в карточке сотрудника только нужное). Столбец
+# Membership.start_page и варианты оставлены ради истории миграций и прежних данных: API его не
+# отдаёт и не принимает, интерфейс не использует. Удаление - отдельной миграцией по желанию.
 START_PAGES = [
     ("", "Дашборд"),
     ("clients", "Клиенты"),
@@ -439,7 +441,7 @@ class Membership(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     # карточка сотрудника: должность (справочник employee_position), рабочий телефон,
-    # видимость заказов, отделы, стартовая страница и юрлицо по умолчанию
+    # видимость заказов, отделы и юрлицо по умолчанию
     position = models.ForeignKey(
         "core.HandbookValue", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

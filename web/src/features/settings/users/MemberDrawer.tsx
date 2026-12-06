@@ -21,7 +21,6 @@ import { useLegalEntities } from '../../orders/hooks'
 import { useDepartments } from '../departments/useDepartments'
 import { useRoles } from '../roles/RolesPage'
 
-const START_PAGE_CODES = ['', 'clients', 'carriers', 'orders', 'consignments', 'trips', 'mail']
 
 interface CreateResult {
   id: number
@@ -49,7 +48,6 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   const [phone, setPhone] = useState(member?.contact_phone ?? '')
   const [scope, setScope] = useState<'all' | 'departments'>(member?.orders_scope ?? 'all')
   const [deptIds, setDeptIds] = useState<number[]>(member?.departments ?? (member?.department != null ? [member.department] : []))
-  const [startPage, setStartPage] = useState(member?.start_page ?? '')
   const [entity, setEntity] = useState(member?.default_legal_entity != null ? String(member.default_legal_entity) : '')
   const [newName, setNewName] = useState(member?.full_name ?? '')
   const [newPassword, setNewPassword] = useState('')
@@ -73,7 +71,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         setErrors({ fields: {}, banner: t('users.limitExceeded') })
         return
       }
-      setErrors(serverErrors(error, t, (p) => ['login', 'password', 'new_password', 'full_name', 'role', 'department', 'departments', 'position', 'contact_phone', 'orders_scope', 'start_page', 'default_legal_entity', 'is_active'].includes(p)))
+      setErrors(serverErrors(error, t, (p) => ['login', 'password', 'new_password', 'full_name', 'role', 'department', 'departments', 'position', 'contact_phone', 'orders_scope', 'default_legal_entity', 'is_active'].includes(p)))
     },
   })
 
@@ -97,7 +95,6 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
       if (scope !== member.orders_scope) body.orders_scope = scope
       const before = [...(member.departments ?? [])].sort((a, b) => a - b).join(',')
       if ([...deptIds].sort((a, b) => a - b).join(',') !== before) body.departments = deptIds
-      if (startPage !== member.start_page) body.start_page = startPage
       if (entity !== String(member.default_legal_entity ?? '')) body.default_legal_entity = entity ? Number(entity) : null
       if (newName.trim() !== member.full_name) body.full_name = newName.trim()
       if (newPassword) body.new_password = newPassword
@@ -112,7 +109,6 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         contact_phone: phone.trim(),
         orders_scope: scope,
         departments: deptIds,
-        start_page: startPage,
         default_legal_entity: entity ? Number(entity) : null,
       })
     }
@@ -193,13 +189,6 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
           </div>
           {f.departments ? <p role="alert" className="text-xs text-red-600">{f.departments}</p> : null}
         </fieldset>
-        <Select
-          label={t('users.startPage')}
-          value={startPage}
-          error={f.start_page}
-          options={START_PAGE_CODES.map((c) => ({ value: c, label: t(`users.startPages.${c || 'dashboard'}`) }))}
-          onChange={setStartPage}
-        />
         <Select
           label={t('users.defaultLegalEntity')}
           value={entity}

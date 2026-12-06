@@ -9,7 +9,6 @@ import { LimitDialog } from './LimitBanner'
 import { MobileTabBar } from './MobileTabBar'
 import { ReadonlyBanner } from './ReadonlyBanner'
 import { Sidebar } from './Sidebar'
-import { StartPageRedirect } from './StartPageRedirect'
 import { TableWidthsProvider } from './TableWidthsProvider'
 import { TopBar } from './TopBar'
 
@@ -35,7 +34,6 @@ export function AppLayout() {
 
   return (
     <TableWidthsProvider>
-    <StartPageRedirect />
     <MessengerWatcher />
     <div className="fixed inset-0 flex overscroll-none bg-canvas text-ink">
       <div className="hidden p-3 pr-0 md:block">

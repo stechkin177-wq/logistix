@@ -14,7 +14,6 @@ export interface CompanyUser {
   position_name: string | null
   contact_phone: string
   orders_scope: 'all' | 'departments'
-  start_page: string
   default_legal_entity: number | null
   /** Последний вход в эту компанию (ISO), null - не входил. */
   last_login: string | null

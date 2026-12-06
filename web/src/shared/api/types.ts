@@ -16,8 +16,8 @@ export interface Session {
   company: { id: number; name: string; timezone: string; language: string }
   companies: { id: number; name: string }[]
   role: { id: number; name: string } | null
-  /** Карточка сотрудника: стартовая страница, юрлицо по умолчанию, видимость заказов. */
-  profile?: { full_name: string; email: string | null; phone: string | null; role_name: string | null; position_name: string | null; contact_phone: string; orders_scope: 'all' | 'departments'; start_page: string; default_legal_entity: number | null }
+  /** Карточка сотрудника: должность, рабочий телефон, юрлицо по умолчанию, видимость заказов. */
+  profile?: { full_name: string; email: string | null; phone: string | null; role_name: string | null; position_name: string | null; contact_phone: string; orders_scope: 'all' | 'departments'; default_legal_entity: number | null }
   /** Личные настройки интерфейса: порядок меню и ширина колонок (на сервере, не в браузере). */
   interface?: { nav: import('../../layout/navPrefs').NavPrefs; table_widths: Record<string, Record<string, number>> }
   modules: string[]

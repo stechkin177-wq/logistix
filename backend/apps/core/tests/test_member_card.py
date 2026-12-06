@@ -45,7 +45,6 @@ def test_card_fields_roundtrip(admin_client, company):
             "contact_phone": "+77001112233",
             "orders_scope": "departments",
             "departments": [dept.pk],
-            "start_page": "orders",
         },
         format="json",
     )
@@ -54,17 +53,22 @@ def test_card_fields_roundtrip(admin_client, company):
     assert data["position_name"] == "Логист"
     assert data["departments"] == [dept.pk]
     assert data["department"] == dept.pk
-    assert data["orders_scope"] == "departments" and data["start_page"] == "orders"
+    assert data["orders_scope"] == "departments" and "start_page" not in data
     row = next(x for x in admin_client.get("/api/users/").json() if x["id"] == member.pk)
     assert row["contact_phone"] == "+77001112233" and row["is_me"] is False
     me = next(x for x in admin_client.get("/api/users/").json() if x["is_me"])
     assert me["role_name"] == "Администратор"
 
 
-def test_bad_start_page_rejected(admin_client, company):
+def test_start_page_is_not_a_card_field_anymore(admin_client, company):
+    """Стартовая страница снята: не принимается (молча игнорируется) и не отдаётся."""
     member = _member(company, "m2@x.kz")
-    r = admin_client.patch(f"/api/users/{member.pk}/", {"start_page": "nope"}, format="json")
-    assert r.status_code == 400
+    r = admin_client.patch(f"/api/users/{member.pk}/", {"start_page": "orders"}, format="json")
+    assert r.status_code == 200 and "start_page" not in r.json()
+    from apps.core.models import Membership
+
+    assert Membership.objects.get(pk=member.pk).start_page == ""
+    assert "start_page" not in admin_client.get("/api/session/").json()["profile"]
 
 
 def test_terminate_session_revokes_tokens(admin_client, company):

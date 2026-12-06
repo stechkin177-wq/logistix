@@ -1549,16 +1549,6 @@
     "scopeAll": "Видеть все заказы",
     "scopeDepartments": "Видеть по своим отделам",
     "scopeDepartmentsHint": "Сотрудник увидит заказы, созданные им и коллегами из его отделов.",
-    "startPage": "Стартовая страница",
-    "startPages": {
-      "dashboard": "Дашборд",
-      "clients": "Клиенты",
-      "carriers": "Перевозчики",
-      "orders": "Заказы",
-      "consignments": "Грузы",
-      "trips": "Рейсы",
-      "mail": "Почта"
-    },
     "defaultLegalEntity": "Юрлицо по умолчанию",
     "loginAudit": "Аудит входов",
     "requestSeats": "Запросить доп. пользователей",

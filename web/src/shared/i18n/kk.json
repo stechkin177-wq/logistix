@@ -1549,16 +1549,6 @@
     "scopeAll": "Барлық тапсырысты көру",
     "scopeDepartments": "Өз бөлімдері бойынша көру",
     "scopeDepartmentsHint": "Қызметкер өзі және бөліміндегі әріптестері жасаған тапсырыстарды көреді.",
-    "startPage": "Бастапқы бет",
-    "startPages": {
-      "dashboard": "Дашборд",
-      "clients": "Клиенттер",
-      "carriers": "Тасымалдаушылар",
-      "orders": "Тапсырыстар",
-      "consignments": "Жүктер",
-      "trips": "Рейстер",
-      "mail": "Пошта"
-    },
     "defaultLegalEntity": "Әдепкі заңды тұлға",
     "loginAudit": "Кіру аудиті",
     "requestSeats": "Қосымша пайдаланушы сұрау",

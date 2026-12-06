@@ -5,7 +5,7 @@ import { loggedIn, type MockRoutes } from '../../../test/harness'
 import { ALL_PERMISSIONS } from '../../../test/permissions'
 import { renderApp } from '../../../test/renderApp'
 
-const extra = { position: null, position_name: null, contact_phone: '', orders_scope: 'all', start_page: '', default_legal_entity: null, last_login: null, is_me: false }
+const extra = { position: null, position_name: null, contact_phone: '', orders_scope: 'all', default_legal_entity: null, last_login: null, is_me: false }
 const users = [
   { id: 1, user_id: 1, full_name: 'Админ Админов', email: 'a@x.kz', phone: null, role: 1, role_name: 'Администратор', department: null, departments: [], ...extra, is_active: true },
   { id: 2, user_id: 2, full_name: 'Мария', email: 'm@x.kz', phone: null, role: 2, role_name: 'Менеджер', department: 4, departments: [4], ...extra, is_active: true },
@@ -194,7 +194,7 @@ describe('Сотрудники: сеанс, последний вход, зап�
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/billing/seat-requests/')?.body).toEqual({ seats: 5, comment: 'Новый отдел продаж' }) })
   })
 
-  it('карточка: должность, телефон, видимость заказов и стартовая страница уходят в PATCH', async () => {
+  it('карточка: должность, телефон, видимость заказов уходят в PATCH; стартовой страницы нет', async () => {
     const m = loggedIn([
       ['GET', /^\/api\/handbooks\/\?code=employee_position/, { body: { code: 'employee_position', name: 'Должности', group: 'x', values: [{ id: 9, handbook: 'employee_position', name: 'Менеджер по продажам', code: '', order: 1, is_initial: false, is_final: false, is_active: true, is_system: false }] } }],
       ['PATCH', '/api/users/2/', { body: rich[1] }],
@@ -208,8 +208,8 @@ describe('Сотрудники: сеанс, последний вход, зап�
     await userEvent.selectOptions(within(dialog).getByLabelText('Должность'), '9')
     await userEvent.type(within(dialog).getByLabelText('Телефон'), '+77011234567')
     await userEvent.selectOptions(within(dialog).getByLabelText('Видимость заказов'), 'departments')
-    await userEvent.selectOptions(within(dialog).getByLabelText('Стартовая страница'), 'orders')
+    expect(within(dialog).queryByLabelText('Стартовая страница')).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH' && c.path === '/api/users/2/')?.body).toEqual({ position: 9, contact_phone: '+77011234567', orders_scope: 'departments', start_page: 'orders' }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH' && c.path === '/api/users/2/')?.body).toEqual({ position: 9, contact_phone: '+77011234567', orders_scope: 'departments' }) })
   })
 })

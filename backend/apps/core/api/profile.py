@@ -33,7 +33,6 @@ def profile_payload(membership) -> dict:
         "position_name": membership.position.name if membership.position else None,
         "contact_phone": membership.contact_phone,
         "orders_scope": membership.orders_scope,
-        "start_page": membership.start_page,
         "default_legal_entity": membership.default_legal_entity_id,
     }
 

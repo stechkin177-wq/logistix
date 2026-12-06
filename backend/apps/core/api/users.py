@@ -16,7 +16,7 @@ from apps.core.audit import snapshot
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.audit.models import AuditLog
 from apps.core.handbooks.models import HandbookValue
-from apps.core.models import START_PAGES, Department, LegalEntity, Membership, Role
+from apps.core.models import Department, LegalEntity, Membership, Role
 from apps.core.permission_guard import ensure_can_grant
 from apps.core.permissions_catalog import ADMIN_ROLE_NAME
 from apps.core.phone import normalize_phone
@@ -60,7 +60,6 @@ class MembershipSerializer(serializers.ModelSerializer):
             "position_name",
             "contact_phone",
             "orders_scope",
-            "start_page",
             "default_legal_entity",
             "is_active",
             "last_login",
@@ -117,9 +116,6 @@ class _CardFieldsMixin(serializers.Serializer):
     contact_phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
     orders_scope = serializers.ChoiceField(choices=["all", "departments"], required=False)
     departments = _DepartmentsField(many=True, required=False, queryset=Department.objects)
-    start_page = serializers.ChoiceField(
-        choices=[code for code, _ in START_PAGES], required=False, allow_blank=True
-    )
     default_legal_entity = _LegalEntityField(
         queryset=LegalEntity.objects, required=False, allow_null=True
     )
@@ -161,7 +157,7 @@ class MembershipUpdateSerializer(_CardFieldsMixin):
 
 def apply_card_fields(membership, data):
     """Записывает поля карточки сотрудника; первый из отделов остаётся «основным» (department)."""
-    for name in ("position", "contact_phone", "orders_scope", "start_page", "default_legal_entity"):
+    for name in ("position", "contact_phone", "orders_scope", "default_legal_entity"):
         if name in data:
             setattr(membership, name, data[name])
     if "departments" in data:
