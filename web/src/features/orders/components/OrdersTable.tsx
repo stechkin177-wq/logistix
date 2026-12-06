@@ -57,7 +57,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       cell: (o) => (
         <div className="space-y-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={`/orders/${String(o.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+            <Link to={`/orders/${String(o.id)}`} className="name-link">
               {o.number}
             </Link>
             <LabelChips labels={o.labels} />

@@ -77,7 +77,7 @@ function StatusFilter({ statuses, value, onChange }: { statuses: StatusItem[]; v
             <div key={g.key} className="pb-1">
               <div className="px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.title}</div>
               {g.items.map((s) => (
-                <Checkbox key={s.id} className="flex w-full rounded px-1.5 hover:bg-surface-2" label={s.name} checked={value.includes(s.id)} onChange={(e) => { toggle(s.id, e.target.checked) }} />
+                <Checkbox key={s.id} variant="check" className="flex w-full rounded px-1.5 hover:bg-surface-2" label={s.name} checked={value.includes(s.id)} onChange={(e) => { toggle(s.id, e.target.checked) }} />
               ))}
             </div>
           ))}

@@ -8,9 +8,10 @@ import { Select } from '../../../shared/ui/Select'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
-import { Plus, Trash2 } from '../../../shared/ui/icons'
+import { Plus } from '../../../shared/ui/icons'
 import { useBoxes, useSaveBoxes } from '../hooks'
 import type { BoxRow } from '../types'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 interface RowForm {
   key: number
@@ -113,9 +114,7 @@ function Editor({ id, initial }: { id: number; initial: BoxRow[] }) {
               {field(r, 'width_cm', t('consignments.boxWidth'))}
               {field(r, 'height_cm', t('consignments.boxHeight'))}
               <div className="flex items-end">
-                <Button variant="dangerGhost" icon={Trash2} aria-label={t('consignments.boxRemove', { n: index + 1 })} onClick={() => { setRows((prev) => prev.filter((x) => x.key !== r.key)) }}>
-                  {t('common.remove')}
-                </Button>
+                <DeleteButton label={t('consignments.boxRemove', { n: index + 1 })} onClick={() => { setRows((prev) => prev.filter((x) => x.key !== r.key)) }} />
               </div>
             </div>
           </li>

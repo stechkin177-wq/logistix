@@ -22,11 +22,14 @@ import {
 import type { Order } from '../types'
 import { ContractSelect } from '../../contracts/ContractSelect'
 import { CargoFields, RouteFields } from './ConsignmentFields'
-import { ChevronDown, Plus, Trash2 } from '../../../shared/ui/icons'
+import { ChevronDown, Plus } from '../../../shared/ui/icons'
 import { DateInput } from '../../../shared/ui/DateInput'
 import { useLabels } from '../../labels/hooks'
 import { LabelChip } from '../../labels/LabelChip'
 import { useLegalEntities } from '../hooks'
+import { DeleteButton } from '../../../shared/ui/IconButton'
+import { Toggle } from '../../../shared/ui/Toggle'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 interface Props {
   mode: 'create' | 'edit'
@@ -226,15 +229,10 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
               <div key={c.key} className="space-y-2 rounded-control border border-line p-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-medium">{t('orders.cargoN', { n: index + 1 })}</h3>
-                  <Button
-                    variant="dangerSoft"
-                    icon={Trash2}
-                    className="h-8! gap-1.5! px-2.5! text-xs!"
-                    aria-label={t('orders.removeCargoN', { n: index + 1 })}
+                  <DeleteButton
+                    label={t('orders.removeCargoN', { n: index + 1 })}
                     onClick={() => { set('consignments', form.consignments.filter((_, i) => i !== index)) }}
-                  >
-                    {t('common.remove')}
-                  </Button>
+                  />
                 </div>
                 <CargoFields clientId={clientId} value={c} prefix={`consignments.${String(index)}.`} errors={errors} onChange={(next) => { setCargo(index, next) }} />
               </div>
@@ -275,7 +273,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
             <>
               <Select label={t('orders.forwarder')} value={form.forwarder} placeholder={t('common.none')} options={userOptions} error={errors.forwarder} onChange={(v) => { set('forwarder', v) }} />
               <fieldset className="col-span-2 md:col-span-3">
-                <legend className="mb-1 text-xs font-medium text-muted">{t('orders.extraManagers')}</legend>
+                <legend className={`mb-1 ${LABEL_CLASS}`}>{t('orders.extraManagers')}</legend>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {activeUsers.map((u) => (
                     <Checkbox
@@ -294,13 +292,10 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
           ) : null}
           {mode === 'create' && labels.data && labels.data.length > 0 ? (
             <fieldset className="col-span-2 md:col-span-4">
-              <legend className="mb-1 text-xs font-medium text-muted">{t('orders.labels')}</legend>
+              <legend className={`mb-1 ${LABEL_CLASS}`}>{t('orders.labels')}</legend>
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {labels.data.map((l) => (
-                  <label key={l.id} className="flex items-center gap-1.5 text-sm">
-                    <input type="checkbox" checked={form.labels.includes(l.id)} onChange={(event) => { set('labels', event.target.checked ? [...form.labels, l.id] : form.labels.filter((id) => id !== l.id)) }} />
-                    <LabelChip label={l} />
-                  </label>
+                  <Toggle key={l.id} label={<LabelChip label={l} />} checked={form.labels.includes(l.id)} onChange={(event) => { set('labels', event.target.checked ? [...form.labels, l.id] : form.labels.filter((id) => id !== l.id)) }} />
                 ))}
               </div>
             </fieldset>

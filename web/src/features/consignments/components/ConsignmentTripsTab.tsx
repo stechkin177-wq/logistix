@@ -18,7 +18,7 @@ export function ConsignmentTripsTab({ consignmentId }: { consignmentId: number }
       header: t('trips.number'),
       cell: (trip) => (
         <span className="flex flex-wrap items-center gap-x-2">
-          <Link to={`/trips/${String(trip.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{trip.number}</Link>
+          <Link to={`/trips/${String(trip.id)}`} className="name-link">{trip.number}</Link>
           {trip.is_consolidated ? <Badge tone="info">{t('trips.consolidatedShort')}</Badge> : null}
         </span>
       ),

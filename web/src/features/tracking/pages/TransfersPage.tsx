@@ -40,7 +40,7 @@ export function TransfersPage({ embedded = false }: { embedded?: boolean } = {})
   const failure = confirm.isError ? confirm.error : reverse.isError ? reverse.error : null
 
   const columns: Column<CargoTransfer>[] = [
-    { key: 'cargo', header: t('tracking.cargo'), cell: (x) => <><span className="font-medium">{x.consignment_name}</span>{' '}<Link to={`/orders/${String(x.order)}`} className="text-xs text-brand-700 hover:underline dark:text-brand-300">{x.order_number}</Link></> },
+    { key: 'cargo', header: t('tracking.cargo'), cell: (x) => <><span className="font-medium">{x.consignment_name}</span>{' '}<Link to={`/orders/${String(x.order)}`} className="text-xs name-link">{x.order_number}</Link></> },
     { key: 'kind', header: t('tracking.kind'), cell: (x) => t(`tracking.kinds.${x.transfer_kind}`) },
     { key: 'stop', header: t('tracking.stop'), cell: (x) => x.to_stop_city },
     { key: 'trips', header: t('tracking.trips'), cell: (x) => [x.from_trip_number, x.to_trip_number].map((n) => n ?? '—').join(' → ') },

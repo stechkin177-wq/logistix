@@ -13,7 +13,7 @@ import { Button } from '../../../shared/ui/Button'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, MapPin, MessageSquare, Paperclip, Route, Trash2, Wallet } from '../../../shared/ui/icons'
+import { Boxes, FileText, History, MapPin, MessageSquare, Paperclip, Route, Wallet } from '../../../shared/ui/icons'
 import { Money } from '../../../shared/ui/Money'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -32,6 +32,7 @@ import { TripMainForm } from '../components/TripMainForm'
 import { TripStatusControl } from '../components/TripStatusControl'
 import { useDeleteTrip, useTrip } from '../hooks'
 import type { Trip } from '../types'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 const TABS = ['main', 'cargo', 'route', 'finance', 'documents', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'main') }
@@ -53,7 +54,7 @@ function Summary({ trip }: { trip: Trip }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-3 lg:grid-cols-5">
         <Fact label={t('trips.carrier')}>
           {trip.carrier !== null && trip.carrier_name ? (
-            <Link to={`/carriers/${String(trip.carrier)}`} className="text-brand-700 hover:underline dark:text-brand-300">{trip.carrier_name}</Link>
+            <Link to={`/carriers/${String(trip.carrier)}`} className="name-link">{trip.carrier_name}</Link>
           ) : (
             <Badge tone="warning">{t('orders.noCarrier')}</Badge>
           )}
@@ -62,7 +63,7 @@ function Summary({ trip }: { trip: Trip }) {
         <Fact label={t('trips.orders')}>
           <span className="flex flex-wrap gap-x-2">
             {trip.orders.length === 0 ? '—' : trip.orders.map((o) => (
-              <Link key={o.id} to={`/orders/${String(o.id)}`} className="text-brand-700 hover:underline dark:text-brand-300">{o.number}</Link>
+              <Link key={o.id} to={`/orders/${String(o.id)}`} className="name-link">{o.number}</Link>
             ))}
           </span>
         </Fact>
@@ -122,7 +123,7 @@ function Content({ trip }: { trip: Trip }) {
             <IssueDocumentButton kind="cmr" source={{ trip: trip.id }} label={t('documents.kind.cmr')} />
             <ComposeMailButton context={{ trip: trip.id }} />
             {hasPermission('trips.delete') ? (
-              <WriteButton permission="trips.delete" variant="dangerSoft" icon={Trash2} onClick={() => { setDeleting(true) }}>{t('trips.delete')}</WriteButton>
+              <DeleteButton permission="trips.delete" label={t('trips.delete')} onClick={() => { setDeleting(true) }} />
             ) : null}
           </>
         }
@@ -143,7 +144,7 @@ function Content({ trip }: { trip: Trip }) {
                 {trip.consignments.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3">
                     <span className="font-medium">{c.name}</span>
-                    <Link to={`/orders/${String(c.order)}`} className="text-brand-700 hover:underline dark:text-brand-300">{c.order_number}</Link>
+                    <Link to={`/orders/${String(c.order)}`} className="name-link">{c.order_number}</Link>
                   </li>
                 ))}
               </ul>

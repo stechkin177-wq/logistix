@@ -10,13 +10,12 @@ import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, MessageSquare, Package, Paperclip, ReceiptText, Route, Trash2, Wallet } from '../../../shared/ui/icons'
+import { Boxes, FileText, History, MessageSquare, Package, Paperclip, ReceiptText, Route, Wallet } from '../../../shared/ui/icons'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { ComposeMailButton } from '../../mail/ComposeMailButton'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { Tabs, type TabDef } from '../../../shared/ui/Tabs'
-import { WriteButton } from '../../../shared/ui/WriteButton'
 import { EntityDocuments } from '../../documents/EntityDocuments'
 import { IssueDocumentButton } from '../../documents/IssueDocumentButton'
 import { OrderSummary } from '../components/OrderSummary'
@@ -30,6 +29,7 @@ import { OverviewTab } from '../components/OverviewTab'
 import { StatusControl } from '../components/StatusControl'
 import { TripsTab } from '../components/TripsTab'
 import { useDeleteOrder, useOrder, useTripsOfOrder } from '../hooks'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 const TABS = ['overview', 'cargo', 'trips', 'finance', 'invoices', 'documents', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'overview') }
@@ -94,7 +94,7 @@ export function OrderDetailPage() {
           <>
             <StatusControl orderId={order.id} number={order.number} statusId={order.status} statusName={order.status_name} bgColor={order.status_bg_color} textColor={order.status_text_color} />
             <SubjectLabels kind="order" id={order.id} labels={order.labels} />
-            <Link to={`/clients/${String(order.client)}`} className="text-sm text-brand-700 hover:underline dark:text-brand-300">
+            <Link to={`/clients/${String(order.client)}`} className="text-sm name-link">
               {order.client_name}
             </Link>
           </>
@@ -105,9 +105,7 @@ export function OrderDetailPage() {
             <ComposeMailButton context={{ order: order.id, client: order.client }} />
             <IssueDocumentButton kind="order_request" source={{ order: order.id }} label={t('documents.kind.order_request')} />
             {hasPermission('orders.delete') ? (
-              <WriteButton variant="dangerSoft" permission="orders.delete" icon={Trash2} onClick={() => { setConfirmDelete(true) }}>
-                {t('orders.delete')}
-              </WriteButton>
+              <DeleteButton permission="orders.delete" label={t('orders.delete')} onClick={() => { setConfirmDelete(true) }} />
             ) : null}
           </>
         }

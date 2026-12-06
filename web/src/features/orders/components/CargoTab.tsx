@@ -25,6 +25,7 @@ import { ConsignmentFields } from './ConsignmentFields'
 import { RouteChain } from './RouteChain'
 import { RouteLane } from './RouteLane'
 import { Plus } from '../../../shared/ui/icons'
+import { DeleteButton, EditButton } from '../../../shared/ui/IconButton'
 
 function ConsignmentDrawer({ order, consignment, onClose }: { order: Order; consignment: OrderConsignment | null; onClose: () => void }) {
   const { t } = useTranslation()
@@ -99,17 +100,13 @@ export function CargoTab({ order }: { order: Order }) {
           {order.consignments.map((c) => (
             <li key={c.id} className="space-y-2 rounded-card border border-line bg-surface p-4 text-sm shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium"><Link to={`/consignments/${String(c.id)}`} className="text-brand-700 hover:underline dark:text-brand-300">{c.name}</Link> <Badge>{c.status_name}</Badge> <LocationBadge status={c.location_status} /></p>
+                <p className="font-medium"><Link to={`/consignments/${String(c.id)}`} className="name-link">{c.name}</Link> <Badge>{c.status_name}</Badge> <LocationBadge status={c.location_status} /></p>
                 <div className="flex gap-1">
                   {hasPermission('consignments.view') ? (
-                    <Button variant="ghost" aria-label={t('orders.editCargoNamed', { name: c.name })} onClick={() => { setEditor({ consignment: c, nonce: Date.now() }) }}>
-                      {t('common.edit')}
-                    </Button>
+                    <EditButton size="sm" label={t('orders.editCargoNamed', { name: c.name })} onClick={() => { setEditor({ consignment: c, nonce: Date.now() }) }} />
                   ) : null}
                   {hasPermission('consignments.delete') ? (
-                    <WriteButton variant="dangerGhost" permission="consignments.delete" aria-label={t('orders.deleteCargoNamed', { name: c.name })} onClick={() => { setToDelete(c) }}>
-                      {t('common.delete')}
-                    </WriteButton>
+                    <DeleteButton size="sm" permission="consignments.delete" label={t('orders.deleteCargoNamed', { name: c.name })} onClick={() => { setToDelete(c) }} />
                   ) : null}
                 </div>
               </div>

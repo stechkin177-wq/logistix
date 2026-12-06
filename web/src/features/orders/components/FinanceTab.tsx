@@ -28,6 +28,7 @@ import { useFinanceEngine } from '../../finance/ledgerHooks'
 import { OrderInvoicesBlock } from './OrderInvoicesBlock'
 import type { Order, OrderLine } from '../types'
 import { Plus } from '../../../shared/ui/icons'
+import { DeleteButton, EditButton } from '../../../shared/ui/IconButton'
 
 const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/
 const QTY_RE = /^\d{1,9}(\.\d{1,3})?$/
@@ -263,13 +264,9 @@ export function FinanceTab({ order }: { order: Order }) {
       cell: (l) =>
         l.is_base ? null : (
           <span className="flex justify-end gap-1">
-            <WriteButton variant="ghost" permission="finance.update" disabled={isNew} aria-label={t('orders.editLineNamed', { name: l.title })} onClick={() => { setEditor({ line: l, nonce: Date.now() }) }}>
-              {t('common.edit')}
-            </WriteButton>
+            <EditButton size="sm" permission="finance.update" disabled={isNew} label={t('orders.editLineNamed', { name: l.title })} onClick={() => { setEditor({ line: l, nonce: Date.now() }) }} />
             {hasPermission('finance.delete') ? (
-              <WriteButton variant="dangerGhost" permission="finance.delete" aria-label={t('orders.deleteLineNamed', { name: l.title })} onClick={() => { setToDelete(l) }}>
-                {t('common.delete')}
-              </WriteButton>
+              <DeleteButton size="sm" permission="finance.delete" label={t('orders.deleteLineNamed', { name: l.title })} onClick={() => { setToDelete(l) }} />
             ) : null}
           </span>
         ),

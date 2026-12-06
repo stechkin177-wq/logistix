@@ -111,6 +111,7 @@ function IssueOptionsDialog({
           {seals.map((s) => (
             <div key={s.id}>
               <Checkbox
+                variant="check"
                 label={s.name}
                 checked={checked.includes(s.id)}
                 onChange={(e) => { setChecked(e.target.checked ? [...checked, s.id] : checked.filter((x) => x !== s.id)) }}

@@ -5,6 +5,7 @@ import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../shared/ui/Dialog'
+import { IconButton } from '../../shared/ui/IconButton'
 import { X } from '../../shared/ui/icons'
 import { pushToast } from '../../shared/ui/toast'
 import { Avatar } from './Avatar'
@@ -131,16 +132,13 @@ export function GroupDialog({ conversation, onClose }: { conversation: Conversat
                     m.is_admin ? (
                       <span className="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink">{t('messenger.adminBadge')}</span>
                     ) : admin ? (
-                      <button
-                        type="button"
-                        aria-label={t('messenger.removeMember', { name: m.name })}
-                        title={t('messenger.removeMember', { name: m.name })}
+                      <IconButton
+                        icon={UserMinus}
+                        tone="danger"
+                        label={t('messenger.removeMember', { name: m.name })}
                         disabled={busy}
                         onClick={() => { remove.mutate(m.id) }}
-                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
-                      >
-                        <UserMinus className="size-[18px]" aria-hidden="true" />
-                      </button>
+                      />
                     ) : null
                   }
                 />

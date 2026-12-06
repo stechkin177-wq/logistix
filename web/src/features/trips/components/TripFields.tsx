@@ -15,6 +15,8 @@ import { TextField } from '../../../shared/ui/TextField'
 import { useSession } from '../../../shared/auth/useSession'
 import { ContractSelect } from '../../contracts/ContractSelect'
 import { searchActiveCarriers, searchDrivers, searchVehicles } from '../api'
+import { Toggle } from '../../../shared/ui/Toggle'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 export interface TripFormState {
   carrier: ComboOption | null
@@ -182,13 +184,10 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
       <TextArea fieldClassName="sm:col-span-2" label={t('trips.note')} value={form.note} disabled={disabled} error={errors.note} onChange={(e) => { onChange('note', e.target.value) }} />
       {withLabels && labels.data && labels.data.length > 0 ? (
         <fieldset className="sm:col-span-2">
-          <legend className="mb-1 text-xs font-medium text-muted">{t('orders.labels')}</legend>
+          <legend className={`mb-1 ${LABEL_CLASS}`}>{t('orders.labels')}</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {labels.data.map((l) => (
-              <label key={l.id} className="flex items-center gap-1.5 text-sm">
-                <input type="checkbox" checked={form.labels.includes(l.id)} onChange={(e) => { onChange('labels', e.target.checked ? [...form.labels, l.id] : form.labels.filter((id) => id !== l.id)) }} />
-                <LabelChip label={l} />
-              </label>
+              <Toggle key={l.id} label={<LabelChip label={l} />} checked={form.labels.includes(l.id)} onChange={(e) => { onChange('labels', e.target.checked ? [...form.labels, l.id] : form.labels.filter((id) => id !== l.id)) }} />
             ))}
           </div>
         </fieldset>

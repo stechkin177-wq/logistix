@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
+import { Checkbox } from '../../shared/ui/Checkbox'
 import { Search, X } from '../../shared/ui/icons'
 import { Avatar } from './Avatar'
 import { formatPhone } from './format'
-import { Check } from './icons'
 
 /** Поле поиска мессенджера: лупа слева, очистка справа; на всю ширину колонки. */
 export function SearchField({
@@ -41,24 +41,25 @@ export function PersonRow({
         <span className="block truncate text-sm text-ink">{name}</span>
         {phone ? <span className="block truncate text-xs text-muted">{formatPhone(phone)}</span> : null}
       </span>
-      {selected !== undefined ? (
-        <span aria-hidden="true" className={`inline-flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors ${selected ? 'border-brand-600 bg-brand-600 text-brand-fg' : 'border-line bg-surface'}`}>
-          {selected ? <Check className="size-3.5" /> : null}
-        </span>
-      ) : null}
       {right}
     </>
   )
   const cls = 'flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors'
+  if (selected !== undefined) {
+    return (
+      <Checkbox
+        variant="check"
+        checked={selected}
+        disabled={disabled}
+        onChange={() => { onClick?.() }}
+        className={`${cls} hover:bg-surface-2 ${selected ? 'bg-brand-50/70 dark:bg-brand-900/30' : ''}`}
+        label={<span className="flex min-w-0 flex-1 items-center gap-3">{body}</span>}
+      />
+    )
+  }
   if (as === 'div') return <div className={cls}>{body}</div>
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-pressed={selected}
-      onClick={onClick}
-      className={`${cls} hover:bg-surface-2 disabled:opacity-60 ${selected ? 'bg-brand-50/70 dark:bg-brand-900/30' : ''}`}
-    >
+    <button type="button" disabled={disabled} onClick={onClick} className={`${cls} hover:bg-surface-2 disabled:opacity-60`}>
       {body}
     </button>
   )

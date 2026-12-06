@@ -27,7 +27,7 @@ export function TripLegs({ legs }: { legs: TripLeg[] }) {
           <li key={leg.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 py-1">
             <span className="min-w-0">
               <span className="font-medium">{leg.consignment_name}</span>{' '}
-              <Link to={`/orders/${String(leg.order)}`} className="text-xs text-brand-700 hover:underline dark:text-brand-300">{leg.order_number}</Link>
+              <Link to={`/orders/${String(leg.order)}`} className="text-xs name-link">{leg.order_number}</Link>
               <br />
               <span className="text-xs text-muted">
                 {leg.from_stop && leg.to_stop ? `${leg.from_stop.city} → ${leg.to_stop.city}` : t('trips.wholeRoute')}

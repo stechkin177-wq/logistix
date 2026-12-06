@@ -20,6 +20,7 @@ import { useHandbookValues } from '../../../shared/handbooks/useHandbook'
 import { useLegalEntities } from '../../orders/hooks'
 import { useDepartments } from '../departments/useDepartments'
 import { useRoles } from '../roles/RolesPage'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 
 interface CreateResult {
@@ -175,12 +176,13 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         />
         {scope === 'departments' ? <p className="text-xs text-slate-500">{t('users.scopeDepartmentsHint')}</p> : null}
         <fieldset className="space-y-1">
-          <legend className="text-sm font-medium text-slate-700 dark:text-slate-200">{t('users.departments')}</legend>
+          <legend className={LABEL_CLASS}>{t('users.departments')}</legend>
           {departments.length === 0 ? <p className="text-xs text-slate-500">{t('departments.empty')}</p> : null}
           <div className="flex flex-col gap-1">
           {departments.map((d) => (
             <Checkbox
               key={d.id}
+              variant="check"
               label={d.name}
               checked={deptIds.includes(d.id)}
               onChange={(e) => { setDeptIds((cur) => (e.target.checked ? [...cur, d.id] : cur.filter((x) => x !== d.id))) }}

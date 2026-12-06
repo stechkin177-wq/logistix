@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/ui/Button'
 import { TextField } from '../../../shared/ui/TextField'
 import { Plus } from '../../../shared/ui/icons'
+import { DeleteButton } from '../../../shared/ui/IconButton'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 export interface ContactRow {
   key: string
@@ -34,7 +36,7 @@ export function ContactsEditor({ rows, onChange, errors, disabled }: Props) {
   }
   return (
     <fieldset className="space-y-2" disabled={disabled}>
-      <legend className="text-xs font-semibold uppercase text-muted">{t('parties.contacts')}</legend>
+      <legend className={LABEL_CLASS}>{t('parties.contacts')}</legend>
       {errors.contacts ? (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">
           {errors.contacts}
@@ -79,15 +81,12 @@ export function ContactsEditor({ rows, onChange, errors, disabled }: Props) {
             }}
           />
           <div className="sm:col-span-2">
-            <Button
-              variant="ghost"
-              aria-label={t('parties.removeContact', { n: index + 1 })}
+            <DeleteButton
+              label={t('parties.removeContact', { n: index + 1 })}
               onClick={() => {
                 onChange(rows.filter((_, i) => i !== index))
               }}
-            >
-              {t('common.remove')}
-            </Button>
+            />
           </div>
         </div>
       ))}

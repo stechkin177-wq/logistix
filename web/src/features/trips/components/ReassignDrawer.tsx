@@ -70,7 +70,7 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
           <ul className="divide-y divide-line rounded-control border border-line">
             {listed.map((c) => (
               <li key={c.id} className="px-2">
-                <Checkbox checked={chosen.has(c.id)} label={`${c.name} (${c.order_number})`} onChange={() => { toggle(c) }} />
+                <Checkbox variant="check" checked={chosen.has(c.id)} label={`${c.name} (${c.order_number})`} onChange={() => { toggle(c) }} />
               </li>
             ))}
           </ul>
@@ -85,7 +85,7 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
             ) : (
               found.map((c) => (
                 <li key={c.id} className="px-2">
-                  <Checkbox checked={chosen.has(c.id)} label={`${c.name} (${c.order_number})`} onChange={() => { toggle(c) }} />
+                  <Checkbox variant="check" checked={chosen.has(c.id)} label={`${c.name} (${c.order_number})`} onChange={() => { toggle(c) }} />
                 </li>
               ))
             )}

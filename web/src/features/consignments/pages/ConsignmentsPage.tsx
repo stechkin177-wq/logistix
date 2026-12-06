@@ -91,7 +91,7 @@ export function ConsignmentsPage() {
       // как в TransPRO: число рейсов - пометкой рядом с названием, а не отдельным столбцом
       cell: (c) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Link to={`/consignments/${String(c.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{c.name}</Link>
+          <Link to={`/consignments/${String(c.id)}`} className="name-link">{c.name}</Link>
           {c.trips_count === 0 ? <Badge tone="warning">{t('consignments.noTrip')}</Badge> : <Badge tone="info">{t('consignments.tripsCount', { count: c.trips_count })}</Badge>}
         </span>
       ),
@@ -105,7 +105,7 @@ export function ConsignmentsPage() {
       key: 'order',
       header: t('consignments.order'),
       cell: (c) => (
-        <Link to={`/orders/${String(c.order)}`} className="text-brand-700 hover:underline dark:text-brand-300">
+        <Link to={`/orders/${String(c.order)}`} className="name-link">
           {c.order_number}
         </Link>
       ),

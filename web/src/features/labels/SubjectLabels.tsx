@@ -59,7 +59,7 @@ function PickerDialog({ kind, id, current, onClose }: { kind: LabelSubject; id: 
         <ul className="space-y-1">
           {(all.data ?? []).map((l) => (
             <li key={l.id} className="flex items-center gap-2">
-              <Checkbox label={<LabelChip label={l} />} checked={selected.has(l.id)} onChange={(e) => { toggle(l.id, e.target.checked) }} />
+              <Checkbox variant="check" label={<LabelChip label={l} />} checked={selected.has(l.id)} onChange={(e) => { toggle(l.id, e.target.checked) }} />
             </li>
           ))}
         </ul>

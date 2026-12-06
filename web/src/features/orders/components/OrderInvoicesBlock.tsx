@@ -54,7 +54,7 @@ export function OrderInvoicesBlock({ order, currency }: { order: Order; currency
               <ul className="divide-y divide-line text-sm">
                 {invoices.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">
-                    <Link className="text-brand-700 hover:underline dark:text-brand-300" to={`/finance/invoices/${String(i.id)}`}>{invoiceLabel(i, t)}</Link>
+                    <Link className="name-link" to={`/finance/invoices/${String(i.id)}`}>{invoiceLabel(i, t)}</Link>
                     <StatusBadge status={i.display_status} />
                     <Money value={i.totals.gross} currency={currency} />
                     <span className="text-xs text-muted">{t('finance.invoices.balance')}: <Money value={i.balance} currency={currency} /></span>

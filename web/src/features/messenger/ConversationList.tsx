@@ -11,6 +11,7 @@ import { MessagesSquare, SquarePen } from './icons'
 import { SearchField } from './People'
 import { useChatUsers, useConversations, useMessageSearch } from './hooks'
 import type { ChatUser, Conversation, SearchHit } from './types'
+import { LABEL_CLASS } from '../../shared/ui/fieldStyles'
 
 interface Props {
   activeId: number | null
@@ -88,7 +89,7 @@ function Row({ c, active, filter, onOpen }: { c: Conversation; active: boolean; 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-2">
-      <h3 className="px-2 pb-1 pt-2 text-xs font-medium text-muted">{title}</h3>
+      <h3 className={`px-2 pb-1 pt-2 ${LABEL_CLASS}`}>{title}</h3>
       {children}
     </section>
   )

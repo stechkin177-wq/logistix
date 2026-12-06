@@ -6,12 +6,12 @@ import { useUsers, userLabel } from '../../../shared/users/useUsers'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { DateTime } from '../../../shared/ui/DateTime'
 import { Money } from '../../../shared/ui/Money'
-import { WriteButton } from '../../../shared/ui/WriteButton'
 import { getParty } from '../../parties/api'
 import { useQuery } from '@tanstack/react-query'
 import { useCurrencies, useUpdateOrder } from '../hooks'
 import type { Order } from '../types'
 import { OrderForm } from './OrderForm'
+import { EditButton } from '../../../shared/ui/IconButton'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -67,7 +67,7 @@ export function OverviewTab({ order }: { order: Order }) {
         title={t('orders.tabOverview')}
         actions={
           hasPermission('orders.update') ? (
-            <WriteButton permission="orders.update" onClick={() => { setEditing(true) }}>{t('common.edit')}</WriteButton>
+            <EditButton permission="orders.update" onClick={() => { setEditing(true) }} />
           ) : null
         }
       />

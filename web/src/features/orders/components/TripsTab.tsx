@@ -16,7 +16,7 @@ export function TripsTab({ order }: { order: Order }) {
       key: 'number',
       header: t('orders.tripNumber'),
       cell: (trip) => (
-        <Link to={`/trips?q=${encodeURIComponent(trip.number)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+        <Link to={`/trips?q=${encodeURIComponent(trip.number)}`} className="name-link">
           {trip.number}
         </Link>
       ),

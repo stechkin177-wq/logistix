@@ -387,7 +387,7 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
                       {c.is_default ? <span className="mt-1 block"><Badge tone="info">{t('contracts.defaultBadge')}</Badge></span> : null}
                       {c.trips.length > 0 ? (
                         <span className="mt-1 block text-xs">
-                          {c.trips.map((tr) => <Link key={tr.id} to={`/trips/${String(tr.id)}`} className="mr-2 text-brand-700 hover:underline dark:text-brand-300">{tr.number}</Link>)}
+                          {c.trips.map((tr) => <Link key={tr.id} to={`/trips/${String(tr.id)}`} className="mr-2 name-link">{tr.number}</Link>)}
                           {c.trips_count > c.trips.length ? <span className="text-muted">+{c.trips_count - c.trips.length}</span> : null}
                         </span>
                       ) : null}

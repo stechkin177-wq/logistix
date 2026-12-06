@@ -20,6 +20,7 @@ import { useCreateTrip } from '../../trips/hooks'
 import type { TripLegInput } from '../../trips/types'
 import type { Consignment } from '../types'
 import { Plus } from '../../../shared/ui/icons'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 const KNOWN = /^(carrier|vehicle|trailer|driver|vehicle_plate|driver_name|carrier_price|currency|consignments|legs|driver_phone|trailer_plate|own_transport|carrier_contact|transport_type|load_method|unload_method|vat_rate|note|forwarder)$/
 
@@ -139,7 +140,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
           onChange={(key, value) => { setForm((f) => ({ ...f, [key]: value })) }}
         />
         <section aria-labelledby="trip-cargo-title">
-          <h3 id="trip-cargo-title" className="mb-1 text-xs font-medium text-muted">
+          <h3 id="trip-cargo-title" className={`mb-1 ${LABEL_CLASS}`}>
             {t('consignments.selectedCargo', { count: selected.length })}
           </h3>
           {errors.fields.consignments ? <p role="alert" className="mb-1 text-xs text-red-600">{errors.fields.consignments}</p> : null}
@@ -148,7 +149,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
             {selected.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 px-2 py-1">
                 <span className="font-medium">{c.name}</span>
-                <Link to={`/orders/${String(c.order)}`} className="text-brand-700 hover:underline dark:text-brand-300">
+                <Link to={`/orders/${String(c.order)}`} className="name-link">
                   {c.order_number}
                 </Link>
                 {added.some((a) => a.id === c.id) ? <Button variant="ghost" onClick={() => { setAdded((prev) => prev.filter((a) => a.id !== c.id)) }}>{t('common.remove')}</Button> : null}
@@ -158,7 +159,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
           </ul>
         </section>
         <section aria-labelledby="trip-other-cargo" className="space-y-1">
-          <h3 id="trip-other-cargo" className="text-xs font-medium text-muted">{t('trips.otherOrdersCargo')}</h3>
+          <h3 id="trip-other-cargo" className={LABEL_CLASS}>{t('trips.otherOrdersCargo')}</h3>
           <TextField label={t('common.search')} type="search" placeholder={t('consignments.searchPlaceholder')} value={q} onChange={(e) => { setQ(e.target.value) }} />
           <ul className="divide-y divide-line rounded-control border border-line text-sm">
             {(search.data?.results ?? []).filter((c) => !selected.some((s) => s.id === c.id)).map((c) => (

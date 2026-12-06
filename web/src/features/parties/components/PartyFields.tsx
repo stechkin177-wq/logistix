@@ -10,6 +10,7 @@ import { useFormat } from '../../../shared/format/useFormat'
 import { CODE_FIELDS, type MainCode, type Party, type PartyKind } from '../types'
 import { AddChips, useOptionalFields } from './AddChips'
 import type { PartyFormApi } from './usePartyForm'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 type Api = Pick<PartyFormApi, 'form' | 'set' | 'errors' | 'typeOptions'>
 
@@ -168,7 +169,7 @@ export function PartyCardFields({ kind, party, api, footer }: { kind: PartyKind;
             />
           ) : (
             <p className="text-sm md:col-span-2">
-              <span className="text-xs font-medium text-muted">{t('parties.managers')}: </span>
+              <span className={LABEL_CLASS}>{t('parties.managers')}: </span>
               {party.managers_info.map((m) => m.name).join(', ') || '—'}
             </p>
           )}

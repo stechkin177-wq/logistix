@@ -115,7 +115,7 @@ export function ConsignmentDetailPage() {
           <>
             <Badge>{c.status_name}</Badge>
             {hasPermission('orders.view') ? (
-              <Link to={`/orders/${String(c.order)}`} className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300">
+              <Link to={`/orders/${String(c.order)}`} className="inline-flex items-center gap-1 text-sm name-link">
                 <Package className="size-4" aria-hidden /> {c.order_number}
               </Link>
             ) : null}

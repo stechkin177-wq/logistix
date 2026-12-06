@@ -19,6 +19,7 @@ import { useDepartments, type Department } from './useDepartments'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Network, Plus } from '../../../shared/ui/icons'
 import { DeleteButton } from '../../../shared/ui/IconButton'
+import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 function DepartmentDialog({ department, onClose, onDelete }: { department: Department | null; onClose: () => void; onDelete?: () => void }) {
   const { t } = useTranslation()
@@ -62,11 +63,12 @@ function DepartmentDialog({ department, onClose, onDelete }: { department: Depar
         <FormBanner message={errors.banner} />
         <TextField label={t('departments.name')} required data-autofocus value={name} error={errors.fields.name} onChange={(e) => { setName(e.target.value) }} />
         <fieldset className="space-y-1">
-          <legend className="text-sm font-medium text-slate-700 dark:text-slate-200">{t('departments.members')}</legend>
+          <legend className={LABEL_CLASS}>{t('departments.members')}</legend>
           <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
           {(users.data ?? []).map((u) => (
             <Checkbox
               key={u.id}
+              variant="check"
               label={userLabel(u)}
               checked={members.includes(u.id)}
               onChange={(e) => { setMembers((cur) => (e.target.checked ? [...cur, u.id] : cur.filter((x) => x !== u.id))) }}

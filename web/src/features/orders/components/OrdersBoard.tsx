@@ -14,8 +14,8 @@ import { StatusControl } from './StatusControl'
 function Card({ card, statusId, statusName, bg, fg }: { card: BoardCard; statusId: number; statusName: string; bg?: string; fg?: string }) {
   const { t } = useTranslation()
   return (
-    <li className="space-y-1 rounded-control border border-line bg-surface p-2 text-xs shadow-sm dark:bg-slate-900">
-      <Link to={`/orders/${String(card.id)}`} className="block text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">
+    <li className="name-link-host space-y-1 rounded-control border border-line bg-surface p-2 text-xs shadow-sm dark:bg-slate-900">
+      <Link to={`/orders/${String(card.id)}`} className="block text-sm name-link">
         {card.number}
       </Link>
       <p className="truncate">{card.client}</p>

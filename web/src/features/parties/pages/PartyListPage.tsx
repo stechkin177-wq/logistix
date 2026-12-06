@@ -67,7 +67,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
       cell: (p) => (
         <span className="block">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={`/${kind}/${String(p.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+            <Link to={`/${kind}/${String(p.id)}`} className="name-link">
               {p.name}
             </Link>
             {!p.work_allowed ? <Badge tone="warning">{t(kind === 'clients' ? 'parties.workStoppedClient' : 'parties.workStoppedCarrier')}</Badge> : null}
@@ -97,7 +97,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
             header: t('parties.ordersCount'),
             align: 'right',
             cell: (p: Party) => (
-              <Link className="text-brand-700 hover:underline dark:text-brand-300" to={`/orders?client=${p.id}`}>
+              <Link className="name-link" to={`/orders?client=${p.id}`}>
                 {(p as Client).orders_count}
               </Link>
             ),
