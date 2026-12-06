@@ -79,7 +79,8 @@ def plan_with_drivers(db):
 
 
 def test_builtin_providers_cover_seven_kinds_without_overlap():
-    assert set(KIND_TO_SUBJECT) == set(KINDS)
+    # акт сверки - вид поставщика finance (reconcile), встроенной пары «вид - субъект» у него нет
+    assert set(KIND_TO_SUBJECT) == set(KINDS) - {"reconcile_act"}
     registered = providers.all_providers()
     assert FORWARDING_PROVIDER in registered and FINANCE_PROVIDER in registered
     assert set(FORWARDING_PROVIDER.kinds) == {

@@ -39,11 +39,12 @@ def _keys(src: dict) -> set[str]:
 
 
 def test_every_kind_has_template():
-    assert set(FILES) == set(KINDS)
+    # акт сверки - собственный вид (поставщик finance), в TransPRO его нет
+    assert set(FILES) == set(KINDS) - {"reconcile_act"}
     assert all(FILES[k]["kind"] == k for k in FILES)
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", sorted(FILES))
 def test_template_keys_are_in_catalog(kind):
     names = {p["name"] for p in catalog.placeholders(kind)}
     names |= {n.rsplit("[]", 1)[0] for n in names if "[]" in n}  # списки data-repeat
@@ -55,12 +56,12 @@ def test_template_keys_are_in_catalog(kind):
     assert missing == set(), (kind, missing)
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", sorted(FILES))
 def test_new_requisite_keys_are_used(kind):
     assert EXPECTED[kind] <= _keys(FILES[kind]), kind
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", sorted(FILES))
 def test_template_renders_with_sample_context(kind):
     # как при загрузке командой import_transpro_templates: содержимое проходит очистку
     content = editing.clean_content({k: FILES[kind][k] for k in (*PARTS, "css", "page")})

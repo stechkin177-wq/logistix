@@ -14,7 +14,16 @@ from decimal import Decimal
 from .words import amount_in_words, date_long
 
 KINDS = frozenset(
-    {"contract", "order_request", "carrier_order", "act", "invoice_print", "cmr", "letter"}
+    {
+        "contract",
+        "order_request",
+        "carrier_order",
+        "act",
+        "invoice_print",
+        "cmr",
+        "letter",
+        "reconcile_act",
+    }
 )
 
 # Какие блоки меток входят в какой вид документа.
@@ -26,6 +35,7 @@ _KIND_BLOCKS = {
     "invoice_print": ("doc", "company", "client", "invoice", "order"),
     "cmr": ("doc", "company", "carrier", "trip"),
     "letter": ("doc", "company", "letter"),
+    "reconcile_act": ("doc", "company", "counterparty", "reconcile"),
 }
 
 _SAMPLE_DAY = date(2026, 3, 15)
@@ -244,6 +254,7 @@ def _build_blocks() -> dict[str, list[tuple]]:
         ],
         "client": _party("client", "клиент"),
         "carrier": _party("carrier", "перевозчик"),
+        "counterparty": _party("counterparty", "контрагент акта сверки (клиент или перевозчик)"),
         "order": [
             ("order.number", "Номер заказа", _const("З-2026-0042")),
             ("order.date", "Дата заказа", _date()),
@@ -349,6 +360,37 @@ def _build_blocks() -> dict[str, list[tuple]]:
             ("letter.recipient", "Адресат письма", _s('ТОО "Пример"', 'ЖШС "Мысал"')),
             ("letter.subject", "Тема письма", _s("О сроках поставки", "Жеткізу мерзімдері туралы")),
             (
+        "reconcile": [
+            ("reconcile.role", "Кто контрагент: Клиент или Перевозчик", _s("Клиент", "Клиент")),
+            ("reconcile.date_from", "Начало периода сверки", _date(-30)),
+            ("reconcile.date_to", "Конец периода сверки", _date()),
+            ("reconcile.currency", "Валюта акта сверки", _const("KZT")),
+            ("reconcile.opening", "Сальдо на начало периода (по модулю)", _const("150000.00")),
+            (
+                "reconcile.opening_note",
+                "Сальдо на начало словами (чья задолженность)",
+                _s("Задолженность клиента", "Клиенттің берешегі"),
+            ),
+            ("reconcile.turnover_debit", "Обороты за период: дебет", _const("1250000.50")),
+            ("reconcile.turnover_credit", "Обороты за период: кредит", _const("900000.00")),
+            ("reconcile.closing", "Сальдо на конец периода (по модулю)", _const("500000.50")),
+            (
+                "reconcile.closing_note",
+                "Сальдо на конец словами (чья задолженность)",
+                _s("Задолженность клиента", "Клиенттің берешегі"),
+            ),
+            ("reconcile.closing_words", "Сальдо на конец прописью", _words(Decimal("500000.50"))),
+            ("reconcile.rows[].n", "Номер строки движений", lambda lang, i: str(i + 1)),
+            ("reconcile.rows[].date", "Дата движения", _date(1)),
+            (
+                "reconcile.rows[].document",
+                "Документ: счёт или оплата",
+                _s("Счёт № СЧ-2026-0100", "Шот № СЧ-2026-0100"),
+            ),
+            ("reconcile.rows[].debit", "Дебет", _const("1250000.50")),
+            ("reconcile.rows[].credit", "Кредит", _const("900000.00")),
+            ("reconcile.rows[].balance", "Сальдо после движения", lambda lang, i: str(250000 + i)),
+        ],
                 "letter.body",
                 "Текст письма",
                 _s("Уважаемые партнёры, сообщаем вам...", "Құрметті серіктестер..."),
@@ -410,7 +452,10 @@ def context_keys(ctx: dict) -> set[str]:
 
 # --- каталог значений для меню редактора HTML-шаблонов ----------------------------------------
 
-GROUP_ORDER = ("doc", "company", "client", "carrier", "order", "trip", "invoice", "letter")
+GROUP_ORDER = (
+    "doc", "company", "client", "carrier", "counterparty", "reconcile", "order", "trip",
+    "invoice", "letter",
+)  # fmt: skip
 GROUP_LABELS = {
     "doc": "Документ",
     "company": "Наша компания",
@@ -420,6 +465,8 @@ GROUP_LABELS = {
     "trip": "Рейс",
     "invoice": "Счёт",
     "letter": "Письмо",
+    "counterparty": "Контрагент",
+    "reconcile": "Акт сверки",
 }
 TABLE_LABELS = {
     "order.consignments": "Грузы заказа",
@@ -435,6 +482,7 @@ TABLE_LABELS = {
 ROW_FIELDS = (
     {"name": "@n", "label": "Номер строки (с 1)", "example": "1"},
     {"name": "@index", "label": "Номер строки (с 0)", "example": "0"},
+    "reconcile.rows": "Движения по расчётам",
 )
 
 

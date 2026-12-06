@@ -13,6 +13,7 @@ import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { TextField } from '../../shared/ui/TextField'
 import { Scale } from '../../shared/ui/icons'
 import { useReconcile } from './hooks'
+import { ReconcileActPanel } from './ReconcileActPanel'
 import type { ReconcileRow } from './types'
 
 const SCHEMA = {
@@ -62,6 +63,7 @@ export function ReconcileTab() {
 
   return (
     <div className="space-y-3">
+      <ReconcileActPanel />
       <p className="text-sm text-muted">{t('finance.reconcile.intro')}</p>
       <FilterBar
         canReset={Boolean(state.date_from || state.date_to || state.tolerance || state.only_diff === '0')}

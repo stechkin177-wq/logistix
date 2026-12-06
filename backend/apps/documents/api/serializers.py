@@ -192,6 +192,11 @@ class IssueSerializer(serializers.Serializer):
     # универсальный субъект (поставщики модулей): взамен client/order/trip/invoice
     subject_type = serializers.CharField(max_length=64, required=False, allow_null=True)
     subject_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    # параметры выдачи по субъекту поставщика (например, период акта сверки): строки
+    params = serializers.DictField(
+        child=serializers.CharField(max_length=64, allow_blank=True), required=False,
+        allow_null=True,
+    )  # fmt: skip
     # выбор шаблона вместо активного и включённые печати (по умолчанию - enabled_default)
     template = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     seals = serializers.ListField(
@@ -214,6 +219,10 @@ class IssueSerializer(serializers.Serializer):
                     {"detail": "Укажите либо субъект (subject_type, subject_id), либо источник."}
                 )
             return attrs
+        if kind not in SOURCES:  # вид поставщика модуля: выдаётся только по субъекту
+            raise serializers.ValidationError(
+                {"detail": "Для этого вида укажите субъект (subject_type, subject_id)."}
+            )
         needed = SOURCES[kind][0]
         given = {k for k in ("client", "order", "trip", "invoice") if attrs.get(k) is not None}
         allowed = {needed} if needed else set()

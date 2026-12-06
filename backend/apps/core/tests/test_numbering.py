@@ -29,6 +29,7 @@ ALL_KINDS = [
     "carrier_order",
     "cmr",
     "letter",
+    "reconcile_act",
 ]
 
 
@@ -64,6 +65,7 @@ def test_kinds_and_defaults(company):
         "carrier_order": ("ЗП-{year}-{index}", 5),
         "cmr": ("CMR-{year}-{index}", 5),
         "letter": ("ИСХ-{year}-{index}", 5),
+        "reconcile_act": ("АС-{year}-{index}", 5),
     }
     assert {k: (v["template"], v["digits"]) for k, v in DEFAULTS.items()} == expected
     for kind, (template, digits) in expected.items():
@@ -77,7 +79,7 @@ def test_seed_is_idempotent_and_keeps_edits(company):
     seed_numbering(company)
     seed_numbering(company)
     with tenant_context(company.id):
-        assert NumberingRule.objects.count() == 10
+        assert NumberingRule.objects.count() == 11
     r = rule(company, "order")
     assert (r.template, r.next_value) == ("X-{index}", 50)
 

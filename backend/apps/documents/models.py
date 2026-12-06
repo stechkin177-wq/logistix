@@ -4,8 +4,17 @@ from django.db.models import Q
 
 from apps.core.models import TenantModel
 
-KINDS = ["contract", "order_request", "carrier_order", "act", "invoice_print", "cmr", "letter"]
-NUMBERED_KINDS = ["contract", "carrier_order", "act", "cmr", "letter"]
+KINDS = [
+    "contract",
+    "order_request",
+    "carrier_order",
+    "act",
+    "invoice_print",
+    "cmr",
+    "letter",
+    "reconcile_act",
+]
+NUMBERED_KINDS = ["contract", "carrier_order", "act", "cmr", "letter", "reconcile_act"]
 
 KIND_CHOICES = [(k, k) for k in KINDS]
 LANGUAGES = ["ru", "kk"]

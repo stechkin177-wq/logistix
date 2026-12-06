@@ -113,6 +113,13 @@ _EXPECTED_BLOCKS = {
     ),
     "client": _expand("client", _PARTY),
     "carrier": _expand("carrier", _PARTY),
+    "counterparty": _expand("counterparty", _PARTY),
+    "reconcile": _expand(
+        "reconcile",
+        ["role", "date_from", "date_to", "currency", "opening", "opening_note"]
+        + ["turnover_debit", "turnover_credit", "closing", "closing_note", "closing_words"]
+        + [f"rows[].{x}" for x in ["n", "date", "document", "debit", "credit", "balance"]],
+    ),
     "order": _expand(
         "order",
         ["number", "date", "contract_number", "contract_date", "client_ref", "rate"]
@@ -141,7 +148,8 @@ _EXPECTED_BLOCKS = {
     "invoice": _expand(
         "invoice",
         ["number", "date", "due_date", "currency", "vat_rate"]
-        + ["items[].n", "items[].title", "items[].amount_net"]
+        + ["items[].n", "items[].title", "items[].amount_net", "items[].quantity"]
+        + ["items[].unit", "items[].price", "items[].vat_rate"]
         + ["net", "vat", "gross", "gross_words"],
     ),
     "letter": _expand("letter", ["recipient", "subject", "body"]),
@@ -155,6 +163,7 @@ _EXPECTED_KIND_BLOCKS = {
     "invoice_print": ["doc", "company", "client", "invoice", "order"],
     "cmr": ["doc", "company", "carrier", "trip"],
     "letter": ["doc", "company", "letter"],
+    "reconcile_act": ["doc", "company", "counterparty", "reconcile"],
 }
 
 

@@ -22,6 +22,7 @@ class DocumentProvider:
     subject_types  - субъекты вида "<модуль>.<сущность>" (например, drivers.driver);
     kinds          - виды документов (должны входить в documents.models.KINDS);
     build_context  - блоки подстановки поставщика (ядро добавляет блоки doc и company);
+    uses_params    - True, если build_context принимает параметры выдачи (params=dict);
     required_permission - право на выдачу вида по субъекту (None - только documents.create);
     load_subject   - загрузка субъекта по id в контексте компании (None - не найден).
     """
@@ -29,6 +30,7 @@ class DocumentProvider:
     module_code: str = ""
     subject_types: tuple[str, ...] = ()
     kinds: tuple[str, ...] = ()
+    uses_params: bool = False
 
     def build_context(self, kind: str, subject, language: str) -> dict:
         raise NotImplementedError

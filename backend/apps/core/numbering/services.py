@@ -87,6 +87,12 @@ KINDS: dict[str, dict] = {
         "required": {"index"},
         "allowed": BASE_PLACEHOLDERS,
     },
+    "reconcile_act": {
+        "name": "Акты сверки",
+        "description": "Номер акта сверки взаиморасчётов",
+        "required": {"index"},
+        "allowed": BASE_PLACEHOLDERS,
+    },
 }
 
 DEFAULTS: dict[str, dict] = {
@@ -100,6 +106,7 @@ DEFAULTS: dict[str, dict] = {
     "carrier_order": {"template": "ЗП-{year}-{index}", "digits": 5},
     "cmr": {"template": "CMR-{year}-{index}", "digits": 5},
     "letter": {"template": "ИСХ-{year}-{index}", "digits": 5},
+    "reconcile_act": {"template": "АС-{year}-{index}", "digits": 5},
 }
 
 

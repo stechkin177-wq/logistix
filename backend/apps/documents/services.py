@@ -229,7 +229,7 @@ def issue_document(
     seal_ids: list[int] | None = None,
 ) -> IssuedDocument:
     """Выдать документ: шаблон, номер, снимок данных и запись журнала в одной транзакции."""
-    if kind not in KINDS:
+    if kind not in KINDS or kind not in SOURCES:
         raise ValueError(f"Неизвестный вид документа: {kind}")
     access.require_module(module_of_kind(kind))  # вид доступен, если включён модуль его поставщика
     company = _company()

@@ -26,6 +26,10 @@ STARTER_NAMES: dict[str, dict[str, str]] = {
     "invoice_print": {"ru": "Счёт на оплату", "kk": "Төлемшот"},
     "cmr": {"ru": "CMR (товарно-транспортная накладная)", "kk": "CMR (тауар-көлік жүкқұжаты)"},
     "letter": {"ru": "Письмо на бланке", "kk": "Бланкідегі хат"},
+    "reconcile_act": {
+        "ru": "Акт сверки взаиморасчётов",
+        "kk": "Өзара есеп айырысуды салыстыру актісі",
+    },
 }  # fmt: skip
 
 STARTER_CSS = """.disclaimer { font-size: 8pt; color: #999999; text-align: right; }
@@ -382,7 +386,71 @@ _BUILDERS = {
 def _header(lang: str) -> str:
     return (
         '<p style="font-size: 8pt; color: #666666; text-align: right">'
+def _reconcile_act(lang: str) -> str:
+    t = _L
+    sign_img = (
+        '<table border="0" class="signatures">\n'
+        "<tr><td>{{company.signature_image}} {{company.stamp_image}}</td><td></td></tr>\n"
+        "</table>\n"
+    )
+    return (
+        _disclaimer(lang)
+        + '<h1 class="doc-title">'
+        + t("Акт сверки взаиморасчётов №", "Өзара есеп айырысуды салыстыру актісі №")[lang]
+        + " {{doc.number}}</h1>\n"
+        + '<p style="text-align: center">'
+        + t("за период с {{reconcile.date_from}} по {{reconcile.date_to}}, валюта: "
+            "{{reconcile.currency}}",
+            "{{reconcile.date_from}} - {{reconcile.date_to}} кезеңі үшін, валюта: "
+            "{{reconcile.currency}}")[lang]
+        + "</p>\n"
+        + '<p style="text-align: right">{{doc.date_long}}</p>\n'
+        + "<p>"
+        + t("Мы, нижеподписавшиеся, {{company.name}} и {{counterparty.name}}, составили "
+            "настоящий акт о том, что состояние взаиморасчётов за указанный период следующее.",
+            "Біз, төменде қол қойғандар, {{company.name}} және {{counterparty.name}}, "
+            "көрсетілген кезеңдегі өзара есеп айырысу жағдайы туралы осы актіні жасадық.")[lang]
+        + "</p>\n"
+        + _requisites(W["contractor"][lang], _company(lang),
+                      "{{reconcile.role}}", _party("counterparty", lang))
+        + "<p>"
+        + t("Сальдо на начало периода ({{reconcile.date_from}}): {{reconcile.opening}} "
+            "{{reconcile.currency}}. {{reconcile.opening_note}}.",
+            "Кезең басындағы сальдо ({{reconcile.date_from}}): {{reconcile.opening}} "
+            "{{reconcile.currency}}. {{reconcile.opening_note}}.")[lang]
+        + "</p>\n"
+        + _table(
+            ["№", t("Дата", "Күні")[lang], t("Документ", "Құжат")[lang],
+             t("Дебет", "Дебет")[lang], t("Кредит", "Кредит")[lang],
+             t("Сальдо", "Сальдо")[lang]],
+            "reconcile.rows",
+            ["{{@n}}", "{{date}}", "{{document}}", "{{debit}}", "{{credit}}", "{{balance}}"],
+        )
+        + '<table border="0" class="totals">\n'
+        + "<tr><td>" + t("Обороты за период", "Кезеңдегі айналым")[lang]
+        + ": " + t("дебет", "дебет")[lang] + " {{reconcile.turnover_debit}}, "
+        + t("кредит", "кредит")[lang] + " {{reconcile.turnover_credit}}</td></tr>\n"
+        + "<tr><td><b>" + t("Сальдо на конец периода ({{reconcile.date_to}})",
+                            "Кезең соңындағы сальдо ({{reconcile.date_to}})")[lang]
+        + ": {{reconcile.closing}} {{reconcile.currency}}. "
+        + "{{reconcile.closing_note}}</b></td></tr>\n"
+        + "</table>\n"
+        + "<p>" + t("Сальдо прописью", "Сальдо жазбаша")[lang]
+        + ": {{reconcile.closing_words}}</p>\n"
+        + "<p>"
+        + t("Разногласия по акту просим сообщить в течение 5 рабочих дней с момента получения; "
+            "при отсутствии возражений акт считается подтверждённым.",
+            "Акт бойынша келіспеушіліктерді алған күннен бастап 5 жұмыс күні ішінде хабарлауды "
+            "сұраймыз; қарсылық болмаса, акт расталған болып саналады.")[lang]
+        + "</p>\n"
+        + _signatures(f"{W['contractor'][lang]}: {{{{company.name}}}}",
+                      "{{reconcile.role}}: {{counterparty.name}}", lang)
+        + sign_img
+    )  # fmt: skip
+
+
         f"{{{{company.name}}}}, {W['bin'][lang]} {{{{company.bin}}}}<br>{{{{company.address}}}}</p>"
+    "reconcile_act": _reconcile_act,
     )
 
 

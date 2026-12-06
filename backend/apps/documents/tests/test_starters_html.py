@@ -17,6 +17,7 @@ KEY_VALUES = {
     "invoice_print": ["СЧ-2026-0100", "KZ12722S000012345678", "133928.62"],
     "cmr": ["ДОК-2026-001", "Р-2026-0017", "123ABC02", "33"],
     "letter": ["ДОК-2026-001"],
+    "reconcile_act": ["ДОК-2026-001", "1250000.50"],
 }
 PARAMS = [(k, lang) for k in sorted(KINDS) for lang in ("ru", "kk")]
 
@@ -74,8 +75,8 @@ def test_kazakh_company_gets_both_sets(django_user_model):
 
     seed_starter_templates(company)
     with tenant_context(company.id):
-        assert DocumentTemplate.objects.filter(language="ru", is_active=True).count() == 7
+        assert DocumentTemplate.objects.filter(language="ru", is_active=True).count() == 8
         kk = DocumentTemplate.objects.filter(language="kk", is_active=True)
-        assert kk.count() == 7
+        assert kk.count() == 8
         assert all(t.current_version.format == "html" for t in kk)
         assert kk.get(kind="act").name == "Орындалған жұмыстар актісі"

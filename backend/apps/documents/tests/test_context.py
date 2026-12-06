@@ -98,7 +98,7 @@ def _build(kind, objs, language="ru", **extra):
     return build_context(kind, number="Н-1", issue_date=DAY, language=language, **args)
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", sorted(set(KINDS) - {"reconcile_act"}))
 def test_context_keys_match_catalog_for_every_kind(company, full, kind):
     ctx = _build(kind, full)
     assert context_keys(ctx) == {p["name"] for p in placeholders(kind)}
@@ -176,7 +176,7 @@ def _missing(company):
     assert ctx["carrier"]["name"] == "" and ctx["trip"]["driver_name"] == ""
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", sorted(set(KINDS) - {"reconcile_act"}))
 def test_snapshot_is_json_serializable(company, full, kind):
     ctx = _build(kind, full)
     assert json.loads(json.dumps(ctx)) == ctx

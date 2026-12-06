@@ -65,8 +65,8 @@ def make_issued(company, template, **extra):
 
 
 def test_constants():
-    assert NUMBERED_KINDS == ["contract", "carrier_order", "act", "cmr", "letter"]
-    assert set(NUMBERED_KINDS) < set(KINDS) and len(KINDS) == 7
+    assert NUMBERED_KINDS == ["contract", "carrier_order", "act", "cmr", "letter", "reconcile_act"]
+    assert set(NUMBERED_KINDS) < set(KINDS) and len(KINDS) == 8
 
 
 def test_document_error():

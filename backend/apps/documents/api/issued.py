@@ -129,6 +129,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
                 v["subject_id"],
                 user=request.user,
                 language=v.get("language"),
+                params=v.get("params"),
                 **choice,
             )
             return self._created(doc)

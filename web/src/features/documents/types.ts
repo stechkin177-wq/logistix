@@ -1,4 +1,4 @@
-export const DOCUMENT_KINDS = ['contract', 'order_request', 'carrier_order', 'act', 'invoice_print', 'cmr', 'letter'] as const
+export const DOCUMENT_KINDS = ['contract', 'order_request', 'carrier_order', 'act', 'invoice_print', 'cmr', 'letter', 'reconcile_act'] as const
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 
 export const TEMPLATE_LANGUAGES = ['ru', 'kk'] as const
@@ -135,6 +135,8 @@ export interface IssueSource {
   /** Универсальный субъект поставщика модуля (например, drivers.driver, fleet.vehicle). */
   subject_type?: string
   subject_id?: number
+  /** Параметры выдачи по субъекту поставщика (например, период и валюта акта сверки). */
+  params?: Record<string, string>
 }
 
 export interface LetterPayload { recipient: string; subject: string; body: string }

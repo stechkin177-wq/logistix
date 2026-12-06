@@ -15,6 +15,10 @@ from apps.documents.starter import DISCLAIMER, STARTER_NAMES, seed_starter_templ
 
 pytestmark = pytest.mark.django_db
 
+# прежние docx-наборы: «акт сверки» - только HTML-шаблон (поставщик finance), docx у него нет
+LEGACY_KINDS = sorted(set(KINDS) - {"reconcile_act"})
+HTML_NAMES = {**STARTER_NAMES, "reconcile_act": "Акт сверки взаиморасчётов"}
+
 KEY_VALUES = {
     "contract": ["ДОК-2026-001", 'ТОО "Пример"'],
     "order_request": ["З-2026-0042", 'ТОО "Пример"'],
@@ -36,12 +40,12 @@ def render_text(kind, ctx=None):
     return "\n".join(parts)
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", LEGACY_KINDS)
 def test_each_starter_passes_validation(kind):
     engine.validate_upload(starter_bytes(kind), kind)
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", LEGACY_KINDS)
 def test_each_starter_renders_with_sample_context(kind):
     text = render_text(kind)
     for value in KEY_VALUES[kind]:
@@ -50,10 +54,10 @@ def test_each_starter_renders_with_sample_context(kind):
 
 
 def test_names_cover_all_kinds():
-    assert set(STARTER_NAMES) == set(KINDS)
+    assert set(STARTER_NAMES) == set(LEGACY_KINDS)
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", LEGACY_KINDS)
 def test_starter_contains_disclaimer(kind):
     doc = Document(io.BytesIO(starter_bytes(kind)))
     assert doc.paragraphs[0].text == DISCLAIMER
@@ -62,8 +66,9 @@ def test_starter_contains_disclaimer(kind):
 def check_complete(company, fmt="html"):
     with tenant_context(company.id):
         templates = list(DocumentTemplate.objects.filter(language="ru"))
-        assert {t.kind for t in templates} == set(KINDS)
-        assert len(templates) == 7
+        expected = set(KINDS) if fmt == "html" else set(LEGACY_KINDS)
+        assert {t.kind for t in templates} == expected
+        assert len(templates) == len(expected)
         for t in templates:
             versions = list(DocumentTemplateVersion.objects.filter(template=t))
             assert len(versions) == 1 and versions[0].is_starter
@@ -71,7 +76,7 @@ def check_complete(company, fmt="html"):
             if fmt == "html":
                 assert t.body_html == versions[0].snapshot["body_html"] and "{{" in t.body_html
             assert t.is_active and t.current_version_id == versions[0].id
-            assert t.name == STARTER_NAMES[t.kind]
+            assert t.name == HTML_NAMES[t.kind]
 
 
 def test_seed_is_idempotent_and_complete(company):

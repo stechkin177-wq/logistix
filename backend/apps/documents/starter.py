@@ -305,12 +305,13 @@ def seed_starter_templates(company) -> None:
         return
     from .models import FORMAT_HTML, DocumentTemplate, DocumentTemplateVersion
     from .snapshots import CONTENT_FIELDS, apply_page, content_of, make_snapshot, snapshot_sha256
+    from .starters import STARTER_NAMES as HTML_KINDS
     from .starters import starter_content, starter_name
 
     languages = ["ru"] + (["kk"] if getattr(company, "language", "ru") == "kk" else [])
     with tenant_context(company.id):
         for language in languages:
-            for kind in STARTER_NAMES:
+            for kind in HTML_KINDS:
                 template, _ = DocumentTemplate.objects.get_or_create(
                     company_id=company.id,
                     kind=kind,

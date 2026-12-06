@@ -22,6 +22,7 @@ def legacy_company(company):
     with tenant_context(company.id):
         DocumentTemplate.objects.update(current_version=None)
         DocumentTemplateVersion.objects.all().delete()
+        DocumentTemplate.objects.filter(kind="reconcile_act").delete()  # его до перехода не было
         for template in DocumentTemplate.objects.all():
             data = starter_bytes(template.kind)
             version = DocumentTemplateVersion.objects.create(

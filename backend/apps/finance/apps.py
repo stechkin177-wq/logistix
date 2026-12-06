@@ -26,3 +26,9 @@ class FinanceConfig(AppConfig):
         from .module_guard import finance_disable_guard
 
         register_disable_guard("finance", finance_disable_guard)
+
+        from apps.documents.providers import register_provider
+
+        from .documents import RECONCILE_PROVIDER
+
+        register_provider(RECONCILE_PROVIDER)  # акт сверки - через общую систему documents

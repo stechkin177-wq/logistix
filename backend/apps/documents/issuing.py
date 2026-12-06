@@ -29,6 +29,7 @@ def issue_for_subject(
     language: str | None = None,
     template_id: int | None = None,
     seal_ids: list[int] | None = None,
+    params: dict | None = None,
 ) -> IssuedDocument:
     """Выдать документ по субъекту поставщика: шаблон, номер, снимок и запись журнала."""
     provider = find_provider(kind, subject_type)
@@ -41,6 +42,7 @@ def issue_for_subject(
     subject = provider.load_subject(subject_type, subject_id)
     if subject is None:
         raise DocumentError("source_not_ready", "Субъект документа не найден или удалён.")
+    extra = {"params": params} if params and getattr(provider, "uses_params", False) else {}
     number = next_number(kind) if kind in NUMBERED_KINDS else ""
     language_used = template.language
     issue_date = _today(company)
@@ -51,7 +53,7 @@ def issue_for_subject(
             "date_long": date_long(issue_date, language_used),
         },
         "company": company_block(),
-        **provider.build_context(kind, subject, language_used),
+        **provider.build_context(kind, subject, language_used, **extra),
     }
     doc = IssuedDocument.objects.create(
         kind=kind,

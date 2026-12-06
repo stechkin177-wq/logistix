@@ -257,7 +257,7 @@ describe('Выдача документов: рейс и клиент', () => {
       ['GET', '/api/clients/7/', { body: client }],
       caps(true),
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'Д-1', kind: 'contract' }) }],
-    ])
+    ], { session: { features: { counterparty_documents: true } } })
     renderApp('/clients')
     await userEvent.click((await screen.findAllByRole('button', { name: 'Новый клиент' }))[0]!)
     expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: 'Договор' })).not.toBeInTheDocument()

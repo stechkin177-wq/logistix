@@ -370,7 +370,7 @@ def test_query_count_stable_for_list(admin_client, company, django_assert_max_nu
         r = admin_client.get(I + "?page_size=50")
     assert r.status_code == 200 and len(r.data["results"]) == 30
     with django_assert_max_num_queries(12):
-        assert len(admin_client.get(T).data) == 7
+        assert len(admin_client.get(T).data) == 8
 
 
 # --- аудит, RLS, лимиты -----------------------------------------------------------------------

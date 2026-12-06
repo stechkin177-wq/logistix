@@ -22,6 +22,7 @@ const KIND_MODULE: Record<DocumentKind, string> = {
   letter: 'logistics',
   act: 'finance',
   invoice_print: 'finance',
+  reconcile_act: 'finance',
 }
 
 interface Props extends Pick<ButtonProps, 'variant'> {
@@ -32,6 +33,8 @@ interface Props extends Pick<ButtonProps, 'variant'> {
   label: string
   /** Модуль-поставщик субъекта (drivers, fleet): вместо модуля-владельца вида. */
   module?: string
+  /** Пока источник не выбран или параметры неполны, кнопка отключена. */
+  disabled?: boolean
 }
 
 interface Choice {
@@ -125,7 +128,7 @@ function IssueOptionsDialog({
  * иначе сразу POST issued/. Затем диалог со скачиванием. Скрыта без модуля documents или модуля-владельца вида
  * (logistics/finance), отключена без documents.create.
  */
-export function IssueDocumentButton({ kind, source, label, variant, module }: Props) {
+export function IssueDocumentButton({ kind, source, label, variant, module, disabled }: Props) {
   const { t } = useTranslation()
   const { hasModule } = useSession()
   const qc = useQueryClient()
@@ -176,7 +179,7 @@ export function IssueDocumentButton({ kind, source, label, variant, module }: Pr
 
   return (
     <>
-      <WriteButton permission="documents.create" variant={variant} disabled={issue.isPending} onClick={() => { void run() }}>
+      <WriteButton permission="documents.create" variant={variant} disabled={issue.isPending || disabled} onClick={() => { void run() }}>
         {label}
       </WriteButton>
       {choice ? (
