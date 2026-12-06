@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { LABEL_CLASS } from './fieldStyles'
 
 export interface FieldAria {
   id: string
@@ -28,7 +29,7 @@ export function FormField({ label, error, hint, required, hideLabel, className =
     <div className={`space-y-1 ${className}`}>
       <label
         htmlFor={id}
-        className={hideLabel ? 'sr-only' : 'block w-fit max-w-full text-xs font-medium text-muted'}
+        className={hideLabel ? 'sr-only' : LABEL_CLASS}
       >
         {label}
         {required ? <span aria-hidden="true" className="font-semibold text-red-600 dark:text-red-400"> *</span> : null}

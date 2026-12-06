@@ -1,5 +1,5 @@
 import { useId, type InputHTMLAttributes } from 'react'
-import { FIELD_CLASS } from './fieldStyles'
+import { FIELD_CLASS, LABEL_CLASS } from './fieldStyles'
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string
@@ -12,7 +12,7 @@ export function Input({ label, error, className = '', id, ...rest }: InputProps)
   const errorId = `${inputId}-error`
   return (
     <div className="space-y-1">
-      <label htmlFor={inputId} className="block w-fit max-w-full text-xs font-medium text-muted">
+      <label htmlFor={inputId} className={LABEL_CLASS}>
         {label}
       </label>
       <input

@@ -1,7 +1,15 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { X } from './icons'
+
+/** Длительность анимации закрытия (мс): окно остаётся в DOM, пока не доиграет ui-*[data-state=closed] из index.css. */
+export const OVERLAY_EXIT_MS = 200
+
+/** Анимация доступна: есть Web Animations (нет в jsdom - тесты видят мгновенное закрытие) и не включено «уменьшить движение». */
+function canAnimate(): boolean {
+  return typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -31,7 +39,36 @@ export function Overlay({
   const { t } = useTranslation()
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
+  const backdrop = useRef<HTMLDivElement>(null)
+  const openRef = useRef(open)
+  useEffect(() => { openRef.current = open })
   const returnTo = useRef<Element | null>(null)
+  // окно остаётся в DOM на время анимации закрытия (состояние выводится при рендере, чтобы не было кадра без окна)
+  const [prevOpen, setPrevOpen] = useState(open)
+  const [leaving, setLeaving] = useState(false)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    setLeaving(!open && canAnimate())
+  }
+  // Окно, которое родитель убрал из дерева, не дожидаясь закрытия (`{x ? <Dialog open /> : null}`): оставляем его
+  // статичную копию на время анимации закрытия, чтобы и такие окна закрывались плавно.
+  useLayoutEffect(() => () => {
+    const node = backdrop.current
+    if (!openRef.current || !node?.isConnected || !canAnimate()) return
+    const ghost = node.cloneNode(true) as HTMLElement
+    ghost.setAttribute('inert', '')
+    ghost.setAttribute('aria-hidden', 'true')
+    ghost.querySelectorAll('[data-state]').forEach((el) => { el.setAttribute('data-state', 'closed') })
+    ghost.setAttribute('data-state', 'closed')
+    ghost.classList.add('pointer-events-none')
+    document.body.appendChild(ghost)
+    setTimeout(() => { ghost.remove() }, OVERLAY_EXIT_MS)
+  }, [])
+  useEffect(() => {
+    if (!leaving) return
+    const id = setTimeout(() => { setLeaving(false) }, OVERLAY_EXIT_MS)
+    return () => { clearTimeout(id) }
+  }, [leaving])
 
   useEffect(() => {
     if (!open) return
@@ -45,9 +82,11 @@ export function Overlay({
     }
   }, [open])
 
-  if (!open) return null
+  if (!open && !leaving) return null
+  const state = open ? 'open' : 'closed'
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) return
     if (event.key === 'Escape') {
       event.stopPropagation() // вложенное окно закрывается первым
       if (!busy) onClose()
@@ -74,7 +113,9 @@ export function Overlay({
   const isDrawer = variant === 'drawer'
   return createPortal(
     <div
-      className={`fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-[1px] ${isDrawer ? 'justify-end' : 'items-end justify-center sm:items-center sm:p-3'}`}
+      ref={backdrop}
+      data-state={state}
+      className={`ui-overlay fixed inset-0 z-40 flex bg-slate-200/60 backdrop-blur-[2px] dark:bg-black/55 ${open ? '' : 'pointer-events-none'} ${isDrawer ? 'justify-end' : 'items-end justify-center sm:items-center sm:p-3'}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose()
       }}
@@ -86,7 +127,8 @@ export function Overlay({
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className={`flex max-h-full flex-col bg-surface text-ink shadow-pop outline-none ${
+        data-state={state}
+        className={`${isDrawer ? 'ui-drawer' : 'ui-dialog'} flex max-h-full flex-col bg-surface text-ink shadow-pop outline-none ${
           isDrawer
             ? `h-full w-full rounded-l-card ${width ?? 'max-w-xl'} max-md:rounded-none`
             : `w-full rounded-t-card sm:rounded-card ${width ?? 'max-w-md'}`

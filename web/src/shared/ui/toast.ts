@@ -2,11 +2,17 @@ import { useSyncExternalStore } from 'react'
 
 export interface Toast {
   id: number
-  kind: 'info' | 'warning' | 'error'
+  kind: 'info' | 'success' | 'warning' | 'error'
   message: string
   /** Ссылка действия (например, на созданный рейс). */
   action?: { label: string; to: string }
+  /** Время жизни, мс (полоса внизу окошка показывает остаток). */
+  duration: number
 }
+
+/** Время жизни как в TransPRO: 5 секунд; с ссылкой действия - 10. */
+export const TOAST_MS = 5000
+export const TOAST_ACTION_MS = 10000
 
 let toasts: Toast[] = []
 let nextId = 1
@@ -21,14 +27,14 @@ export function dismissToast(id: number): void {
   emit()
 }
 
-/** Показывает уведомление на 6 секунд (с ссылкой - на 12). message и action.label - уже переведённый текст. */
+/**
+ * Показывает уведомление (справа вверху, на 5 секунд, с ссылкой - на 10). message и action.label - уже переведённый текст.
+ * Закрытие по таймеру и анимацию выхода ведёт сам Toaster (с паузой при наведении), здесь только очередь.
+ */
 export function pushToast(kind: Toast['kind'], message: string, action?: Toast['action']): void {
   const id = nextId++
-  toasts = [...toasts, { id, kind, message, action }].slice(-4)
+  toasts = [...toasts, { id, kind, message, action, duration: action ? TOAST_ACTION_MS : TOAST_MS }].slice(-4)
   emit()
-  setTimeout(() => {
-    dismissToast(id)
-  }, action ? 12000 : 6000)
 }
 
 export function useToasts(): Toast[] {

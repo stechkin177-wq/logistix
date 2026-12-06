@@ -57,7 +57,7 @@ export function ProfileMenu() {
         aria-haspopup="menu"
         aria-label={t('nav.profile')}
         onClick={() => { setOpen(!open) }}
-        className="flex h-9 items-center gap-2 rounded-control border border-line bg-surface p-0.5 text-left shadow-card hover:bg-surface-2 md:pr-2"
+        className="flex h-9 items-center gap-2 rounded-control p-0.5 text-left transition-colors hover:bg-surface-2 md:pr-2"
       >
         <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-100">
           {initials(person)}

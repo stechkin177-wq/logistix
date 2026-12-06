@@ -40,8 +40,8 @@ export function AppLayout() {
         <Sidebar />
       </div>
       {open ? (
-        <div className="fixed inset-0 z-40 flex md:hidden">
-          <div className="w-72 max-w-[85vw] bg-surface shadow-pop">
+        <div data-state="open" className="ui-overlay fixed inset-0 z-40 flex md:hidden">
+          <div className="ui-drawer-left w-72 max-w-[85vw] bg-surface shadow-pop">
             <Sidebar
               flat
               onNavigate={() => {
@@ -52,7 +52,7 @@ export function AppLayout() {
           <button
             type="button"
             aria-label={t('common.close')}
-            className="flex-1 bg-slate-950/50"
+            className="flex-1 bg-slate-200/60 backdrop-blur-[2px] dark:bg-black/55"
             onClick={() => {
               setOpen(false)
             }}

@@ -22,7 +22,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       aria-label={label}
       title={label}
       onClick={() => { setThemeOverride(dark ? 'light' : 'dark') }}
-      className={`inline-flex size-9 items-center justify-center rounded-control border border-line bg-surface text-muted shadow-card transition-colors hover:text-ink ${className}`}
+      className={`inline-flex size-9 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-ink ${className}`}
     >
       <Icon className="size-4" aria-hidden="true" />
     </button>

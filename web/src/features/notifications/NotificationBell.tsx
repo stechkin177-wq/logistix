@@ -48,7 +48,7 @@ export function NotificationBell({ className = '' }: { className?: string }) {
       <button
         type="button"
         aria-label={unread > 0 ? t('notifications.bellUnread', { count: unread }) : t('notifications.bell')}
-        className={`relative inline-flex size-9 items-center justify-center rounded-control border border-line bg-surface text-muted hover:text-ink ${className}`}
+        className={`relative inline-flex size-9 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-ink ${className}`}
         onClick={() => { setOpen(true) }}
       >
         <Bell className="size-4" aria-hidden="true" />

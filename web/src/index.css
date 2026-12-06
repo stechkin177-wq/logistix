@@ -77,6 +77,31 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* Курсор «рука» на всём, что нажимается (Tailwind 4 по умолчанию сбрасывает его у кнопок).
+   В слое base: любые утилиты (cursor-not-allowed, cursor-default и т. п.) по-прежнему перекрывают. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not(:disabled),
+  [role='menuitem']:not([aria-disabled='true']),
+  [role='option']:not([aria-disabled='true']),
+  [role='switch']:not(:disabled),
+  [role='checkbox']:not(:disabled),
+  [role='link'],
+  a[href],
+  area[href],
+  summary,
+  select:not(:disabled),
+  label[for]:not(:has(:disabled)),
+  input:is([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit'], [type='reset']):not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+
 /* Страница не должна уходить в горизонтальный скролл: длинные слова переносятся, таблицы прокручиваются внутри своего контейнера */
 main {
   overflow-wrap: anywhere;
@@ -173,3 +198,58 @@ main {
     cursor: not-allowed;
   }
 }
+
+/* ---------- Название-ссылка в таблицах и карточках ----------
+   Как в TransPRO: тёмный текст, при наведении (на сам текст ИЛИ на строку/карточку) - цвет бренда.
+   Подчёркивания нет. Строка таблицы подсвечивает ссылку сама (tr:hover); для карточек и своих
+   контейнеров - класс name-link-host на контейнере. */
+@layer components {
+.name-link {
+  color: var(--ui-ink);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.12s;
+}
+.name-link:hover,
+.name-link:focus-visible,
+tr:hover .name-link,
+.name-link-host:hover .name-link {
+  color: var(--brand-600, #2563eb);
+}
+.dark .name-link:hover,
+.dark .name-link:focus-visible,
+.dark tr:hover .name-link,
+.dark .name-link-host:hover .name-link {
+  color: var(--brand-300, #93c5fd);
+}
+}
+
+/* ---------- Плавное появление/закрытие окон, уведомлений ---------- */
+@keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ui-scale-in { from { opacity: 0; transform: scale(0.95) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ui-scale-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.95) translateY(4px); } }
+@keyframes ui-slide-in-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes ui-slide-out-right { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes ui-slide-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes ui-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ui-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes ui-toast-in { from { opacity: 0; transform: translateY(-1rem); } to { opacity: 1; transform: none; } }
+@keyframes ui-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(1.5rem); } }
+@keyframes ui-toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+.ui-overlay[data-state='open'] { animation: ui-fade-in 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-overlay[data-state='closed'] { animation: ui-fade-out 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-dialog[data-state='open'] { animation: ui-scale-in 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-dialog[data-state='closed'] { animation: ui-scale-out 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-drawer[data-state='open'] { animation: ui-slide-in-right 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ui-drawer[data-state='closed'] { animation: ui-slide-out-right 200ms cubic-bezier(0.4, 0, 1, 1) both; }
+@media (max-width: 639px) {
+  .ui-dialog[data-state='open'] { animation-name: ui-sheet-in; animation-duration: 260ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  .ui-dialog[data-state='closed'] { animation-name: ui-sheet-out; animation-duration: 200ms; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+}
+.ui-drawer-left { animation: ui-slide-in-left 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ui-toast[data-state='open'] { animation: ui-toast-in 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-toast[data-state='closed'] { animation: ui-toast-out 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-toast-bar { transform-origin: left center; animation: ui-toast-progress var(--toast-ms, 5000ms) linear both; }
+.ui-toast:hover .ui-toast-bar, .ui-toast:focus-within .ui-toast-bar, .ui-toast[data-paused='true'] .ui-toast-bar { animation-play-state: paused; }
