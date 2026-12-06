@@ -255,7 +255,9 @@ export function FinanceTab({ order }: { order: Order }) {
     },
     { key: 'category', header: t('orders.lineCategory'), cell: (l) => l.category || '—' },
     { key: 'income', header: t('orders.income'), align: 'right', cell: (l) => <Money value={l.income} currency={code} /> },
+    { key: 'incomeGross', header: t('orders.incomeGross'), align: 'right', cell: (l) => <Money value={l.income_gross} currency={code} /> },
     { key: 'expense', header: t('orders.expense'), align: 'right', cell: (l) => <Money value={l.expense} currency={code} /> },
+    { key: 'expenseGross', header: t('orders.expenseGross'), align: 'right', cell: (l) => <Money value={l.expense_gross} currency={code} /> },
     { key: 'profit', header: t('orders.profit'), align: 'right', cell: (l) => <Money value={String(Number(l.income) - Number(l.expense))} currency={code} /> },
     {
       key: 'actions',

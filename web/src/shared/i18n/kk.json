@@ -762,7 +762,9 @@
     "lineTemplate": "Қызмет үлгісі",
     "lineSubcategory": "Санат тармағы",
     "lineTotals": "Кіріс {{income}} · Шығыс {{expense}} · Пайда {{profit}}",
-    "tabInvoices": "Шоттар"
+    "tabInvoices": "Шоттар",
+    "incomeGross": "НДС-пен ставка",
+    "expenseGross": "НДС-пен шығыс"
   },
   "consignments": {
     "createTrip": "Рейс құру",

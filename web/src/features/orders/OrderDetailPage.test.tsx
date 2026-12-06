@@ -129,6 +129,8 @@ describe('Карточка заказа', () => {
     expect(within(normal).getByRole('button', { name: 'Изменить строку: Фрахт' })).toBeEnabled()
     expect(within(normal).getByRole('button', { name: 'Удалить строку: Фрахт' })).toBeEnabled()
     expect(screen.getByText(/ведётся автоматически/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Ставка с НДС' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Расход с НДС' })).toBeInTheDocument()
     expect(screen.getByText('Маржа').nextSibling).toHaveTextContent('60,00 %')
   })
 
