@@ -53,6 +53,19 @@ describe('Операции', () => {
     expect(screen.getByText(/вне итога: прежняя база/)).toBeInTheDocument()
   })
 
+  it('по умолчанию период с 1-го числа текущего месяца; тип и поиск уходят на сервер', async () => {
+    const m = loggedIn([opsRoute()])
+    const user = userEvent.setup()
+    renderApp('/finance?tab=operations')
+    await screen.findByText('Перевозка')
+    const first = new URL(m.calls.find((c) => c.path.startsWith('/api/finance/operations/?'))!.path, 'http://x').searchParams
+    expect(first.get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
+    await user.selectOptions(screen.getByLabelText('Тип операции'), 'expense')
+    await waitFor(() => { expect(m.calls.some((c) => c.path.includes('kind=expense'))).toBe(true) })
+    await user.type(screen.getByRole('searchbox'), 'Пер')
+    await waitFor(() => { expect(m.calls.some((c) => c.path.includes('search=%D0%9F%D0%B5%D1%80'))).toBe(true) })
+  })
+
   it('фильтры уходят на сервер; выгрузка скачивает файл с теми же фильтрами', async () => {
     const m = loggedIn([
       opsRoute(),

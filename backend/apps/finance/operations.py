@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Sum
 
+from apps.core.search import search
 from apps.forwarding.finance_lines.models import OrderService
 from apps.forwarding.orders.services import BASE_CURRENCY_CODE
 
@@ -21,7 +22,15 @@ CANCELLED_CODE = "cancelled"
 
 
 def operations_queryset(
-    *, date_from=None, date_to=None, category=None, client=None, order=None, accounting_start=None
+    *,
+    date_from=None,
+    date_to=None,
+    category=None,
+    client=None,
+    order=None,
+    accounting_start=None,
+    search_term=None,
+    kind=None,
 ):
     qs = (
         OrderService.objects.filter(order__deleted_at__isnull=True)
@@ -40,6 +49,12 @@ def operations_queryset(
         qs = qs.filter(order__client_id=client)
     if order:
         qs = qs.filter(order_id=order)
+    if search_term:
+        qs = search(qs, search_term, fields=("title", "order__number"))
+    if kind == "income":
+        qs = qs.filter(income__gt=0)
+    elif kind == "expense":
+        qs = qs.filter(expense__gt=0)
     return qs
 
 

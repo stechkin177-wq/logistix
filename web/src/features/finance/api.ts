@@ -71,6 +71,8 @@ export function operationsQuery(f: OperationsFilters): Query {
     category: f.category || undefined,
     client: f.client ?? undefined,
     order: f.order ?? undefined,
+    search: f.search || undefined,
+    kind: f.kind || undefined,
     page: f.page,
     page_size: f.pageSize,
   }

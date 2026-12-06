@@ -34,6 +34,17 @@ def test_filters_and_totals_kzt(admin_client, company):
     assert admin_client.get(OPS + "?date_to=2026-05-05").data["count"] == 1
 
 
+def test_search_and_kind_filters(admin_client, company):
+    kz, _usd = seed(company)
+    assert admin_client.get(OPS + "?search=" + kz.number).data["count"] == 1
+    assert admin_client.get(OPS + "?search=нетТакого").data["count"] == 0
+    assert admin_client.get(OPS + "?kind=income").data["count"] == 2
+    add_line(company, kz, income=50, expense=0, day=date(2026, 5, 7), title="Только доход")
+    assert admin_client.get(OPS + "?kind=income").data["count"] == 3
+    assert admin_client.get(OPS + "?kind=expense").data["count"] == 2  # строка с доходом 50 не входит
+    assert admin_client.get(OPS + "?kind=bogus").status_code == 400
+
+
 def test_foreign_currency_converted_and_breakdown(admin_client, company):
     seed(company)
     set_rate(company, "USD", 450, day=date(2026, 5, 1))

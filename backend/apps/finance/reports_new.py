@@ -38,6 +38,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce, Round, TruncDate
 
+from apps.core.search import search
 from apps.core.tenancy import get_current_company_id, tenant_context
 from apps.forwarding.finance_lines.services import margin_pct, totals_from
 from apps.forwarding.orders.services import BASE_CURRENCY_CODE
@@ -304,7 +305,15 @@ def _filtered(qs, *, income: bool, date_from, date_to, accounting_start, client,
 
 
 def journal_querysets(
-    *, date_from=None, date_to=None, category=None, client=None, order=None, accounting_start=None
+    *,
+    date_from=None,
+    date_to=None,
+    category=None,
+    client=None,
+    order=None,
+    accounting_start=None,
+    search_term=None,
+    kind=None,
 ):
     """(доходы, доли расходов) журнала по тем же фильтрам, что и operations_queryset."""
     flt = dict(
@@ -327,6 +336,13 @@ def journal_querysets(
         allocs = allocs.filter(
             Q(expense__category__name=category) | Q(expense__category__code=category)
         )
+    if search_term:
+        incomes = search(incomes, search_term, fields=("title", "order__number"))
+        allocs = search(allocs, search_term, fields=("expense__title", "order__number"))
+    if kind == "income":
+        allocs = allocs.none()
+    elif kind == "expense":
+        incomes = incomes.none()
     return incomes, allocs
 
 

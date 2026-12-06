@@ -41,12 +41,17 @@ class OperationsMixin:
 
     def filters(self, request) -> dict:
         p = request.query_params
+        kind = p.get("kind") or None
+        if kind not in (None, "income", "expense"):
+            raise ValidationError({"kind": "Допустимо: income или expense"})
         return dict(
             date_from=date_param(p, "date_from"),
             date_to=date_param(p, "date_to"),
             category=(p.get("category") or "").strip() or None,
             client=int_param(p, "client"),
             order=int_param(p, "order"),
+            search_term=(p.get("search") or "").strip() or None,
+            kind=kind,
             accounting_start=request.membership.company.accounting_start,
         )
 

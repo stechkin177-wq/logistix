@@ -293,6 +293,10 @@ export interface OperationsFilters {
   category: string
   client: number | null
   order: number | null
+  /** Поиск по названию услуги или номеру заказа. */
+  search: string
+  /** Только доходы или только расходы; пусто - все. */
+  kind: '' | 'income' | 'expense'
   page: number
   pageSize: number
 }
