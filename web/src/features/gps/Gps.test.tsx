@@ -114,10 +114,10 @@ describe('GPS', () => {
     expect(screen.queryByRole('link', { name: 'Настройки GPS' })).not.toBeInTheDocument()
   })
 
-  it('без модуля gps страницы нет', async () => {
+  it('без модуля gps страницы нет: сообщение о тарифе', async () => {
     loggedIn([...(base() as [])], { session: makeSession({ modules: ['logistics', 'fleet'] }) })
     renderApp('/gps?tab=units')
-    expect(await screen.findByText('Нет доступа')).toBeInTheDocument()
+    expect(await screen.findByText('Недоступно на вашем тарифе')).toBeInTheDocument()
   })
 
   it('геозоны: список, новый контур разбирается из точек и уходит на сервер', async () => {
