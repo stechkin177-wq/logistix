@@ -138,16 +138,26 @@ def test_group_conversation(admin_client, admin_user, company):
     admin_client.post(msgs(gid), {"text": "Планёрка в 10"}, format="json")
     assert boris_api.get(msgs(gid)).status_code == 404  # не участник
     assert boris_api.post(msgs(gid), {"text": "x"}, format="json").status_code == 404
-    # участник добавляет участника; новый не получает старое как непрочитанное
-    added = anna_api.post(f"{CONV}{gid}/members/", {"users": [boris.pk]}, format="json")
+    # добавляет участников админ (создатель); новый не получает старое как непрочитанное
+    assert (
+        anna_api.post(f"{CONV}{gid}/members/", {"users": [boris.pk]}, format="json").status_code
+        == 403
+    )
+    added = admin_client.post(f"{CONV}{gid}/members/", {"users": [boris.pk]}, format="json")
     assert added.status_code == 200 and len(added.json()["members"]) == 3
     assert boris_api.get("/api/messenger/unread/").json()["total"] == 0
     assert boris_api.get(msgs(gid)).json()["results"][0]["text"] == "Планёрка в 10"
-    renamed = anna_api.patch(f"{CONV}{gid}/", {"title": "Планёрка"}, format="json")
-    assert renamed.json()["title"] == "Планёрка"
+    assert anna_api.patch(f"{CONV}{gid}/", {"title": "Х"}, format="json").status_code == 403
+    renamed = admin_client.patch(f"{CONV}{gid}/", {"title": "Планёрка"}, format="json")
+    assert renamed.json()["title"] == "Планёрка" and renamed.json()["is_admin"]
+    # вышедший видит переписку, но писать не может
     assert anna_api.post(f"{CONV}{gid}/leave/").status_code == 204
-    assert anna_api.get(f"{CONV}{gid}/").status_code == 404
-    assert anna_api.get(CONV).json() == []
+    left = anna_api.get(f"{CONV}{gid}/").json()
+    assert left["left"] and left["unread"] == 0
+    assert anna_api.post(msgs(gid), {"text": "я здесь"}, format="json").status_code == 403
+    admin_client.post(msgs(gid), {"text": "после выхода"}, format="json")
+    assert [m["text"] for m in anna_api.get(msgs(gid)).json()["results"]] == ["Планёрка в 10"]
+    assert anna_api.get("/api/messenger/unread/").json()["total"] == 0
 
 
 def test_group_validation_and_direct_restrictions(admin_client, company):
@@ -241,3 +251,172 @@ def test_module_off_closes_api(admin_client, company):
         modules=[m for m in sub.plan.modules if m != "messenger"]
     )
     assert admin_client.get(CONV).json()["code"] == "module_disabled"
+
+
+def _group(admin_client, company, *names):
+    users = [make_user(company, "Менеджер", n) for n in names]
+    gid = admin_client.post(
+        CONV, {"kind": "group", "title": "Рейс", "users": [u.pk for u, _ in users]}, format="json"
+    ).json()["id"]
+    return gid, users
+
+
+def test_group_admin_rights_icon_remove_and_succession(admin_client, admin_user, company):
+    gid, ((anna, anna_api), (boris, _)) = _group(admin_client, company, "Анна", "Борис")
+    icon = "data:image/webp;base64,AAAA"
+    got = admin_client.patch(
+        f"{CONV}{gid}/", {"title": "Рейс 2", "icon": icon}, format="json"
+    ).json()
+    assert got["icon"] == icon and got["title"] == "Рейс 2"
+    bad = admin_client.patch(
+        f"{CONV}{gid}/", {"title": "Х", "icon": "http://x/y.png"}, format="json"
+    )
+    assert bad.status_code == 400
+    admins = [m["id"] for m in got["members"] if m["is_admin"]]
+    assert admins == [admin_user.pk]
+    assert anna_api.delete(f"{CONV}{gid}/members/{boris.pk}/").status_code == 403
+    assert admin_client.delete(f"{CONV}{gid}/members/{admin_user.pk}/").status_code == 400
+    after = admin_client.delete(f"{CONV}{gid}/members/{boris.pk}/").json()
+    assert {m["id"] for m in after["members"]} == {admin_user.pk, anna.pk}
+    # админ вышел - админом становится оставшийся
+    assert admin_client.post(f"{CONV}{gid}/leave/").status_code == 204
+    assert anna_api.get(f"{CONV}{gid}/").json()["is_admin"]
+    # убранного можно вернуть
+    back = anna_api.post(f"{CONV}{gid}/members/", {"users": [boris.pk]}, format="json")
+    assert back.status_code == 200 and len(back.json()["members"]) == 2
+
+
+def test_reply_mentions_and_mention_counter(admin_client, admin_user, company):
+    gid, ((anna, anna_api), _) = _group(admin_client, company, "Анна", "Борис")
+    first = admin_client.post(msgs(gid), {"text": "Кто на рейс?"}, format="json").json()
+    sent = anna_api.post(
+        msgs(gid),
+        {
+            "text": "@Демо я могу",
+            "reply_to": first["id"],
+            "quote": "на рейс",
+            "mention_ids": [admin_user.pk, anna.pk, 99999],
+        },
+        format="json",
+    ).json()
+    assert sent["mentions"] == [admin_user.pk]
+    assert sent["reply_to"]["id"] == first["id"] and sent["reply_to"]["text"] == "на рейс"
+    listed = admin_client.get(CONV).json()[0]
+    assert listed["unread"] == 1 and listed["mentions"] == 1
+    admin_client.post(f"{CONV}{gid}/read/")
+    assert admin_client.get(CONV).json()[0]["mentions"] == 0
+    assert (
+        anna_api.post(msgs(gid), {"text": "x", "reply_to": 99999}, format="json").status_code == 400
+    )
+
+
+def test_edit_remove_react_pin(admin_client, company):
+    gid, ((anna, anna_api), _) = _group(admin_client, company, "Анна", "Борис")
+    mine = admin_client.post(msgs(gid), {"text": "План"}, format="json").json()
+    url = f"{msgs(gid)}{mine['id']}/"
+    assert anna_api.patch(url, {"text": "Х"}, format="json").status_code == 403
+    edited = admin_client.patch(url, {"text": " План на среду "}, format="json").json()
+    assert edited["text"] == "План на среду" and edited["edited_at"]
+    # реакция ставится и снимается; чужая реакция видна другому
+    on = anna_api.post(f"{url}react/", {"emoji": "👍"}, format="json").json()
+    assert on["reactions"] == [{"emoji": "👍", "count": 1, "mine": True, "names": ["Анна"]}]
+    assert admin_client.get(msgs(gid)).json()["results"][0]["reactions"][0]["mine"] is False
+    assert anna_api.post(f"{url}react/", {"emoji": "💩"}, format="json").status_code == 400
+    assert anna_api.post(f"{url}react/", {"emoji": "👍"}, format="json").json()["reactions"] == []
+    # закрепление
+    pinned = anna_api.post(f"{url}pin/").json()
+    assert pinned["pinned_at"]
+    assert [m["id"] for m in admin_client.get(f"{CONV}{gid}/pinned/").json()["results"]] == [
+        mine["id"]
+    ]
+    assert anna_api.post(f"{url}pin/").json()["pinned_at"] is None
+    # удаление стирает текст и реакции
+    anna_api.post(f"{url}react/", {"emoji": "🔥"}, format="json")
+    gone = admin_client.delete(url).json()
+    assert gone["removed"] and gone["text"] == "" and gone["reactions"] == []
+    assert admin_client.patch(url, {"text": "ещё"}, format="json").status_code == 403
+    assert anna_api.post(f"{url}react/", {"emoji": "👍"}, format="json").status_code == 403
+
+
+def test_since_polling_sees_edits_and_reactions(admin_client, company):
+    gid, ((anna, anna_api), _) = _group(admin_client, company, "Анна", "Борис")
+    one = admin_client.post(msgs(gid), {"text": "один"}, format="json").json()
+    cursor = one["updated_at"]
+    anna_api.post(f"{msgs(gid)}{one['id']}/react/", {"emoji": "🔥"}, format="json")
+    changed = admin_client.get(msgs(gid), {"since": cursor}).json()["results"]
+    assert [m["id"] for m in changed] == [one["id"]] and changed[0]["reactions"][0]["emoji"] == "🔥"
+
+
+def test_threads(admin_client, company):
+    gid, ((anna, anna_api), _) = _group(admin_client, company, "Анна", "Борис")
+    root = admin_client.post(msgs(gid), {"text": "Обсудим груз"}, format="json").json()
+    reply = anna_api.post(msgs(gid), {"text": "В ветке", "thread_root": root["id"]}, format="json")
+    assert reply.status_code == 201
+    # в основном чате ответа в ветке нет, у корня - счётчик и отметка «есть новое»
+    main = admin_client.get(msgs(gid)).json()["results"]
+    assert [m["text"] for m in main] == ["Обсудим груз"]
+    assert main[0]["thread_count"] == 1 and main[0]["thread_has_new"] is True
+    opened = admin_client.get(f"{msgs(gid)}{root['id']}/thread/").json()
+    assert opened["root"]["id"] == root["id"] and [m["text"] for m in opened["results"]] == [
+        "В ветке"
+    ]
+    assert admin_client.get(msgs(gid)).json()["results"][0]["thread_has_new"] is False
+    assert (
+        admin_client.post(
+            msgs(gid), {"text": "x", "thread_root": reply.json()["id"]}, format="json"
+        ).status_code
+        == 400
+    )
+    # поиск находит и ответы в ветках
+    assert [m["text"] for m in admin_client.get(msgs(gid), {"q": "ветке"}).json()["results"]] == [
+        "В ветке"
+    ]
+
+
+def test_forward_and_global_search(admin_client, company):
+    gid, ((anna, anna_api), (boris, _)) = _group(admin_client, company, "Анна", "Борис")
+    direct = admin_client.post(CONV, {"kind": "direct", "user": anna.pk}, format="json").json()[
+        "id"
+    ]
+    src = admin_client.post(
+        msgs(gid), {"text": "Склад закрыт до понедельника"}, format="json"
+    ).json()
+    r = admin_client.post(
+        f"{msgs(gid)}{src['id']}/forward/", {"conversation_ids": [direct]}, format="json"
+    )
+    assert r.status_code == 200 and r.json()["count"] == 1
+    got = anna_api.get(msgs(direct)).json()["results"][0]
+    assert got["text"] == "Склад закрыт до понедельника" and got["forwarded_from_name"]
+    assert (
+        admin_client.post(
+            f"{msgs(gid)}{src['id']}/forward/", {"conversation_ids": []}, format="json"
+        ).status_code
+        == 400
+    )
+    assert (
+        admin_client.post(
+            f"{msgs(gid)}{src['id']}/forward/", {"conversation_ids": [999]}, format="json"
+        ).status_code
+        == 400
+    )
+    hits = admin_client.get("/api/messenger/search/", {"q": "склад"}).json()
+    assert {h["conversation_id"] for h in hits} == {gid, direct}
+    assert {h["conversation_title"] for h in hits} == {"Рейс", "Анна"}
+    assert admin_client.get("/api/messenger/search/", {"q": "с"}).status_code == 400
+
+
+def test_around_window_and_users_have_phone(admin_client, company):
+    anna, _ = make_user(company, "Менеджер", "Анна")
+    anna.phone = "+77011112233"
+    anna.save(update_fields=["phone"])
+    assert admin_client.get("/api/messenger/users/").json()[0]["phone"] == "+77011112233"
+    cid = admin_client.post(CONV, {"kind": "direct", "user": anna.pk}, format="json").json()["id"]
+    ids = [
+        admin_client.post(msgs(cid), {"text": f"м{i}"}, format="json").json()["id"]
+        for i in range(10)
+    ]
+    win = admin_client.get(msgs(cid), {"around": ids[5], "limit": 4}).json()
+    texts = [m["text"] for m in win["results"]]
+    assert "м5" in texts and win["has_more"] and win["has_newer"]
+    members = admin_client.get(CONV).json()[0]["members"]
+    assert {m["phone"] for m in members} >= {"+77011112233"}

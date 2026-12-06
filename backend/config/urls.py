@@ -230,6 +230,32 @@ urlpatterns = [
     path("api/messenger/conversations/<int:pk>/read/", messenger_api.ReadView.as_view()),
     path("api/messenger/conversations/<int:pk>/members/", messenger_api.MembersView.as_view()),
     path("api/messenger/conversations/<int:pk>/leave/", messenger_api.LeaveView.as_view()),
+    path(
+        "api/messenger/conversations/<int:pk>/members/<int:user_id>/",
+        messenger_api.MemberView.as_view(),
+    ),
+    path("api/messenger/conversations/<int:pk>/pinned/", messenger_api.PinnedView.as_view()),
+    path(
+        "api/messenger/conversations/<int:pk>/messages/<int:message_id>/",
+        messenger_api.MessageView.as_view(),
+    ),
+    path(
+        "api/messenger/conversations/<int:pk>/messages/<int:message_id>/react/",
+        messenger_api.ReactView.as_view(),
+    ),
+    path(
+        "api/messenger/conversations/<int:pk>/messages/<int:message_id>/pin/",
+        messenger_api.PinView.as_view(),
+    ),
+    path(
+        "api/messenger/conversations/<int:pk>/messages/<int:message_id>/forward/",
+        messenger_api.ForwardView.as_view(),
+    ),
+    path(
+        "api/messenger/conversations/<int:pk>/messages/<int:message_id>/thread/",
+        messenger_api.ThreadView.as_view(),
+    ),
+    path("api/messenger/search/", messenger_api.SearchView.as_view()),
     path("api/labels/subjects/<str:kind>/<int:pk>/", SubjectLabelsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/", SubjectCommentsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/<int:comment_id>/", CommentDetailView.as_view()),

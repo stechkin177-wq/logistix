@@ -1,4 +1,10 @@
-"""Внутренний мессенджер: кто может переписываться, разговоры, сообщения, непрочитанные."""
+"""Внутренний мессенджер: кто может переписываться, разговоры, сообщения, непрочитанные.
+
+Права в группе: админ (создатель) меняет название и значок, добавляет и убирает участников;
+остальные пишут, отвечают, реагируют, закрепляют и могут выйти. Вышедший (или убранный) видит
+переписку до момента выхода, но писать не может."""
+
+from datetime import timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Q, Subquery
@@ -9,11 +15,19 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from apps.core.models import Membership, User
 from apps.core.tenancy import get_current_company_id
 
-from .models import Conversation, ConversationMember, Message
+from .models import Conversation, ConversationMember, Message, Reaction, ThreadRead
 
 PERMISSION = "messenger.use"
 MAX_GROUP_MEMBERS = 50
 MAX_TITLE = 120
+MAX_ICON = 100_000
+MAX_FORWARD = 20
+MAX_MENTIONS = 50
+MAX_QUOTE = 500
+#: реакции, которые можно поставить (как у TransPRO)
+EMOJIS = ("👍", "❤️", "🔥", "😀", "🙏", "👌")
+#: правка и удаление своего сообщения - в течение двух недель
+EDIT_WINDOW = timedelta(days=14)
 
 
 def user_name(user) -> str:
@@ -81,15 +95,31 @@ def clean_title(value) -> str:
     return title
 
 
+def clean_icon(value) -> str:
+    """Значок группы: пусто (убрать) или маленькая картинка data:image/..."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or not value.startswith("data:image/"):
+        raise ValidationError({"icon": "Значок должен быть картинкой"})
+    if len(value) > MAX_ICON:
+        raise ValidationError({"icon": "Картинка слишком большая"})
+    return value
+
+
 @transaction.atomic
-def create_group(me: User, title, users: list[User]) -> Conversation:
+def create_group(me: User, title, users: list[User], icon=None) -> Conversation:
     title = clean_title(title)
+    icon = clean_icon(icon)
     if not users:
         raise ValidationError({"users": "Добавьте хотя бы одного участника"})
     if len(users) + 1 > MAX_GROUP_MEMBERS:
         raise ValidationError({"users": f"В группе не больше {MAX_GROUP_MEMBERS} участников"})
     conversation = Conversation.objects.create(
-        kind=Conversation.GROUP, title=title, created_by=me, last_message_at=timezone.now()
+        kind=Conversation.GROUP,
+        title=title,
+        icon=icon,
+        created_by=me,
+        last_message_at=timezone.now(),
     )
     for user in [me, *users]:
         ConversationMember.objects.create(conversation=conversation, user=user)
@@ -97,7 +127,8 @@ def create_group(me: User, title, users: list[User]) -> Conversation:
 
 
 def membership_of(user: User, pk) -> ConversationMember:
-    """Участие пользователя в разговоре; чужой или несуществующий разговор - 404."""
+    """Участие пользователя в разговоре (в том числе уже вышедшего: читать можно);
+    чужой или несуществующий разговор - 404."""
     member = (
         ConversationMember.objects.filter(user=user, conversation_id=pk)
         .select_related("conversation")
@@ -106,6 +137,41 @@ def membership_of(user: User, pk) -> ConversationMember:
     if member is None:
         raise NotFound("Разговор не найден")
     return member
+
+
+def active_membership_of(user: User, pk) -> ConversationMember:
+    """Участие, с которым можно писать: из группы вышедшему писать нельзя."""
+    member = membership_of(user, pk)
+    if member.left_at is not None:
+        raise PermissionDenied("Вы вышли из этой группы: писать больше нельзя")
+    return member
+
+
+def is_admin(member: ConversationMember) -> bool:
+    c = member.conversation
+    return (
+        c.kind == Conversation.GROUP
+        and member.left_at is None
+        and c.created_by_id == member.user_id
+    )
+
+
+def _require_admin(member: ConversationMember) -> None:
+    if member.conversation.kind != Conversation.GROUP:
+        raise PermissionDenied("Это действие есть только у группы")
+    if not is_admin(member):
+        raise PermissionDenied("Менять группу может только её админ")
+
+
+def update_group(member: ConversationMember, title, icon, *, has_icon: bool) -> None:
+    _require_admin(member)
+    conversation = member.conversation
+    conversation.title = clean_title(title)
+    fields = ["title"]
+    if has_icon:
+        conversation.icon = clean_icon(icon)
+        fields.append("icon")
+    conversation.save(update_fields=fields)
 
 
 def clean_text(value) -> str:
@@ -117,17 +183,183 @@ def clean_text(value) -> str:
     return text
 
 
+def clean_mentions(conversation: Conversation, ids, me: User) -> list[int]:
+    """Кого позвали через «@»: только действующие участники разговора, не сам автор."""
+    if not isinstance(ids, list):
+        return []
+    wanted = [i for i in dict.fromkeys(ids) if isinstance(i, int) and i != me.pk]
+    if not wanted:
+        return []
+    members = set(
+        ConversationMember.objects.filter(
+            conversation=conversation, user_id__in=wanted, left_at__isnull=True
+        ).values_list("user_id", flat=True)
+    )
+    return [i for i in wanted if i in members][:MAX_MENTIONS]
+
+
+def message_of(member: ConversationMember, pk) -> Message:
+    message = (
+        Message.objects.filter(pk=pk, conversation_id=member.conversation_id)
+        .select_related("author", "reply_to", "reply_to__author")
+        .first()
+    )
+    if message is None:
+        raise NotFound("Сообщение не найдено")
+    return message
+
+
+def _touch(*ids) -> None:
+    Message.objects.filter(pk__in=[i for i in ids if i]).update(updated_at=timezone.now())
+
+
 @transaction.atomic
-def send(member: ConversationMember, text) -> Message:
+def send(
+    member: ConversationMember,
+    text,
+    *,
+    reply_to=None,
+    quote="",
+    mention_ids=None,
+    thread_root=None,
+    forwarded_from="",
+) -> Message:
+    conversation = member.conversation
+    body = clean_text(text)
+    reply = None
+    if reply_to not in (None, ""):
+        reply = Message.objects.filter(
+            pk=reply_to, conversation=conversation, removed_at__isnull=True
+        ).first()
+        if reply is None:
+            raise ValidationError({"reply_to": "Сообщение, на которое вы отвечаете, не найдено"})
+    root = None
+    if thread_root not in (None, ""):
+        root = Message.objects.filter(
+            pk=thread_root,
+            conversation=conversation,
+            thread_root__isnull=True,
+            removed_at__isnull=True,
+        ).first()
+        if root is None:
+            raise ValidationError({"thread_root": "Ветку можно начать только от сообщения чата"})
+    cut = quote.strip()[:MAX_QUOTE] if isinstance(quote, str) else ""
     message = Message.objects.create(
-        conversation=member.conversation, author=member.user, text=clean_text(text)
+        conversation=conversation,
+        author=member.user,
+        text=body,
+        reply_to=reply,
+        reply_quote=cut if reply is not None and cut and cut in reply.text else "",
+        mentions=clean_mentions(conversation, mention_ids, member.user),
+        thread_root=root,
+        forwarded_from_name=forwarded_from,
     )
-    Conversation.objects.filter(pk=member.conversation_id).update(
-        last_message_at=message.created_at
-    )
+    Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
     # своё сообщение сразу прочитано
     ConversationMember.objects.filter(pk=member.pk).update(last_read_id=message.pk)
+    if root is not None:
+        _touch(root.pk)
+        ThreadRead.objects.update_or_create(
+            user=member.user, root=root, defaults={"last_read_id": message.pk}
+        )
     return message
+
+
+def _own_editable(member: ConversationMember, message: Message) -> None:
+    if message.author_id != member.user_id:
+        raise PermissionDenied("Менять можно только свои сообщения")
+    if message.removed_at is not None:
+        raise PermissionDenied("Сообщение уже удалено")
+    if timezone.now() - message.created_at > EDIT_WINDOW:
+        raise PermissionDenied("Сообщение старше двух недель: изменить или удалить его нельзя")
+
+
+def edit(member: ConversationMember, message: Message, text, mention_ids=None) -> Message:
+    _own_editable(member, message)
+    message.text = clean_text(text)
+    message.mentions = clean_mentions(member.conversation, mention_ids, member.user)
+    message.edited_at = timezone.now()
+    message.save(update_fields=["text", "mentions", "edited_at", "updated_at"])
+    return message
+
+
+@transaction.atomic
+def remove(member: ConversationMember, message: Message) -> Message:
+    _own_editable(member, message)
+    message.text = ""
+    message.mentions = []
+    message.reply_quote = ""
+    message.pinned_at = None
+    message.pinned_by = None
+    message.removed_at = timezone.now()
+    message.save(
+        update_fields=[
+            "text",
+            "mentions",
+            "reply_quote",
+            "pinned_at",
+            "pinned_by",
+            "removed_at",
+            "updated_at",
+        ]
+    )
+    Reaction.objects.filter(message=message).delete()
+    if message.thread_root_id:
+        _touch(message.thread_root_id)
+    return message
+
+
+@transaction.atomic
+def react(member: ConversationMember, message: Message, emoji) -> Message:
+    if emoji not in EMOJIS:
+        raise ValidationError({"emoji": "Такой реакции нет"})
+    if message.removed_at is not None:
+        raise PermissionDenied("Сообщение удалено")
+    existing = Reaction.objects.filter(message=message, user=member.user, emoji=emoji)
+    if existing.exists():
+        existing.delete()
+    else:
+        Reaction.objects.create(message=message, user=member.user, emoji=emoji)
+    _touch(message.pk)
+    message.refresh_from_db()
+    return message
+
+
+def toggle_pin(member: ConversationMember, message: Message) -> Message:
+    if message.removed_at is not None or message.thread_root_id is not None:
+        raise PermissionDenied("Закрепить можно только сообщение основного чата")
+    if message.pinned_at is None:
+        message.pinned_at = timezone.now()
+        message.pinned_by = member.user
+    else:
+        message.pinned_at = None
+        message.pinned_by = None
+    message.save(update_fields=["pinned_at", "pinned_by", "updated_at"])
+    return message
+
+
+@transaction.atomic
+def forward(member: ConversationMember, message: Message, conversation_ids) -> int:
+    """Пересылает сообщение в другие разговоры, где пишущий - действующий участник."""
+    if message.removed_at is not None:
+        raise PermissionDenied("Удалённое сообщение переслать нельзя")
+    if not isinstance(conversation_ids, list) or not conversation_ids:
+        raise ValidationError({"conversation_ids": "Выберите, куда переслать"})
+    if len(conversation_ids) > MAX_FORWARD:
+        raise ValidationError({"conversation_ids": "Не больше двадцати разговоров за раз"})
+    if not all(isinstance(i, int) for i in conversation_ids):
+        raise ValidationError({"conversation_ids": "Выберите разговоры из списка"})
+    targets = list(
+        ConversationMember.objects.filter(
+            user=member.user, conversation_id__in=set(conversation_ids), left_at__isnull=True
+        ).select_related("conversation")
+    )
+    if len(targets) != len(set(conversation_ids)):
+        raise ValidationError({"conversation_ids": "Один из разговоров недоступен"})
+    origin = message.forwarded_from_name or user_name(message.author)
+    for target in targets:
+        send(target, message.text, forwarded_from=origin)
+    return len(targets)
 
 
 def mark_read(member: ConversationMember) -> None:
@@ -137,17 +369,31 @@ def mark_read(member: ConversationMember) -> None:
         .values_list("id", flat=True)
         .first()
     )
-    if last is not None and last > member.last_read_id:
+    if member.left_at is None and last is not None and last > member.last_read_id:
         ConversationMember.objects.filter(pk=member.pk).update(last_read_id=last)
 
 
+def mark_thread_read(member: ConversationMember, root: Message) -> None:
+    last = (
+        Message.objects.filter(thread_root=root)
+        .order_by("-id")
+        .values_list("id", flat=True)
+        .first()
+    )
+    if last is not None:
+        ThreadRead.objects.update_or_create(
+            user=member.user, root=root, defaults={"last_read_id": last}
+        )
+
+
+@transaction.atomic
 def add_members(member: ConversationMember, users: list[User]) -> None:
+    _require_admin(member)
     conversation = member.conversation
-    if conversation.kind != Conversation.GROUP:
-        raise PermissionDenied("В личный разговор участников добавить нельзя")
-    current = set(conversation.members.values_list("user_id", flat=True))
-    fresh = [u for u in users if u.pk not in current]
-    if len(current) + len(fresh) > MAX_GROUP_MEMBERS:
+    rows = {m.user_id: m for m in ConversationMember.objects.filter(conversation=conversation)}
+    fresh = [u for u in users if u.pk not in rows or rows[u.pk].left_at is not None]
+    active = sum(1 for m in rows.values() if m.left_at is None)
+    if active + len(fresh) > MAX_GROUP_MEMBERS:
         raise ValidationError({"users": f"В группе не больше {MAX_GROUP_MEMBERS} участников"})
     # новый участник не видит как непрочитанное то, что было до него
     last = (
@@ -156,13 +402,59 @@ def add_members(member: ConversationMember, users: list[User]) -> None:
         .values_list("id", flat=True)
     ).first() or 0
     for user in fresh:
-        ConversationMember.objects.create(conversation=conversation, user=user, last_read_id=last)
+        row = rows.get(user.pk)
+        if row is None:
+            ConversationMember.objects.create(
+                conversation=conversation, user=user, last_read_id=last
+            )
+        else:  # вернули вышедшего
+            row.left_at = None
+            row.last_read_id = last
+            row.save(update_fields=["left_at", "last_read_id"])
 
 
+def remove_member(member: ConversationMember, user_id: int) -> None:
+    _require_admin(member)
+    if user_id == member.user_id:
+        raise ValidationError({"user": "Из группы можно выйти, но не убрать себя"})
+    target = ConversationMember.objects.filter(
+        conversation=member.conversation, user_id=user_id, left_at__isnull=True
+    ).first()
+    if target is None:
+        raise NotFound("Участник не найден")
+    _leave(target)
+
+
+def _leave(member: ConversationMember) -> None:
+    last = (
+        Message.objects.filter(conversation_id=member.conversation_id)
+        .order_by("-id")
+        .values_list("id", flat=True)
+        .first()
+    )
+    member.left_at = timezone.now()
+    member.last_read_id = max(member.last_read_id, last or 0)
+    member.save(update_fields=["left_at", "last_read_id"])
+
+
+@transaction.atomic
 def leave(member: ConversationMember) -> None:
-    if member.conversation.kind != Conversation.GROUP:
+    conversation = member.conversation
+    if conversation.kind != Conversation.GROUP:
         raise PermissionDenied("Из личного разговора выйти нельзя")
-    member.delete()
+    if member.left_at is not None:
+        return
+    was_admin = is_admin(member)
+    _leave(member)
+    if was_admin:  # группа не остаётся без админа: им становится самый давний из оставшихся
+        heir = (
+            ConversationMember.objects.filter(conversation=conversation, left_at__isnull=True)
+            .order_by("joined_at", "id")
+            .first()
+        )
+        if heir is not None:
+            conversation.created_by_id = heir.user_id
+            conversation.save(update_fields=["created_by"])
 
 
 def unread_subquery(user: User):
@@ -170,7 +462,29 @@ def unread_subquery(user: User):
     return Coalesce(
         Subquery(
             Message.objects.filter(
-                conversation_id=OuterRef("conversation_id"), id__gt=OuterRef("last_read_id")
+                conversation_id=OuterRef("conversation_id"),
+                id__gt=OuterRef("last_read_id"),
+                removed_at__isnull=True,
+            )
+            .exclude(author=user)
+            .order_by()
+            .values("conversation_id")
+            .annotate(c=Count("id"))
+            .values("c")
+        ),
+        0,
+    )
+
+
+def mentions_subquery(user: User):
+    """Сколько непрочитанных сообщений зовут пользователя через «@»."""
+    return Coalesce(
+        Subquery(
+            Message.objects.filter(
+                conversation_id=OuterRef("conversation_id"),
+                id__gt=OuterRef("last_read_id"),
+                removed_at__isnull=True,
+                mentions__contains=[user.pk],
             )
             .exclude(author=user)
             .order_by()
@@ -183,7 +497,9 @@ def unread_subquery(user: User):
 
 
 def memberships_with_unread(user: User):
-    return ConversationMember.objects.filter(user=user).annotate(unread=unread_subquery(user))
+    return ConversationMember.objects.filter(user=user).annotate(
+        unread=unread_subquery(user), mention_count=mentions_subquery(user)
+    )
 
 
 def last_messages(conversation_ids) -> dict[int, Message]:
@@ -198,4 +514,4 @@ def last_messages(conversation_ids) -> dict[int, Message]:
 
 def search_filter(qs, q: str):
     q = (q or "").strip()
-    return qs.filter(Q(text__icontains=q)) if q else qs
+    return qs.filter(Q(text__icontains=q), removed_at__isnull=True) if q else qs
