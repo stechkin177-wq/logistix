@@ -48,7 +48,7 @@ describe('Новый заказ: сохранённые адреса клиен�
       ['GET', /^\/api\/addresses\/\?client=7/, { body: [{ id: 1, kind: 'load', place: 'Склад 5', country: null, country_name: null, city: 'Алматы', street: 'Абая 1', postal_code: '', lat: null, lng: null, contact: '', note: '' }] }],
     ])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
     const route = screen.getByRole('region', { name: 'Маршрут' })
@@ -64,7 +64,7 @@ describe('Новый заказ', () => {
   it('четыре блока и менеджер по умолчанию - текущий пользователь', async () => {
     loggedIn(base)
     renderApp('/orders/new')
-    for (const name of ['Контакты', 'Ценник', 'Груз', 'Маршрут']) expect(await screen.findByRole('region', { name })).toBeInTheDocument()
+    for (const name of ['Клиент, договор и исполнитель', 'Ценник', 'Груз', 'Маршрут']) expect(await screen.findByRole('region', { name })).toBeInTheDocument()
     await waitFor(() => { expect(screen.getByLabelText('Менеджер')).toHaveValue('1') })
   })
 
@@ -74,7 +74,7 @@ describe('Новый заказ', () => {
       ['POST', '/api/orders/', { status: 400, body: { client: ['Клиент неактивен: новые заказы по нему не создаются. Сделайте клиента активным или выберите другого.'] } }],
     ])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     const search = m.calls.find((c) => c.path.startsWith('/api/clients/?'))!
     expect(new URL(search.path, 'http://x').searchParams.get('status')).toBe('active')
@@ -88,7 +88,7 @@ describe('Новый заказ', () => {
       { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'users.view') } },
     )
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     expect(screen.queryByLabelText('Менеджер')).not.toBeInTheDocument()
     expect(screen.getByText('Менеджером заказа будете вы.')).toBeInTheDocument()
     await pickClient()
@@ -110,7 +110,7 @@ describe('Новый заказ', () => {
   it('груз без точек (пустые окно и город) блокирует отправку: ошибки на полях обеих точек', async () => {
     const m = loggedIn(base)
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
     await userEvent.type(screen.getByLabelText(/Название груза/), 'Станки')
@@ -133,7 +133,7 @@ describe('Новый заказ', () => {
       ['GET', '/api/orders/5/', { body: makeOrder() }],
     ])
     const { router } = renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     const { unload } = await addValidCargo()
     await userEvent.type(unload.getByLabelText(/Город/), 'Астана')
@@ -154,7 +154,7 @@ describe('Новый заказ', () => {
       ['POST', '/api/orders/', { status: 400, body: { consignments: [{ points: [{}, { city: ['Укажите город (сервер)'] }] }] } }],
     ])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     const { load, unload } = await addValidCargo()
     await userEvent.type(unload.getByLabelText(/Город/), 'Астана')
@@ -171,7 +171,7 @@ describe('Новый заказ', () => {
       ['POST', '/api/orders/', { status: 400, body: { non_field_errors: ['Что-то общее'], unknown_field: ['Укажите значение'] } }],
     ])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     const alert = await screen.findByRole('alert')
@@ -182,19 +182,16 @@ describe('Новый заказ', () => {
   it('лимит тарифа показывается понятным сообщением', async () => {
     loggedIn([...base, ['POST', '/api/orders/', { status: 403, body: { detail: 'limit', code: 'limit_exceeded' } }]])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await pickClient()
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByText('Достигнут лимит тарифа')).toBeInTheDocument()
   })
 
-  it('контакт выбирается из контактов клиента', async () => {
+  it('контакт выбирается из контактов клиента; договор и юрлицо на виду', async () => {
     loggedIn(base)
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
-    // условия заказа видны сразу (без сворачивания): дата заказа, номер у клиента, договор, контакт
-    expect(screen.getByLabelText('Дата заказа')).toBeInTheDocument()
-    expect(screen.getByLabelText('Номер заказа клиента')).toBeInTheDocument()
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     expect(screen.getByLabelText('Номер договора')).toBeInTheDocument()
     expect(screen.getByLabelText('Контакт клиента')).toBeDisabled()
     await pickClient()
@@ -202,10 +199,46 @@ describe('Новый заказ', () => {
     await waitFor(() => { expect(within(contact).getByRole('option', { name: 'Иван Петров' })).toBeInTheDocument() })
   })
 
+  it('редкие поля свёрнуты в «Дополнительно» и раскрываются по клику', async () => {
+    loggedIn(base)
+    renderApp('/orders/new')
+    const toggle = await screen.findByRole('button', { name: /Дополнительно/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    for (const label of ['Дата заказа', 'Номер заказа клиента', 'Срок доставки, дней', 'Экспедитор']) {
+      expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+    }
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    for (const label of ['Дата заказа', 'Номер заказа клиента', 'Срок доставки, дней', 'Экспедитор']) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+    }
+    await userEvent.click(toggle)
+    expect(screen.queryByLabelText('Дата заказа')).not.toBeInTheDocument()
+  })
+
+  it('значения из свёрнутого блока уходят в запрос, а ошибка сервера раскрывает блок', async () => {
+    const m = loggedIn([
+      ...base,
+      ['POST', '/api/orders/', { status: 400, body: { delivery_days: ['Срок слишком большой'] } }],
+    ])
+    renderApp('/orders/new')
+    const toggle = await screen.findByRole('button', { name: /Дополнительно/ })
+    await userEvent.click(toggle)
+    await userEvent.type(screen.getByLabelText('Срок доставки, дней'), '99999')
+    await userEvent.click(toggle) // свернули обратно: введённое значение сохраняется
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await pickClient()
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(toggle).toHaveAttribute('aria-expanded', 'true') })
+    expect(m.calls.find((c) => c.method === 'POST')!.body).toMatchObject({ delivery_days: 99999 })
+    expect(await screen.findByText('Срок слишком большой')).toBeInTheDocument()
+    expect(screen.getByLabelText('Срок доставки, дней')).toHaveValue('99999')
+  })
+
   it('маршрут: простой режим - дата, город, адрес; подробности и остановки раскрываются по кнопке', async () => {
     loggedIn(base)
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
     const load = await screen.findByRole('region', { name: 'Погрузка' })
     expect(within(load).getByLabelText(/Город/)).toBeInTheDocument()

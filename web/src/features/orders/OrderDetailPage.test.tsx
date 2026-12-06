@@ -82,6 +82,19 @@ describe('Карточка заказа', () => {
     expect((await screen.findAllByText(/только просмотр/)).length).toBeGreaterThan(0)
   })
 
+  it('правка: «Дополнительно» раскрыто, если в нём есть заполненные поля, и свёрнуто, если пусто', async () => {
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: 5 }) }], ...common])
+    const { unmount } = renderApp('/orders/5')
+    await userEvent.click(await screen.findByRole('button', { name: 'Изменить' }))
+    expect(await screen.findByRole('button', { name: /Дополнительно/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Срок доставки, дней')).toHaveValue('5')
+    unmount()
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: null }) }], ...common])
+    renderApp('/orders/5')
+    await userEvent.click(await screen.findByRole('button', { name: 'Изменить' }))
+    expect(await screen.findByRole('button', { name: /Дополнительно/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('правка: PATCH без status/number/consignments', async () => {
     const m = loggedIn([
       ['GET', '/api/orders/5/', { body: makeOrder() }],

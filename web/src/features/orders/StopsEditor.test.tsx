@@ -84,7 +84,7 @@ describe('Новый заказ: несколько остановок', () => {
   it('кнопка «Несколько остановок» превращает маршрут в список; новая остановка встаёт перед выгрузкой; в теле stops', async () => {
     const m = loggedIn([...base, ['POST', '/api/orders/', { status: 201, body: makeOrder() }], ['GET', '/api/orders/5/', { body: makeOrder() }]])
     const { router } = renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await userEvent.click(screen.getByRole('combobox', { name: /Клиент/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'ТОО Ромашка' }))
     await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
@@ -123,7 +123,7 @@ describe('Новый заказ: несколько остановок', () => {
       ['POST', '/api/orders/', { status: 400, body: { consignments: [{ stops: [{}, { city: ['Укажите город (сервер)'] }, {}] }] } }],
     ])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Контакты' })
+    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
     await userEvent.click(screen.getByRole('combobox', { name: /Клиент/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'ТОО Ромашка' }))
     await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
