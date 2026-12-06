@@ -12,6 +12,8 @@
 
 Динамика: new_clients/new_carriers - заведённые за последние 30 дней (с даты trend_since);
 top_carriers - до 5 перевозчиков по рейсам за то же окно (сумма цены - только с finance.view).
+Это экспедиторский показатель: ключи top_carriers и top_carriers_currency есть в ответе, только
+если у компании включён модуль forwarding (и он в тарифе); иначе их нет совсем.
 
 Период прибыли настраивается: ?profit_from=YYYY-MM-DD&profit_to=YYYY-MM-DD (границы включительно, не
 более 3 лет); без параметров - текущий месяц. В ответе profit_from/profit_to - фактический период.
@@ -25,7 +27,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.billing.permissions import ModuleRequired
+from apps.billing.permissions import ModuleRequired, company_enabled_modules, subscription_state
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Company
@@ -136,7 +138,9 @@ def _top_carriers(company: Company, since, *, with_finance: bool) -> tuple[list[
     return top, (currency if with_finance else None)
 
 
-def dashboard_summary(company: Company, *, with_finance: bool, period=None) -> dict:
+def dashboard_summary(
+    company: Company, *, with_finance: bool, period=None, with_forwarding: bool = True
+) -> dict:
     """Сводка компании (в её контексте). Деньги - Decimal; сериализует представление.
 
     period - (первый день, последний день) прибыли включительно; по умолчанию текущий месяц."""
@@ -157,14 +161,11 @@ def dashboard_summary(company: Company, *, with_finance: bool, period=None) -> d
     )
     since = today - timedelta(days=TREND_DAYS)
     since_start = datetime.combine(since, time.min, tzinfo=zone)
-    top_carriers, top_currency = _top_carriers(company, since, with_finance=with_finance)
     result = {
         "month": f"{today.year:04d}-{today.month:02d}",
         "trend_since": since.isoformat(),
         "new_clients": Client.objects.filter(created_at__gte=since_start).count(),
         "new_carriers": Carrier.objects.filter(created_at__gte=since_start).count(),
-        "top_carriers": top_carriers,
-        "top_carriers_currency": top_currency,
         "active_orders": sum(counts.get(s.pk, 0) for s in statuses if not s.is_final),
         "completed_orders": completed.count(),
         "clients": Client.objects.count(),
@@ -189,6 +190,10 @@ def dashboard_summary(company: Company, *, with_finance: bool, period=None) -> d
         "excluded": None,
         "is_partial": False,
     }
+    if with_forwarding:
+        top, top_currency = _top_carriers(company, since, with_finance=with_finance)
+        result["top_carriers"] = top
+        result["top_carriers_currency"] = top_currency
     if with_finance:
         bounds = (period[0], period[1] + timedelta(days=1)) if period else month_bounds(today)
         result.update(_month_finance(company, today, bounds))
@@ -227,7 +232,16 @@ class DashboardSummaryView(APIView):
         membership = request.membership
         with_finance = "finance.view" in membership.role.permissions
         period = parse_profit_period(request.query_params) if with_finance else None
-        data = dashboard_summary(membership.company, with_finance=with_finance, period=period)
+        sub, _ = subscription_state(request)
+        with_forwarding = "forwarding" in company_enabled_modules(request) and "forwarding" in (
+            sub.plan.modules or []
+        )
+        data = dashboard_summary(
+            membership.company,
+            with_finance=with_finance,
+            period=period,
+            with_forwarding=with_forwarding,
+        )
         for key in ("month_profit", "month_margin_pct"):
             if data[key] is not None:
                 data[key] = _money(data[key])

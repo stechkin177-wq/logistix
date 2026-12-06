@@ -320,6 +320,19 @@ def test_dashboard_top_carriers_skip_own_transport_and_old_trips(company):
     assert summary(api)["top_carriers"] == []
 
 
+def test_dashboard_top_carriers_only_with_forwarding_module(company):
+    """Топ перевозчиков - экспедиторский: без модуля forwarding ключей в ответе нет."""
+    from apps.core.module_services import set_company_modules
+
+    _, api = client_with_role(company, "Менеджер")
+    _make_trip(company, make_carrier(company, name="Один"), D(100))
+    assert summary(api)["top_carriers"][0]["name"] == "Один"
+    set_company_modules(company, ["logistics", "finance", "documents"])
+    s = summary(api)
+    assert "top_carriers" not in s and "top_carriers_currency" not in s
+    assert "new_carriers" in s and "carriers" in s  # прочие поля сводки на месте
+
+
 def test_party_list_created_from_filter(admin_client, company):
     old = make_client(company, name="Старый")
     make_client(company, name="Новый")

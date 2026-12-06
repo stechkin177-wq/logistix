@@ -48,22 +48,24 @@ function StatusBars({ data }: { data: DashboardSummary }) {
   )
 }
 
-/** Топ перевозчиков за 30 дней: полоса пропорциональна сумме (без finance.view - числу рейсов); строка ведёт в рейсы перевозчика. */
-function TopCarriers({ data }: { data: DashboardSummary }) {
+type TopCarrierRow = NonNullable<DashboardSummary['top_carriers']>[number]
+
+/** Топ перевозчиков за 30 дней (только при модуле forwarding: иначе сервер не отдаёт top_carriers): полоса пропорциональна сумме (без finance.view - числу рейсов); строка ведёт в рейсы перевозчика. */
+function TopCarriers({ data, rows }: { data: DashboardSummary; rows: TopCarrierRow[] }) {
   const { t } = useTranslation()
   const { money } = useFormat()
-  const weight = (r: DashboardSummary['top_carriers'][number]) => (r.amount === null ? r.trips : Number(r.amount))
-  const max = Math.max(0, ...data.top_carriers.map(weight))
+  const weight = (r: TopCarrierRow) => (r.amount === null ? r.trips : Number(r.amount))
+  const max = Math.max(0, ...rows.map(weight))
   return (
     <section aria-labelledby="top-carriers" className="rounded-card border border-line bg-surface p-4 shadow-card">
       <h2 id="top-carriers" className="mb-2 text-sm font-semibold">
         {t('dashboard.topCarriers')}
       </h2>
-      {data.top_carriers.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-sm text-muted">{t('dashboard.topCarriersEmpty')}</p>
       ) : (
         <ul className="space-y-1.5">
-          {data.top_carriers.map((row) => (
+          {rows.map((row) => (
             <li key={row.carrier_id}>
               <Link to={`/trips?carrier=${String(row.carrier_id)}`} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-2 text-sm hover:underline sm:grid-cols-[12rem_1fr_9rem]">
                 <span className="truncate">{row.name}</span>
@@ -165,7 +167,7 @@ export function DashboardPage() {
             </EmptyState>
           ) : null}
           <StatusBars data={data} />
-          {data.top_carriers.length > 0 || !empty ? <TopCarriers data={data} /> : null}
+          {data.top_carriers !== undefined && (data.top_carriers.length > 0 || !empty) ? <TopCarriers data={data} rows={data.top_carriers} /> : null}
         </>
       ) : null}
     </div>

@@ -87,9 +87,9 @@ export interface DashboardSummary {
   trend_since: string
   new_clients: number
   new_carriers: number
-  /** Топ перевозчиков за 30 дней; amount - null без finance.view (тогда ранжирование по числу рейсов). */
-  top_carriers: { carrier_id: number; name: string; trips: number; amount: string | null }[]
-  top_carriers_currency: string | null
+  /** Топ перевозчиков за 30 дней; amount - null без finance.view (тогда ранжирование по числу рейсов). Нет в ответе без модуля forwarding. */
+  top_carriers?: { carrier_id: number; name: string; trips: number; amount: string | null }[]
+  top_carriers_currency?: string | null
   month_profit: string | null
   month_margin_pct: string | null
   /** Базовая валюта прибыли (null без права finance.view). */

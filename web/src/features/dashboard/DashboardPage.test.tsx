@@ -95,6 +95,16 @@ describe('Дашборд', () => {
     expect(within(top).getByText('рейсов: 4')).toBeInTheDocument()
   })
 
+  it('без модуля forwarding сервер не отдаёт top_carriers и виджета нет', async () => {
+    const noTop: Partial<typeof SUMMARY> = { ...SUMMARY }
+    delete noTop.top_carriers
+    delete noTop.top_carriers_currency
+    loggedIn([['GET', '/api/dashboard/summary/', { body: noTop }]])
+    renderApp('/')
+    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Топ перевозчиков за 30 дней' })).not.toBeInTheDocument()
+  })
+
   it('нулевые данные: нули, все статусы с нулями и пустое состояние', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, active_orders: 0, completed_orders: 0, clients: 0, carriers: 0, unassigned_orders: 0, orders_by_status: STATUSES, month_profit: '0.00', month_margin_pct: null, currency: 'KZT', excluded_orders: 0 } }]])
     renderApp('/')
