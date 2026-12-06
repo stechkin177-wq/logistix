@@ -11,21 +11,29 @@ import { EmptyState } from '../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
 import { PAGE_SIZES, Pagination, type Paginated } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
+import { TextField } from '../../shared/ui/TextField'
 import { pushToast } from '../../shared/ui/toast'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Trash2 } from '../../shared/ui/icons'
 
-export const TRASH_CODES = ['clients', 'carriers', 'orders', 'consignments', 'trips', 'vehicles', 'drivers', 'payments'] as const
+export const TRASH_CODES = ['clients', 'carriers', 'orders', 'consignments', 'trips', 'vehicles', 'drivers', 'payments', 'order_services', 'contracts'] as const
 
 interface TrashEntry {
   code: string
   id: number
   label: string
+  /** Вторая строка: БИН, номер заказа, счёт и сумма с валютой. */
+  subtitle: string
   deleted_at: string
+  /** Почему запись сейчас нельзя восстановить (пусто - можно). */
+  restore_blocker: string
 }
 
+type TrashPageData = Paginated<TrashEntry> & { counts?: Record<string, number> }
+
 const SCHEMA = {
+  q: codecs.string(''),
   code: codecs.oneOf(['', ...TRASH_CODES] as const, ''),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
@@ -46,10 +54,12 @@ export function TrashPage() {
   const list = useQuery({
     queryKey: ['trash', 'list', state],
     queryFn: ({ signal }) =>
-      api.get<Paginated<TrashEntry>>('/trash/', { code: state.code, page: state.page, page_size: state.pageSize }, { signal }),
+      api.get<TrashPageData>('/trash/', { code: state.code, q: state.q, page: state.page, page_size: state.pageSize }, { signal }),
     placeholderData: keepPreviousData,
   })
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
+
+  const counts = list.data?.counts
 
   const restore = useMutation({
     mutationFn: (entry: TrashEntry) => api.post<{ code: string; id: number; label: string }>(`/trash/${entry.code}/${String(entry.id)}/restore/`),
@@ -57,7 +67,7 @@ export function TrashPage() {
       pushToast('info', t('trash.restored', { label: entry.label || `#${String(entry.id)}` }))
       // восстановленный объект возвращается в свои списки
       await Promise.all(
-        ['trash', entry.code, 'dashboard', 'orders', 'consignments', 'trips'].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+        ['trash', entry.code, 'dashboard', 'orders', 'consignments', 'trips', 'finance'].map((key) => qc.invalidateQueries({ queryKey: [key] })),
       )
     },
     // 409 (конфликт / blocker) - текст сервера как есть; 404 - уже восстановлен или удалён навсегда
@@ -69,8 +79,22 @@ export function TrashPage() {
 
   const columns: Column<TrashEntry>[] = [
     { key: 'type', header: t('trash.type'), cell: (e) => typeLabel(e.code) },
-    { key: 'label', header: t('trash.object'), cell: (e) => <span className="font-medium">{e.label || `#${String(e.id)}`}</span> },
+    {
+      key: 'label',
+      header: t('trash.object'),
+      cell: (e) => (
+        <div>
+          <div className="font-medium">{e.label || `#${String(e.id)}`}</div>
+          {e.subtitle !== '' && <div className="text-xs text-muted">{e.subtitle}</div>}
+        </div>
+      ),
+    },
     { key: 'deleted', header: t('trash.deletedAt'), cell: (e) => <DateTime value={e.deleted_at} /> },
+    {
+      key: 'note',
+      header: t('trash.note'),
+      cell: (e) => (e.restore_blocker !== '' ? <span className="text-xs text-amber-700 dark:text-amber-300">{e.restore_blocker}</span> : null),
+    },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
@@ -79,7 +103,8 @@ export function TrashPage() {
         <WriteButton
           permission="trash.update"
           aria-label={t('trash.restoreNamed', { label: e.label || `#${String(e.id)}` })}
-          disabled={restore.isPending}
+          disabled={restore.isPending || e.restore_blocker !== ''}
+          title={e.restore_blocker !== '' ? e.restore_blocker : undefined}
           onClick={() => { restore.mutate(e) }}
         >
           {t('trash.restore')}
@@ -91,13 +116,20 @@ export function TrashPage() {
   return (
     <div className="space-y-3">
       <PageHeader icon={Trash2} title={t('nav.trash')} hint="trash" />
-      <FilterBar canReset={state.code !== ''} onReset={() => { setState({ code: '' }) }}>
+      <FilterBar
+        search={<FilterItem className="w-auto"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('trash.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}
+        canReset={state.code !== '' || state.q !== ''}
+        onReset={() => { setState({ code: '', q: '' }) }}
+      >
         <FilterItem className="w-52">
           <Select
             label={t('trash.type')} hideLabel
             value={state.code}
             placeholder={t('trash.type')}
-            options={TRASH_CODES.map((c) => ({ value: c, label: typeLabel(c) }))}
+            options={TRASH_CODES.filter((c) => counts === undefined || c in counts).map((c) => ({
+              value: c,
+              label: counts?.[c] !== undefined ? `${typeLabel(c)} (${String(counts[c])})` : typeLabel(c),
+            }))}
             onChange={(v) => { setState({ code: TRASH_CODES.find((c) => c === v) ?? '' }) }}
           />
         </FilterItem>
@@ -111,9 +143,9 @@ export function TrashPage() {
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => void list.refetch()}
         empty={
-          state.code !== '' ? (
+          state.code !== '' || state.q !== '' ? (
             <EmptyState title={t('common.noResults')}>
-              <Button onClick={() => { setState({ code: '' }) }}>{t('common.reset')}</Button>
+              <Button onClick={() => { setState({ code: '', q: '' }) }}>{t('common.reset')}</Button>
             </EmptyState>
           ) : (
             <EmptyState title={t('trash.empty')} hint={t('trash.emptyHint')} />

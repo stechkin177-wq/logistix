@@ -129,6 +129,9 @@ class Trip(TenantModel, SoftDeleteModel):
     def __str__(self):
         return self.number
 
+    def trash_subtitle(self) -> str:
+        return self.carrier.name if self.carrier_id else ""
+
     def restore_blocker(self) -> str | None:
         """Рейс без единого действующего груза (груз и его заказ не удалены) не восстановить."""
         from .. import models as forwarding_models

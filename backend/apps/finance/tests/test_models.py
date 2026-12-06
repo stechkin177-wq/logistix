@@ -11,9 +11,11 @@ from apps.finance.models import Invoice, InvoiceItem, Payment
 from apps.finance.tests.helpers import (
     add_line,
     cur,
+    issue_invoice,
     make_carrier,
     make_client,
     make_order,
+    pay_invoice,
     vat,
 )
 
@@ -90,3 +92,13 @@ def test_trash_registered():
 
 def test_rls_tables_covered(company):
     assert tables_missing_rls() == []
+
+
+def test_trash_payment_subtitle_has_invoice_amount_currency_and_client(admin_client, company):
+    inv = issue_invoice(company, amount="20000")
+    pay = pay_invoice(company, inv, "20000")
+    with tenant_context(company.id):
+        pay.delete()
+    rows = admin_client.get("/api/trash/?code=payments").data["results"]
+    sub = rows[0]["subtitle"]
+    assert f"счёт № {inv.number}" in sub and "20 000 KZT" in sub and "ТОО Клиент" in sub

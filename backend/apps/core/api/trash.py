@@ -18,36 +18,62 @@ def _permissions(request) -> set[str]:
 
 class TrashListView(APIView):
     """Удалённые объекты текущей компании по зарегистрированным типам (право trash.view
-    и право типа)."""
+    и право типа). Параметры: code - тип, q - поиск по названию и второй строке. В ответ,
+    кроме страницы, входит counts - число записей по каждому доступному типу (с учётом q, без
+    учёта code), чтобы показать счётчики в фильтре."""
 
     permission_classes = [permission_required("trash.view")]
 
     def get(self, request):
         granted = _permissions(request)
         wanted = request.query_params.get("code")
+        query = request.query_params.get("q", "").strip().casefold()
         entries = []  # (deleted_at, code, pk) - лёгкие кортежи, подписи берём только для страницы
+        counts: dict[str, int] = {}
         for code, (model, permission) in trash.registered().items():
-            if permission not in granted or (wanted and code != wanted):
+            if permission not in granted:
                 continue
-            entries.extend(
-                (deleted_at, code, pk)
-                for pk, deleted_at in model.trash.values_list("pk", "deleted_at")
-            )
+            if query:
+                found = [
+                    (obj.deleted_at, code, obj.pk)
+                    for obj in model.trash.all()
+                    if query in f"{obj} {trash.subtitle(obj)}".casefold()
+                ]
+            else:
+                found = [
+                    (deleted_at, code, pk)
+                    for pk, deleted_at in model.trash.values_list("pk", "deleted_at")
+                ]
+            counts[code] = len(found)
+            if not wanted or code == wanted:
+                entries.extend(found)
         entries.sort(key=lambda e: (e[0], e[1], e[2]), reverse=True)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(entries, request, view=self)
         by_code: dict[str, list] = {}
         for _, code, pk in page:
             by_code.setdefault(code, []).append(pk)
-        labels = {}
+        objects = {}
         for code, pks in by_code.items():
             model = trash.get(code)[0]
-            labels.update({(code, o.pk): str(o) for o in model.trash.filter(pk__in=pks)})
-        results = [
-            {"code": code, "id": pk, "label": labels.get((code, pk), ""), "deleted_at": deleted_at}
-            for deleted_at, code, pk in page
-        ]
-        return paginator.get_paginated_response(results)
+            objects.update({(code, o.pk): o for o in model.trash.filter(pk__in=pks)})
+        results = []
+        for deleted_at, code, pk in page:
+            obj = objects.get((code, pk))
+            results.append(
+                {
+                    "code": code,
+                    "id": pk,
+                    "label": str(obj) if obj is not None else "",
+                    "subtitle": trash.subtitle(obj) if obj is not None else "",
+                    "deleted_at": deleted_at,
+                    # причина, по которой запись сейчас не восстановить (пусто - можно)
+                    "restore_blocker": trash.restore_reason(obj) if obj is not None else "",
+                }
+            )
+        response = paginator.get_paginated_response(results)
+        response.data["counts"] = counts
+        return response
 
 
 class TrashRestoreView(APIView):

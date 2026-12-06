@@ -48,6 +48,9 @@ class Driver(TenantModel, SoftDeleteModel):
     def __str__(self):
         return self.full_name
 
+    def trash_subtitle(self) -> str:
+        return self.phone
+
 
 class DriverDocument(TenantModel):
     """Документ водителя (удостоверение, медсправка и т.д.). Следует за водителем."""

@@ -1,4 +1,3 @@
-from django.db.models import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.exceptions import APIException, ValidationError
 
@@ -138,6 +137,8 @@ class OrderServiceViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelVi
         assert_legacy_lines_writable(self.request.membership.company_id)
         if instance.is_base:
             raise ValidationError(BASE_LINE_MESSAGE)
+        if instance.invoice_items.exists():  # строка входит в счёт: её сначала освобождают
+            raise LineInvoiced()
         adjusted, reason = self._guard(instance.date, None)
         if adjusted:
             from apps.finance import periods
@@ -147,10 +148,7 @@ class OrderServiceViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelVi
 
         order = instance.order
         hooks.before_line_delete(instance)
-        try:
-            super().perform_destroy(instance)
-        except ProtectedError:  # строка входит в счёт (finance.InvoiceItem, PROTECT)
-            raise LineInvoiced() from None
+        super().perform_destroy(instance)  # мягкое удаление: строка уходит в корзину
         hooks.after_line_deleted(order)
 
 

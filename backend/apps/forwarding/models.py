@@ -98,6 +98,9 @@ class PartyBase(TenantModel, SoftDeleteModel):
     def __str__(self):
         return self.name
 
+    def trash_subtitle(self) -> str:
+        return self.bin_iin
+
 
 class Client(PartyBase):
     type = models.ForeignKey(
@@ -387,6 +390,22 @@ class Contract(TenantModel, SoftDeleteModel):
 
     def __str__(self):
         return f"{self.number} от {self.date:%d.%m.%Y}"
+
+    def trash_subtitle(self) -> str:
+        party = self.client or self.carrier
+        return party.name if party is not None else ""
+
+    def restore_blocker(self) -> str | None:
+        """Договор нельзя вернуть, пока удалён его клиент или перевозчик."""
+        party = self.client or self.carrier
+        if party is None:
+            return None
+        if type(party).all_objects.filter(pk=party.pk, deleted_at__isnull=False).exists():
+            return (
+                "Нельзя восстановить договор: его контрагент удалён. "
+                "Сначала восстановите контрагента"
+            )
+        return None
 
 
 class Contact(TenantModel):

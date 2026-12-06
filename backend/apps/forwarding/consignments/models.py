@@ -111,6 +111,9 @@ class Consignment(TenantModel, SoftDeleteModel):
     def __str__(self):
         return self.name
 
+    def trash_subtitle(self) -> str:
+        return self.order.number
+
     @property
     def stops(self):
         """Остановки маршрута по порядку (имя ``points`` - прежнее related_name)."""

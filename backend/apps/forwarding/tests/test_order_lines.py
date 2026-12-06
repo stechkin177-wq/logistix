@@ -123,7 +123,7 @@ def test_base_line_cannot_be_forged_through_api(admin_client, company):
 # --- CRUD ---
 
 
-def test_crud_roundtrip_and_hard_delete(admin_client, company):
+def test_crud_roundtrip_and_soft_delete(admin_client, company):
     d = new_order(admin_client, make_client(company))
     r = post_line(admin_client, d["id"], category="Фрахт", expense="70.5", date="2026-10-01")
     assert r.status_code == 201, r.content
@@ -141,7 +141,8 @@ def test_crud_roundtrip_and_hard_delete(admin_client, company):
     assert admin_client.delete(url(pk)).status_code == 204
     assert admin_client.get(url(pk)).status_code == 404
     with tenant_context(company.id):
-        assert not OrderService.objects.filter(pk=pk).exists()  # жёсткое удаление
+        assert not OrderService.objects.filter(pk=pk).exists()
+        assert OrderService.trash.filter(pk=pk).exists()  # мягкое удаление: строка в корзине
 
 
 def test_date_defaults_to_today_in_company_timezone(admin_client, company, admin_user):

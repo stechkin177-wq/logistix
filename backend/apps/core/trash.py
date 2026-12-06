@@ -34,3 +34,23 @@ def registered() -> dict[str, tuple[type[SoftDeleteModel], str]]:
 def clear_registry() -> None:
     """ТОЛЬКО ДЛЯ ТЕСТОВ: очищает реестр (тест должен сам восстановить прежнее содержимое)."""
     _registry.clear()
+
+
+def money(value) -> str:
+    """Сумма для подписи записи: разряды через пробел, копейки только если они есть."""
+    text = f"{value:,.2f}".replace(",", " ")
+    return text[:-3] if text.endswith(".00") else text
+
+
+def subtitle(obj) -> str:
+    """Вторая строка записи в корзине (БИН, номер заказа, счёт и сумма...). Модель отдаёт её
+    методом trash_subtitle(); без метода - пусто."""
+    method = getattr(obj, "trash_subtitle", None)
+    return (method() or "") if method is not None else ""
+
+
+def restore_reason(obj) -> str:
+    """Почему запись нельзя восстановить прямо сейчас (пусто - можно); та же проверка, что и на
+    сервере при восстановлении, поэтому список может показать причину заранее."""
+    blocker = getattr(obj, "restore_blocker", None)
+    return (blocker() or "") if blocker is not None else ""

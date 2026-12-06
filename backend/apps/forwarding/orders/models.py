@@ -85,6 +85,9 @@ class Order(TenantModel, SoftDeleteModel):
     def __str__(self):
         return self.number
 
+    def trash_subtitle(self) -> str:
+        return self.client.name
+
 
 class OrderStatusHistory(TenantModel):
     """Смены статуса заказа; первая строка - начальный статус (from_status пуст)."""

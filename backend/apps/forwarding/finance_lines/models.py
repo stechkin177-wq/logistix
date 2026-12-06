@@ -6,7 +6,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import TenantModel
+from apps.core.models import SoftDeleteModel, TenantModel
 from apps.core.tenancy import get_current_company_id
 
 DEFAULT_TIMEZONE = "Asia/Almaty"
@@ -72,11 +72,12 @@ class ServiceTemplate(TenantModel):
         return self.name
 
 
-class OrderService(TenantModel):
+class OrderService(TenantModel, SoftDeleteModel):
     """Строка заказа с доходом и расходом (услуга, расход перевозчика, начальная ставка).
 
-    Прибыль заказа - сумма доходов минус сумма расходов по его строкам. Удаляется жёстко;
-    строки мягко удалённого заказа остаются в БД (и возвращаются вместе с заказом). Категория -
+    Прибыль заказа - сумма доходов минус сумма расходов по его строкам. Удаляется мягко (уходит
+    в корзину, итоги заказа и счетов её не учитывают); строки мягко удалённого заказа остаются в
+    БД (и возвращаются вместе с заказом). Категория -
     свободный текст до появления финансовых справочников (этап 3). Строка is_base - системная
     «Начальная ставка» (income = Order.client_rate): не более одной на заказ, ведётся сервисом.
     """
@@ -142,14 +143,53 @@ class OrderService(TenantModel):
             models.CheckConstraint(condition=Q(income__gte=0), name="orderservice_income_gte_0"),
             models.CheckConstraint(condition=Q(expense__gte=0), name="orderservice_expense_gte_0"),
             models.UniqueConstraint(
-                fields=["order"], condition=Q(is_base=True), name="orderservice_one_base_uniq"
+                fields=["order"],
+                condition=Q(is_base=True, deleted_at__isnull=True),
+                name="orderservice_one_base_uniq",
             ),
             models.UniqueConstraint(
                 fields=["order", "trip"],
-                condition=Q(trip__isnull=False),
+                condition=Q(trip__isnull=False, deleted_at__isnull=True),
                 name="orderservice_order_trip_uniq",
             ),
         ]
 
     def __str__(self):
         return self.title
+
+    def trash_subtitle(self) -> str:
+        """Вторая строка записи в корзине: сумма с валютой и номер заказа."""
+        from apps.core.trash import money
+
+        order = self.order
+        code = order.currency.code if order.currency_id else ""
+        parts = []
+        if self.income:
+            parts.append(f"+{money(self.income)}")
+        if self.expense:
+            parts.append(f"-{money(self.expense)}")
+        amount = " ".join(parts) + (f" {code}" if parts and code else "")
+        return " · ".join(x for x in (amount, order.number) if x)
+
+    def restore_blocker(self) -> str | None:
+        """Причина, по которой строку нельзя вернуть из корзины (None - можно)."""
+        from apps.finance import engine, periods
+
+        if self.order.deleted_at is not None:
+            return "Нельзя восстановить строку: её заказ удалён. Сначала восстановите заказ"
+        if engine.use_new_engine(self.company_id):
+            return engine.LEGACY_LINES_MESSAGE
+        if periods.is_period_closed(self.company_id, self.date):
+            return "Нельзя восстановить строку: период её даты закрыт"
+        if (
+            self.trip_id is not None
+            and OrderService.objects.filter(order_id=self.order_id, trip_id=self.trip_id).exists()
+        ):
+            return "Нельзя восстановить строку: расход этого рейса в заказе уже есть"
+        return None
+
+    def restore(self):
+        super().restore()
+        from apps.finance import hooks  # Shadow-зеркало (только engine=shadow)
+
+        hooks.after_line_saved(self)

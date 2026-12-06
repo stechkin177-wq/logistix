@@ -277,6 +277,25 @@ class Payment(TenantModel, SoftDeleteModel):
         invoice = Invoice.all_objects.filter(pk=self.invoice_id).first()
         if invoice is None or invoice.deleted_at is not None or invoice.status != "issued":
             return "Счёт оплаты отменён или удалён: восстановить оплату нельзя"
+    def trash_subtitle(self) -> str:
+        """Вторая строка в корзине: счёт, сумма с валютой и контрагент."""
+        from apps.core.trash import money
+
+        invoice = Invoice.all_objects.select_related("client", "carrier", "currency").get(
+            pk=self.invoice_id
+        )
+        party = invoice.client or invoice.carrier
+        number = invoice.number or f"черновик #{invoice.pk}"
+        return " · ".join(
+            x
+            for x in (
+                f"счёт № {number}",
+                f"{money(self.amount)} {invoice.currency.code}",
+                party.name if party is not None else "",
+            )
+            if x
+        )
+
         paid = Payment.objects.filter(invoice=invoice).aggregate(t=models.Sum("amount"))["t"] or 0
         if self.amount > invoice.total_gross - paid:
             return "Сумма оплаты больше остатка по счёту: восстановить оплату нельзя"

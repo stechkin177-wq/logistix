@@ -7,8 +7,8 @@ import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
 
 const entries = [
-  { code: 'orders', id: 5, label: 'ORD-2026-00005', deleted_at: '2026-10-30T05:00:00Z' },
-  { code: 'trips', id: 9, label: 'C1', deleted_at: '2026-10-29T05:00:00Z' },
+  { code: 'orders', id: 5, label: 'ORD-2026-00005', subtitle: 'ТОО Ромашка', deleted_at: '2026-10-30T05:00:00Z', restore_blocker: '' },
+  { code: 'trips', id: 9, label: 'C1', subtitle: '', deleted_at: '2026-10-29T05:00:00Z', restore_blocker: 'Нельзя восстановить рейс: все его грузы удалены' },
 ]
 
 afterEach(() => {
@@ -22,6 +22,16 @@ describe('Корзина', () => {
     const row = (await screen.findByText('ORD-2026-00005')).closest('tr')!
     expect(within(row).getByText('Заказ')).toBeInTheDocument()
     expect(new URL(m.calls.find((c) => c.path.startsWith('/api/trash/?'))!.path, 'http://x').searchParams.get('code')).toBe('trips')
+  })
+
+  it('вторая строка, причина запрета заранее, счётчики типов и поиск', async () => {
+    const m = loggedIn([['GET', /^\/api\/trash\/\?/, { body: { ...page(entries), counts: { orders: 1, trips: 1 } } }]])
+    renderApp('/trash?q=ром')
+    expect(await screen.findByText('ТОО Ромашка')).toBeInTheDocument()
+    expect(screen.getByText('Нельзя восстановить рейс: все его грузы удалены')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Восстановить C1' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Восстановить ORD-2026-00005' })).toBeEnabled()
+    expect(new URL(m.calls.find((c) => c.path.startsWith('/api/trash/?'))!.path, 'http://x').searchParams.get('q')).toBe('ром')
   })
 
   it('«Восстановить» делает POST и обновляет список', async () => {
