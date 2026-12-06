@@ -30,6 +30,8 @@ def seed_handbooks(company: Company) -> None:
                     order=i,
                     is_initial=item.get("is_initial", False),
                     is_final=item.get("is_final", False),
+                    bg_color=item.get("bg_color", ""),
+                    text_color=item.get("text_color", ""),
                 )
                 for i, item in enumerate(spec["values"], start=1)
             )
@@ -99,3 +101,29 @@ def unmapped_system_codes(company: Company, handbook_code: str = "trip_status") 
             ).values_list("code", flat=True)
         )
     return sorted(reserved - present)
+
+
+# Цвет текста по умолчанию на цветном фоне статуса (как в TransPRO)
+DEFAULT_STATUS_TEXT = "#111827"
+NEUTRAL_STATUS_BG = "#f3f4f6"
+
+
+def _default_status_bg(handbook_code: str, name: str, code: str) -> str:
+    for item in DEFAULTS.get(handbook_code, {}).get("values", []):
+        if (code and item.get("code") == code) or item["name"] == name:
+            return item.get("bg_color", "")
+    return ""
+
+
+def status_colors(handbook_code: str, value) -> dict:
+    """Фон и цвет текста плашки статуса: из справочника, иначе - по умолчанию для стандартных
+    статусов (у компаний, созданных до появления цветов), иначе нейтральный."""
+    if value is None:
+        return {"status_bg_color": "", "status_text_color": ""}
+    bg = (
+        value.bg_color
+        or _default_status_bg(handbook_code, value.name, value.code)
+        or NEUTRAL_STATUS_BG
+    )
+    text = value.text_color or DEFAULT_STATUS_TEXT
+    return {"status_bg_color": bg, "status_text_color": text}

@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.core.audit.services import client_ip
 from apps.core.handbooks.models import HandbookValue
+from apps.core.handbooks.services import status_colors
 from apps.core.labels import serialize_labels
 from apps.core.tenancy import get_current_company_id
 from apps.drivers.models import Driver
@@ -139,6 +140,8 @@ class TripSerializer(serializers.ModelSerializer):
     )
     carrier_name = serializers.SerializerMethodField()
     status_name = serializers.CharField(source="status.name", read_only=True)
+    status_bg_color = serializers.SerializerMethodField()
+    status_text_color = serializers.SerializerMethodField()
     orders = serializers.SerializerMethodField()
     consignments = serializers.SerializerMethodField()
     legs = serializers.SerializerMethodField()
@@ -146,6 +149,12 @@ class TripSerializer(serializers.ModelSerializer):
 
     def get_labels(self, obj):
         return serialize_labels(self, obj, "forwarding.trip")
+
+    def get_status_bg_color(self, obj):
+        return status_colors("trip_status", obj.status)["status_bg_color"]
+
+    def get_status_text_color(self, obj):
+        return status_colors("trip_status", obj.status)["status_text_color"]
 
     class Meta:
         model = Trip
@@ -175,6 +184,8 @@ class TripSerializer(serializers.ModelSerializer):
             "currency",
             "status",
             "status_name",
+            "status_bg_color",
+            "status_text_color",
             "is_consolidated",
             "completed_at",
             "orders",

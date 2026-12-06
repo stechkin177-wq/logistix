@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from apps.core.audit.services import client_ip
 from apps.core.handbooks.models import HandbookValue
+from apps.core.handbooks.services import status_colors
 from apps.core.labels import serialize_labels
 from apps.core.models import LegalEntity
 
@@ -31,9 +32,9 @@ def consignments_prefetch(details: bool = True) -> Prefetch:
     )
     links = Prefetch(
         "trip_links",
-        queryset=TripConsignment.objects.select_related("trip", "from_stop", "to_stop").order_by(
-            "leg_seq", "id"
-        ),
+        queryset=TripConsignment.objects.select_related(
+            "trip", "trip__carrier", "from_stop", "to_stop"
+        ).order_by("leg_seq", "id"),
     )
     return Prefetch(
         "consignments",
@@ -117,6 +118,9 @@ class OrderSerializer(serializers.ModelSerializer):
     manager_name = serializers.SerializerMethodField()
     route = serializers.SerializerMethodField()
     has_carrier = serializers.SerializerMethodField()
+    carrier_names = serializers.SerializerMethodField()
+    status_bg_color = serializers.SerializerMethodField()
+    status_text_color = serializers.SerializerMethodField()
     revenue = serializers.DecimalField(
         max_digits=18, decimal_places=2, read_only=True, allow_null=True
     )
@@ -165,6 +169,9 @@ class OrderSerializer(serializers.ModelSerializer):
             "completed_at",
             "route",
             "has_carrier",
+            "carrier_names",
+            "status_bg_color",
+            "status_text_color",
             "revenue",
             "cost",
             "profit",
@@ -198,6 +205,24 @@ class OrderSerializer(serializers.ModelSerializer):
         if value is None:
             value = carried_with_carrier(obj.pk).exists()
         return value
+
+    def get_carrier_names(self, obj):
+        """Перевозчики рейсов заказа (без удалённых рейсов и рейсов без перевозчика)."""
+        names: list[str] = []
+        for consignment in obj.consignments.all():
+            for link in consignment.trip_links.all():
+                trip = link.trip
+                if trip.deleted_at is None and trip.carrier_id is not None:
+                    name = trip.carrier.name
+                    if name not in names:
+                        names.append(name)
+        return names
+
+    def get_status_bg_color(self, obj):
+        return status_colors("order_status", obj.status)["status_bg_color"]
+
+    def get_status_text_color(self, obj):
+        return status_colors("order_status", obj.status)["status_text_color"]
 
     def get_history(self, obj):
         return HistorySerializer(obj.history.all(), many=True).data

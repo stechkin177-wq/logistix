@@ -461,6 +461,45 @@ def test_has_carrier_ignores_deleted_cargo(admin_client, company):
     assert has_carrier(admin_client, order.pk) is False
 
 
+def test_carrier_names_in_order_list(admin_client, company):
+    """В списке заказов у ячейки перевозчика есть имена (без дублей и без рейсов без перевозчика)."""
+    order, ids = make_cargos(company, 3)
+    carrier = make_carrier(company)
+    new_trip(admin_client, [ids[0]], carrier=carrier.pk)
+    new_trip(admin_client, [ids[1]], carrier=carrier.pk)
+    new_trip(admin_client, [ids[2]])
+    listed = admin_client.get(ORDERS).data["results"][0]
+    assert listed["carrier_names"] == [carrier.name]
+    bare, _ = make_cargos(company)
+    rows = {row["id"]: row for row in admin_client.get(ORDERS).data["results"]}
+    assert rows[bare.pk]["carrier_names"] == []
+
+
+def test_status_colors_in_order_and_trip(admin_client, company):
+    """Цвет плашки статуса: из справочника, иначе по умолчанию для стандартного статуса."""
+    order, ids = make_cargos(company)
+    trip = new_trip(admin_client, ids)
+    row = admin_client.get(ORDERS).data["results"][0]
+    assert row["status_bg_color"] == "#e0e7ff" and row["status_text_color"] == "#111827"
+    assert trip["status_bg_color"]
+    with tenant_context(company.id):
+        value = HandbookValue.objects.get(pk=row["status"])
+        value.bg_color, value.text_color = "#112233", "#ffffff"
+        value.save()
+    row = admin_client.get(ORDERS).data["results"][0]
+    assert row["status_bg_color"] == "#112233" and row["status_text_color"] == "#ffffff"
+    board = admin_client.get(f"{ORDERS}board/").data
+    assert board[0]["status"]["bg_color"] == "#112233"
+
+
+def test_trip_list_filter_by_consignment(admin_client, company):
+    _, ids = make_cargos(company, 2)
+    t1 = new_trip(admin_client, [ids[0]])
+    new_trip(admin_client, [ids[1]])
+    found = admin_client.get(TRIPS, {"consignment": ids[0]}).data["results"]
+    assert [row["id"] for row in found] == [t1["id"]]
+
+
 def test_has_carrier_in_order_create_response(admin_client, company):
     d = new_order(admin_client, make_client(company), consignments=[cargo()])
     assert d["has_carrier"] is False

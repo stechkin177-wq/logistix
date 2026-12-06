@@ -51,7 +51,8 @@ UPDATE_ACTIONS = ("reassign", "change_status", "set_odometer")
 
 
 def filter_trips(qs, params):
-    """status (id), carrier (id), order (id заказа с грузом в рейсе), only_consolidated (1),
+    """status (id), carrier (id), order (id заказа с грузом в рейсе), consignment (id груза),
+    only_consolidated (1),
     q (номер, перевозчик, название груза)."""
     qs = apply_label_filter(qs, params)
     if (status := int_param(params, "status")) is not None:
@@ -65,6 +66,10 @@ def filter_trips(qs, params):
             consignment__deleted_at__isnull=True,
         )
         qs = qs.filter(Exists(carried))
+    if (consignment := int_param(params, "consignment")) is not None:  # рейсы одного груза
+        qs = qs.filter(
+            Exists(TripConsignment.objects.filter(trip=OuterRef("pk"), consignment_id=consignment))
+        )
     if flag_param(params, "only_consolidated"):
         qs = qs.filter(is_consolidated=True)
     if q := (params.get("q") or "").strip():

@@ -15,6 +15,7 @@ from django.db.models.functions import RowNumber
 from rest_framework.exceptions import ValidationError
 
 from apps.core.handbooks.models import HandbookValue
+from apps.core.handbooks.services import status_colors
 from apps.core.visibility import restrict_orders
 
 from ..models import Consignment, Order, TripConsignment
@@ -117,7 +118,14 @@ def build_board(params, zone, limit: int, membership=None) -> list[dict]:
         count = counts.get(status.pk, 0)
         board.append(
             {
-                "status": {"id": status.pk, "name": status.name},
+                "status": {
+                    "id": status.pk,
+                    "name": status.name,
+                    **{
+                        key.removeprefix("status_"): value
+                        for key, value in status_colors("order_status", status).items()
+                    },
+                },
                 "count": count,
                 "orders": cards,
                 "has_more": count > len(cards),
