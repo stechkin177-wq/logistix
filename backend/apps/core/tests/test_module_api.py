@@ -62,7 +62,7 @@ def test_list_shape_and_states(make_company, wide_plan):
     body = response.json()
     assert body["plan_code"] == "start"
     modules = by_code(response)
-    assert list(modules)[0] == "core" and len(modules) == 12
+    assert list(modules)[0] == "core" and len(modules) == 13
     core = modules["core"]
     assert core["enabled"] and core["is_core"] and not core["can_disable"]
     fwd = modules["forwarding"]

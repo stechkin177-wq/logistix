@@ -2,12 +2,23 @@
 
 import pytest
 
+from apps.billing.models import Plan
+from apps.billing.services import get_subscription
+from apps.billing.testing import grant_plan_access
 from apps.core.models import Membership, Role
+from apps.core.module_services import enabled_module_codes, set_company_modules
 from apps.core.tenancy import tenant_context
 from apps.forwarding.tests.test_parties import client_with_role
 from apps.messenger.models import Conversation, Message
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _messenger_enabled(company):
+    """Мессенджер - отдельный модуль: включаем в тарифе и у компании (по умолчанию выключен)."""
+    grant_plan_access(company, modules=["messenger"])
+
 
 CONV = "/api/messenger/conversations/"
 
@@ -196,6 +207,7 @@ def test_other_company_isolated(admin_client, company, make_company):
     cid = admin_client.post(CONV, {"kind": "direct", "user": anna.pk}, format="json").json()["id"]
     admin_client.post(msgs(cid), {"text": "секрет"}, format="json")
     other, other_admin, other_client = make_company("Other Co")
+    grant_plan_access(other, modules=["messenger"])
     assert other_client.get(CONV).json() == []
     assert other_client.get(msgs(cid)).status_code == 404
     assert other_client.post(msgs(cid), {"text": "x"}, format="json").status_code == 404
@@ -214,3 +226,18 @@ def test_system_roles_get_messenger_permission(company):
             assert "messenger.use" in Role.objects.get(name=name).permissions
         for name in ("Наблюдатель", "Водитель"):
             assert "messenger.use" not in Role.objects.get(name=name).permissions
+
+
+def test_module_off_closes_api(admin_client, company):
+    """Модуль выключен у компании или не входит в тариф: API отвечает module_disabled."""
+    set_company_modules(company, [m for m in enabled_module_codes(company.id) if m != "messenger"])
+    for path in (CONV, "/api/messenger/unread/", "/api/messenger/users/"):
+        r = admin_client.get(path)
+        assert r.status_code == 403 and r.json()["code"] == "module_disabled", path
+    set_company_modules(company, [*enabled_module_codes(company.id), "messenger"])
+    assert admin_client.get(CONV).status_code == 200
+    sub = get_subscription(company.id)
+    Plan.objects.filter(pk=sub.plan_id).update(
+        modules=[m for m in sub.plan.modules if m != "messenger"]
+    )
+    assert admin_client.get(CONV).json()["code"] == "module_disabled"

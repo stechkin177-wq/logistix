@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 
 from . import services
@@ -23,7 +24,7 @@ class SendThrottle(UserRateThrottle):
 
 class MessengerView(APIView):
     def get_permissions(self):
-        return [permission_required(services.PERMISSION)()]
+        return [ModuleRequired("messenger")(), permission_required(services.PERMISSION)()]
 
 
 def _message(m: Message, me) -> dict:

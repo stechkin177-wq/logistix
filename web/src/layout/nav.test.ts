@@ -5,7 +5,7 @@ import { NAV, flattenNav, visibleNav, type NavItem } from './nav'
 const keys = (items: NavItem[]) => flattenNav(items).map((i) => i.key)
 const ALL_MODULES = ['logistics', 'forwarding', 'finance', 'documents', 'fleet', 'drivers', 'gps', 'ocr']
 const admin = { permissions: ALL_PERMISSIONS, modules: ALL_MODULES }
-const platformAdmin = { ...admin, modules: [...ALL_MODULES, 'notifications'], user: { is_platform_admin: true } }
+const platformAdmin = { ...admin, modules: [...ALL_MODULES, 'notifications', 'messenger'], user: { is_platform_admin: true } }
 
 describe('visibleNav', () => {
   it('показывает всё администратору платформы со всеми модулями', () => {
@@ -108,5 +108,11 @@ describe('visibleNav', () => {
   it('Настройки уведомлений видны только при включённом модуле notifications (права не нужны)', () => {
     expect(keys(visibleNav({ permissions: [], modules: ['logistics'] }))).not.toContain('notifsettings')
     expect(keys(visibleNav({ permissions: [], modules: ['notifications'] }))).toContain('notifsettings')
+  })
+
+  it('мессенджер виден только при включённом модуле messenger', () => {
+    const base = { permissions: ALL_PERMISSIONS, modules: ALL_MODULES }
+    expect(keys(visibleNav(base))).not.toContain('messenger')
+    expect(keys(visibleNav({ ...base, modules: [...ALL_MODULES, 'messenger'] }))).toContain('messenger')
   })
 })

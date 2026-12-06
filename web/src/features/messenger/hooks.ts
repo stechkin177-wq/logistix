@@ -14,9 +14,10 @@ export const POLL_UNREAD = 15_000
 const KEY = ['messenger'] as const
 const messagesKey = (id: number, q: string) => [...KEY, 'messages', id, q] as const
 
-/** Доступен ли мессенджер текущему сотруднику. */
+/** Доступен ли мессенджер: модуль «messenger» включён у компании (и есть в тарифе) и есть право. */
 export function useMessengerAccess() {
-  return useSession().hasPermission('messenger.use')
+  const { hasPermission, hasModule } = useSession()
+  return hasModule('messenger') && hasPermission('messenger.use')
 }
 
 export function useConversations() {

@@ -130,6 +130,16 @@ MODULES = [
         "enhances": ["logistics", "forwarding", "finance", "fleet", "drivers"],
         "status": "beta",
     },
+    {
+        "code": "messenger",
+        "name": "Мессенджер",
+        "description": "Внутренние переписки сотрудников: личные и групповые разговоры",
+        "sort": 120,
+        "is_core": False,
+        "requires": ["core"],
+        "enhances": ["notifications"],
+        "status": "beta",
+    },
 ]
 
 # Обоснование жёстких зависимостей (кроме core): без них модуль технически не работает.

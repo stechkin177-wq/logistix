@@ -18,6 +18,7 @@ ENDPOINTS = {
     "forwarding": ("/api/carriers/", "carriers.view"),
     "finance": ("/api/finance/invoices/", "finance.view"),
     "documents": ("/api/documents/issued/", "documents.view"),
+    "messenger": ("/api/messenger/conversations/", "messenger.use"),
 }
 BASE_PLAN = ["fleet"]  # прочие модули тарифа не мешают проверке
 
@@ -49,7 +50,7 @@ def test_effective_access_is_plan_and_company_and_permission(make_company, modul
         Plan.objects.filter(code="start").update(
             modules=[*BASE_PLAN, *([module] if in_plan else [])]
         )
-        base = ["logistics", "forwarding", "fleet", "finance", "documents"]
+        base = ["logistics", "forwarding", "fleet", "finance", "documents", "messenger"]
         wanted = [m for m in base if m != module]
         set_company_modules(company, [*wanted, *([module] if enabled else [])])
         api = with_perm if has_perm else without_perm

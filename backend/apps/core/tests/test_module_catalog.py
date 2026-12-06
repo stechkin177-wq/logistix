@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 def test_catalog_seeded_exactly_as_registry():
     rows = {m.code: m for m in Module.objects.all()}
     assert set(rows) == set(registry.module_codes())
-    assert len(rows) == 12
+    assert len(rows) == 13
     for spec in registry.MODULES:
         row = rows[spec["code"]]
         assert row.requires == spec["requires"], spec["code"]
@@ -39,6 +39,7 @@ def test_requirements_follow_addendum_table():
     assert by["ocr"].requires == ["documents"]
     assert by["notifications"].requires == ["core"]
     assert by["analytics"].requires == ["core"]  # analytics требует только core
+    assert by["messenger"].requires == ["core"]
     assert set(by["documents"].enhances) == {
         "logistics",
         "forwarding",

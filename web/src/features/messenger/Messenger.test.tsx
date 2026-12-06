@@ -23,6 +23,7 @@ const MESSAGES = {
   has_more: false, last_read_id: 0,
 }
 const USERS = [{ id: 2, name: 'Айгуль Сериккызы' }, { id: 3, name: 'Данияр Абенов' }, { id: 4, name: 'Жанна Ким' }]
+const ON = { session: { modules: ['logistics', 'forwarding', 'finance', 'documents', 'messenger'] } }
 const base: MockRoutes = [
   ['GET', '/api/messenger/conversations/', { body: [DIRECT, GROUP] }],
   ['GET', '/api/messenger/unread/', { body: { total: 2, conversations: [DIRECT] } }],
@@ -33,7 +34,7 @@ const base: MockRoutes = [
 
 describe('Мессенджер', () => {
   it('список разговоров с непрочитанными и значок в меню', async () => {
-    loggedIn(base)
+    loggedIn(base, ON)
     renderApp('/messenger')
     expect(await screen.findByRole('heading', { name: 'Мессенджер' })).toBeInTheDocument()
     const list = await screen.findByRole('complementary', { name: 'Разговоры' })
@@ -44,7 +45,7 @@ describe('Мессенджер', () => {
   })
 
   it('открытый разговор показывает сообщения и отмечается прочитанным', async () => {
-    const m = loggedIn(base)
+    const m = loggedIn(base, ON)
     renderApp('/messenger?c=7')
     expect(await screen.findByText('Привет')).toBeInTheDocument()
     expect(screen.getAllByText('Заявку подтвердили').length).toBeGreaterThan(0)
@@ -55,7 +56,7 @@ describe('Мессенджер', () => {
     const m = loggedIn([
       ...base,
       ['POST', '/api/messenger/conversations/7/messages/', { status: 201, body: { id: 3, text: 'Хорошо', author: 1, author_name: 'Админ', created_at: '2026-11-26T10:00:00Z', mine: true } }],
-    ])
+    ], ON)
     renderApp('/messenger?c=7')
     const box = await screen.findByLabelText('Сообщение')
     expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled()
@@ -67,7 +68,7 @@ describe('Мессенджер', () => {
   })
 
   it('поиск в разговоре шлёт запрос с q', async () => {
-    const m = loggedIn(base)
+    const m = loggedIn(base, ON)
     renderApp('/messenger?c=7')
     await screen.findByText('Привет')
     await userEvent.click(screen.getByRole('button', { name: /Искать в разговоре/ }))
@@ -76,7 +77,7 @@ describe('Мессенджер', () => {
   })
 
   it('новый личный разговор: выбор сотрудника открывает разговор', async () => {
-    const m = loggedIn([...base, ['POST', '/api/messenger/conversations/', { status: 201, body: { ...DIRECT, id: 9, title: 'Жанна Ким', unread: 0 } }]])
+    const m = loggedIn([...base, ['POST', '/api/messenger/conversations/', { status: 201, body: { ...DIRECT, id: 9, title: 'Жанна Ким', unread: 0 } }]], ON)
     renderApp('/messenger')
     await userEvent.click((await screen.findAllByRole('button', { name: 'Новый разговор' }))[0]!)
     const dialog = await screen.findByRole('dialog')
@@ -85,7 +86,7 @@ describe('Мессенджер', () => {
   })
 
   it('новая группа: название и участники', async () => {
-    const m = loggedIn([...base, ['POST', '/api/messenger/conversations/', { status: 201, body: { ...GROUP, id: 10, title: 'Рейс 12' } }]])
+    const m = loggedIn([...base, ['POST', '/api/messenger/conversations/', { status: 201, body: { ...GROUP, id: 10, title: 'Рейс 12' } }]], ON)
     renderApp('/messenger')
     await userEvent.click((await screen.findAllByRole('button', { name: 'Новый разговор' }))[0]!)
     const dialog = await screen.findByRole('dialog')
@@ -100,16 +101,25 @@ describe('Мессенджер', () => {
   })
 
   it('пустое состояние без разговоров', async () => {
-    loggedIn([['GET', '/api/messenger/conversations/', { body: [] }], ['GET', '/api/messenger/unread/', { body: { total: 0, conversations: [] } }]])
+    loggedIn([['GET', '/api/messenger/conversations/', { body: [] }], ['GET', '/api/messenger/unread/', { body: { total: 0, conversations: [] } }]], ON)
     renderApp('/messenger')
     expect(await screen.findByText('Разговоров пока нет')).toBeInTheDocument()
   })
 
   it('без права messenger.use раздела нет в меню и страница недоступна', async () => {
-    loggedIn(base, { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'messenger.use') } })
+    loggedIn(base, { session: { ...ON.session, permissions: ALL_PERMISSIONS.filter((p) => p !== 'messenger.use') } })
     renderApp('/messenger')
     const nav = await screen.findByRole('navigation', { name: 'Основное меню' })
     expect(within(nav).queryByRole('link', { name: /Мессенджер/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Мессенджер' })).not.toBeInTheDocument()
+  })
+
+  it('при выключенном модуле раздела нет в меню, страница недоступна и опроса нет', async () => {
+    const m = loggedIn(base)
+    renderApp('/messenger')
+    const nav = await screen.findByRole('navigation', { name: 'Основное меню' })
+    expect(within(nav).queryByRole('link', { name: /Мессенджер/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Мессенджер' })).not.toBeInTheDocument()
+    expect(m.calls.some((c) => c.path.startsWith('/api/messenger/'))).toBe(false)
   })
 })
