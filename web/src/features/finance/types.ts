@@ -79,6 +79,8 @@ export interface Invoice {
   legal_entity: { id: number; name: string } | null
   /** Язык печатной формы; пусто - язык компании. */
   language: InvoiceLanguage
+  /** Шаблон печатной формы; null - «подобрать» (активный по языку). */
+  print_template: { id: number; name: string } | null
   delay_days: number | null
   price_mode: PriceMode
   no_stamps: boolean
@@ -97,6 +99,7 @@ export type PriceMode = 'net' | 'gross'
 export interface InvoiceOptions {
   splits: { code: string; parts: [number, number] }[]
   languages: InvoiceLanguage[]
+  templates: { id: number; name: string; language: string; is_active: boolean }[]
 }
 
 export interface InvoiceListFilters {
@@ -140,6 +143,7 @@ export interface InvoicePayload {
   composed_by?: number | null
   legal_entity?: number | null
   language?: InvoiceLanguage
+  print_template?: number | null
   delay_days?: number | null
   price_mode?: PriceMode
   no_stamps?: boolean
@@ -338,6 +342,8 @@ export interface DebtRow {
   balance_kzt: string
   overdue_kzt: string
   by_currency: Record<string, { issued: string; paid: string; balance: string }>
+  /** Число выставленных счетов с остатком; нет в снимке закрытого периода. */
+  invoices_count?: number
   credit_limit?: string
   limit_usage_pct?: string | null
   /** Новая модель (engine=new): остатки в исходных валютах и эквиваленты в базовой валюте. */

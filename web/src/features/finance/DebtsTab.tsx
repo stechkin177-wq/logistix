@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { ApiError, errorMessage } from '../../shared/api/errors'
 import { safeFilename } from '../../shared/api/filename'
 import { saveBlob } from '../../shared/api/saveBlob'
+import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Banner } from '../../shared/ui/Banner'
@@ -30,7 +31,10 @@ function perCurrency(map: Record<string, string> | undefined, money: (v: string)
 export function DebtsTab() {
   const { t } = useTranslation()
   const { money } = useFormat()
-  const [state, setState] = useUrlState(SCHEMA)
+  const { hasModule } = useSession()
+  const forwarding = hasModule('forwarding') // долги перед перевозчиков - только у экспедитора
+  const [urlState, setState] = useUrlState(SCHEMA)
+  const state = forwarding ? urlState : { kind: 'clients' as const }
   const isClients = state.kind === 'clients'
   const debts = useDebts(state.kind)
   const base = debts.data?.base_currency // есть только в новой модели учёта
@@ -64,6 +68,7 @@ export function DebtsTab() {
         </Link>
       ),
   }
+  const countColumn: Column<DebtRow> = { key: 'count', header: t('finance.debts.invoicesCount'), align: 'right', cell: (d) => d.invoices_count ?? '—' }
   const limitColumns: Column<DebtRow>[] = isClients
     ? [
         { key: 'limit', header: t('finance.debts.limit'), align: 'right' as const, cell: (d: DebtRow) => (Number(d.credit_limit ?? 0) > 0 ? <Money value={d.credit_limit} /> : t('finance.debts.noLimit')) },
@@ -75,6 +80,7 @@ export function DebtsTab() {
   // курсовая разница нереализованная - отдельной колонкой, без сложения с реализованной
   const baseColumns: Column<DebtRow>[] = [
     nameColumn,
+    countColumn,
     { key: 'balance', header: t('finance.fx.balanceOriginal'), cell: (d) => perCurrency(d.balance, money) },
     {
       key: 'balanceBase',
@@ -91,6 +97,7 @@ export function DebtsTab() {
 
   const legacyColumns: Column<DebtRow>[] = [
     nameColumn,
+    countColumn,
     { key: 'issued', header: t('finance.debts.issued'), align: 'right', cell: (d) => <Money value={d.issued_kzt} /> },
     { key: 'paid', header: t('finance.debts.paid'), align: 'right', cell: (d) => <Money value={d.paid_kzt} /> },
     { key: 'balance', header: t('finance.debts.balance'), align: 'right', cell: (d) => <Money value={d.balance_kzt} /> },
@@ -103,19 +110,42 @@ export function DebtsTab() {
     ...limitColumns,
   ]
   const columns = base ? baseColumns : legacyColumns
+  const rows = debts.data?.results
+  // итоговые карточки: сумма по контрагентам в валюте отчёта (база новой модели либо тенге)
+  const sum = (key: 'balance_base' | 'overdue_base' | 'balance_kzt' | 'overdue_kzt') =>
+    String((rows ?? []).reduce((acc, r) => acc + Number(r[key] ?? 0), 0))
+  const cards = rows
+    ? base
+      ? { balance: sum('balance_base'), overdue: sum('overdue_base'), currency: base }
+      : { balance: sum('balance_kzt'), overdue: sum('overdue_kzt'), currency: undefined }
+    : null
 
   return (
     <div className="space-y-3">
-      <FilterBar>
-        <FilterItem>
-          <Select
-            label={t('finance.debts.kind')} placeholder={t('finance.debts.kind')} hideLabel
-            value={state.kind}
-            options={[{ value: 'clients', label: t('finance.debts.clients') }, { value: 'carriers', label: t('finance.debts.carriers') }]}
-            onChange={(value) => { setState({ kind: value as typeof state.kind }) }}
-          />
-        </FilterItem>
-      </FilterBar>
+      {forwarding ? (
+        <FilterBar>
+          <FilterItem>
+            <Select
+              label={t('finance.debts.kind')} placeholder={t('finance.debts.kind')} hideLabel
+              value={state.kind}
+              options={[{ value: 'clients', label: t('finance.debts.clients') }, { value: 'carriers', label: t('finance.debts.carriers') }]}
+              onChange={(value) => { setState({ kind: value as typeof state.kind }) }}
+            />
+          </FilterItem>
+        </FilterBar>
+      ) : null}
+      {cards ? (
+        <div role="group" aria-label={t('finance.debts.totals')} className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-card border border-line bg-surface-2 p-3">
+            <p className="text-xs text-muted">{t(isClients ? 'finance.debts.totalNotReceived' : 'finance.debts.totalNotPaid')}</p>
+            <p className="text-lg font-semibold tabular-nums"><Money value={cards.balance} currency={cards.currency} /></p>
+          </div>
+          <div className="rounded-card border border-line bg-surface-2 p-3">
+            <p className="text-xs text-muted">{t('finance.debts.totalOverdue')}</p>
+            <p className="text-lg font-semibold tabular-nums text-red-600 dark:text-red-400"><Money value={cards.overdue} currency={cards.currency} /></p>
+          </div>
+        </div>
+      ) : null}
       {base ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted">

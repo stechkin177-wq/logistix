@@ -18,3 +18,12 @@ def test_parse_keeps_only_needed_currencies_per_unit():
     assert set(rates) == {"USD", "EUR", "RUB", "CNY"}
     assert rates["USD"] == Decimal("520.500000")
     assert rates["CNY"] == Decimal("72.000000")  # 720 за 10 юаней
+
+
+def test_parse_extra_codes_from_handbook():
+    feed = FEED.replace(
+        b"</rates>",
+        "<item><fullname>ДИРХАМ</fullname><title>AED</title><description>142</description><quant>1</quant></item></rates>".encode(),
+    )
+    assert "AED" not in parse_rates(feed)
+    assert parse_rates(feed, ["AED", "usd"])["AED"] == Decimal("142.000000")

@@ -1219,7 +1219,12 @@
       "empty": "Долгов нет",
       "emptyHint": "Здесь появятся контрагенты с выставленными счетами",
       "byCurrency": "В валюте счетов",
-      "openInvoices": "Счета контрагента {{name}}"
+      "openInvoices": "Счета контрагента {{name}}",
+      "invoicesCount": "Счетов",
+      "totals": "Итоги долгов",
+      "totalNotReceived": "Не получено всего",
+      "totalNotPaid": "Не оплачено всего",
+      "totalOverdue": "Из них просрочено"
     },
     "dashboard": {
       "clientDebt": "Долг клиентов",

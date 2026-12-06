@@ -110,6 +110,22 @@ describe('Долги', () => {
     expect(screen.getByRole('link', { name: 'ТОО Ромашка' })).toHaveAttribute('href', '/finance?tab=invoices&client=7')
   })
 
+  it('итоговые карточки и число счетов', async () => {
+    loggedIn([['GET', '/api/finance/debts/clients/', { body: { results: [{ ...DEBT, invoices_count: 3 }] } }]])
+    renderApp('/finance?tab=debts')
+    const totals = await screen.findByRole('group', { name: 'Итоги долгов' })
+    expect(within(totals).getByText('Не получено всего')).toBeInTheDocument()
+    expect(within(totals).getByText('Из них просрочено')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Счетов' })).toBeInTheDocument()
+  })
+
+  it('без модуля «Экспедирование» переключателя на перевозчиков нет', async () => {
+    loggedIn([clients], { session: { modules: ['logistics', 'finance', 'documents'] } })
+    renderApp('/finance?tab=debts&kind=carriers')
+    await screen.findByRole('link', { name: 'ТОО Ромашка' })
+    expect(screen.queryByLabelText('Контрагенты')).not.toBeInTheDocument()
+  })
+
   it('переключение на перевозчиков грузит их долги, колонок лимита нет', async () => {
     loggedIn([clients, carriers])
     const user = userEvent.setup()

@@ -1219,7 +1219,12 @@
       "empty": "Қарыз жоқ",
       "emptyHint": "Мұнда шоты бар контрагенттер пайда болады",
       "byCurrency": "Шот валютасында",
-      "openInvoices": "{{name}} контрагентінің шоттары"
+      "openInvoices": "{{name}} контрагентінің шоттары",
+      "invoicesCount": "Шоттар",
+      "totals": "Қарыздар қорытындысы",
+      "totalNotReceived": "Барлығы алынбаған",
+      "totalNotPaid": "Барлығы төленбеген",
+      "totalOverdue": "Оның ішінде мерзімі өткен"
     },
     "dashboard": {
       "clientDebt": "Клиенттер қарызы",

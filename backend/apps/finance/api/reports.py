@@ -1,3 +1,4 @@
+from django.db.models import Count, F
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -8,9 +9,10 @@ from apps.forwarding.finance_lines.models import company_today
 from apps.forwarding.orders.filters import date_param
 
 from .. import debts, debts_base, fx_revaluation, summary
+from .. import invoices as svc
 from ..engine import use_new_engine
 from ..errors import FinanceError
-from ..models import FinancialPeriod
+from ..models import FinancialPeriod, Invoice
 from .serializers import excluded_data, jsonable, money
 
 
@@ -69,10 +71,28 @@ def new_debts_response(request, direction, today) -> dict:
     return debts_base.debts_report(direction, as_of)
 
 
+def open_invoice_counts(direction: str) -> dict[int, int]:
+    """Число выставленных счетов с остатком по контрагентам (колонка «Счетов» в долгах)."""
+    field = "client_id" if direction == "out" else "carrier_id"
+    qs = svc.annotate_paid(Invoice.objects.filter(direction=direction, status="issued"))
+    return dict(
+        qs.filter(paid__lt=F("total_gross"))
+        .order_by()
+        .values_list(field)
+        .annotate(n=Count("id"))
+    )
+
+
 def debts_view_response(request, direction, today, legacy_rows) -> Response:
     if not use_new_engine(request.membership.company_id):
-        return Response({"results": [debt_row(r) for r in legacy_rows()]})
-    return Response(jsonable(new_debts_response(request, direction, today)))
+        data = {"results": [debt_row(r) for r in legacy_rows()]}
+    else:
+        data = jsonable(new_debts_response(request, direction, today))
+    if report_period(request) is None:  # снимок закрытого периода - без текущих счетов
+        counts = open_invoice_counts(direction)
+        for row in data["results"]:
+            row["invoices_count"] = counts.get(row["id"], 0)
+    return Response(data)
 
 
 class ClientDebtsView(ReportView):

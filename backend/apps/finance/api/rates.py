@@ -82,13 +82,21 @@ class RateViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="nbrk")
     def nbrk(self, request):
-        """Курсы USD, EUR, RUB, CNY на сегодня у Нацбанка: запрос и сохранение (запись на дату)."""
+        """Курсы базовых и заведённых в справочнике валют на сегодня у Нацбанка: запрос и сохранение (запись на дату)."""
         today = timezone.localdate()
-        fetched = fetch_rates(today)
+        handbook = Handbook.objects.get(code="currency")
+        # базовый набор плюс все активные валюты справочника компании (AED, TRY, UZS...)
+        own = [
+            c
+            for c in HandbookValue.objects.filter(handbook=handbook, is_active=True)
+            .values_list("code", flat=True)
+            if c and c != "KZT"
+        ]
+        wanted = [*NBRK_CODES, *(c for c in own if c not in NBRK_CODES)]
+        fetched = fetch_rates(today, wanted)
         with transaction.atomic():
-            handbook = Handbook.objects.get(code="currency")
             saved = []
-            for code in NBRK_CODES:
+            for code in wanted:
                 if code not in fetched:
                     continue
                 currency = HandbookValue.objects.filter(handbook=handbook, code=code).first()
