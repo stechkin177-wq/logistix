@@ -13,7 +13,7 @@ _PERSON_TYPES = _names("Юридическое лицо", "ИП", "Физиче�
 
 DEFAULTS: dict[str, dict] = {
     "order_status": {
-        "name": "Статусы заявок",
+        "name": "Статусы заказов",
         "group": "Статусы",
         "values": [
             {"name": "Новый", "is_initial": True, "bg_color": "#e0e7ff"},

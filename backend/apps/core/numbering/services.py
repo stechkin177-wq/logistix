@@ -4,7 +4,7 @@
 - {year} - текущий год в часовом поясе компании (Company.timezone), {yy} - его две последние
   цифры, {month} - текущий месяц двумя цифрами;
 - {index} - значение счётчика, с ведущими нулями до `digits` (0 - без нулей);
-- {order}, {n} - из контекста (номер заявки и порядковый номер рейса в ней).
+- {order}, {n} - из контекста (номер заказа и порядковый номер рейса в нём).
 
 Счётчики сквозные: при смене года счётчик НЕ сбрасывается. Владелец может сам задать
 next_value (в том числе уменьшить); уникальность номеров обеспечивают потребляющие модели.
@@ -28,14 +28,14 @@ MAX_DIGITS = 10
 
 KINDS: dict[str, dict] = {
     "order": {
-        "name": "Заявки",
-        "description": "Номер заявки клиента",
+        "name": "Заказы",
+        "description": "Номер заказа клиента",
         "required": {"index"},
         "allowed": BASE_PLACEHOLDERS,
     },
     "trip": {
         "name": "Рейсы",
-        "description": "Номер рейса внутри заявки: номер заявки и порядковый номер рейса",
+        "description": "Номер рейса внутри заказа: номер заказа и порядковый номер рейса",
         "required": {"order", "n"},
         "allowed": BASE_PLACEHOLDERS | CONTEXT_PLACEHOLDERS,
     },
@@ -223,7 +223,7 @@ def peek_number(kind: str, **context: str | int) -> str:
 
 
 def sample_numbers() -> dict[str, str]:
-    """Примеры для всех видов; пример рейса строится на примере номера заявки и n=1."""
+    """Примеры для всех видов; пример рейса строится на примере номера заказа и n=1."""
     samples = {kind: peek_number(kind) for kind in KINDS if kind != "trip"}
     samples["trip"] = peek_number("trip", order=samples["order"], n=1)
     return samples

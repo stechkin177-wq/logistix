@@ -7,7 +7,7 @@ import { renderApp } from '../../../test/renderApp'
 import { previewNumber } from './NumberingPage'
 
 const rules = [
-  { kind: 'order', name: 'Заявки', description: 'Номер заявки клиента', template: 'ORD-{year}-{index}', digits: 5, next_value: 42, sample: 'ORD-2026-00042' },
+  { kind: 'order', name: 'Заказы', description: 'Номер заказа клиента', template: 'ORD-{year}-{index}', digits: 5, next_value: 42, sample: 'ORD-2026-00042' },
   { kind: 'trip', name: 'Рейсы', description: 'Номер рейса внутри заявки', template: '{order}-{n}', digits: 5, next_value: 1, sample: 'ORD-2026-00042-1' },
 ]
 const base: MockRoutes = [['GET', '/api/numbering/', { body: rules }]]
@@ -20,7 +20,7 @@ describe('Нумерация', () => {
   it('таблица правил с примером от сервера', async () => {
     loggedIn(base)
     renderApp('/settings/numbering')
-    const row = (await screen.findByText('Заявки')).closest('tr')!
+    const row = (await screen.findByRole('button', { name: 'Нумерация: Заказы' })).closest('tr')!
     expect(within(row).getByText('ORD-{year}-{index}')).toBeInTheDocument()
     expect(within(row).getByText('ORD-2026-00042')).toBeInTheDocument()
     expect(within(row).getByText('42')).toBeInTheDocument()
@@ -29,7 +29,7 @@ describe('Нумерация', () => {
   it('ошибка шаблона сервера ложится на поле; перечислены допустимые части', async () => {
     const m = loggedIn([['PATCH', '/api/numbering/order/', { status: 400, body: { template: ['Недопустимые плейсхолдеры: {foo}. Допустимы: {index}, {year}'] } }], ...base])
     renderApp('/settings/numbering')
-    await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заявки' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заказы' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/\{index\} \{year\} \{yy\} \{month\} \{order\} \{n\}/)).toBeInTheDocument()
     const template = within(dialog).getByLabelText(/^Шаблон/)
@@ -44,7 +44,7 @@ describe('Нумерация', () => {
   it('уменьшение счётчика показывает предупреждение о дубликатах', async () => {
     loggedIn(base)
     renderApp('/settings/numbering')
-    await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заявки' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заказы' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByText(/возможны дубликаты/)).not.toBeInTheDocument()
     const next = within(dialog).getByLabelText('Следующее значение')
@@ -59,7 +59,7 @@ describe('Нумерация', () => {
   it('локальная проверка: разрядность 0..10 и счётчик от 1', async () => {
     const m = loggedIn(base)
     renderApp('/settings/numbering')
-    await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заявки' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Нумерация: Заказы' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.clear(within(dialog).getByLabelText('Разрядность'))
     await userEvent.type(within(dialog).getByLabelText('Разрядность'), '11')
@@ -74,13 +74,13 @@ describe('Нумерация', () => {
   it('без numbering.update и в readonly «Изменить» отключена; без numbering.view - 403', async () => {
     loggedIn(base, { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'numbering.update') } })
     renderApp('/settings/numbering')
-    expect(await screen.findByRole('button', { name: 'Нумерация: Заявки' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Нумерация: Заказы' })).toBeDisabled()
   })
 
   it('в режиме только чтения правка отключена', async () => {
     loggedIn(base, { session: { subscription: { status: 'readonly', plan_code: 'start', days_left: 0, grace_days_left: null, is_free_period: false } } })
     renderApp('/settings/numbering')
-    expect(await screen.findByRole('button', { name: 'Нумерация: Заявки' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Нумерация: Заказы' })).toBeDisabled()
   })
 
   it('без numbering.view прямой заход даёт 403', async () => {

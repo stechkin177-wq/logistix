@@ -117,6 +117,8 @@ export interface HandbookValue {
   text_color?: string
   /** Системное значение: код защищён сервером (нельзя менять код, удалять, деактивировать, менять «конечное»). */
   is_system: boolean
+  /** Сколько записей (заказов, счетов, контрагентов...) используют значение; приходит только в карточке справочника. */
+  usage_count?: number
 }
 
 export interface HandbookDetail {

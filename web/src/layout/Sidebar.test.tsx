@@ -27,11 +27,10 @@ describe('Sidebar', () => {
     expect(within(nav).queryByText('Роли и права')).not.toBeInTheDocument()
     const settings = await screen.findByRole('navigation', { name: 'Разделы настроек' })
     expect(within(settings).getByRole('link', { name: 'Роли и права' })).toHaveAttribute('href', '/settings/roles')
-    // слева одна навигация с группами: «Данные и документы» тоже в ней; в основном меню они же раскрываются под «Настройки»
+    // слева одна навигация с группами, «Данные и документы» тоже в ней; в основном меню подразделов нет
     expect(within(settings).getByText('Данные и документы')).toBeInTheDocument()
     expect(within(settings).getByRole('link', { name: 'Справочники' })).toHaveAttribute('href', '/settings/handbooks')
-    await userEvent.click(within(nav).getByRole('button', { name: 'Данные и документы' }))
-    expect(within(nav).getByRole('link', { name: 'Справочники' })).toHaveAttribute('href', '/settings/handbooks')
+    expect(within(nav).queryByRole('link', { name: 'Справочники' })).not.toBeInTheDocument()
     expect(within(settings).queryByText('Пользователи')).not.toBeInTheDocument()
   })
 

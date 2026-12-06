@@ -33,6 +33,17 @@ describe('Справочники', () => {
     expect(await screen.findByRole('button', { name: 'Тенге' })).toBeInTheDocument()
   })
 
+  it('колонка «Используется» показывает число записей со значением', async () => {
+    loggedIn([
+      ['GET', '/api/handbooks/', { body: list }],
+      ['GET', '/api/handbooks/?code=order_status', { body: handbookBody('order_status', [hv('order_status', 1, 'Новый', { is_initial: true, usage_count: 10 }), hv('order_status', 2, 'В работе', { usage_count: 0 })]) }],
+    ])
+    renderApp('/settings/handbooks')
+    expect(await screen.findByRole('columnheader', { name: 'Используется' })).toBeInTheDocument()
+    const row = (await screen.findByRole('button', { name: 'Новый' })).closest('tr')!
+    expect(within(row).getByText('10')).toBeInTheDocument()
+  })
+
   it('«Сделать начальным» шлёт make-initial только для неначального значения', async () => {
     const m = loggedIn([['POST', '/api/handbook-values/2/make-initial/', { body: statuses[1] }], ...base])
     renderApp('/settings/handbooks')

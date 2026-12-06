@@ -1,10 +1,7 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useIsMobile } from '../shared/hooks/useIsMobile'
 import { NavLink, useLocation } from 'react-router'
 import { useBranding } from '../shared/branding/useBranding'
 import { useSession } from '../shared/auth/useSession'
-import { ChevronDown } from '../shared/ui/icons'
 import { useUnread } from '../features/messenger/hooks'
 import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
@@ -28,53 +25,24 @@ function MessengerBadge() {
 function NavEntry({ item, child = false }: { item: NavItem; child?: boolean }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const [manual, setManual] = useState<boolean | null>(null)
-  const mobile = useIsMobile()
   const Icon = item.icon
   const iconCls = child ? 'size-4' : 'size-[18px]'
   // Группа настроек - одна строка меню: подразделы открываются слева на самой странице настроек
   const isSettingsHub = item.path === undefined && item.key === 'settings'
   const to = isSettingsHub ? '/settings' : item.path
   if (to === undefined) return null
-  const hubActive = isSettingsHub && (pathname === '/settings' || (item.children ?? []).some((c) => c.section === 'data' && c.path !== undefined && pathname.startsWith(c.path)))
-  // «Данные и документы» - раскрывающийся список под «Настройки»; сам открывается, когда в нём работаем
-  const dataItems = isSettingsHub ? (item.children ?? []).filter((c) => c.section === 'data') : []
-  const inData = dataItems.some((c) => c.path !== undefined && pathname.startsWith(c.path))
-  const expanded = manual ?? inData
+  const hubActive = isSettingsHub && pathname.startsWith('/settings')
   return (
     <li className={child ? 'relative before:absolute before:-left-2 before:top-1/2 before:h-px before:w-2 before:bg-line' : 'relative'}>
       <NavLink
         to={to}
         end={to === '/' || isSettingsHub}
-        // на телефоне нажатие на «Настройки» раскрывает список подразделов вниз, а не уходит на страницу
-        onClick={(event) => {
-          if (isSettingsHub && mobile && dataItems.length > 0) { event.preventDefault(); (event.currentTarget as HTMLElement).dataset.keepOpen = '1'; setManual(!expanded) }
-        }}
-        className={({ isActive }) => `${LINK} ${child ? 'gap-2 py-1.5 pl-2 pr-1.5 text-[13px]' : ''} ${dataItems.length > 0 ? 'pr-12' : ''} ${isActive || hubActive ? ACTIVE : IDLE}`}
+        className={({ isActive }) => `${LINK} ${child ? 'gap-2 py-1.5 pl-2 pr-1.5 text-[13px]' : ''} ${isActive || hubActive ? ACTIVE : IDLE}`}
       >
         {Icon ? <Icon className={`${iconCls} shrink-0`} aria-hidden="true" /> : null}
         <span className="truncate">{t(item.labelKey)}</span>
         {item.badge === 'messenger' ? <MessengerBadge /> : null}
       </NavLink>
-      {dataItems.length > 0 ? (
-        <>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-label={t('nav.sectionData')}
-            title={t('nav.sectionData')}
-            onClick={(event) => { event.preventDefault(); event.stopPropagation(); setManual(!expanded) }}
-            className="absolute right-0 top-0 inline-flex h-9 w-11 items-center justify-center rounded-control text-muted hover:text-ink md:h-9"
-          >
-            <ChevronDown className={`size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-          </button>
-          {expanded ? (
-            <ul className="mb-1 ml-[1.375rem] mt-0.5 space-y-0.5 border-l border-line pl-2">
-              {dataItems.map((c) => <NavEntry key={c.key} item={c} child />)}
-            </ul>
-          ) : null}
-        </>
-      ) : null}
       {!isSettingsHub && item.children ? (
         <ul className="mb-1 ml-[1.375rem] mt-0.5 space-y-0.5 border-l border-line pl-2">
           {item.children.map((c) => (

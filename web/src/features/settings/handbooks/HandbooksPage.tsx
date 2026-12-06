@@ -207,6 +207,12 @@ function ValuesPanel({ code }: { code: string }) {
     },
     { key: 'code', header: t('handbooks.code'), cell: (v) => v.code || '—' },
     {
+      key: 'usage',
+      header: t('handbooks.usage'),
+      align: 'right',
+      cell: (v) => (v.usage_count ?? 0) > 0 ? v.usage_count : <span className="text-muted" title={t('handbooks.unusedHint')}>0</span>,
+    },
+    {
       key: 'flags',
       header: t('handbooks.flags'),
       cell: (v) => (

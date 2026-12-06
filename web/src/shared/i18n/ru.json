@@ -1628,6 +1628,8 @@
     "initial": "начальное",
     "final": "конечное",
     "makeInitial": "Сделать начальным",
+    "usage": "Используется",
+    "unusedHint": "Нигде не используется: значение можно удалить",
     "makeInitialNamed": "Сделать начальным: {{name}}",
     "deactivate": "Отключить",
     "deactivateNamed": "Отключить {{name}}",

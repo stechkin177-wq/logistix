@@ -492,3 +492,21 @@ def test_readonly_blocks_delete_and_make_initial(admin_client, company):
         admin_client.post(f"/api/handbook-values/{vid}/make-initial/"),
     ):
         assert r.status_code == 403 and r.json()["code"] == "subscription_readonly"
+
+
+# --- «Используется» ---
+
+
+def test_detail_reports_usage_count(admin_client, company):
+    used = value_id(company, "packaging", "Бочка")
+    free = value_id(company, "packaging", "Мешок")
+    HandbookUsage.all_objects.create(company=company, value_id=used)
+    HandbookUsage.all_objects.create(company=company, value_id=used)
+    body = admin_client.get("/api/handbooks/?code=packaging").json()
+    counts = {v["id"]: v["usage_count"] for v in body["values"]}
+    assert counts[used] == 2
+    assert counts[free] == 0
+    assert all(isinstance(n, int) for n in counts.values())
+    # плоский список значений числа не содержит: оно считается только в карточке справочника
+    flat = admin_client.get("/api/handbook-values/?handbook=packaging").json()
+    assert "usage_count" not in flat[0]

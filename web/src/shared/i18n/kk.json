@@ -1628,6 +1628,8 @@
     "initial": "бастапқы",
     "final": "соңғы",
     "makeInitial": "Бастапқы ету",
+    "usage": "Қолданылады",
+    "unusedHint": "Ешқайда қолданылмайды: мәнді жоюға болады",
     "makeInitialNamed": "Бастапқы ету: {{name}}",
     "deactivate": "Өшіру",
     "deactivateNamed": "{{name}} өшіру",

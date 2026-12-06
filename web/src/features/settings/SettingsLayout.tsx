@@ -6,19 +6,6 @@ import { useSession } from '../../shared/auth/useSession'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { MobilePinned } from '../../shared/ui/MobilePinned'
 
-/** Вкладки профиля слева направо; подпись «Финансы» короче названия страницы. */
-const PROFILE_TABS: { key: string; labelKey: string }[] = [
-  { key: 'company', labelKey: 'nav.company' },
-  { key: 'legalentity', labelKey: 'nav.legalEntity' },
-  { key: 'branding', labelKey: 'nav.branding' },
-  { key: 'users', labelKey: 'nav.users' },
-  { key: 'roles', labelKey: 'nav.roles' },
-  { key: 'departments', labelKey: 'nav.departments' },
-  { key: 'modules', labelKey: 'nav.modules' },
-  { key: 'financesettings', labelKey: 'nav.financeTab' },
-  { key: 'audit', labelKey: 'nav.audit' },
-]
-
 /** Группы левой навигации настроек: порядок и ключ подписи (nav.section*). */
 const SECTIONS: { section: NonNullable<NavItem['section']>; labelKey: string }[] = [
   { section: 'organization', labelKey: 'nav.sectionOrganization' },
@@ -45,11 +32,11 @@ export function SettingsLayout() {
     if (active && typeof active.scrollIntoView === 'function') active.scrollIntoView({ inline: 'center', block: 'nearest' })
   }, [pathname])
   const items = session ? (group?.children ?? []).filter((item) => isAllowed(item, session)) : []
-  const tabs = PROFILE_TABS.flatMap((tab) => {
-    const item = items.find((i) => i.key === tab.key)
-    return item ? [{ ...tab, to: item.path ?? '/settings', icon: item.icon }] : []
-  })
-  const inProfile = tabs.some((tab) => pathname.startsWith(tab.to))
+  // телефон: одна полоса вкладок по группам; подпись «Финансы» короче названия страницы
+  const tabs = items.filter((i) => i.path !== undefined).sort((x, y) => SECTIONS.findIndex((g) => g.section === x.section) - SECTIONS.findIndex((g) => g.section === y.section)).map((item) => ({
+    key: item.key, labelKey: item.key === 'financesettings' ? 'nav.financeTab' : item.labelKey, to: item.path ?? '/settings', icon: item.icon,
+  }))
+  const inProfile = tabs.length > 0
   const groups = SECTIONS.map((g) => ({ ...g, items: items.filter((i) => i.section === g.section && i.path !== undefined) })).filter((g) => g.items.length > 0)
 
   if (!mobile) {

@@ -17,6 +17,7 @@ from apps.core.tenancy import get_current_company_id
 from . import system_codes
 from .models import Handbook, HandbookValue
 from .services import is_status_handbook, make_initial, validate_value_change
+from .usage import usage_counts
 
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 CONFLICT_MESSAGE = "Конфликт данных: значение с таким кодом или начальный статус уже есть"
@@ -230,12 +231,17 @@ class HandbookDetailSerializer(HandbookSerializer):
         fields = [*HandbookSerializer.Meta.fields, "values"]
 
     def get_values(self, obj):
-        values = (
+        values = list(
             HandbookValue.objects.filter(handbook=obj)
             .select_related("handbook")
             .order_by("order", "id")
         )
-        return HandbookValueSerializer(values, many=True).data
+        data = HandbookValueSerializer(values, many=True).data
+        # «Используется»: число записей (заказов, счетов, контрагентов и т. д.), где стоит значение
+        usage = usage_counts(v.pk for v in values)
+        for item in data:
+            item["usage_count"] = usage.get(item["id"], 0)
+        return data
 
 
 class HandbookViewSet(
