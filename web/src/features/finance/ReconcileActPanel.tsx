@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSession } from '../../shared/auth/useSession'
 import { searchCarriers } from '../carriers/api'
 import { searchClients } from '../clients/api'
 import { IssueDocumentButton } from '../documents/IssueDocumentButton'
@@ -27,6 +28,7 @@ function defaultPeriod(): { from: string; to: string } {
  */
 export function ReconcileActPanel() {
   const { t } = useTranslation()
+  const { hasModule } = useSession()
   const [kind, setKind] = useState<PartyKind>('client')
   const [party, setParty] = useState<ComboOption | null>(null)
   const [period, setPeriod] = useState(defaultPeriod)
@@ -39,7 +41,7 @@ export function ReconcileActPanel() {
       <CardHeader title={t('finance.reconcile.act.title')} hint={t('finance.reconcile.act.hint')} />
       <CardBody className="space-y-3">
         <div className="flex flex-wrap items-end gap-3">
-          <SegmentedControl
+          {hasModule('forwarding') ? <SegmentedControl
             label={t('finance.reconcile.act.partyKind')}
             value={kind}
             options={[
@@ -47,7 +49,7 @@ export function ReconcileActPanel() {
               { value: 'carrier', label: t('finance.reconcile.act.carrier') },
             ]}
             onChange={(v) => { setKind(v === 'carrier' ? 'carrier' : 'client'); setParty(null) }}
-          />
+          /> : null}
           <div className="w-72 max-w-full">
             <Combobox
               label={t('finance.reconcile.act.party')}

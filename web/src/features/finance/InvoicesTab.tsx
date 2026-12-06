@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useSession } from '../../shared/auth/useSession'
 import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
@@ -42,7 +43,10 @@ export const INVOICES_SCHEMA = {
 export function InvoicesTab() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [state, setState] = useUrlState(INVOICES_SCHEMA, { pageKey: 'page' })
+  const { hasModule } = useSession()
+  const forwarding = hasModule('forwarding') // «Полученные» и «Счёт перевозчика» - только у экспедитора
+  const [urlState, setState] = useUrlState(INVOICES_SCHEMA, { pageKey: 'page' })
+  const state = forwarding ? urlState : { ...urlState, direction: 'out' as const }
   const filters: InvoiceListFilters = state
   const list = useInvoices(filters)
   const hasFilters = Boolean(state.direction || state.status || state.withBalance || state.search || state.date_from || state.date_to || state.client || state.carrier || state.order)
@@ -72,7 +76,7 @@ export function InvoicesTab() {
 
   return (
     <div className="space-y-3">
-      <Tabs
+      {forwarding ? <Tabs
         label={t('finance.invoices.directionTabs')}
         variant="pills"
         active={state.direction || 'all'}
@@ -82,30 +86,34 @@ export function InvoicesTab() {
           { key: 'in', label: t('finance.invoices.receivedIn') },
         ]}
         onChange={(key) => { setState({ direction: key === 'all' ? '' : (key as 'out' | 'in') }) }}
-      />
+      /> : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('finance.invoices.search')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}
         canReset={hasFilters}
         onReset={() => { setState({ direction: '', status: '', withBalance: false, search: '', date_from: '', date_to: '', client: null, carrier: null, order: null }) }}
         actions={
           <>
-            <WriteButton icon={Plus} permission="finance.create" onClick={() => { void navigate('/finance/invoices/new?direction=in') }}>
-              {t('finance.invoices.newIn')}
-            </WriteButton>
+            {forwarding ? (
+              <WriteButton icon={Plus} permission="finance.create" onClick={() => { void navigate('/finance/invoices/new?direction=in') }}>
+                {t('finance.invoices.newIn')}
+              </WriteButton>
+            ) : null}
             <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { void navigate('/finance/invoices/new') }}>
               {t('finance.invoices.new')}
             </WriteButton>
           </>
         }
       >
-        <FilterItem>
-          <Select
-            label={t('finance.invoices.direction')} hideLabel
-            value={state.direction}
-            placeholder={t('finance.invoices.allDirections')}
-            options={DIRECTIONS.filter(Boolean).map((d) => ({ value: d, label: t(`finance.direction.${d}`) }))}
-            onChange={(value) => { setState({ direction: value as typeof state.direction }) }}
-          />
-        </FilterItem>
+        {forwarding ? (
+          <FilterItem>
+            <Select
+              label={t('finance.invoices.direction')} hideLabel
+              value={state.direction}
+              placeholder={t('finance.invoices.allDirections')}
+              options={DIRECTIONS.filter(Boolean).map((d) => ({ value: d, label: t(`finance.direction.${d}`) }))}
+              onChange={(value) => { setState({ direction: value as typeof state.direction }) }}
+            />
+          </FilterItem>
+        ) : null}
         <FilterItem>
           <Select
             label={t('finance.invoices.status')} hideLabel

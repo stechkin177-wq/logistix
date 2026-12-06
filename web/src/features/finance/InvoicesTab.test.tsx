@@ -25,6 +25,17 @@ describe('Счета: список', () => {
     expect(within(row).getAllByText(/1\s160,00/)).toHaveLength(2) // «Всего» и «Остаток»
   })
 
+  it('без модуля «Экспедирование» нет «Полученных», счёта перевозчика и фильтра направления', async () => {
+    const m = loggedIn([listRoute()], { session: { modules: ['logistics', 'finance', 'documents'] } })
+    renderApp('/finance?tab=invoices&direction=in')
+    await screen.findByRole('link', { name: 'СЧ-2026-00001' })
+    expect(screen.queryByRole('tab', { name: 'Полученные' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Счёт перевозчика/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Направление')).not.toBeInTheDocument()
+    const q = new URL(m.calls.find((c) => c.path.startsWith('/api/finance/invoices/?'))!.path, 'http://x').searchParams
+    expect(q.get('direction')).toBe('out')
+  })
+
   it('черновик без номера показывается как «Черновик №id»', async () => {
     loggedIn([listRoute([makeInvoice({ id: 9, number: '', status: 'draft', display_status: 'draft' })])])
     renderApp('/finance?tab=invoices')

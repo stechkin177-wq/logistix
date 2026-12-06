@@ -4,7 +4,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.billing.permissions import ModuleRequired
+from apps.billing.permissions import ModuleRequired, effective_modules
 from apps.core.api_permissions import permission_required
 from apps.core.audit import services as audit
 from apps.core.audit.mixins import AuditedMixin
@@ -36,6 +36,19 @@ PERMISSIONS = {
 }
 
 
+def print_templates() -> list[dict]:
+    """Шаблоны печатной формы счёта для выбора в форме: активные и дополнительные, по видимости."""
+    from apps.documents.models import DocumentTemplate
+
+    rows = DocumentTemplate.objects.filter(
+        kind="invoice_print", hidden_at__isnull=True, current_version__isnull=False
+    ).order_by("language", "id")
+    return [
+        {"id": t.pk, "name": t.name, "language": t.language, "is_active": t.is_active}
+        for t in rows
+    ]
+
+
 class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
     """Счета компании: /api/finance/invoices/ (+ issue, cancel, payments)."""
 
@@ -62,6 +75,7 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
                 "contract",
                 "composed_by",
                 "legal_entity",
+                "print_template",
             ).prefetch_related("items__vat_rate")
         )
         if self.action == "list":
@@ -84,6 +98,10 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
         ser = InvoiceWriteSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = dict(ser.validated_data)
+        if data.get("direction") == "in" and "forwarding" not in effective_modules(request):
+            raise FinanceError(
+                "forwarding_required", "Счета перевозчиков доступны с модулем «Экспедирование»"
+            )
         split = data.pop("split", None)
         suffixes = data.pop("split_suffixes", ["", ""])
         args = {
@@ -122,6 +140,7 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
                     {"code": c, "parts": list(p)} for c, p in svc.available_splits().items()
                 ],
                 "languages": [c for c, _ in Invoice.LANGUAGES if c],
+                "templates": print_templates(),
             }
         )
 

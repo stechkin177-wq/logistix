@@ -17,7 +17,7 @@ const ruDate = (iso: string) => iso.split('-').reverse().join('.')
 export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx?: boolean; className?: string }) {
   const { t } = useTranslation()
   const { money } = useFormat()
-  const { session } = useSession()
+  const { session, hasModule } = useSession()
   const [period] = usePeriod()
   const finance = useFinanceSummary(true, financePeriodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined).data
   if (!finance) return null
@@ -49,7 +49,7 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
         />
         <Stat icon={Clock} label={t('finance.dashboard.overdue')} value={money(overdue, debtsCur)} to="/finance?tab=invoices&status=overdue&direction=out" />
         <Stat icon={ArrowDownToLine} label={t('finance.dashboard.clientDebt')} value={money(debt, debtsCur)} to="/finance?tab=debts" />
-        <Stat icon={ArrowUpFromLine} label={t('finance.dashboard.payable')} value={money(payable, debtsCur)} to="/finance?tab=debts&kind=carriers" />
+        {hasModule('forwarding') ? <Stat icon={ArrowUpFromLine} label={t('finance.dashboard.payable')} value={money(payable, debtsCur)} to="/finance?tab=debts&kind=carriers" /> : null}
         {withFx && base ? (
           <>
             <Stat label={t('finance.fx.dashboardRealized')} value={money(finance.fx_realized_base, base)} to="/finance?tab=payments" />

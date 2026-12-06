@@ -130,6 +130,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const [composedBy, setComposedBy] = useState<string | null>(invoice ? (invoice.composed_by ? String(invoice.composed_by.id) : '') : null)
   const [legalEntity, setLegalEntity] = useState<string | null>(invoice ? (invoice.legal_entity ? String(invoice.legal_entity.id) : '') : null)
   const [language, setLanguage] = useState<InvoiceLanguage>(invoice?.language ?? '')
+  const [printTemplate, setPrintTemplate] = useState(invoice?.print_template ? String(invoice.print_template.id) : '')
   const [number, setNumber] = useState(invoice?.number ?? '')
   const [issueDate, setIssueDate] = useState(invoice?.issue_date ?? today)
   const [delay, setDelay] = useState<string | null>(invoice ? (invoice.delay_days === null ? '' : String(invoice.delay_days)) : null)
@@ -279,6 +280,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
       body.composed_by = composedValue ? Number(composedValue) : null
       body.legal_entity = legalValue ? Number(legalValue) : null
       body.language = language
+      body.print_template = printTemplate ? Number(printTemplate) : null
       body.delay_days = delayValue === '' ? null : Number(delayValue)
       body.price_mode = priceMode
       body.no_stamps = noStamps
@@ -292,6 +294,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
       if (composedValue) body.composed_by = Number(composedValue)
       if (legalValue && legalValue !== String(order?.legal_entity ?? '')) body.legal_entity = Number(legalValue)
       if (language) body.language = language
+      if (printTemplate) body.print_template = Number(printTemplate)
       if (delayValue !== '') body.delay_days = Number(delayValue)
       if (priceMode !== 'net') body.price_mode = priceMode
       if (noStamps) body.no_stamps = true
@@ -326,7 +329,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
             finish()
           })()
         },
-        onError: (error) => { setErrors(serverErrors(error, t, (p) => /^(due_date|external_number|comment|number|delay_days|issue_date|contract|composed_by|legal_entity|language|split)$/.test(p))) },
+        onError: (error) => { setErrors(serverErrors(error, t, (p) => /^(due_date|external_number|comment|number|delay_days|issue_date|contract|composed_by|legal_entity|language|print_template|split)$/.test(p))) },
       },
     )
   }
@@ -408,6 +411,15 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
                 options={users.filter((u) => u.is_active || String(u.user_id) === composedValue).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))}
                 error={f.composed_by}
                 onChange={setComposedBy}
+              />
+            ) : null}
+            {isOut && (options.data?.templates.length ?? 0) > 0 ? (
+              <Select
+                label={t('documents.doc.printTemplate')}
+                value={printTemplate}
+                options={[{ value: '', label: t('documents.doc.printTemplateAuto') }, ...(options.data?.templates ?? []).map((x) => ({ value: String(x.id), label: `${x.name} · ${x.language}` }))]}
+                error={f.print_template}
+                onChange={setPrintTemplate}
               />
             ) : null}
             {isOut ? (
@@ -576,6 +588,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
 /** Новый счёт (?direction=in|out, ?order=, ?trip=) или правка черновика (/finance/invoices/:id/edit). */
 export function InvoiceFormPage() {
   const { t } = useTranslation()
+  const { hasModule } = useSession()
   const params = useParams()
   const [search] = useSearchParams()
   const editId = params.id !== undefined && /^\d{1,12}$/.test(params.id) ? Number(params.id) : null
@@ -589,6 +602,6 @@ export function InvoiceFormPage() {
     const inv = loaded.data
     return <InvoiceForm key={inv.id} invoice={inv} direction={inv.direction} orderId={inv.order?.id ?? null} tripId={inv.trip?.id ?? null} />
   }
-  const direction: InvoiceDirection = search.get('direction') === 'in' ? 'in' : 'out'
+  const direction: InvoiceDirection = search.get('direction') === 'in' && hasModule('forwarding') ? 'in' : 'out'
   return <InvoiceForm key={`${direction}-${String(num('order'))}-${String(num('trip'))}`} invoice={null} direction={direction} orderId={num('order')} tripId={num('trip')} />
 }

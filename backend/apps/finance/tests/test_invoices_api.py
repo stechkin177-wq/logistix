@@ -6,7 +6,7 @@ from apps.core.audit.models import AuditLog
 from apps.core.models import Role
 from apps.core.tenancy import tenant_context
 from apps.core.tests.test_rls import app_role
-from apps.finance.tests.helpers import add_line, cur, make_client, make_order, vat
+from apps.finance.tests.helpers import add_line, cur, make_carrier, make_client, make_order, vat
 from apps.forwarding.tests.test_parties import client_with_role
 
 pytestmark = pytest.mark.django_db
@@ -211,6 +211,17 @@ def test_payments_journal_party_order_balance_filters_totals(admin_client, compa
     assert len(admin_client.get(jr + "?search=" + order.number).data["results"]) == 2
     assert admin_client.get(jr + "?search=нетТакого").data["results"] == []
     assert admin_client.get(jr + "?method=bogus").status_code == 400
+
+
+def test_incoming_invoice_requires_forwarding_module(admin_client, company, order, monkeypatch):
+    from apps.finance.api import invoices as api
+
+    monkeypatch.setattr(api, "effective_modules", lambda request: {"finance", "logistics"})
+    body = payload(company, order, [], percent="0")
+    body["direction"] = "in"
+    body["party"] = make_carrier(company).pk
+    r = admin_client.post(INV, body, format="json")
+    assert r.status_code == 400 and r.data.get("code") == "forwarding_required", r.data
 
 
 def test_audit_written_for_create_issue(admin_client, company, order):
