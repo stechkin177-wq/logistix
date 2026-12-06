@@ -3,19 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
-import { Checkbox } from '../../shared/ui/Checkbox'
 import { Dialog } from '../../shared/ui/Dialog'
-import { SegmentedControl } from '../../shared/ui/SegmentedControl'
+import { Users } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
-import { TextField } from '../../shared/ui/TextField'
+import { MAX_GROUP_TITLE } from './GroupDialog'
+import { matchesPerson } from './format'
+import { UserRound } from './icons'
+import { PersonRow, SearchField } from './People'
 import { useChatUsers, useCreateGroup, useOpenDirect } from './hooks'
-import type { ChatUser } from './types'
-
-export const MAX_GROUP_TITLE = 120
-
-function matches(user: ChatUser, filter: string) {
-  return user.name.toLowerCase().includes(filter.trim().toLowerCase())
-}
 
 /** «Новый разговор»: личный (выбор сотрудника) или группа (название и участники). */
 export function NewConversationDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (id: number) => void }) {
@@ -27,7 +22,7 @@ export function NewConversationDialog({ onClose, onOpen }: { onClose: () => void
   const [filter, setFilter] = useState('')
   const [title, setTitle] = useState('')
   const [picked, setPicked] = useState<number[]>([])
-  const list = (users.data ?? []).filter((u) => matches(u, filter))
+  const list = (users.data ?? []).filter((u) => matchesPerson(u, filter))
   const busy = direct.isPending || group.isPending
   const error = mode === 'direct' ? direct.error : group.error
   const toggle = (id: number) => { setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])) }
@@ -41,50 +36,64 @@ export function NewConversationDialog({ onClose, onOpen }: { onClose: () => void
       title={t('messenger.newTitle')}
       onClose={onClose}
       busy={busy}
+      width="max-w-lg"
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>{t('messenger.close')}</Button>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>{t('messenger.cancel')}</Button>
           {mode === 'group' ? (
-            <Button variant="primary" onClick={submitGroup} disabled={busy || !title.trim() || picked.length === 0}>{t('messenger.createGroup')}</Button>
+            <Button variant="primary" onClick={submitGroup} disabled={busy || !title.trim() || picked.length === 0}>{t('messenger.createGroup')} ({picked.length})</Button>
           ) : null}
         </>
       }
     >
-      <div className="space-y-3">
-        <SegmentedControl
-          label={t('messenger.newKind')}
-          value={mode}
-          options={[{ value: 'direct', label: t('messenger.kindDirect') }, { value: 'group', label: t('messenger.kindGroup') }]}
-          onChange={(v) => { setMode(v === 'group' ? 'group' : 'direct') }}
-        />
+      <div className="space-y-4">
+        <div role="group" aria-label={t('messenger.newKind')} className="grid grid-cols-2 gap-1 rounded-control border border-line bg-surface-2 p-1">
+          {([['direct', t('messenger.kindDirect'), UserRound], ['group', t('messenger.kindGroup'), Users]] as const).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              onClick={() => { setMode(value) }}
+              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-all ${mode === value ? 'bg-brand-600 text-brand-fg shadow-sm' : 'text-muted hover:text-ink'}`}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
         {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
         {mode === 'group' ? (
-          <TextField label={t('messenger.groupTitle')} required maxLength={MAX_GROUP_TITLE} value={title} onChange={(e) => { setTitle(e.target.value) }} />
+          <div>
+            <label htmlFor="new-group-title" className="mb-1 block text-sm font-medium">
+              {t('messenger.groupTitle')}<span className="ml-0.5 text-red-500" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="new-group-title"
+              required
+              maxLength={MAX_GROUP_TITLE}
+              placeholder={t('messenger.groupExample')}
+              value={title}
+              onChange={(e) => { setTitle(e.target.value) }}
+              className="h-9 w-full rounded-control border border-line bg-surface px-3 text-sm text-ink outline-brand-500 transition-colors placeholder:text-muted hover:border-slate-300 focus:border-brand-500 dark:hover:border-slate-500"
+            />
+          </div>
         ) : null}
-        <TextField label={t('messenger.findPerson')} value={filter} onChange={(e) => { setFilter(e.target.value) }} />
+        <div className="flex"><SearchField value={filter} onChange={setFilter} placeholder={t('messenger.findPersonPlaceholder')} label={t('messenger.findPerson')} autoFocus clearLabel={t('messenger.clear')} /></div>
         {users.isPending ? <Spinner label={t('common.loading')} /> : null}
         {users.isError ? <Banner kind="error">{errorMessage(users.error, t)}</Banner> : null}
-        {users.data && users.data.length === 0 ? <p className="text-sm text-muted">{t('messenger.noPeople')}</p> : null}
-        {users.data && users.data.length > 0 && list.length === 0 ? <p className="text-sm text-muted">{t('messenger.nobodyFound')}</p> : null}
-        <ul className="thin-scroll max-h-72 divide-y divide-line overflow-y-auto rounded-control border border-line">
+        {users.data && users.data.length === 0 ? <p className="py-3 text-center text-sm text-muted">{t('messenger.noPeople')}</p> : null}
+        {users.data && users.data.length > 0 && list.length === 0 ? <p className="py-3 text-center text-sm text-muted">{t('messenger.nobodyFound')}</p> : null}
+        <ul className="thin-scroll max-h-72 overflow-y-auto">
           {list.map((u) => (
             <li key={u.id}>
               {mode === 'direct' ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-surface-2 disabled:opacity-60"
-                  onClick={() => { direct.mutate(u.id, { onSuccess: (c) => { onOpen(c.id) } }) }}
-                >
-                  {u.name}
-                </button>
+                <PersonRow name={u.name} phone={u.phone} disabled={busy} onClick={() => { direct.mutate(u.id, { onSuccess: (c) => { onOpen(c.id) } }) }} />
               ) : (
-                <Checkbox className="w-full px-3" label={u.name} checked={picked.includes(u.id)} onChange={() => { toggle(u.id) }} />
+                <PersonRow name={u.name} phone={u.phone} selected={picked.includes(u.id)} onClick={() => { toggle(u.id) }} />
               )}
             </li>
           ))}
         </ul>
-        {mode === 'group' ? <p className="text-xs text-muted">{t('messenger.groupPicked', { count: picked.length })}</p> : null}
       </div>
     </Dialog>
   )

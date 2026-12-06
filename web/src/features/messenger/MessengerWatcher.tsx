@@ -29,7 +29,8 @@ export function MessengerWatcher() {
       if (open && document.visibilityState === 'visible') continue
       const last = conv.last_message
       const title = conv.kind === 'group' ? conv.title : (last?.author_name ?? conv.title)
-      const body = last ? (conv.kind === 'group' ? `${last.author_name}: ${last.text}` : last.text) : t('messenger.newMessage')
+      const text = last && !last.removed ? last.text : t('messenger.newMessage')
+      const body = last && conv.kind === 'group' ? `${last.author_name}: ${text}` : text
       try {
         const note = new Notification(title, { body, tag: `messenger-${String(conv.id)}` })
         note.onclick = () => { window.focus(); void navigate(`/messenger?c=${String(conv.id)}`); note.close() }

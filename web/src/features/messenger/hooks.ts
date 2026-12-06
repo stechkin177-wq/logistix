@@ -1,18 +1,24 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
+import { pushToast } from '../../shared/ui/toast'
 import {
-  addMembers, createGroup, getUnread, leaveGroup, listChatUsers, listConversations, listMessages, markRead, openDirect,
-  renameGroup, sendMessage,
+  addMembers, createGroup, editMessage, forwardMessage, getPinned, getThread, getUnread, leaveGroup, listChatUsers, listConversations,
+  listMessages, markRead, openDirect, pinMessage, reactToMessage, removeMember, removeMessage, searchMessages, sendMessage, updateGroup,
 } from './api'
-import type { ChatMessage, MessagesPage } from './types'
+import type { ChatMessage, MessagesPage, SendPayload, ThreadPage } from './types'
 
 /** Как часто опрашиваем сервер (мс): список разговоров, открытый разговор, значок в меню. */
-export const POLL_LIST = 10_000
-export const POLL_CHAT = 4_000
+export const POLL_LIST = 8_000
+export const POLL_CHAT = 3_000
 export const POLL_UNREAD = 15_000
+export const POLL_PINNED = 8_000
+/** Сколько изменений за один опрос считаем «слишком много»: тогда грузим чат заново (как на сервере). */
+const SINCE_LIMIT = 100
 
 const KEY = ['messenger'] as const
-const messagesKey = (id: number, q: string) => [...KEY, 'messages', id, q] as const
+export const messagesKey = (id: number, q: string, anchor: number) => [...KEY, 'messages', id, q, anchor] as const
 
 /** Доступен ли мессенджер: модуль «messenger» включён у компании (и есть в тарифе) и есть право. */
 export function useMessengerAccess() {
@@ -36,45 +42,53 @@ export function useUnread() {
   return useQuery({ queryKey: [...KEY, 'unread'], queryFn: ({ signal }) => getUnread(signal), enabled, refetchInterval: POLL_UNREAD, staleTime: 5_000 })
 }
 
-function merge(old: ChatMessage[], fresh: ChatMessage[]): ChatMessage[] {
-  const seen = new Set(old.map((m) => m.id))
-  return [...old, ...fresh.filter((m) => !seen.has(m.id))].sort((a, b) => a.id - b.id)
+/** Слить изменившиеся сообщения в список: новые добавить, известные заменить; порядок - по id. */
+export function upsert(old: ChatMessage[], fresh: ChatMessage[]): ChatMessage[] {
+  const byId = new Map(old.map((m) => [m.id, m]))
+  for (const m of fresh) byId.set(m.id, m)
+  return [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
+const latestChange = (rows: ChatMessage[]) => rows.reduce((max, m) => (m.updated_at > max ? m.updated_at : max), '')
+
 /**
- * Сообщения разговора. Первый запрос - последние, дальше опрос берёт только новее известного id и
- * дописывает в кэш. Поиск (q) - отдельный запрос без опроса.
+ * Сообщения основного чата. Первый запрос - последние (или окно вокруг anchor); дальше опрос берёт
+ * только изменившееся с последнего известного момента (новое, правки, удаления, реакции).
+ * Поиск (q) - отдельный запрос без опроса. Пока открыто окно «вокруг» старого сообщения
+ * (has_newer), опроса нет: между окном и новым была бы дыра.
  */
-export function useMessages(id: number, q: string) {
+export function useMessages(id: number, q: string, anchor: number) {
   const qc = useQueryClient()
   const enabled = useMessengerAccess()
-  const key = messagesKey(id, q)
-  return useQuery({
+  const key = messagesKey(id, q, anchor)
+  return useQuery<MessagesPage>({
     queryKey: key,
     enabled,
-    refetchInterval: q ? false : POLL_CHAT,
+    refetchInterval: (query) => (q || query.state.data?.has_newer ? false : POLL_CHAT),
     queryFn: async ({ signal }): Promise<MessagesPage> => {
       const prev = qc.getQueryData<MessagesPage>(key)
-      const last = prev?.results.at(-1)
-      if (!q && prev && last) {
-        const fresh = await listMessages(id, { after: last.id }, signal)
-        return fresh.results.length === 0 ? prev : { ...prev, results: merge(prev.results, fresh.results) }
+      if (q) return listMessages(id, { q }, signal)
+      if (prev && prev.has_newer) return prev
+      if (prev && prev.results.length > 0) {
+        const fresh = await listMessages(id, { since: latestChange(prev.results) }, signal)
+        if (fresh.results.length >= SINCE_LIMIT) return listMessages(id, {}, signal)
+        return fresh.results.length === 0 ? prev : { ...prev, results: upsert(prev.results, fresh.results) }
       }
-      return listMessages(id, { q }, signal)
+      return listMessages(id, anchor ? { around: anchor } : {}, signal)
     },
   })
 }
 
-export function useLoadOlder(id: number, q: string) {
+export function useLoadOlder(id: number, q: string, anchor: number) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async () => {
-      const key = messagesKey(id, q)
+      const key = messagesKey(id, q, anchor)
       const prev = qc.getQueryData<MessagesPage>(key)
       const first = prev?.results[0]
       if (!prev || !first) return
       const older = await listMessages(id, { before: first.id, q })
-      qc.setQueryData<MessagesPage>(key, { ...prev, results: merge(prev.results, older.results), has_more: older.has_more })
+      qc.setQueryData<MessagesPage>(key, { ...prev, results: upsert(prev.results, older.results), has_more: older.has_more })
     },
   })
 }
@@ -86,14 +100,104 @@ function refreshLists(qc: QueryClient) {
   ])
 }
 
+/** Положить сообщение, пришедшее в ответ на действие, во все открытые кэши разговора. */
+function patchMessage(qc: QueryClient, conversation: number, message: ChatMessage, insert = false) {
+  qc.setQueriesData<MessagesPage>({ queryKey: [...KEY, 'messages', conversation] }, (prev) => {
+    if (!prev) return prev
+    const known = prev.results.some((m) => m.id === message.id)
+    if (!known && !(insert && message.thread_root === null)) return prev
+    return { ...prev, results: upsert(prev.results, [message]) }
+  })
+  qc.setQueriesData<ThreadPage>({ queryKey: [...KEY, 'thread', conversation] }, (prev) => {
+    if (!prev) return prev
+    if (prev.root.id === message.id) return { ...prev, root: message }
+    if (message.thread_root === prev.root.id) return { ...prev, results: upsert(prev.results, [message]) }
+    return prev
+  })
+  void qc.invalidateQueries({ queryKey: [...KEY, 'pinned', conversation] })
+}
+
+/** Общий вид ошибки действия: короткий тост (в чате не остаётся «зависшего» состояния). */
+function useFail() {
+  const { t } = useTranslation()
+  return (error: unknown) => { pushToast('error', errorMessage(error, t)) }
+}
+
 export function useSendMessage(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (text: string) => sendMessage(id, text),
+    mutationFn: (payload: SendPayload) => sendMessage(id, payload),
     onSuccess: async (message) => {
-      qc.setQueryData<MessagesPage>(messagesKey(id, ''), (prev) => (prev ? { ...prev, results: merge(prev.results, [message]) } : prev))
+      patchMessage(qc, id, message, true)
+      if (message.thread_root !== null) void qc.invalidateQueries({ queryKey: [...KEY, 'thread', id] })
       await refreshLists(qc)
     },
+  })
+}
+
+export function useEditMessage(id: number) {
+  const qc = useQueryClient()
+  const fail = useFail()
+  return useMutation({
+    mutationFn: ({ messageId, text, mentionIds }: { messageId: number; text: string; mentionIds: number[] }) => editMessage(id, messageId, text, mentionIds),
+    onSuccess: (message) => { patchMessage(qc, id, message) },
+    onError: fail,
+  })
+}
+
+export function useRemoveMessage(id: number) {
+  const qc = useQueryClient()
+  const fail = useFail()
+  return useMutation({
+    mutationFn: (messageId: number) => removeMessage(id, messageId),
+    onSuccess: async (message) => { patchMessage(qc, id, message); await refreshLists(qc) },
+    onError: fail,
+  })
+}
+
+export function useReact(id: number) {
+  const qc = useQueryClient()
+  const fail = useFail()
+  return useMutation({
+    mutationFn: ({ messageId, emoji }: { messageId: number; emoji: string }) => reactToMessage(id, messageId, emoji),
+    onSuccess: (message) => { patchMessage(qc, id, message) },
+    onError: fail,
+  })
+}
+
+export function usePin(id: number) {
+  const qc = useQueryClient()
+  const fail = useFail()
+  return useMutation({
+    mutationFn: (messageId: number) => pinMessage(id, messageId),
+    onSuccess: (message) => { patchMessage(qc, id, message) },
+    onError: fail,
+  })
+}
+
+export function useForward(id: number) {
+  const fail = useFail()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ messageId, targets }: { messageId: number; targets: number[] }) => forwardMessage(id, messageId, targets),
+    onSuccess: () => refreshLists(qc),
+    onError: fail,
+  })
+}
+
+export function usePinned(id: number) {
+  const enabled = useMessengerAccess()
+  return useQuery({ queryKey: [...KEY, 'pinned', id], queryFn: ({ signal }) => getPinned(id, signal), enabled, refetchInterval: POLL_PINNED })
+}
+
+/** Ветка под сообщением: корень и ответы; открытие отмечает её прочитанной на сервере. */
+export function useThread(id: number, root: number | null) {
+  const enabled = useMessengerAccess()
+  return useQuery({
+    queryKey: [...KEY, 'thread', id, root],
+    queryFn: ({ signal }) => getThread(id, root ?? 0, signal),
+    enabled: enabled && root !== null,
+    refetchInterval: POLL_CHAT,
   })
 }
 
@@ -103,21 +207,40 @@ export function useMarkRead() {
   return useMutation({ mutationFn: markRead, onSuccess: () => refreshLists(qc) })
 }
 
+/** Поиск сообщений по всем разговорам (conversation - только в одном); от двух букв. */
+export function useMessageSearch(q: string, conversation?: number) {
+  const enabled = useMessengerAccess()
+  const query = q.trim()
+  return useQuery({
+    queryKey: [...KEY, 'search', query, conversation ?? 0],
+    queryFn: ({ signal }) => searchMessages(query, conversation, signal),
+    enabled: enabled && query.length >= 2,
+    staleTime: 10_000,
+  })
+}
+
 export function useOpenDirect() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: openDirect, onSuccess: () => refreshLists(qc) })
 }
 export function useCreateGroup() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: ({ title, users }: { title: string; users: number[] }) => createGroup(title, users), onSuccess: () => refreshLists(qc) })
+  return useMutation({
+    mutationFn: ({ title, users, icon }: { title: string; users: number[]; icon?: string }) => createGroup(title, users, icon),
+    onSuccess: () => refreshLists(qc),
+  })
 }
-export function useRenameGroup(id: number) {
+export function useUpdateGroup(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (title: string) => renameGroup(id, title), onSuccess: () => refreshLists(qc) })
+  return useMutation({ mutationFn: ({ title, icon }: { title: string; icon: string }) => updateGroup(id, title, icon), onSuccess: () => refreshLists(qc) })
 }
 export function useAddMembers(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (users: number[]) => addMembers(id, users), onSuccess: () => refreshLists(qc) })
+}
+export function useRemoveMember(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (user: number) => removeMember(id, user), onSuccess: () => refreshLists(qc) })
 }
 export function useLeaveGroup(id: number) {
   const qc = useQueryClient()
