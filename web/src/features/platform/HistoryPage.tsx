@@ -50,15 +50,15 @@ export function HistoryPage() {
     <div className="space-y-3">
       <ManageHeader active="history" />
       <FilterBar
-        search={<FilterItem className="w-auto"> <TextField label={t('platform.history.key')} type="search" placeholder={t('platform.history.keyHint')} value={state.key} onChange={(e) => { setState({ key: e.target.value }, { replace: true }) }} /> </FilterItem>}
+        search={<FilterItem className="w-auto"> <TextField label={t('platform.history.key')} hideLabel type="search" placeholder={t('platform.history.keyHint')} value={state.key} onChange={(e) => { setState({ key: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={state.kind !== '' || state.key !== ''}
         onReset={() => { setState({ kind: '', key: '' }) }}
       >
         <FilterItem>
           <Select
-            label={t('platform.history.object')}
+            label={t('platform.history.object')} hideLabel
             value={state.kind}
-            placeholder={t('common.all')}
+            placeholder={t('platform.history.object')}
             options={(['plan', 'subscription', 'company', 'auth'] as const).map((k) => ({ value: k, label: t(`platform.history.kind.${k}`) }))}
             onChange={(v) => { setState({ kind: v === 'plan' || v === 'subscription' || v === 'auth' || v === 'company' ? v : '' }) }}
           />

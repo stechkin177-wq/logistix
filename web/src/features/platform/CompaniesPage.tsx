@@ -54,24 +54,24 @@ export function CompaniesPage() {
     <div className="space-y-3">
       <ManageHeader active="companies" />
       <FilterBar
-        search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('platform.companies.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
+        search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('platform.companies.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={state.q !== '' || state.plan !== '' || state.state !== ''}
         onReset={() => { setState({ q: '', plan: '', state: '' }) }}
       >
         <FilterItem>
           <Select
-            label={t('platform.companies.filterPlan')}
+            label={t('platform.companies.filterPlan')} hideLabel
             value={state.plan}
-            placeholder={t('common.all')}
+            placeholder={t('platform.companies.filterPlan')}
             options={(plans.data ?? []).map((p) => ({ value: p.code, label: p.name }))}
             onChange={(v) => { setState({ plan: v }) }}
           />
         </FilterItem>
         <FilterItem>
           <Select
-            label={t('platform.companies.filterState')}
+            label={t('platform.companies.filterState')} hideLabel
             value={state.state}
-            placeholder={t('common.all')}
+            placeholder={t('platform.companies.filterState')}
             options={(['active', 'inactive'] as const).map((k) => ({ value: k, label: t(`platform.companies.states.${k}`) }))}
             onChange={(v) => { setState({ state: v === 'active' || v === 'inactive' ? v : '' }) }}
           />

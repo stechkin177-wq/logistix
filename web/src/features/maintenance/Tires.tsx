@@ -225,7 +225,7 @@ export function TiresTab() {
       </div>
       {view === 'list' ? (
         <>
-          <Select label={t('maintenance.show')} value={status} placeholder={t('maintenance.tires.all')} options={['stock', 'mounted', 'scrapped'].map((s) => ({ value: s, label: t(`maintenance.tires.status.${s}`) }))} onChange={setStatus} />
+          <Select label={t('maintenance.show')} hideLabel value={status} placeholder={t('maintenance.tires.all')} options={['stock', 'mounted', 'scrapped'].map((s) => ({ value: s, label: t(`maintenance.tires.status.${s}`) }))} onChange={setStatus} />
           <DataTable caption={t('maintenance.tabs.tires')} columns={columns} rows={q.data?.results} rowKey={(r) => r.id} loading={q.isPending} error={q.isError ? errorMessage(q.error, t) : undefined} empty={<p className="p-6 text-center text-sm text-muted">{t('maintenance.tires.none')}</p>} />
         </>
       ) : <SchemeView vehicles={vehicles} onOpen={setOpen} />}

@@ -59,7 +59,7 @@ export function DebtsTab() {
       key: 'name',
       header: t('finance.debts.name'),
       cell: (d) => (
-        <Link className="text-brand-700 underline dark:text-brand-300" title={t('finance.debts.openInvoices', { name: d.name })} to={`/finance?tab=invoices&${isClients ? 'client' : 'carrier'}=${String(d.id)}`}>
+        <Link className="name-link" title={t('finance.debts.openInvoices', { name: d.name })} to={`/finance?tab=invoices&${isClients ? 'client' : 'carrier'}=${String(d.id)}`}>
           {d.name}
         </Link>
       ),
@@ -109,7 +109,7 @@ export function DebtsTab() {
       <FilterBar>
         <FilterItem>
           <Select
-            label={t('finance.debts.kind')}
+            label={t('finance.debts.kind')} placeholder={t('finance.debts.kind')} hideLabel
             value={state.kind}
             options={[{ value: 'clients', label: t('finance.debts.clients') }, { value: 'carriers', label: t('finance.debts.carriers') }]}
             onChange={(value) => { setState({ kind: value as typeof state.kind }) }}

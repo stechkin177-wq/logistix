@@ -5,6 +5,7 @@ import { useSession } from '../../shared/auth/useSession'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
+import { DateInput } from '../../shared/ui/DateInput'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Select } from '../../shared/ui/Select'
@@ -60,11 +61,11 @@ function Showcase() {
     <div className="space-y-3">
       <p className="text-sm text-muted">{t('board.showcase.intro')}</p>
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <CityField label={t('board.fields.city')} value={filters.city ?? ''} onChange={(v) => { set({ city: v, ...(v.trim() === '' ? { radius_km: '' } : {}) }) }} />
-        <Select label={t('board.filters.radius')} value={filters.radius_km ?? ''} placeholder={t('board.filters.radiusAny')} options={[50, 100, 200, 300, 500, 1000].map((km) => ({ value: String(km), label: t('board.filters.radiusKm', { km }) }))} onChange={(v) => { set({ radius_km: v }) }} />
-        <TextField label={t('board.fields.bodyType')} value={filters.body_type ?? ''} onChange={(e) => { set({ body_type: e.target.value }) }} />
-        <TextField label={t('board.filters.minCapacity')} inputMode="numeric" value={filters.min_capacity_kg ?? ''} onChange={(e) => { set({ min_capacity_kg: e.target.value.replace(/\D/g, '') }) }} />
-        <TextField label={t('board.filters.date')} type="date" value={filters.date ?? ''} onChange={(e) => { set({ date: e.target.value }) }} />
+        <CityField label={t('board.fields.city')} hideLabel placeholder={t('board.fields.city')} value={filters.city ?? ''} onChange={(v) => { set({ city: v, ...(v.trim() === '' ? { radius_km: '' } : {}) }) }} />
+        <Select label={t('board.filters.radius')} hideLabel value={filters.radius_km ?? ''} placeholder={t('board.filters.radiusAny')} options={[50, 100, 200, 300, 500, 1000].map((km) => ({ value: String(km), label: t('board.filters.radiusKm', { km }) }))} onChange={(v) => { set({ radius_km: v }) }} />
+        <TextField label={t('board.fields.bodyType')} placeholder={t('board.fields.bodyType')} hideLabel value={filters.body_type ?? ''} onChange={(e) => { set({ body_type: e.target.value }) }} />
+        <TextField label={t('board.filters.minCapacity')} placeholder={t('board.filters.minCapacity')} hideLabel inputMode="numeric" value={filters.min_capacity_kg ?? ''} onChange={(e) => { set({ min_capacity_kg: e.target.value.replace(/\D/g, '') }) }} />
+        <DateInput label={t('board.filters.date')} placeholder={t('board.filters.date')} hideLabel value={filters.date ?? ''} onChange={(v) => { set({ date: v }) }} />
       </div>
       {list.isPending ? <Spinner /> : null}
       {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}

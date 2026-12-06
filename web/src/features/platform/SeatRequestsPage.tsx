@@ -76,9 +76,9 @@ export function SeatRequestsPage() {
       <FilterBar canReset={state.status !== ''} onReset={() => { setState({ status: '' }) }}>
         <FilterItem>
           <Select
-            label={t('common.status')}
+            label={t('common.status')} hideLabel
             value={state.status}
-            placeholder={t('common.all')}
+            placeholder={t('common.status')}
             options={(['new', 'done', 'rejected'] as const).map((k) => ({ value: k, label: t(`platform.seats.status.${k}`) }))}
             onChange={(v) => { setState({ status: v === 'new' || v === 'done' || v === 'rejected' ? v : '', page: 1 }) }}
           />

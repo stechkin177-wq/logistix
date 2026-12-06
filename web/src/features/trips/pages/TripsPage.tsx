@@ -116,15 +116,15 @@ export function TripsPage() {
   return (
     <div className="space-y-3">
       <PageHeader icon={Route} title={t('nav.trips')} hint="trips" actions={<div className="flex flex-wrap items-center gap-2"><ExcelButton download={() => exportTrips(state)} fallbackName="trips.xlsx" /><WriteButton permission="trips.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>{t('trips.new')}</WriteButton>{switcher}</div>} />
-      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('trips.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={reset}>
+      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('trips.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={reset}>
         <FilterItem>
-          <Select label={t('common.status')} value={state.status === null ? '' : String(state.status)} placeholder={t('common.all')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null }) }} />
+          <Select label={t('common.status')} hideLabel value={state.status === null ? '' : String(state.status)} placeholder={t('common.status')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null }) }} />
         </FilterItem>
         <FilterItem className="w-56">
-          <Combobox label={t('trips.carrier')} queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { setState({ carrier: o?.id ?? null }) }} />
+          <Combobox label={t('trips.carrier')} placeholder={t('trips.carrier')} hideLabel queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { setState({ carrier: o?.id ?? null }) }} />
         </FilterItem>
         <FilterItem>
-          <Select label={t('labels.filter')} value={state.label === null ? '' : String(state.label)} placeholder={t('common.all')} options={(labels.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))} onChange={(v) => { setState({ label: v ? Number(v) : null }) }} />
+          <Select label={t('labels.filter')} hideLabel value={state.label === null ? '' : String(state.label)} placeholder={t('labels.filter')} options={(labels.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))} onChange={(v) => { setState({ label: v ? Number(v) : null }) }} />
         </FilterItem>
         <FilterItem className="w-auto">
           <Checkbox label={t('trips.onlyConsolidated')} checked={state.consolidated} onChange={(e) => { setState({ consolidated: e.target.checked }) }} />

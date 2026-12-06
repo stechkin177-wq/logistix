@@ -247,7 +247,7 @@ export function InvoiceDetailPage() {
         <CardBody>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-4">
           <div><dt className="text-xs text-muted">{invoice.client ? t('finance.invoices.client') : t('finance.invoices.carrier')}</dt><dd>{invoice.client?.name ?? invoice.carrier?.name}</dd></div>
-          <div><dt className="text-xs text-muted">{t('finance.invoices.order')}</dt><dd>{invoice.order ? <Link className="text-brand-700 underline dark:text-brand-300" to={`/orders/${String(invoice.order.id)}`}>{invoice.order.number}</Link> : '—'}</dd></div>
+          <div><dt className="text-xs text-muted">{t('finance.invoices.order')}</dt><dd>{invoice.order ? <Link className="name-link" to={`/orders/${String(invoice.order.id)}`}>{invoice.order.number}</Link> : '—'}</dd></div>
           <div><dt className="text-xs text-muted">{t('finance.invoices.trip')}</dt><dd>{invoice.trip?.number ?? '—'}</dd></div>
           <div><dt className="text-xs text-muted">{t('finance.invoices.externalNumber')}</dt><dd>{invoice.external_number || '—'}</dd></div>
           <div><dt className="text-xs text-muted">{t('finance.invoices.issueDate')}</dt><dd>{invoice.issue_date ? <DateTime value={invoice.issue_date} dateOnly /> : '—'}</dd></div>

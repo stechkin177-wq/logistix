@@ -109,22 +109,22 @@ export function OrderFilters({ value, onChange, actions }: Props) {
   const showMore = more || extraCount > 0
 
   return (
-    <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('orders.searchPlaceholder')} value={value.q} onChange={(e) => { onChange({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
+    <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('orders.searchPlaceholder')} value={value.q} onChange={(e) => { onChange({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
       canReset={hasFilters(value)}
       onReset={() => { onChange(EMPTY_FILTERS) }}
       actions={actions}
     >
       <FilterItem className="w-44">
-        <Combobox label={t('orders.client')} queryKey={['clients', 'search']} fetchOptions={searchClients} value={client} onChange={(o) => { onChange({ client: o?.id ?? null }) }} />
+        <Combobox label={t('orders.client')} placeholder={t('orders.client')} hideLabel queryKey={['clients', 'search']} fetchOptions={searchClients} value={client} onChange={(o) => { onChange({ client: o?.id ?? null }) }} />
       </FilterItem>
       <FilterItem className="w-44">
-        <Combobox label={t('orders.carrier')} queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { onChange({ carrier: o?.id ?? null }) }} />
+        <Combobox label={t('orders.carrier')} placeholder={t('orders.carrier')} hideLabel queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { onChange({ carrier: o?.id ?? null }) }} />
       </FilterItem>
       <FilterItem className="w-44">
         <StatusFilter statuses={statuses} value={value.status} onChange={(status) => { onChange({ status }) }} />
       </FilterItem>
       <FilterItem className="w-40">
-        <Select label={t('labels.filter')} value={value.label === null ? '' : String(value.label)} placeholder={t('common.all')} options={(labels.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))} onChange={(v) => { onChange({ label: v ? Number(v) : null }) }} />
+        <Select label={t('labels.filter')} hideLabel value={value.label === null ? '' : String(value.label)} placeholder={t('labels.filter')} options={(labels.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))} onChange={(v) => { onChange({ label: v ? Number(v) : null }) }} />
       </FilterItem>
       <Button
         variant="ghost"
@@ -135,15 +135,15 @@ export function OrderFilters({ value, onChange, actions }: Props) {
       </Button>
       {showMore ? (
         <>
-      <FilterItem className="w-36"><DateInput label={t('orders.loadingFrom')} value={value.loading_from} onChange={(v) => { onChange({ loading_from: v }) }} /></FilterItem>
-      <FilterItem className="w-36"><DateInput label={t('orders.loadingTo')} value={value.loading_to} onChange={(v) => { onChange({ loading_to: v }) }} /></FilterItem>
-      <FilterItem className="w-36"><DateInput label={t('orders.createdFrom')} value={value.created_from} onChange={(v) => { onChange({ created_from: v }) }} /></FilterItem>
-      <FilterItem className="w-36"><DateInput label={t('orders.createdTo')} value={value.created_to} onChange={(v) => { onChange({ created_to: v }) }} /></FilterItem>
-      <FilterItem className="w-36"><DateInput label={t('orders.completedFrom')} value={value.completed_from} onChange={(v) => { onChange({ completed_from: v }) }} /></FilterItem>
-      <FilterItem className="w-36"><DateInput label={t('orders.completedTo')} value={value.completed_to} onChange={(v) => { onChange({ completed_to: v }) }} /></FilterItem>
+      <FilterItem className="w-36"><DateInput label={t('orders.loadingFrom')} placeholder={t('orders.loadingFrom')} hideLabel value={value.loading_from} onChange={(v) => { onChange({ loading_from: v }) }} /></FilterItem>
+      <FilterItem className="w-36"><DateInput label={t('orders.loadingTo')} placeholder={t('orders.loadingTo')} hideLabel value={value.loading_to} onChange={(v) => { onChange({ loading_to: v }) }} /></FilterItem>
+      <FilterItem className="w-36"><DateInput label={t('orders.createdFrom')} placeholder={t('orders.createdFrom')} hideLabel value={value.created_from} onChange={(v) => { onChange({ created_from: v }) }} /></FilterItem>
+      <FilterItem className="w-36"><DateInput label={t('orders.createdTo')} placeholder={t('orders.createdTo')} hideLabel value={value.created_to} onChange={(v) => { onChange({ created_to: v }) }} /></FilterItem>
+      <FilterItem className="w-36"><DateInput label={t('orders.completedFrom')} placeholder={t('orders.completedFrom')} hideLabel value={value.completed_from} onChange={(v) => { onChange({ completed_from: v }) }} /></FilterItem>
+      <FilterItem className="w-36"><DateInput label={t('orders.completedTo')} placeholder={t('orders.completedTo')} hideLabel value={value.completed_to} onChange={(v) => { onChange({ completed_to: v }) }} /></FilterItem>
       {users.allowed ? (
         <FilterItem className="w-44">
-          <Select label={t('orders.manager')} value={value.manager === null ? '' : String(value.manager)} placeholder={t('common.all')} options={users.users.map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} onChange={(v) => { onChange({ manager: v ? Number(v) : null }) }} />
+          <Select label={t('orders.manager')} hideLabel value={value.manager === null ? '' : String(value.manager)} placeholder={t('orders.manager')} options={users.users.map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} onChange={(v) => { onChange({ manager: v ? Number(v) : null }) }} />
         </FilterItem>
       ) : null}
       <Checkbox className="h-9" label={t('orders.unassigned')} checked={value.unassigned} onChange={(event) => { onChange({ unassigned: event.target.checked }) }} />

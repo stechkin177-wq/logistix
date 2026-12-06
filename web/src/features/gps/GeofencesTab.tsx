@@ -130,7 +130,7 @@ export function GeofencesTab() {
   return (
     <div className="space-y-3">
       <FilterBar
-        search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('gps.searchGeofences')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
+        search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('gps.searchGeofences')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={state.q !== ''}
         onReset={() => { setState({ q: '' }) }}
         actions={<WriteButton permission="gps.manage" variant="primary" icon={Plus} onClick={() => { setEditor({ geofence: null, nonce: Date.now() }) }}>{t('gps.geoNew')}</WriteButton>}

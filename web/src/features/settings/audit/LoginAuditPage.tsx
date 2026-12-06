@@ -90,15 +90,15 @@ export function LoginAuditPage() {
       <FilterBar canReset={filtered} onReset={reset}>
         <FilterItem>
           <Select
-            label={t('audit.attempts')}
+            label={t('audit.attempts')} hideLabel
             value={state.event}
             placeholder={t('audit.allAttempts')}
             options={[{ value: 'login', label: t('audit.resultOk') }, { value: 'login_failed', label: t('audit.failedOnly') }]}
             onChange={(v) => { setState({ event: v === 'login' || v === 'login_failed' ? v : '', page: 1 }) }}
           />
         </FilterItem>
-        <FilterItem><DateInput label={t('audit.from')} value={state.from} onChange={(v) => { setState({ from: v, page: 1 }) }} /></FilterItem>
-        <FilterItem><DateInput label={t('audit.to')} value={state.to} onChange={(v) => { setState({ to: v, page: 1 }) }} /></FilterItem>
+        <FilterItem><DateInput label={t('audit.from')} placeholder={t('audit.from')} hideLabel value={state.from} onChange={(v) => { setState({ from: v, page: 1 }) }} /></FilterItem>
+        <FilterItem><DateInput label={t('audit.to')} placeholder={t('audit.to')} hideLabel value={state.to} onChange={(v) => { setState({ to: v, page: 1 }) }} /></FilterItem>
       </FilterBar>
       <DataTable
         caption={t('audit.title')}

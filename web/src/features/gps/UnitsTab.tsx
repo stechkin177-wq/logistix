@@ -78,7 +78,7 @@ export function UnitsTab() {
   return (
     <div className="space-y-3">
       <FilterBar
-        search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('gps.searchUnits')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
+        search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('gps.searchUnits')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={state.q !== '' || state.linked !== ''}
         onReset={() => { setState({ q: '', linked: '' }) }}
         actions={
@@ -91,7 +91,7 @@ export function UnitsTab() {
         }
       >
         <FilterItem>
-          <Select label={t('gps.linkFilter')} value={state.linked} placeholder={t('common.all')} options={[{ value: 'true', label: t('gps.linked') }, { value: 'false', label: t('gps.notLinked') }]} onChange={(v) => { setState({ linked: v === 'true' || v === 'false' ? v : '' }) }} />
+          <Select label={t('gps.linkFilter')} hideLabel value={state.linked} placeholder={t('gps.linkFilter')} options={[{ value: 'true', label: t('gps.linked') }, { value: 'false', label: t('gps.notLinked') }]} onChange={(v) => { setState({ linked: v === 'true' || v === 'false' ? v : '' }) }} />
         </FilterItem>
       </FilterBar>
       {message ? <Banner kind="info">{message}</Banner> : null}

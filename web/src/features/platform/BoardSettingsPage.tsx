@@ -39,7 +39,7 @@ function CitiesCard({ canManage }: { canManage: boolean }) {
       <div className="space-y-3 p-4">
         <p className="text-sm text-muted">{t('platform.board.cities.intro')}</p>
         <div className="flex flex-wrap items-end gap-2">
-          <TextField label={t('platform.board.cities.search')} value={q} onChange={(e) => { setQ(e.target.value) }} />
+          <TextField label={t('platform.board.cities.search')} placeholder={t('platform.board.cities.search')} hideLabel value={q} onChange={(e) => { setQ(e.target.value) }} />
           {cities.data ? <span className="pb-2 text-sm text-muted">{t('platform.board.cities.total', { count: cities.data.total })}</span> : null}
         </div>
         {canManage ? (

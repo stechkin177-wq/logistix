@@ -41,7 +41,7 @@ export function PaymentsTab() {
       key: 'invoice',
       header: t('finance.payments.invoice'),
       cell: (p) => (
-        <Link className="text-brand-700 underline dark:text-brand-300" to={`/finance/invoices/${String(p.invoice.id)}`}>
+        <Link className="name-link" to={`/finance/invoices/${String(p.invoice.id)}`}>
           {p.invoice.number || t('finance.invoices.draftNo', { id: p.invoice.id })}
         </Link>
       ),
@@ -81,7 +81,7 @@ export function PaymentsTab() {
       <FilterBar>
         <FilterItem>
           <Select
-            label={t('finance.invoices.direction')}
+            label={t('finance.invoices.direction')} hideLabel
             value={state.direction}
             placeholder={t('finance.invoices.allDirections')}
             options={[{ value: 'out', label: t('finance.direction.out') }, { value: 'in', label: t('finance.direction.in') }]}

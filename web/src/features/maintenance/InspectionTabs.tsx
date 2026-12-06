@@ -61,7 +61,7 @@ export function InspectionsTab() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">{t('maintenance.inspection.hint')}</p>
-      <Select label={t('maintenance.show')} value={status} placeholder={t('maintenance.inspection.all')} options={[{ value: 'defects', label: t('maintenance.inspection.onlyDefects') }, { value: 'ok', label: t('maintenance.inspection.clean') }]} onChange={setStatus} />
+      <Select label={t('maintenance.show')} hideLabel value={status} placeholder={t('maintenance.inspection.all')} options={[{ value: 'defects', label: t('maintenance.inspection.onlyDefects') }, { value: 'ok', label: t('maintenance.inspection.clean') }]} onChange={setStatus} />
       <DataTable caption={t('maintenance.tabs.inspections')} columns={columns} rows={q.data?.results} rowKey={(r) => r.id} loading={q.isPending} error={q.isError ? errorMessage(q.error, t) : undefined} empty={<p className="p-6 text-center text-sm text-muted">{t('maintenance.inspection.empty')}</p>} />
       {open !== null ? <InspectionDialog id={open} onClose={() => { setOpen(null) }} /> : null}
     </div>

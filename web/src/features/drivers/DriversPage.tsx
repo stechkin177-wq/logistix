@@ -72,12 +72,12 @@ export function DriversPage() {
           </>
         }
       />
-      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('drivers.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', status: '' }) }}>
+      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('drivers.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', status: '' }) }}>
         <FilterItem>
           <Select
-            label={t('common.status')}
+            label={t('common.status')} hideLabel
             value={state.status}
-            placeholder={t('common.all')}
+            placeholder={t('common.status')}
             options={DRIVER_STATUSES.map((s) => ({ value: s, label: t(`drivers.status.${s}`) }))}
             onChange={(v) => { setState({ status: DRIVER_STATUSES.find((s) => s === v) ?? '' }) }}
           />

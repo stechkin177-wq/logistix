@@ -52,7 +52,7 @@ export function InvoicesTab() {
       key: 'number',
       className: 'whitespace-nowrap',
       header: t('finance.invoices.number'),
-      cell: (i) => <Link className="text-brand-700 underline dark:text-brand-300" to={`/finance/invoices/${String(i.id)}`}>{invoiceLabel(i, t)}</Link>,
+      cell: (i) => <Link className="name-link" to={`/finance/invoices/${String(i.id)}`}>{invoiceLabel(i, t)}</Link>,
     },
     { key: 'direction', className: 'whitespace-nowrap', header: t('finance.invoices.typeShort'), cell: (i) => <Badge tone={i.direction === 'out' ? 'info' : 'neutral'}>{t(`finance.direction.${i.direction}`)}</Badge> },
     { key: 'party', header: t('finance.invoices.party'), cell: (i) => i.client?.name ?? i.carrier?.name ?? '—' },
@@ -83,7 +83,7 @@ export function InvoicesTab() {
         ]}
         onChange={(key) => { setState({ direction: key === 'all' ? '' : (key as 'out' | 'in') }) }}
       />
-      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('finance.invoices.search')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}
+      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('finance.invoices.search')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}
         canReset={hasFilters}
         onReset={() => { setState({ direction: '', status: '', withBalance: false, search: '', date_from: '', date_to: '', client: null, carrier: null, order: null }) }}
         actions={
@@ -99,7 +99,7 @@ export function InvoicesTab() {
       >
         <FilterItem>
           <Select
-            label={t('finance.invoices.direction')}
+            label={t('finance.invoices.direction')} hideLabel
             value={state.direction}
             placeholder={t('finance.invoices.allDirections')}
             options={DIRECTIONS.filter(Boolean).map((d) => ({ value: d, label: t(`finance.direction.${d}`) }))}
@@ -108,7 +108,7 @@ export function InvoicesTab() {
         </FilterItem>
         <FilterItem>
           <Select
-            label={t('finance.invoices.status')}
+            label={t('finance.invoices.status')} hideLabel
             value={state.status}
             placeholder={t('finance.invoices.allStatuses')}
             options={STATUSES.filter(Boolean).map((s) => ({ value: s, label: t(`finance.status.${s}`) }))}
@@ -122,10 +122,10 @@ export function InvoicesTab() {
           <Checkbox label={t('finance.invoices.onlyOverdue')} checked={state.status === 'overdue'} onChange={(e) => { setState({ status: e.target.checked ? 'overdue' : '' }) }} />
         </FilterItem>
         <FilterItem>
-          <DateInput label={t('finance.invoices.dateFrom')} value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
+          <DateInput label={t('finance.invoices.dateFrom')} placeholder={t('finance.invoices.dateFrom')} hideLabel value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
         </FilterItem>
         <FilterItem>
-          <DateInput label={t('finance.invoices.dateTo')} value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
+          <DateInput label={t('finance.invoices.dateTo')} placeholder={t('finance.invoices.dateTo')} hideLabel value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
         </FilterItem>
       </FilterBar>
       <DataTable

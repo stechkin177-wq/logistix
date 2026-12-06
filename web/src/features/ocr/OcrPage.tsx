@@ -251,15 +251,15 @@ export function OcrPage() {
         ) : null}
         <div className="min-w-0 space-y-3">
           <FilterBar
-            search={<FilterItem className="w-auto"><TextField label={t('common.search')} type="search" placeholder={t('ocr.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}
+            search={<FilterItem className="w-auto"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('ocr.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}
             canReset={filtered}
             onReset={() => { setState({ q: '', status: '', doc_type: '' }) }}
           >
             <FilterItem>
-              <Select label={t('common.status')} value={state.status} placeholder={t('common.all')} options={STATUSES.map((v) => ({ value: v, label: t(`ocr.statuses.${v}`) }))} onChange={(v) => { setState({ status: STATUSES.find((s) => s === v) ?? '' }) }} />
+              <Select label={t('common.status')} hideLabel value={state.status} placeholder={t('common.status')} options={STATUSES.map((v) => ({ value: v, label: t(`ocr.statuses.${v}`) }))} onChange={(v) => { setState({ status: STATUSES.find((s) => s === v) ?? '' }) }} />
             </FilterItem>
             <FilterItem>
-              <Select label={t('ocr.docType')} value={state.doc_type} placeholder={t('common.all')} options={typeRows.map((x) => ({ value: x.code, label: x.name }))} onChange={(v) => { setState({ doc_type: v }) }} />
+              <Select label={t('ocr.docType')} hideLabel value={state.doc_type} placeholder={t('ocr.docType')} options={typeRows.map((x) => ({ value: x.code, label: x.name }))} onChange={(v) => { setState({ doc_type: v }) }} />
             </FilterItem>
           </FilterBar>
           <DataTable

@@ -34,15 +34,15 @@ export function MapTab() {
       <div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3 shadow-card">
         <div className="w-56 max-sm:w-full">
           <Select
-            label={t('gps.unit')}
+            label={t('gps.unit')} hideLabel
             value={selected === null ? '' : String(selected)}
             placeholder={t('gps.pickUnit')}
             options={rows.map((u) => ({ value: String(u.id), label: u.vehicle_plate ? `${u.vehicle_plate} · ${u.name}` : u.name }))}
             onChange={(v) => { setSelected(v ? Number(v) : null); setAsked(null) }}
           />
         </div>
-        <div className="w-40 max-sm:w-[calc(50%-0.375rem)]"><DateInput label={t('gps.trackFrom')} value={from} onChange={setFrom} /></div>
-        <div className="w-40 max-sm:w-[calc(50%-0.375rem)]"><DateInput label={t('gps.trackTo')} value={to} onChange={setTo} /></div>
+        <div className="w-40 max-sm:w-[calc(50%-0.375rem)]"><DateInput label={t('gps.trackFrom')} placeholder={t('gps.trackFrom')} hideLabel value={from} onChange={setFrom} /></div>
+        <div className="w-40 max-sm:w-[calc(50%-0.375rem)]"><DateInput label={t('gps.trackTo')} placeholder={t('gps.trackTo')} hideLabel value={to} onChange={setTo} /></div>
         <Button variant="primary" disabled={!valid || track.isFetching} onClick={() => { if (selected !== null) setAsked({ id: selected, from, to }) }}>
           {track.isFetching ? t('gps.loadingTrack') : t('gps.showTrack')}
         </Button>

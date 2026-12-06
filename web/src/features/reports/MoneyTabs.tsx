@@ -27,8 +27,8 @@ function PeriodBar({ value, onChange }: { value: Period; onChange: (p: Period) =
   const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <DateInput label={t('reports.money.from')} value={value.from} onChange={(from) => { if (from) onChange({ ...value, from }) }} />
-      <DateInput label={t('reports.money.to')} value={value.to} onChange={(to) => { if (to) onChange({ ...value, to }) }} />
+      <DateInput label={t('reports.money.from')} placeholder={t('reports.money.from')} hideLabel value={value.from} onChange={(from) => { if (from) onChange({ ...value, from }) }} />
+      <DateInput label={t('reports.money.to')} placeholder={t('reports.money.to')} hideLabel value={value.to} onChange={(to) => { if (to) onChange({ ...value, to }) }} />
     </div>
   )
 }

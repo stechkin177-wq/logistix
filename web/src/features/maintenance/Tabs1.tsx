@@ -228,7 +228,7 @@ export function RepairsTab() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <Select label={t('maintenance.show')} value={status} options={['open', 'done', 'cancelled'].map((s) => ({ value: s, label: t(`maintenance.filter.${s}`) }))} onChange={setStatus} />
+        <Select label={t('maintenance.show')} hideLabel value={status} options={['open', 'done', 'cancelled'].map((s) => ({ value: s, label: t(`maintenance.filter.${s}`) }))} onChange={setStatus} />
         <WriteButton permission="fleet.create" icon={Plus} variant="primary" disabled={!q.data} onClick={() => { setAdding(true) }}>{t('maintenance.addRepair')}</WriteButton>
       </div>
       {update.isError ? <Banner kind="error">{errorMessage(update.error, t)}</Banner> : null}

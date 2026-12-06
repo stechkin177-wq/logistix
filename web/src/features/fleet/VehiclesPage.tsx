@@ -116,21 +116,21 @@ export function VehiclesPage() {
           </ul>
         </section>
       ) : null}
-      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('fleet.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', kind: '', status: '' }) }}>
+      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('fleet.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', kind: '', status: '' }) }}>
         <FilterItem>
           <Select
-            label={t('common.status')}
+            label={t('common.status')} hideLabel
             value={state.status}
-            placeholder={t('common.all')}
+            placeholder={t('common.status')}
             options={VEHICLE_STATUSES.map((s) => ({ value: s, label: t(`fleet.status.${s}`) }))}
             onChange={(v) => { setState({ status: VEHICLE_STATUSES.find((s) => s === v) ?? '' }) }}
           />
         </FilterItem>
         <FilterItem>
           <Select
-            label={t('fleet.kind')}
+            label={t('fleet.kind')} hideLabel
             value={state.kind}
-            placeholder={t('common.all')}
+            placeholder={t('fleet.kind')}
             options={SELECTABLE_KINDS.map((k) => ({ value: k, label: t(`fleet.kinds.${k}`) }))}
             onChange={(v) => { setState({ kind: VEHICLE_KINDS.find((k) => k === v) ?? '' }) }}
           />

@@ -65,7 +65,7 @@ export function OrderFinanceBlock({ orderId }: { orderId: number }) {
           <ul className="text-sm">
             {d.invoices.map((i) => (
               <li key={i.id}>
-                <Link className="text-brand-700 underline dark:text-brand-300" to={`/finance/invoices/${String(i.id)}`}>{i.number || `#${String(i.id)}`}</Link>{' '}
+                <Link className="name-link" to={`/finance/invoices/${String(i.id)}`}>{i.number || `#${String(i.id)}`}</Link>{' '}
                 <Money value={i.total_gross} currency={i.currency?.code} />
               </li>
             ))}

@@ -67,7 +67,7 @@ export function TransfersPage({ embedded = false }: { embedded?: boolean } = {})
       {embedded ? null : <PageHeader icon={ArrowLeftRight} title={t('tracking.transfersTitle')} />}
       <FilterBar>
         <FilterItem>
-          <Select label={t('tracking.kind')} value={state.kind} placeholder={t('tracking.allKinds')} options={TRANSFER_KINDS.map((k) => ({ value: k, label: t(`tracking.kinds.${k}`) }))} onChange={(kind) => { setState({ kind, page: 1 }) }} />
+          <Select label={t('tracking.kind')} hideLabel value={state.kind} placeholder={t('tracking.allKinds')} options={TRANSFER_KINDS.map((k) => ({ value: k, label: t(`tracking.kinds.${k}`) }))} onChange={(kind) => { setState({ kind, page: 1 }) }} />
         </FilterItem>
         <FilterItem>
           <Checkbox className="whitespace-nowrap" label={t('tracking.onlyPending')} checked={state.pending} onChange={(e) => { setState({ pending: e.target.checked, page: 1 }) }} />

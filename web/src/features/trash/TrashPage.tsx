@@ -94,9 +94,9 @@ export function TrashPage() {
       <FilterBar canReset={state.code !== ''} onReset={() => { setState({ code: '' }) }}>
         <FilterItem className="w-52">
           <Select
-            label={t('trash.type')}
+            label={t('trash.type')} hideLabel
             value={state.code}
-            placeholder={t('common.all')}
+            placeholder={t('trash.type')}
             options={TRASH_CODES.map((c) => ({ value: c, label: typeLabel(c) }))}
             onChange={(v) => { setState({ code: TRASH_CODES.find((c) => c === v) ?? '' }) }}
           />

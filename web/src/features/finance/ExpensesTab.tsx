@@ -143,21 +143,21 @@ export function ExpensesTab() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-wrap items-end gap-2">
           <Select
-            label={t('finance.ledger.status')}
+            label={t('finance.ledger.status')} hideLabel
             value={state.status}
             onChange={(value) => { setState({ status: value }) }}
-            placeholder={t('common.all')}
+            placeholder={t('finance.ledger.status')}
             options={(['active', 'void'] as const).map((s) => ({ value: s, label: t(`finance.ledger.expenseStatus.${s}`) }))}
           />
           <Select
-            label={t('finance.ledger.needsReview')}
+            label={t('finance.ledger.needsReview')} hideLabel
             value={state.needs_review}
             onChange={(value) => { setState({ needs_review: value }) }}
-            placeholder={t('common.all')}
+            placeholder={t('finance.ledger.needsReview')}
             options={[{ value: 'true', label: t('finance.ledger.onlyNeedsReview') }]}
           />
-          <DateInput label={t('finance.operations.from')} value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
-          <DateInput label={t('finance.operations.to')} value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
+          <DateInput label={t('finance.operations.from')} placeholder={t('finance.operations.from')} hideLabel value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
+          <DateInput label={t('finance.operations.to')} placeholder={t('finance.operations.to')} hideLabel value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
         </div>
         <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { setDialog({ kind: 'create' }) }}>{t('finance.ledger.newExpense')}</WriteButton>
       </div>

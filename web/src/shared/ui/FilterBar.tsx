@@ -37,7 +37,7 @@ export function FilterBar({
           </Button>
         ) : null}
       </div>
-      {actions ? <div className="ml-auto flex items-end gap-2">{actions}</div> : null}
+      {actions ? <div className="ml-auto flex flex-wrap items-end gap-2 max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1">{actions}</div> : null}
     </form>
   )
 }

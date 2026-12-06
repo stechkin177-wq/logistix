@@ -49,7 +49,7 @@ export function ReconcileTab() {
     <span className={ok ? 'text-muted' : 'font-semibold text-red-600 dark:text-red-400'}><Money value={value} currency={currency} /></span>
   )
   const columns: Column<ReconcileRow>[] = [
-    { key: 'order', className: 'whitespace-nowrap', header: t('finance.reconcile.order'), cell: (r) => <Link className="text-brand-700 underline dark:text-brand-300" to={`/orders/${String(r.order.id)}?tab=invoices`}>{r.order.number}</Link> },
+    { key: 'order', className: 'whitespace-nowrap', header: t('finance.reconcile.order'), cell: (r) => <Link className="name-link" to={`/orders/${String(r.order.id)}?tab=invoices`}>{r.order.number}</Link> },
     { key: 'client', header: t('finance.reconcile.client'), cell: (r) => r.client.name },
     { key: 'date', className: 'whitespace-nowrap', header: t('finance.reconcile.date'), cell: (r) => (r.date ? <DateTime value={r.date} dateOnly /> : '—') },
     { key: 'income', header: t('finance.reconcile.income'), align: 'right', cell: (r) => <Money value={r.income} currency={r.currency} /> },
@@ -69,11 +69,11 @@ export function ReconcileTab() {
         canReset={Boolean(state.date_from || state.date_to || state.tolerance || state.only_diff === '0')}
         onReset={() => { setState({ date_from: '', date_to: '', tolerance: '', only_diff: '1' }) }}
       >
-        <FilterItem><DateInput label={t('finance.reconcile.from')} value={state.date_from} onChange={(v) => { setState({ date_from: v }) }} /></FilterItem>
-        <FilterItem><DateInput label={t('finance.reconcile.to')} value={state.date_to} onChange={(v) => { setState({ date_to: v }) }} /></FilterItem>
+        <FilterItem><DateInput label={t('finance.reconcile.from')} placeholder={t('finance.reconcile.from')} hideLabel value={state.date_from} onChange={(v) => { setState({ date_from: v }) }} /></FilterItem>
+        <FilterItem><DateInput label={t('finance.reconcile.to')} placeholder={t('finance.reconcile.to')} hideLabel value={state.date_to} onChange={(v) => { setState({ date_to: v }) }} /></FilterItem>
         <FilterItem>
           <TextField
-            label={t('finance.reconcile.tolerance')}
+            label={t('finance.reconcile.tolerance')} placeholder={t('finance.reconcile.tolerance')} hideLabel
             inputMode="decimal"
             value={state.tolerance}
             error={toleranceValid ? undefined : t('errors.invalidNumber')}

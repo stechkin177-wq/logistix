@@ -84,10 +84,10 @@ export function DocumentsPage() {
           </>
         }
       />
-      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('documents.issued.searchPlaceholder')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}>
+      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('documents.issued.searchPlaceholder')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}>
         <FilterItem className="w-48">
           <Select
-            label={t('documents.issued.kind')}
+            label={t('documents.issued.kind')} hideLabel
             value={state.kind}
             placeholder={t('documents.issued.allKinds')}
             options={DOCUMENT_KINDS.map((k) => ({ value: k, label: t(`documents.kind.${k}`) }))}
@@ -95,10 +95,10 @@ export function DocumentsPage() {
           />
         </FilterItem>
         <FilterItem>
-          <DateInput label={t('documents.issued.dateFrom')} value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
+          <DateInput label={t('documents.issued.dateFrom')} placeholder={t('documents.issued.dateFrom')} hideLabel value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
         </FilterItem>
         <FilterItem>
-          <DateInput label={t('documents.issued.dateTo')} value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
+          <DateInput label={t('documents.issued.dateTo')} placeholder={t('documents.issued.dateTo')} hideLabel value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
         </FilterItem>
       </FilterBar>
       {downloadError ? <Banner kind="error">{downloadError}</Banner> : null}

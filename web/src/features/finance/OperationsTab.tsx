@@ -56,7 +56,7 @@ export function OperationsTab() {
 
   const columns: Column<OperationRow>[] = [
     { key: 'date', header: t('finance.operations.date'), cell: (o) => <DateTime value={o.date} dateOnly /> },
-    { key: 'order', header: t('finance.operations.order'), cell: (o) => <Link className="text-brand-700 underline dark:text-brand-300" to={`/orders/${String(o.order.id)}`}>{o.order.number}</Link> },
+    { key: 'order', header: t('finance.operations.order'), cell: (o) => <Link className="name-link" to={`/orders/${String(o.order.id)}`}>{o.order.number}</Link> },
     { key: 'client', header: t('finance.operations.client'), cell: (o) => o.client.name },
     { key: 'title', header: t('finance.operations.name'), cell: (o) => (
       <>
@@ -82,13 +82,13 @@ export function OperationsTab() {
         }
       >
         <FilterItem>
-          <DateInput label={t('finance.operations.from')} value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
+          <DateInput label={t('finance.operations.from')} placeholder={t('finance.operations.from')} hideLabel value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
         </FilterItem>
         <FilterItem>
-          <DateInput label={t('finance.operations.to')} value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
+          <DateInput label={t('finance.operations.to')} placeholder={t('finance.operations.to')} hideLabel value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
         </FilterItem>
         <FilterItem>
-          <TextField label={t('finance.operations.categoryFilter')} value={state.category} onChange={(e) => { setState({ category: e.target.value }) }} />
+          <TextField label={t('finance.operations.categoryFilter')} placeholder={t('finance.operations.categoryFilter')} hideLabel value={state.category} onChange={(e) => { setState({ category: e.target.value }) }} />
         </FilterItem>
       </FilterBar>
       {exportError ? <Banner kind="error">{exportError}</Banner> : null}

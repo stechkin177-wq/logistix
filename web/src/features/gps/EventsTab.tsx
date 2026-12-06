@@ -28,7 +28,7 @@ export function EventsTab() {
     <div className="space-y-3">
       <FilterBar canReset={state.event_type !== ''} onReset={() => { setState({ event_type: '' }) }}>
         <FilterItem>
-          <Select label={t('gps.event')} value={state.event_type} placeholder={t('common.all')} options={[{ value: 'enter', label: t('gps.eventTypes.enter') }, { value: 'exit', label: t('gps.eventTypes.exit') }]} onChange={(v) => { setState({ event_type: v === 'enter' || v === 'exit' ? v : '' }) }} />
+          <Select label={t('gps.event')} hideLabel value={state.event_type} placeholder={t('gps.event')} options={[{ value: 'enter', label: t('gps.eventTypes.enter') }, { value: 'exit', label: t('gps.eventTypes.exit') }]} onChange={(v) => { setState({ event_type: v === 'enter' || v === 'exit' ? v : '' }) }} />
         </FilterItem>
       </FilterBar>
       <DataTable

@@ -42,7 +42,7 @@ export function IncomesTab() {
 
   const columns: Column<IncomeRow>[] = [
     { key: 'date', header: t('finance.ledger.date'), cell: (i) => <DateTime value={i.recognized_on ?? i.delivered_on ?? ''} dateOnly /> },
-    { key: 'order', header: t('finance.operations.order'), cell: (i) => <Link className="text-brand-700 underline dark:text-brand-300" to={`/orders/${String(i.order.id)}`}>{i.order.number}</Link> },
+    { key: 'order', header: t('finance.operations.order'), cell: (i) => <Link className="name-link" to={`/orders/${String(i.order.id)}`}>{i.order.number}</Link> },
     { key: 'title', header: t('finance.operations.name'), cell: (i) => i.title },
     { key: 'kind', header: t('finance.ledger.kind'), cell: (i) => t(`finance.ledger.incomeKind.${i.kind}`) },
     { key: 'status', header: t('finance.ledger.status'), cell: (i) => <IncomeStatusBadge status={i.status} /> },
@@ -79,14 +79,14 @@ export function IncomesTab() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-wrap items-end gap-2">
           <Select
-            label={t('finance.ledger.status')}
+            label={t('finance.ledger.status')} hideLabel
             value={state.status}
             onChange={(value) => { setState({ status: value }) }}
-            placeholder={t('common.all')}
+            placeholder={t('finance.ledger.status')}
             options={(['planned', 'recognized', 'void'] as const).map((s) => ({ value: s, label: t(`finance.ledger.incomeStatus.${s}`) }))}
           />
-          <DateInput label={t('finance.operations.from')} value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
-          <DateInput label={t('finance.operations.to')} value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
+          <DateInput label={t('finance.operations.from')} placeholder={t('finance.operations.from')} hideLabel value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
+          <DateInput label={t('finance.operations.to')} placeholder={t('finance.operations.to')} hideLabel value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
         </div>
         <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { setDialog({ kind: 'create' }) }}>{t('finance.ledger.newService')}</WriteButton>
       </div>
