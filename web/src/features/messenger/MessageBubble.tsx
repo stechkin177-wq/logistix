@@ -105,9 +105,7 @@ export function MessageBubble({ message, conversation, showAuthor, canWrite, inT
       onTouchCancel={clear}
     >
       <div
-        className={`group/bubble relative max-w-[min(36rem,88%)] rounded-2xl border px-3 py-1.5 text-sm transition-shadow duration-500 ${
-          mine ? 'border-brand-200/80 bg-brand-50 dark:border-brand-800 dark:bg-brand-900/30' : 'border-line bg-zinc-100 dark:bg-surface-2'
-        } ${spotlight ? 'ring-2 ring-amber-400 ring-offset-1 ring-offset-surface' : ''}`}
+        className={`group/bubble relative max-w-[min(36rem,88%)] rounded-2xl border px-3 py-1.5 text-sm transition-shadow duration-500 border-line bg-zinc-100 dark:bg-surface-2 ${spotlight ? 'ring-2 ring-amber-400 ring-offset-1 ring-offset-surface' : ''}`}
       >
         {canWrite && !message.removed ? (
           <button
