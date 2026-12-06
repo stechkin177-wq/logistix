@@ -10,7 +10,7 @@ import { useFormat } from '../../../shared/format/useFormat'
 import { CODE_FIELDS, type MainCode, type Party, type PartyKind } from '../types'
 import { AddChips, useOptionalFields } from './AddChips'
 import type { PartyFormApi } from './usePartyForm'
-import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
+import { FIELD_CLASS, LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 type Api = Pick<PartyFormApi, 'form' | 'set' | 'errors' | 'typeOptions'>
 
@@ -168,10 +168,12 @@ export function PartyCardFields({ kind, party, api, footer }: { kind: PartyKind;
               onChange={(ids) => { set('managers', ids) }}
             />
           ) : (
-            <p className="text-sm md:col-span-2">
-              <span className={LABEL_CLASS}>{t('parties.managers')}: </span>
-              {party.managers_info.map((m) => m.name).join(', ') || '—'}
-            </p>
+            <div className="space-y-1 md:col-span-2">
+              <span className={LABEL_CLASS}>{t('parties.managers')}</span>
+              <div className={`${FIELD_CLASS} flex items-center truncate bg-surface-2/60`}>
+                {party.managers_info.map((m) => m.name).join(', ') || '—'}
+              </div>
+            </div>
           )}
         </div>
         <AddChips className="mt-3" items={companyChips} onAdd={optional.open} />

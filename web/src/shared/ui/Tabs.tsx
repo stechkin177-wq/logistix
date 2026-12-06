@@ -61,8 +61,8 @@ export function Tabs({
       {bar ? (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute z-0 motion-reduce:transition-none ${animate ? 'transition-[transform,width] duration-200 ease-out' : ''} ${
-            pills ? 'left-0 rounded-control bg-brand-50 dark:bg-white/10' : 'bottom-0 left-0 h-0.5 rounded-full bg-brand-600'
+          className={`pointer-events-none absolute z-0 motion-reduce:transition-none ${animate ? 'transition-[transform,width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]' : ''} ${
+            pills ? 'left-0 rounded-control bg-brand-50 dark:bg-white/10' : 'bottom-0 left-0 h-[3px] rounded-full bg-brand-600'
           }`}
           style={
             pills

@@ -20,7 +20,7 @@ import { LightEditDrawer } from './InvoiceDetailPage'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceDirection, InvoiceListFilters } from './types'
-import { DeleteButton } from '../../shared/ui/IconButton'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 type Kind = InvoiceDirection
 
@@ -76,7 +76,7 @@ function InvoiceCard({ invoice, today, onEdit, onPayment, onDelete }: { invoice:
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {draft ? (
-            <WriteButton permission="finance.update" onClick={onEdit}>{t('finance.invoices.edit')}</WriteButton>
+            <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={onEdit} />
           ) : (
             <InvoiceActions invoice={invoice} onEdit={onEdit} onPayment={onPayment} />
           )}

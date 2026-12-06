@@ -35,7 +35,7 @@ export function Select({
           onChange={(event) => {
             onChange(event.target.value)
           }}
-          className={`${SELECT_CLASS} ${className}`}
+          className={`${SELECT_CLASS} ${placeholder !== undefined && value === '' ? 'text-slate-400 dark:text-slate-500 [&>option]:text-slate-700 dark:[&>option]:text-slate-200' : ''} ${className}`}
         >
           {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
           {options.map((option) => (

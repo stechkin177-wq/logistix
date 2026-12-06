@@ -31,7 +31,7 @@ import { OverrideDialog } from './OverrideDialog'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceItem, InvoiceLanguage, Payment } from './types'
-import { DeleteButton } from '../../shared/ui/IconButton'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 export function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const { t } = useTranslation()
@@ -224,9 +224,9 @@ export function InvoiceDetailPage() {
           <>
           {isDraft ? (
             <>
-              <WriteButton permission="finance.update" onClick={() => { void navigate(`/finance/invoices/${String(invoice.id)}/edit`) }}>{t('finance.invoices.edit')}</WriteButton>
+              <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={() => { void navigate(`/finance/invoices/${String(invoice.id)}/edit`) }} />
               <WriteButton variant="primary" permission="finance.update" disabled={issue.isPending} onClick={() => { runIssue() }}>{t('finance.invoices.issue')}</WriteButton>
-              <WriteButton permission="finance.delete" onClick={() => { setDialog('delete') }}>{t('finance.invoices.deleteDraft')}</WriteButton>
+              <DeleteButton permission="finance.delete" label={t('finance.invoices.deleteDraft')} onClick={() => { setDialog('delete') }} />
             </>
           ) : null}
           {isIssued ? (

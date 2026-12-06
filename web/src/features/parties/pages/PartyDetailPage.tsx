@@ -88,7 +88,6 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
         title={party.name}
         meta={
           <>
-            <Badge tone={archived ? 'neutral' : 'success'}>{t(archived ? 'parties.archivedBadge' : 'common.active')}</Badge>
             {!party.work_allowed ? <Badge tone="warning">{t(kind === 'clients' ? 'parties.workStoppedClient' : 'parties.workStoppedCarrier')}</Badge> : null}
             <SubjectLabels kind={owner.kind} id={party.id} labels={party.labels} />
           </>
@@ -104,8 +103,18 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
               {t(kind === 'clients' ? 'parties.tabOrders' : 'parties.tabTrips')}
               {ordersCount !== null ? <span className="rounded border border-line bg-surface-2 px-1.5 text-[11px] leading-5 tabular-nums text-muted">{ordersCount}</span> : null}
             </Link>
+            <span
+              className={`inline-flex h-6 items-center whitespace-nowrap rounded-md border px-2 text-xs font-medium ${
+                archived
+                  ? 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-600 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-400'
+              }`}
+            >
+              {t(archived ? 'parties.archivedBadge' : 'common.active')}
+            </span>
             <WriteIconButton
               permission={permission}
+              className="!text-ink"
               icon={archived ? ArchiveRestore : Archive}
               label={t(archived ? 'parties.restore' : 'parties.archive')}
               disabled={setStatus.isPending}
