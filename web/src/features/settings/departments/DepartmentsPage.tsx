@@ -18,7 +18,7 @@ import { userLabel, useUsersQuery, type CompanyUser } from '../../../shared/user
 import { useDepartments, type Department } from './useDepartments'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Network, Plus } from '../../../shared/ui/icons'
-import { DeleteButton } from '../../../shared/ui/IconButton'
+import { DeleteButton, EditButton } from '../../../shared/ui/IconButton'
 import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
 function DepartmentDialog({ department, onClose, onDelete }: { department: Department | null; onClose: () => void; onDelete?: () => void }) {
@@ -94,23 +94,46 @@ export function DepartmentsPage() {
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['departments'] }); await qc.invalidateQueries({ queryKey: ['users'] }); setToDelete(null) },
   })
 
+  const membersOf = (d: Department): CompanyUser[] =>
+    (d.members ?? []).map((id) => users.data?.find((u) => u.id === id)).filter((u): u is CompanyUser => u !== undefined)
+
   const columns: Column<Department>[] = [
     {
       key: 'name',
-      header: t('departments.name'),
+      header: t('departments.title'),
       cell: (d) => (
         <button type="button" className="text-left name-link" onClick={() => { setEditor({ department: d, nonce: Date.now() }) }}>
           {d.name}
         </button>
       ),
     },
+    { key: 'count', header: t('departments.count'), cell: (d) => (d.members ?? []).length },
     {
       key: 'members',
-      header: t('departments.members'),
+      header: t('departments.composition'),
+      mobileLabel: '',
       cell: (d) => {
-        const names = (d.members ?? []).map((id) => users.data?.find((u) => u.id === id)).filter((u): u is CompanyUser => u !== undefined).map(userLabel)
-        return names.length > 0 ? <span title={names.join(', ')}>{names.slice(0, 4).join(', ')}{names.length > 4 ? ` +${String(names.length - 4)}` : ''}</span> : '—'
+        const people = membersOf(d)
+        if (people.length === 0) return '—'
+        return (
+          <span className="flex flex-wrap gap-1">
+            {people.map((u) => (
+              <span key={u.id} className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-xs leading-4 text-ink">{userLabel(u)}</span>
+            ))}
+          </span>
+        )
       },
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">{t('common.actions')}</span>,
+      align: 'right',
+      cell: (d) => (
+        <span className="flex justify-end gap-1.5">
+          <EditButton permission="users.update" label={t('departments.editNamed', { name: d.name })} onClick={() => { setEditor({ department: d, nonce: Date.now() }) }} />
+          <DeleteButton permission="users.delete" label={t('departments.deleteNamed', { name: d.name })} onClick={() => { setToDelete(d) }} />
+        </span>
+      ),
     },
   ]
 
