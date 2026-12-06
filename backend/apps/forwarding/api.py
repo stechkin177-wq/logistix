@@ -252,6 +252,11 @@ class ClientSerializer(PartySerializer):
     type = HandbookTypeField("client_type", allow_null=True, required=False)
     orders_count = serializers.SerializerMethodField()
     addresses_count = serializers.SerializerMethodField()
+    documents_count = serializers.SerializerMethodField()
+
+    def get_documents_count(self, obj):
+        count = getattr(obj, "documents_count", None)
+        return obj.contracts.count() if count is None else count
 
     def get_addresses_count(self, obj):
         count = getattr(obj, "addresses_count", None)
@@ -274,6 +279,7 @@ class ClientSerializer(PartySerializer):
             "credit_limit",
             "orders_count",
             "addresses_count",
+            "documents_count",
             "notes",
             "address",
             "bank",
@@ -298,6 +304,11 @@ class CarrierSerializer(PartySerializer):
     permits_names = serializers.SerializerMethodField()
     vehicles_count = serializers.SerializerMethodField()
     addresses_count = serializers.SerializerMethodField()
+    documents_count = serializers.SerializerMethodField()
+
+    def get_documents_count(self, obj):
+        count = getattr(obj, "documents_count", None)
+        return obj.contracts.count() if count is None else count
 
     def get_geography_names(self, obj):
         return [v.name for v in obj.geography.all()]
@@ -330,6 +341,7 @@ class CarrierSerializer(PartySerializer):
             "permits_names",
             "vehicles_count",
             "addresses_count",
+            "documents_count",
             "notes",
             "address",
             "bank",
@@ -404,6 +416,9 @@ class ClientViewSet(PartyViewSet):
                     "orders", filter=Q(orders__deleted_at__isnull=True), distinct=True
                 ),
                 addresses_count=Count("addresses", distinct=True),
+                documents_count=Count(
+                    "contracts", filter=Q(contracts__deleted_at__isnull=True), distinct=True
+                ),
             )
         )
 
@@ -420,4 +435,7 @@ class CarrierViewSet(PartyViewSet):
         return qs.annotate(
             vehicles_count=Count("vehicles", distinct=True),
             addresses_count=Count("addresses", distinct=True),
+            documents_count=Count(
+                "contracts", filter=Q(contracts__deleted_at__isnull=True), distinct=True
+            ),
         )

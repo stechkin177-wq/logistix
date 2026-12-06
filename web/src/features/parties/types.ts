@@ -52,6 +52,7 @@ export interface PartyBase {
   contacts: Contact[]
   contacts_count: number
   addresses_count: number
+  documents_count?: number
   accounts?: { id: number }[]
   labels?: import('../labels/types').LabelRef[]
   created_at: string

@@ -60,7 +60,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
     { key: 'addresses', label: t('parties.addresses.title'), icon: MapPin, count: party.addresses_count || undefined },
     ...(kind === 'carriers' && carrierVehicles ? [{ key: 'vehicles', label: t('parties.tabVehicles'), icon: Truck, count: (party as Carrier).vehicles_count || undefined }] : []),
     { key: 'requisites', label: t('parties.tabRequisites'), icon: Landmark, count: party.accounts?.length || undefined },
-    ...(counterpartyDocs ? [{ key: 'documents', label: t('parties.tabDocuments'), icon: FileText }] : []),
+    ...(counterpartyDocs ? [{ key: 'documents', label: t('parties.tabDocuments'), icon: FileText, count: party.documents_count || undefined }] : []),
     { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('parties.tabHistory'), icon: History },
   ]

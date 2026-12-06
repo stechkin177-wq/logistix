@@ -15,7 +15,7 @@ export function useContracts(owner: PartyOwner | null, enabled = true) {
 /** Договоры меняют и карточку стороны (счётчики), и выбор в заказах/рейсах. */
 function useInvalidateContracts() {
   const qc = useQueryClient()
-  return () => Promise.all([qc.invalidateQueries({ queryKey: ['contracts'] }), qc.invalidateQueries({ queryKey: ['orders'] }), qc.invalidateQueries({ queryKey: ['trips'] })])
+  return () => Promise.all([qc.invalidateQueries({ queryKey: ['contracts'] }), qc.invalidateQueries({ queryKey: ['orders'] }), qc.invalidateQueries({ queryKey: ['trips'] }), qc.invalidateQueries({ queryKey: ['clients'] }), qc.invalidateQueries({ queryKey: ['carriers'] })])
 }
 
 export function useSaveContract() {

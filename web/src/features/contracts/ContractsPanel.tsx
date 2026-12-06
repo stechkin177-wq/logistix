@@ -316,7 +316,7 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
   const [actionError, setActionError] = useState('')
   const permission = owner.kind === 'client' ? 'clients.update' : 'carriers.update'
   const rows = list.data?.results ?? []
-  const refresh = () => qc.invalidateQueries({ queryKey: ['contracts'] })
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['contracts'] }), qc.invalidateQueries({ queryKey: ['clients'] }), qc.invalidateQueries({ queryKey: ['carriers'] })])
   const issue = useMutation({
     mutationFn: (id: number) => issueContractDocument(id),
     onSuccess: () => { pushToast('success', t('contracts.regenerated')); return refresh() },
