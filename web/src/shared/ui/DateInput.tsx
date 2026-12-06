@@ -65,7 +65,7 @@ function mask(raw: string, withTime: boolean): string {
  * Поле даты (или даты со временем): показывает «дд.мм.гггг» независимо от языка браузера, ввод с маской,
  * календарь открывается кнопкой справа. Значение наружу - строка YYYY-MM-DD / YYYY-MM-DDTHH:mm.
  */
-export function DateInput({ value, onChange, withTime = false, label, error, hint, hideLabel, required, fieldClassName, className = '', ...rest }: Props) {
+export function DateInput({ value, onChange, withTime = false, label, error, hint, hideLabel, required, fieldClassName, className = '', placeholder, ...rest }: Props) {
   const { t } = useTranslation()
   // draft - текст, пока пользователь печатает; иначе показываем отформатированное значение
   const [draft, setDraft] = useState<string | null>(null)
@@ -89,7 +89,7 @@ export function DateInput({ value, onChange, withTime = false, label, error, hin
             type="text"
             inputMode="numeric"
             autoComplete="off"
-            placeholder={withTime ? t('common.dateTimePlaceholder') : t('common.datePlaceholder')}
+            placeholder={placeholder ?? (withTime ? t('common.dateTimePlaceholder') : t('common.datePlaceholder'))}
             value={text}
             onChange={(event) => { change(event.target.value) }}
             onBlur={() => { setDraft(null) }}

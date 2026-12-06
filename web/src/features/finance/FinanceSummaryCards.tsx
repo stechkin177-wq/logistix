@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useFormat } from '../../shared/format/useFormat'
 import { useSession } from '../../shared/auth/useSession'
+import { ArrowDownToLine, ArrowUpFromLine, Clock, TrendingDown, TrendingUp, Wallet } from '../../shared/ui/icons'
 import { Stat } from '../../shared/ui/Stat'
 import { financePeriodQuery, usePeriod } from '../dashboard/profitPeriod'
 import { DebtsExcludedHint } from './DebtsExcludedHint'
@@ -36,18 +37,19 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
         </p>
       </div>
       <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
-        {finance.income_kzt !== undefined ? <Stat label={t('dashboard.totalIncome')} value={money(finance.income_kzt, finance.currency)} to="/finance?tab=incomes" /> : null}
-        {finance.expense_kzt !== undefined ? <Stat label={t('dashboard.totalExpense')} value={money(finance.expense_kzt, finance.currency)} to="/finance?tab=expenses" /> : null}
+        {finance.income_kzt !== undefined ? <Stat icon={Wallet} label={t('dashboard.totalIncome')} value={money(finance.income_kzt, finance.currency)} to="/finance?tab=incomes" /> : null}
+        {finance.expense_kzt !== undefined ? <Stat icon={TrendingDown} label={t('dashboard.totalExpense')} value={money(finance.expense_kzt, finance.currency)} to="/finance?tab=expenses" /> : null}
         <Stat
+          icon={TrendingUp}
           label={t('dashboard.profit')}
           value={money(finance.month_profit_kzt, finance.currency)}
           tone={Number(finance.month_profit_kzt) < 0 ? 'danger' : undefined}
           to="/finance?tab=operations"
           sub={finance.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: money(finance.month_margin_pct) })}
         />
-        <Stat label={t('finance.dashboard.overdue')} value={money(overdue, debtsCur)} to="/finance?tab=invoices&status=overdue&direction=out" />
-        <Stat label={t('finance.dashboard.clientDebt')} value={money(debt, debtsCur)} to="/finance?tab=debts" />
-        <Stat label={t('finance.dashboard.payable')} value={money(payable, debtsCur)} to="/finance?tab=debts&kind=carriers" />
+        <Stat icon={Clock} label={t('finance.dashboard.overdue')} value={money(overdue, debtsCur)} to="/finance?tab=invoices&status=overdue&direction=out" />
+        <Stat icon={ArrowDownToLine} label={t('finance.dashboard.clientDebt')} value={money(debt, debtsCur)} to="/finance?tab=debts" />
+        <Stat icon={ArrowUpFromLine} label={t('finance.dashboard.payable')} value={money(payable, debtsCur)} to="/finance?tab=debts&kind=carriers" />
         {withFx && base ? (
           <>
             <Stat label={t('finance.fx.dashboardRealized')} value={money(finance.fx_realized_base, base)} to="/finance?tab=payments" />

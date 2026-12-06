@@ -7,7 +7,7 @@ import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Plus } from '../../shared/ui/icons'
+import { Building2, CircleCheck, Package, Plus, TrendingUp, Truck, TriangleAlert } from '../../shared/ui/icons'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Stat } from '../../shared/ui/Stat'
@@ -129,6 +129,7 @@ export function DashboardPage() {
               <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
               <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
                 <Stat
+                  icon={TrendingUp}
                   label={t('dashboard.profit')}
                   value={money(data.month_profit, data.currency ?? undefined)}
                   sub={data.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: money(data.month_margin_pct) })}
@@ -144,18 +145,20 @@ export function DashboardPage() {
           <section aria-label={t('dashboard.workTitle')} className="space-y-2">
             <h2 className="text-sm font-semibold">{t('dashboard.workTitle')}</h2>
             <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
-              <Stat label={t('dashboard.activeOrders')} value={String(data.active_orders)} to={statusLink((r) => !r.is_final)} />
-              <Stat label={t('dashboard.completedOrders')} value={String(data.completed_orders)} to={statusLink((r) => r.code === 'completed')} />
-              <Stat label={t('dashboard.clients')} value={String(data.clients)} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
-              <Stat label={t('dashboard.carriers')} value={String(data.carriers)} to="/carriers" sub={trend(data.new_carriers)} subTo={trendLink('carriers')} />
+              <Stat icon={Package} label={t('dashboard.activeOrders')} value={String(data.active_orders)} to={statusLink((r) => !r.is_final)} />
+              <Stat icon={CircleCheck} label={t('dashboard.completedOrders')} value={String(data.completed_orders)} to={statusLink((r) => r.code === 'completed')} />
+              <Stat icon={Building2} label={t('dashboard.clients')} value={String(data.clients)} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
+              <Stat icon={Truck} label={t('dashboard.carriers')} value={String(data.carriers)} to="/carriers" sub={trend(data.new_carriers)} subTo={trendLink('carriers')} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to="/orders?unassigned=1"
-                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-100"
+                title={t('dashboard.unassignedHint')}
+                className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 py-1 pl-3 pr-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300"
               >
+                <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
                 {t('dashboard.unassignedOrders')}
-                <span className="tabular-nums">{data.unassigned_orders}</span>
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold tabular-nums text-white">{data.unassigned_orders}</span>
               </Link>
             </div>
           </section>

@@ -127,15 +127,16 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           </>
         }
       />
-      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} type="search" placeholder={t('parties.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
+      <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('parties.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={filtered}
         onReset={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '' }) }}
       >
         <FilterItem>
           <Select
             label={t('parties.type')}
+            hideLabel
             value={state.type === null ? '' : String(state.type)}
-            placeholder={t('common.all')}
+            placeholder={t('parties.allTypes')}
             options={types.values.map((v) => ({ value: String(v.id), label: v.name }))}
             onChange={(v) => { setState({ type: v ? Number(v) : null }) }}
           />
@@ -143,8 +144,9 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
         <FilterItem>
           <Select
             label={t('common.status')}
+            hideLabel
             value={state.status}
-            placeholder={t('common.all')}
+            placeholder={t('parties.allStatuses')}
             options={[
               { value: 'active', label: t('common.active') },
               { value: 'inactive', label: t('common.inactive') },
@@ -152,8 +154,8 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
             onChange={(v) => { setState({ status: v === 'active' || v === 'inactive' ? v : '' }) }}
           />
         </FilterItem>
-        <FilterItem className="w-36"><DateInput label={t('orders.createdFrom')} value={state.created_from} onChange={(v) => { setState({ created_from: v }) }} /></FilterItem>
-        <FilterItem className="w-36"><DateInput label={t('orders.createdTo')} value={state.created_to} onChange={(v) => { setState({ created_to: v }) }} /></FilterItem>
+        <FilterItem className="w-36"><DateInput label={t('orders.createdFrom')} hideLabel placeholder={t('orders.createdFrom')} value={state.created_from} onChange={(v) => { setState({ created_from: v }) }} /></FilterItem>
+        <FilterItem className="w-36"><DateInput label={t('orders.createdTo')} hideLabel placeholder={t('orders.createdTo')} value={state.created_to} onChange={(v) => { setState({ created_to: v }) }} /></FilterItem>
       </FilterBar>
       <DataTable tableId={kind}
         onRowClick={(p) => { void navigate(`/${kind}/${String(p.id)}`) }}
