@@ -22,7 +22,7 @@ export function RolesPage() {
   const { t } = useTranslation()
   const roles = useRoles()
   const qc = useQueryClient()
-  const [editor, setEditor] = useState<{ role: Role | null; nonce: number } | null>(null)
+  const [editor, setEditor] = useState<{ role: Role | null; base?: Role; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Role | null>(null)
   const remove = useMutation({
     mutationFn: (id: number) => api.delete(`/roles/${String(id)}/`),
@@ -77,7 +77,7 @@ export function RolesPage() {
         onRetry={() => void roles.refetch()}
         empty={<EmptyState title={t('roles.empty')} />}
       />
-      {editor ? <RoleDrawer key={editor.nonce} role={editor.role} onClose={() => { setEditor(null) }} onDelete={() => { setToDelete(editor.role); setEditor(null) }} /> : null}
+      {editor ? <RoleDrawer key={editor.nonce} role={editor.role} base={editor.base} onCopy={() => { if (editor.role) setEditor({ role: null, base: editor.role, nonce: Date.now() }) }} onClose={() => { setEditor(null) }} onDelete={() => { setToDelete(editor.role); setEditor(null) }} /> : null}
       <ConfirmDialog
         open={toDelete !== null}
         danger

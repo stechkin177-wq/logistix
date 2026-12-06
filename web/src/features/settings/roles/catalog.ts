@@ -27,7 +27,10 @@ export const AUDIT_CODES = ['audit.view'] as const
 export const LABEL_CODES = ['labels.manage'] as const
 
 /** Права почты (как MAIL_PERMISSIONS на бэкенде). */
-export const MAIL_CODES = ['mail.view', 'mail.send', 'mail.manage_account'] as const
+export const MAIL_CODES = ['mail.view', 'mail.send', 'mail.manage_account', 'mail.own_only'] as const
+
+/** Коды-ограничения: сужают доступ, поэтому выдать их можно, даже не имея самому (как MAIL_RESTRICTION_PERMISSIONS на бэкенде). */
+export const RESTRICTION_CODES: readonly string[] = ['mail.own_only']
 
 /** Право внутреннего мессенджера (как MESSENGER_PERMISSIONS на бэкенде). */
 export const MESSENGER_CODES = ['messenger.use'] as const

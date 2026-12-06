@@ -44,6 +44,25 @@ describe('Роли и права', () => {
     expect(within(dialog).queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
   })
 
+  it('«Создать на основе» копирует права только те, что есть у вас, и создаёт новую роль', async () => {
+    const m = loggedIn(
+      [['POST', '/api/roles/', { status: 201, body: { id: 10, name: 'Копия: Администратор', is_system: false, permissions: [] } }], ...base],
+      { session: { permissions: ['roles.view', 'roles.create', 'trips.view', 'clients.view'] } },
+    )
+    renderApp('/settings/roles')
+    await userEvent.click(await screen.findByRole('button', { name: 'Администратор' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Создать на основе' }))
+    await waitFor(() => { expect(screen.getByLabelText(/^Название/)).toHaveValue('Копия: Администратор') })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('checkbox', { name: 'Рейсы: Просмотр' })).toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: 'Корзина: Просмотр' })).not.toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ name: 'Копия: Администратор' }) })
+    const sent = (m.calls.find((c) => c.method === 'POST')?.body as { permissions: string[] }).permissions
+    expect(sent).toContain('trips.view')
+    expect(sent).not.toContain('trash.view')
+  })
+
   it('права, которых нет у пользователя, отключены; создание шлёт выбранные коды', async () => {
     const m = loggedIn(
       [['POST', '/api/roles/', { status: 201, body: { id: 10, name: 'Новая', is_system: false, permissions: [] } }], ...base],
@@ -68,7 +87,7 @@ describe('Роли и права', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Новая роль' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(within(dialog).getByRole('table')).getAllByRole('checkbox')).toHaveLength(56)
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(72) // 56 + особые права: финансы (2), выход рейса из «Завершён», права финансовой архитектуры (5), company.manage_modules, consignments.transfer, audit.view, labels.manage, почта (3) и мессенджер (messenger.use)
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(73) // 56 + особые права: финансы (2), выход рейса из «Завершён», права финансовой архитектуры (5), company.manage_modules, consignments.transfer, audit.view, labels.manage, почта (4, в т.ч. «видеть только свои») и мессенджер (messenger.use)
   })
 
   it('403 сервера при выдаче чужих прав показывается как есть', async () => {

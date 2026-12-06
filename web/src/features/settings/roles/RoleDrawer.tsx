@@ -14,7 +14,8 @@ import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
 import { Toggle } from '../../../shared/ui/Toggle'
 import { WriteButton } from '../../../shared/ui/WriteButton'
-import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
+import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, RESTRICTION_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
+import { Copy } from '../../../shared/ui/icons'
 import { DeleteButton } from '../../../shared/ui/IconButton'
 
 export interface Role {
@@ -26,15 +27,15 @@ export interface Role {
 }
 
 /** Матрица прав: разделы x действия. Права, которых нет у вас самих, отключены (сервер проверяет это же правило). */
-export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onClose: () => void; onDelete?: () => void }) {
+export function RoleDrawer({ role, base, onClose, onDelete, onCopy }: { role: Role | null; /** Новая роль на основе этой: название и права копируются (только те, что есть у вас). */ base?: Role; onClose: () => void; onDelete?: () => void; onCopy?: () => void }) {
   const { t } = useTranslation()
   const { hasPermission } = useSession()
   const qc = useQueryClient()
   const readOnlyRole = role?.is_system === true
   const editing = role !== null
   const canSave = useCanWrite(editing ? 'roles.update' : 'roles.create')
-  const [name, setName] = useState(role?.name ?? '')
-  const [perms, setPerms] = useState<Set<string>>(() => new Set(role?.permissions ?? []))
+  const [name, setName] = useState(role?.name ?? (base ? t('roles.copyName', { name: base.name }) : ''))
+  const [perms, setPerms] = useState<Set<string>>(() => new Set(role?.permissions ?? (base?.permissions ?? []).filter((c) => hasPermission(c))))
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const formRef = useRef<HTMLFormElement>(null)
   useFocusInvalid(formRef, errors)
@@ -70,12 +71,13 @@ export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onC
     <Drawer
       open
       width="max-w-2xl"
-      title={role ? (readOnlyRole ? t('roles.viewTitle', { name: role.name }) : t('roles.edit')) : t('roles.new')}
+      title={role ? (readOnlyRole ? t('roles.viewTitle', { name: role.name }) : t('roles.edit')) : base ? t('roles.newFrom', { name: base.name }) : t('roles.new')}
       onClose={onClose}
       busy={save.isPending}
       footer={
         <>
           {role && !role.is_system && onDelete ? <DeleteButton permission="roles.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
+          {role && onCopy && hasPermission('roles.create') ? <Button icon={Copy} onClick={onCopy} disabled={save.isPending}>{t('roles.copy')}</Button> : null}
           <Button onClick={onClose} disabled={save.isPending}>{readOnlyRole ? t('common.close') : t('common.cancel')}</Button>
           {readOnlyRole ? null : (
             <WriteButton permission={editing ? 'roles.update' : 'roles.create'} variant="primary" onClick={submit} disabled={save.isPending}>
@@ -134,7 +136,7 @@ export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onC
         <fieldset className="space-y-1">
           <legend className="text-xs font-medium">{t('roles.extra.title')}</legend>
           {[...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES, ...MESSENGER_CODES].map((code) => {
-            const held = hasPermission(code)
+            const held = hasPermission(code) || RESTRICTION_CODES.includes(code)
             return (
               <Checkbox
                 key={code}
