@@ -26,6 +26,7 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { BookOpen, Plus } from '../../../shared/ui/icons'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 interface HandbookSummary { code: string; name: string; group: string; values_count: number }
 
@@ -199,7 +200,7 @@ function ValuesPanel({ code }: { code: string }) {
       key: 'name',
       header: t('handbooks.name'),
       cell: (v) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ value: v, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { setEditor({ value: v, nonce: Date.now() }) }}>
           {v.bg_color || v.text_color ? <span className="rounded px-2 py-0.5" style={{ backgroundColor: v.bg_color || undefined, color: v.text_color || undefined }}>{v.name}</span> : v.name}
         </button>
       ),
@@ -232,9 +233,7 @@ function ValuesPanel({ code }: { code: string }) {
             {t(v.is_active ? 'handbooks.deactivate' : 'handbooks.activate')}
           </WriteButton>
           {hasPermission('handbooks.delete') && !v.is_system ? (
-            <WriteButton permission="handbooks.delete" variant="dangerGhost" aria-label={t('handbooks.deleteNamed', { name: v.name })} onClick={() => { setToDelete(v) }}>
-              {t('common.delete')}
-            </WriteButton>
+            <DeleteButton permission="handbooks.delete" label={t('handbooks.deleteNamed', { name: v.name })} onClick={() => { setToDelete(v) }} />
           ) : null}
         </span>
       ),

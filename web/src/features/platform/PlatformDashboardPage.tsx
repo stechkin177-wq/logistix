@@ -96,7 +96,7 @@ function CompanyList({ rows, empty }: { rows: DashboardCompanyRow[]; empty: stri
       {rows.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
           <div className="min-w-0">
-            <Link to={`/platform/companies?q=${encodeURIComponent(r.name)}`} className="block truncate text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">{r.name}</Link>
+            <Link to={`/platform/companies?q=${encodeURIComponent(r.name)}`} className="block truncate text-sm name-link">{r.name}</Link>
             <p className="text-xs text-muted">{r.plan_name}</p>
           </div>
           <div className="flex items-center gap-2 text-xs">

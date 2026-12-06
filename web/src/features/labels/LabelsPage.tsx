@@ -7,7 +7,7 @@ import { Card } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Pencil, Tag, Trash2, Plus } from '../../shared/ui/icons'
+import { Tag, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
@@ -16,6 +16,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { useCreateLabel, useDeleteLabel, useLabels, useUpdateLabel } from './hooks'
 import { LabelChip } from './LabelChip'
 import { LABEL_COLORS, type Label } from './types'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 function LabelDialog({ label, onClose }: { label: Label | null; onClose: () => void }) {
   const { t } = useTranslation()
@@ -82,8 +83,8 @@ export function LabelsPage() {
                   <span className="text-xs text-muted">{t('labels.usage', { count: l.usage_count })}</span>
                 </span>
                 <span className="flex items-center gap-1">
-                  <WriteButton permission="labels.manage" variant="ghost" icon={Pencil} aria-label={t('labels.editNamed', { name: l.name })} onClick={() => { setEditor({ label: l, nonce: Date.now() }) }} />
-                  <WriteButton permission="labels.manage" variant="dangerGhost" icon={Trash2} aria-label={t('labels.deleteNamed', { name: l.name })} onClick={() => { setToDelete(l) }} />
+                  <EditButton permission="labels.manage" label={t('labels.editNamed', { name: l.name })} onClick={() => { setEditor({ label: l, nonce: Date.now() }) }} />
+                  <DeleteButton permission="labels.manage" label={t('labels.deleteNamed', { name: l.name })} onClick={() => { setToDelete(l) }} />
                 </span>
               </li>
             ))}

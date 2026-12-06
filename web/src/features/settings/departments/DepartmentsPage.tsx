@@ -17,7 +17,8 @@ import { Checkbox } from '../../../shared/ui/Checkbox'
 import { userLabel, useUsersQuery, type CompanyUser } from '../../../shared/users/useUsers'
 import { useDepartments, type Department } from './useDepartments'
 import { PageHeader } from '../../../shared/ui/PageHeader'
-import { Network, Trash2, Plus } from '../../../shared/ui/icons'
+import { Network, Plus } from '../../../shared/ui/icons'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 function DepartmentDialog({ department, onClose, onDelete }: { department: Department | null; onClose: () => void; onDelete?: () => void }) {
   const { t } = useTranslation()
@@ -51,7 +52,7 @@ function DepartmentDialog({ department, onClose, onDelete }: { department: Depar
       busy={save.isPending}
       footer={
         <>
-          {department && onDelete ? <WriteButton permission="users.delete" variant="dangerSoft" icon={Trash2} className="mr-auto" onClick={onDelete}>{t('common.delete')}</WriteButton> : null}
+          {department && onDelete ? <DeleteButton permission="users.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
           <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
           <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending}>{t('common.save')}</WriteButton>
         </>
@@ -96,7 +97,7 @@ export function DepartmentsPage() {
       key: 'name',
       header: t('departments.name'),
       cell: (d) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ department: d, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { setEditor({ department: d, nonce: Date.now() }) }}>
           {d.name}
         </button>
       ),

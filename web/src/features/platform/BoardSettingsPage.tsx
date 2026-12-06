@@ -14,6 +14,7 @@ import { Plus, Trash2 } from '../../shared/ui/icons'
 import type { BoardCity } from './api'
 import { useBoardCities, useBoardSettings, useCreateBoardCity, useDeleteBoardCity, useSaveBoardSettings } from './hooks'
 import { ManageHeader } from './ManageHeader'
+import { IconButton } from '../../shared/ui/IconButton'
 
 type NumKey = 'ttl_hours' | 'contact_views_per_day' | 'max_active_per_company'
 const NUMS: NumKey[] = ['ttl_hours', 'contact_views_per_day', 'max_active_per_company']
@@ -57,7 +58,7 @@ function CitiesCard({ canManage }: { canManage: boolean }) {
           {rows.map((c) => (
             <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
               <span><span className="font-medium">{c.name}</span> <span className="text-muted">{c.region} · {c.lat.toFixed(2)}, {c.lon.toFixed(2)}</span></span>
-              {canManage ? <Button variant="dangerSoft" icon={Trash2} aria-label={`${t('platform.board.cities.delete')}: ${c.name}`} onClick={() => { setDoomed(c) }} /> : null}
+              {canManage ? <IconButton icon={Trash2} tone="danger" label={`${t('platform.board.cities.delete')}: ${c.name}`} onClick={() => { setDoomed(c) }} /> : null}
             </li>
           ))}
         </ul>

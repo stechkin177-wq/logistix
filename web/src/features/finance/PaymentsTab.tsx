@@ -12,11 +12,11 @@ import { Money } from '../../shared/ui/Money'
 import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
 import { Select } from '../../shared/ui/Select'
-import { WriteButton } from '../../shared/ui/WriteButton'
 import { RealizedExcludedHint } from './DebtsExcludedHint'
 import { useDeletePayment, usePayments } from './hooks'
 import type { Payment } from './types'
 import { LinkButton } from '../../shared/ui/LinkButton'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const SCHEMA = {
   direction: codecs.oneOf(['', 'out', 'in'] as const, ''),
@@ -71,9 +71,7 @@ export function PaymentsTab() {
       align: 'right',
       cell: (p) =>
         hasPermission('finance.delete') ? (
-          <WriteButton variant="dangerGhost" permission="finance.delete" aria-label={t('finance.payments.deleteNamed', { date: p.date })} onClick={() => { setToDelete(p) }}>
-            {t('common.delete')}
-          </WriteButton>
+          <DeleteButton permission="finance.delete" label={t('finance.payments.deleteNamed', { date: p.date })} onClick={() => { setToDelete(p) }} />
         ) : null,
     },
   ]

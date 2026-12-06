@@ -9,9 +9,10 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Plus, ScanText, Trash2 } from '../../shared/ui/icons'
+import { Plus, ScanText } from '../../shared/ui/icons'
 import { useCreateOcrDocType, useDeleteOcrDocType, useOcrDocTypes, useOcrSettings, useSaveOcrSettings, useTestOcrSettings, useUpdateOcrDocType } from './hooks'
 import type { OcrDocTypeRow, OcrSettings } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash']
 const HANDLERS = ['receipt', 'sheet', 'generic'] as const
@@ -28,7 +29,7 @@ function DocTypeRow({ row }: { row: OcrDocTypeRow }) {
       <Select label={t('ocr.types_.handler')} value={row.handler} options={HANDLERS.map((h) => ({ value: h, label: t(`ocr.types_.handlers.${h}`) }))} onChange={(v) => { const h = HANDLERS.find((x) => x === v); if (h) patch({ handler: h }) }} />
       <Checkbox label={t('ocr.types_.driverVisible')} checked={row.driver_visible} onChange={(e) => { patch({ driver_visible: e.target.checked }) }} />
       <Checkbox label={t('ocr.types_.active')} checked={row.is_active} onChange={(e) => { patch({ is_active: e.target.checked }) }} />
-      <WriteButton permission="ocr.manage" variant="dangerSoft" icon={Trash2} aria-label={t('common.delete')} disabled={remove.isPending} onClick={() => { remove.mutate(row.id) }} />
+      <DeleteButton permission="ocr.manage" label={t('common.delete')} onClick={() => { remove.mutate(row.id) }} disabled={remove.isPending} />
       {update.isError ? <div className="sm:col-span-5"><Banner kind="error">{errorMessage(update.error, t)}</Banner></div> : null}
       {remove.data?.deactivated ? <p className="text-xs text-muted sm:col-span-5">{t('ocr.types_.deactivated')}</p> : null}
     </li>

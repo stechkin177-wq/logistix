@@ -12,9 +12,10 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Pencil, Plus } from '../../shared/ui/icons'
+import { Plus } from '../../shared/ui/icons'
 import { useAddMovement, useMovements, useParts, useRepairs, useSavePart, useSaveSupplier, useSuppliers } from './hooks'
 import type { Movement, Part, Supplier } from './types'
+import { EditButton } from '../../shared/ui/IconButton'
 
 const decimal = (v: string) => v.replace(/[^\d.,]/g, '')
 
@@ -81,7 +82,7 @@ export function StockTab() {
     { key: 'act', header: '', align: 'right', cell: (p) => (
       <span className="flex justify-end gap-1">
         <WriteButton permission="fleet.update" onClick={() => { setMove(p) }}>{t('maintenance.movement')}</WriteButton>
-        <WriteButton permission="fleet.update" icon={Pencil} aria-label={t('common.edit')} onClick={() => { setEdit(p) }} />
+        <EditButton permission="fleet.update" label={t('common.edit')} onClick={() => { setEdit(p) }} />
       </span>
     ) },
   ]
@@ -137,7 +138,7 @@ export function SuppliersTab() {
                 <p className="font-medium">{s.name} <span className="text-xs font-normal text-muted">{t(`maintenance.supplierKinds.${s.kind}`)}</span></p>
                 <p className="text-xs text-muted">{[s.phone, s.address].filter(Boolean).join(' · ') || '-'}</p>
               </div>
-              <WriteButton permission="fleet.update" icon={Pencil} aria-label={t('common.edit')} onClick={() => { setEdit(s) }} />
+              <EditButton permission="fleet.update" label={t('common.edit')} onClick={() => { setEdit(s) }} />
             </Card>
           ))}
         </div>

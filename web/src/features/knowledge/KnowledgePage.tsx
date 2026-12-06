@@ -10,7 +10,7 @@ import { Card } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Drawer } from '../../shared/ui/Drawer'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Library, Pencil, Plus, Trash2 } from '../../shared/ui/icons'
+import { Library, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Pagination } from '../../shared/ui/Pagination'
 import { Spinner } from '../../shared/ui/Spinner'
@@ -19,6 +19,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { ArticleDialog } from './ArticleDialog'
 import { useArticle, useArticles, useCategories, useDeleteArticle } from './hooks'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -49,8 +50,8 @@ function ArticleView({ id, categories, onClose, onDeleted }: { id: number; categ
               <span>{t('knowledge.updated', { when: dateTime(article.updated_at), who: article.updated_by_name ?? article.author_name ?? '—' })}</span>
             </div>
             <span className="flex items-center gap-1">
-              <WriteButton permission="knowledge.update" variant="ghost" icon={Pencil} onClick={() => { setEditing(true) }}>{t('common.edit')}</WriteButton>
-              <WriteButton permission="knowledge.delete" variant="dangerGhost" icon={Trash2} aria-label={t('knowledge.deleteNamed', { name: article.title })} onClick={() => { setConfirm(true) }} />
+              <EditButton permission="knowledge.update" label={t('common.edit')} onClick={() => { setEditing(true) }} />
+              <DeleteButton permission="knowledge.delete" label={t('knowledge.deleteNamed', { name: article.title })} onClick={() => { setConfirm(true) }} />
             </span>
           </div>
           {article.body ? <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{article.body}</div> : <p className="text-sm text-muted">{t('knowledge.noBody')}</p>}

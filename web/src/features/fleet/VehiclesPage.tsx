@@ -54,7 +54,7 @@ export function VehiclesPage() {
       header: t('fleet.plate'),
       sortKey: 'plate',
       cell: (v) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ vehicle: v, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { setEditor({ vehicle: v, nonce: Date.now() }) }}>
           {v.plate}
         </button>
       ),

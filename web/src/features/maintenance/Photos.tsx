@@ -6,11 +6,12 @@ import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Spinner } from '../../shared/ui/Spinner'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Camera, Trash2 } from '../../shared/ui/icons'
+import { Camera } from '../../shared/ui/icons'
 import { shrinkImage } from '../ocr/image'
 import { PhotoDialog } from '../ocr/ImageViewer'
 import { deletePhoto, getPhotoImage, getPhotos, uploadDriverPhoto, uploadPhoto } from './api'
 import type { PhotoTarget } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const TOO_LARGE = 'image_too_large'
 
@@ -61,7 +62,7 @@ export function PhotoPanel({ target }: { target: PhotoTarget }) {
           {rows.map((p, i) => (
             <li key={p.id} className="flex items-center gap-1" data-testid="photo-item">
               <Button onClick={() => { setOpen(p.id) }}>{t('maintenance.photos.open', { n: i + 1 })}</Button>
-              <WriteButton permission="fleet.update" icon={Trash2} aria-label={t('maintenance.photos.remove')} disabled={remove.isPending} onClick={() => { remove.mutate(p.id) }} />
+              <DeleteButton permission="fleet.update" label={t('maintenance.photos.remove')} onClick={() => { remove.mutate(p.id) }} disabled={remove.isPending} />
             </li>
           ))}
         </ul>

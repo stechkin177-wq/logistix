@@ -36,6 +36,7 @@ import { useInvoice, useInvoiceOptions, useIssueInvoice, useSaveInvoice } from '
 import { addDays, computeTotalsByRate, daysBetween, grossToNet, manualRowAmounts, netToGross, toCents, vatPercent } from './invoiceMath'
 import { TripExpenseDialog } from './TripExpenseDialog'
 import type { Invoice, InvoiceDirection, InvoiceItemPayload, InvoiceLanguage, InvoicePayload, PriceMode } from './types'
+import { IconButton } from '../../shared/ui/IconButton'
 
 interface Pick {
   checked: boolean
@@ -541,7 +542,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
                     options={vatValues.values.map((v) => ({ value: String(v.id), label: v.name }))}
                     onChange={(v) => { patchManual(row.key, { vat: v }) }}
                   />
-                  <Button icon={Trash2} aria-label={`${t('finance.invoices.manualRemove')} ${n}`} onClick={() => { setManualRows((rows) => rows.filter((r) => r.key !== row.key)) }} />
+                  <IconButton icon={Trash2} tone="danger" label={`${t('finance.invoices.manualRemove')} ${n}`} onClick={() => { setManualRows((rows) => rows.filter((r) => r.key !== row.key)) }} />
                 </div>
               )
             })}

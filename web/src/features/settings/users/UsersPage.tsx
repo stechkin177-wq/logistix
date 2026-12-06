@@ -75,7 +75,7 @@ export function UsersPage() {
       header: t('users.fullName'),
       cell: (u) =>
         hasPermission('users.update') ? (
-          <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ member: u, nonce: Date.now() }) }}>
+          <button type="button" className="text-left name-link" onClick={() => { setEditor({ member: u, nonce: Date.now() }) }}>
             {userLabel(u)}
           </button>
         ) : (

@@ -4,9 +4,10 @@ import { errorMessage } from '../../../shared/api/errors'
 import { Banner } from '../../../shared/ui/Banner'
 import { Checkbox } from '../../../shared/ui/Checkbox'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
-import { Info, Plus, Stamp, Trash2 } from '../../../shared/ui/icons'
+import { Info, Plus, Stamp } from '../../../shared/ui/icons'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 import { deleteSeal, patchSeal, sealImage, uploadSeal, type SealFields } from '../api'
 import type { Seal } from '../types'
 
@@ -94,15 +95,7 @@ function SealRow({
           />
         </div>
       </div>
-      <WriteButton
-        permission="documents.update"
-        variant="dangerGhost"
-        icon={Trash2}
-        aria-label={t('documents.editor.sealDeleteNamed', { name: seal.name })}
-        onClick={() => { onDelete(seal) }}
-      >
-        <span className="sr-only">{t('common.delete')}</span>
-      </WriteButton>
+      <DeleteButton permission="documents.update" label={t('documents.editor.sealDeleteNamed', { name: seal.name })} onClick={() => { onDelete(seal) }} />
     </li>
   )
 }

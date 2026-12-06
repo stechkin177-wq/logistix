@@ -11,6 +11,7 @@ import { useDeleteServiceTemplate, useSaveServiceTemplate, useServiceTemplates }
 import type { ServiceTemplate } from '../orders/types'
 import { FieldsDialog, type FieldDef } from './FieldsDialog'
 import { Plus } from '../../shared/ui/icons'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const opt = (values: { id: number; name: string; code?: string }[]) => values.map((v) => ({ value: String(v.id), label: v.name }))
 const idOrNull = (v: string | undefined) => (v ? Number(v) : null)
@@ -57,8 +58,8 @@ export function ServiceTemplatesSection() {
                 {!tpl.is_active ? <Badge tone="warning">{t('common.inactive')}</Badge> : null}
               </span>
               <span className="flex gap-1">
-                <WriteButton variant="ghost" permission="finance.update" onClick={() => { setEditing(tpl) }}>{t('common.edit')}</WriteButton>
-                <WriteButton variant="dangerGhost" permission="finance.delete" disabled={remove.isPending} onClick={() => { remove.mutate(tpl.id) }}>{t('common.delete')}</WriteButton>
+                <EditButton permission="finance.update" label={t('common.edit')} onClick={() => { setEditing(tpl) }} />
+                <DeleteButton permission="finance.delete" label={t('common.delete')} onClick={() => { remove.mutate(tpl.id) }} disabled={remove.isPending} />
                 <Button variant="ghost" disabled={save.isPending} onClick={() => { save.mutate({ id: tpl.id, body: { is_active: !tpl.is_active } }) }}>
                   {tpl.is_active ? t('finance.serviceTemplates.deactivate') : t('finance.serviceTemplates.activate')}
                 </Button>

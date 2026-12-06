@@ -10,13 +10,14 @@ import { Checkbox } from '../../shared/ui/Checkbox'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Landmark, Pencil, Trash2, Plus } from '../../shared/ui/icons'
+import { Landmark, Plus } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useAccounts, useDeleteAccount, useSaveAccount } from './hooks'
 import { accountPermission, type AccountOwner, type BankAccount } from './types'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 interface FormState {
   bank: string
@@ -180,8 +181,8 @@ export function BankAccountsPanel({ owner }: { owner: AccountOwner }) {
                   <td className="px-4 py-2 text-xs text-muted">{[a.kbe && `${t('accounts.kbe')}: ${a.kbe}`, a.note].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="px-4 py-2">
                     <span className="flex justify-end gap-1">
-                      <WriteButton permission={permission} variant="ghost" icon={Pencil} aria-label={t('accounts.editNamed', { iban: a.iban || a.bank })} onClick={() => { setEditor({ account: a, nonce: Date.now() }) }} />
-                      <WriteButton permission={permission} variant="dangerGhost" icon={Trash2} aria-label={t('accounts.deleteNamed', { iban: a.iban || a.bank })} onClick={() => { setToDelete(a) }} />
+                      <EditButton permission={permission} label={t('accounts.editNamed', { iban: a.iban || a.bank })} onClick={() => { setEditor({ account: a, nonce: Date.now() }) }} />
+                      <DeleteButton permission={permission} label={t('accounts.deleteNamed', { iban: a.iban || a.bank })} onClick={() => { setToDelete(a) }} />
                     </span>
                   </td>
                 </tr>

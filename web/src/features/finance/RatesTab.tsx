@@ -9,7 +9,7 @@ import { useHandbookValues } from '../../shared/handbooks/useHandbook'
 import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
-import { Landmark, Pencil, Trash2 } from '../../shared/ui/icons'
+import { Landmark } from '../../shared/ui/icons'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateInput } from '../../shared/ui/DateInput'
@@ -24,6 +24,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { useDeleteRate, useNbrkRates, useRates, useSaveRate } from './hooks'
 import type { Rate } from './types'
 import { Plus } from '../../shared/ui/icons'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const RATE_RE = /^\d{1,12}(\.\d{1,6})?$/
 const KNOWN = /^(currency|date|rate|note)$/
@@ -117,13 +118,9 @@ export function RatesTab() {
       align: 'right',
       cell: (r) => (
         <span className="flex justify-end gap-1.5">
-          <WriteButton variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Pencil} permission="finance.update" aria-label={t('finance.rates.editNamed', { name: `${r.currency.code} ${r.date}` })} onClick={() => { setEditor({ rate: r, nonce: Date.now() }) }}>
-            {t('common.edit')}
-          </WriteButton>
+          <EditButton permission="finance.update" label={t('finance.rates.editNamed', { name: `${r.currency.code} ${r.date}` })} onClick={() => { setEditor({ rate: r, nonce: Date.now() }) }} />
           {hasPermission('finance.delete') ? (
-            <WriteButton variant="dangerSoft" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Trash2} permission="finance.delete" aria-label={t('finance.rates.deleteNamed', { name: `${r.currency.code} ${r.date}` })} onClick={() => { setToDelete(r) }}>
-              {t('common.delete')}
-            </WriteButton>
+            <DeleteButton permission="finance.delete" label={t('finance.rates.deleteNamed', { name: `${r.currency.code} ${r.date}` })} onClick={() => { setToDelete(r) }} />
           ) : null}
         </span>
       ),

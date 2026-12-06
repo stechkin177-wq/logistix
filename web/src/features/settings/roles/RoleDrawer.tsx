@@ -7,7 +7,6 @@ import { useSession } from '../../../shared/auth/useSession'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { Banner } from '../../../shared/ui/Banner'
-import { Trash2 } from '../../../shared/ui/icons'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Drawer } from '../../../shared/ui/Drawer'
@@ -15,6 +14,7 @@ import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 export interface Role {
   id: number
@@ -74,7 +74,7 @@ export function RoleDrawer({ role, onClose, onDelete }: { role: Role | null; onC
       busy={save.isPending}
       footer={
         <>
-          {role && !role.is_system && onDelete ? <WriteButton permission="roles.delete" variant="dangerSoft" icon={Trash2} className="mr-auto" onClick={onDelete}>{t('common.delete')}</WriteButton> : null}
+          {role && !role.is_system && onDelete ? <DeleteButton permission="roles.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
           <Button onClick={onClose} disabled={save.isPending}>{readOnlyRole ? t('common.close') : t('common.cancel')}</Button>
           {readOnlyRole ? null : (
             <WriteButton permission={editing ? 'roles.update' : 'roles.create'} variant="primary" onClick={submit} disabled={save.isPending}>

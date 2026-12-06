@@ -30,7 +30,7 @@ export function CompaniesPage() {
       key: 'name',
       header: t('platform.companies.company'),
       cell: (c) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setOpen({ company: c, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { setOpen({ company: c, nonce: Date.now() }) }}>
           {c.name}
         </button>
       ),

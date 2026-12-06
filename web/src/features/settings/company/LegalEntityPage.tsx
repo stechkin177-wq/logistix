@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
-import { Landmark, Pencil, Plus, Trash2, TriangleAlert } from '../../../shared/ui/icons'
+import { Landmark, Plus, TriangleAlert } from '../../../shared/ui/icons'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { TextField } from '../../../shared/ui/TextField'
@@ -22,6 +22,7 @@ import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { BankAccountsPanel } from '../../contracts/BankAccountsPanel'
 import { LegalEntityImages } from './LegalEntityImages'
+import { DeleteButton, EditButton } from '../../../shared/ui/IconButton'
 
 /** Поля юрлица, которые правятся в форме (bank/iban/bic/kbe - зеркало счёта по умолчанию, только чтение). */
 const FIELDS = [
@@ -221,8 +222,8 @@ function EntityCard({ entity, onEdit, onDelete }: { entity: LegalEntity; onEdit:
           {entity.iban ? <p className="mt-0.5 text-xs tabular-nums text-muted">{[entity.bank, entity.iban].filter(Boolean).join(' · ')}</p> : null}
         </div>
         <span className="flex items-center gap-1">
-          <WriteButton permission="company.update" variant="ghost" icon={Pencil} onClick={onEdit}>{t('common.edit')}</WriteButton>
-          {!entity.is_default ? <WriteButton permission="company.update" variant="dangerGhost" icon={Trash2} aria-label={t('legalEntity.deleteNamed', { name: entity.name })} onClick={onDelete} /> : null}
+          <EditButton permission="company.update" label={t('common.edit')} onClick={onEdit} />
+          {!entity.is_default ? <DeleteButton permission="company.update" label={t('legalEntity.deleteNamed', { name: entity.name })} onClick={onDelete} /> : null}
         </span>
       </div>
       {missing.length > 0 ? (

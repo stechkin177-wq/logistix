@@ -16,6 +16,7 @@ import { MonthSwitch } from './MonthSwitch'
 import { useCreateExpense, useDeleteExpense, useExpenses, usePocketMeta, useUploadReceipt } from './hooks'
 import { currentMonth, usePocket } from './usePocket'
 import type { ReceiptResult } from './types'
+import { IconButton } from '../../shared/ui/IconButton'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -108,7 +109,7 @@ export function ExpensesPage() {
           {data.results.map((e) => (
             <div key={e.id} className="flex items-center justify-between gap-2 py-2" data-testid="expense-row">
               <span className="min-w-0 text-sm"><span className="block truncate">{e.title}</span><span className="block truncate text-xs text-muted">{date(e.expense_date)} · {e.category}{e.trip_number ? ` · ${e.trip_number}` : ''}</span></span>
-              <span className="flex shrink-0 items-center gap-1"><b className="text-sm">{money(e.amount, e.currency)}</b><Button aria-label={t('common.delete')} variant="dangerSoft" icon={Trash2} disabled={remove.isPending} onClick={() => { remove.mutate(e.id) }} /></span>
+              <span className="flex shrink-0 items-center gap-1"><b className="text-sm">{money(e.amount, e.currency)}</b><IconButton icon={Trash2} tone="danger" label={t('common.delete')} onClick={() => { remove.mutate(e.id) }} disabled={remove.isPending} /></span>
             </div>
           ))}
         </Card>

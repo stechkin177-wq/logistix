@@ -46,7 +46,7 @@ export function DriversPage() {
       header: t('drivers.fullName'),
       sortKey: 'full_name',
       cell: (d) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ driver: d, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { setEditor({ driver: d, nonce: Date.now() }) }}>
           {d.full_name}
         </button>
       ),

@@ -15,9 +15,10 @@ import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Plus, Trash2 } from '../../shared/ui/icons'
+import { Plus } from '../../shared/ui/icons'
 import { useDeleteGeofence, useGeofences, useSaveGeofence } from './hooks'
 import { GEOFENCE_KINDS, type Geofence } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const SCHEMA = { q: codecs.string(''), page: codecs.positiveInt(1), pageSize: codecs.choiceInt(PAGE_SIZES, 50) }
 
@@ -117,14 +118,14 @@ export function GeofencesTab() {
       key: 'name',
       header: t('gps.geoName'),
       cell: (g) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ geofence: g, nonce: Date.now() }) }}>{g.name}</button>
+        <button type="button" className="text-left name-link" onClick={() => { setEditor({ geofence: g, nonce: Date.now() }) }}>{g.name}</button>
       ),
     },
     { key: 'kind', header: t('gps.geoKind'), cell: (g) => t(`gps.kinds.${g.kind}`) },
     { key: 'shape', header: t('gps.geoShape'), cell: (g) => (g.shape === 'polygon' ? `${t('gps.shapes.polygon')} (${String(g.polygon?.length ?? 0)})` : `${t('gps.shapes.circle')} ${String(g.radius_m)} ${t('gps.m')}`) },
     { key: 'source', header: t('gps.source'), cell: (g) => (g.source === 'wialon' ? 'Wialon' : t('gps.manual')) },
     { key: 'status', header: t('common.status'), cell: (g) => <span className="flex flex-wrap gap-1"><Badge tone={g.is_active ? 'success' : 'neutral'}>{g.is_active ? t('gps.active') : t('gps.inactive')}</Badge>{g.is_approximate ? <Badge tone="warning">{t('gps.approximate')}</Badge> : null}</span> },
-    { key: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, align: 'right', cell: (g) => <WriteButton permission="gps.manage" variant="dangerSoft" className="h-8! px-2.5! text-xs!" icon={Trash2} aria-label={t('gps.geoDelete', { name: g.name })} onClick={() => { setToDelete(g) }}>{t('common.delete')}</WriteButton> },
+    { key: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, align: 'right', cell: (g) => <DeleteButton permission="gps.manage" label={t('gps.geoDelete', { name: g.name })} onClick={() => { setToDelete(g) }} /> },
   ]
   return (
     <div className="space-y-3">

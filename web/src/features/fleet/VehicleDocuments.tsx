@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
-import { WriteButton } from '../../shared/ui/WriteButton'
 import { TypedDocumentForm, documentSummary } from '../doctypes/TypedDocumentForm'
 import { useChildList, useCreateChild, useDeleteChild } from './hooks'
 import type { Vehicle } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 interface Row { id: number; kind: string; doc_type_name?: string; number?: string; expires_at?: string | null }
 
@@ -23,9 +23,7 @@ export function VehicleDocuments({ vehicle }: { vehicle: Vehicle }) {
         {list.data?.results.map((row) => (
           <li key={row.id} className="flex items-center justify-between gap-2 py-1.5">
             <span>{documentSummary(row, t(`fleet.docKind.${row.kind}`), t('fleet.until'))}</span>
-            <WriteButton permission="fleet.delete" variant="dangerGhost" aria-label={t('fleet.deleteRecord')} onClick={() => { remove.mutate(row.id) }}>
-              {t('common.delete')}
-            </WriteButton>
+            <DeleteButton permission="fleet.delete" label={t('fleet.deleteRecord')} onClick={() => { remove.mutate(row.id) }} />
           </li>
         ))}
       </ul>

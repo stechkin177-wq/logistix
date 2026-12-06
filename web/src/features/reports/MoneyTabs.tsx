@@ -12,9 +12,10 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Pencil, Plus, Trash2 } from '../../shared/ui/icons'
+import { Plus } from '../../shared/ui/icons'
 import { useAddAdvance, useAdvances, useDeleteAdvance, usePayroll, useRates, useRating, useSaveRate, useSaveRatingSettings, useTripCosts } from './hooks'
 import type { DriverRate, Money, PayrollRow, Period, RatingRow, TripCost } from './types'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const iso = (d: Date) => `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const defaultPeriod = (): Period => { const now = new Date(); return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to: iso(now) } }
@@ -130,7 +131,7 @@ export function PayrollTab() {
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm" data-testid="advance">
                 <span>{date(a.given_on)} · {a.driver_name}{a.trip_number ? ` · ${a.trip_number}` : ''}{a.note ? ` · ${a.note}` : ''}</span>
                 <span className="flex items-center gap-2 font-medium">{num(Number(a.amount))} {a.currency}
-                  <WriteButton permission="finance.create" icon={Trash2} aria-label={t('common.delete')} disabled={remove.isPending} onClick={() => { remove.mutate(a.id) }} />
+                  <DeleteButton permission="finance.create" label={t('common.delete')} onClick={() => { remove.mutate(a.id) }} disabled={remove.isPending} />
                 </span>
               </li>
             ))}
@@ -147,7 +148,7 @@ export function PayrollTab() {
                   <p className="font-medium">{r.driver_name}</p>
                   <p className="text-xs text-muted">{r.currency ? `${r.per_km} / ${t('reports.money.kmShort')} · ${r.per_day} / ${t('reports.money.dayShort')} · ${r.per_trip} / ${t('reports.money.tripShort')} ${r.currency}` : t('reports.money.noRate')}</p>
                 </div>
-                <WriteButton permission="finance.update" icon={Pencil} aria-label={t('common.edit')} onClick={() => { setEditRate(r) }} />
+                <EditButton permission="finance.update" label={t('common.edit')} onClick={() => { setEditRate(r) }} />
               </Card>
             ))}
           </div>

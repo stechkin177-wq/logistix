@@ -6,18 +6,16 @@ import { Button } from '../../shared/ui/Button'
 import { Card, CardHeader } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../shared/ui/Dialog'
-import { Pencil, Trash2, Mail, Plus } from '../../shared/ui/icons'
+import { Mail, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import {
-  useCreateMailTemplate, useDeleteMailTemplate, useMailAccount, useMailTemplates, useSaveMailAccount, useTestMailAccount,
-  useUpdateMailTemplate,
-} from './hooks'
+import { useCreateMailTemplate, useDeleteMailTemplate, useMailAccount, useMailTemplates, useSaveMailAccount, useTestMailAccount, useUpdateMailTemplate } from './hooks'
 import type { MailAccount, MailAccountForm, MailSecurity, MailTemplate } from './types'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const SECURITY: MailSecurity[] = ['starttls', 'ssl', 'none']
 const DEFAULT_PORT: Record<MailSecurity, number> = { starttls: 587, ssl: 465, none: 25 }
@@ -133,8 +131,8 @@ function Templates() {
             <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <span><span className="font-medium">{x.name}</span><span className="block text-xs text-muted">{x.subject}</span></span>
               <span className="flex items-center gap-1">
-                <WriteButton permission="mail.manage_account" variant="ghost" icon={Pencil} aria-label={t('mail.templateEditNamed', { name: x.name })} onClick={() => { setEditor({ template: x, nonce: Date.now() }) }} />
-                <WriteButton permission="mail.manage_account" variant="ghost" icon={Trash2} aria-label={t('mail.templateDeleteNamed', { name: x.name })} onClick={() => { setToDelete(x) }} />
+                <EditButton permission="mail.manage_account" label={t('mail.templateEditNamed', { name: x.name })} onClick={() => { setEditor({ template: x, nonce: Date.now() }) }} />
+                <DeleteButton permission="mail.manage_account" label={t('mail.templateDeleteNamed', { name: x.name })} onClick={() => { setToDelete(x) }} />
               </span>
             </li>
           ))}

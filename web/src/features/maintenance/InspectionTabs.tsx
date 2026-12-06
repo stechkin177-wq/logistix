@@ -12,10 +12,11 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Plus, Trash2 } from '../../shared/ui/icons'
+import { Plus } from '../../shared/ui/icons'
 import { PhotoPanel } from './Photos'
 import { useChecklist, useInspection, useInspections, useSaveChecklist } from './hooks'
 import type { Checklist, InspectionItemDef, InspectionRow } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 function InspectionDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const { t } = useTranslation()
@@ -88,7 +89,7 @@ function ChecklistEditor({ data }: { data: Checklist }) {
             <Select label={t('maintenance.appliesKind')} value={it.vehicle_kind} placeholder={t('maintenance.allKinds')} options={data.vehicle_kinds.map((k) => ({ value: k.code, label: k.name }))} onChange={(vehicle_kind) => { patch(idx, { vehicle_kind }) }} />
             <Checkbox label={t('maintenance.inspection.criticalItem')} checked={it.is_critical} onChange={(e) => { patch(idx, { is_critical: e.target.checked }) }} />
             <Checkbox label={t('maintenance.inspection.active')} checked={it.is_active} onChange={(e) => { patch(idx, { is_active: e.target.checked }) }} />
-            <WriteButton permission="fleet.update" icon={Trash2} aria-label={t('common.delete')} onClick={() => { setSaved(false); setItems(items.filter((_, n) => n !== idx)) }} />
+            <DeleteButton permission="fleet.update" label={t('common.delete')} onClick={() => { setSaved(false); setItems(items.filter((_, n) => n !== idx)) }} />
           </li>
         ))}
       </ul>

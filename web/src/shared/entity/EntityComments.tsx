@@ -5,9 +5,10 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { DateTime } from '../ui/DateTime'
 import { EmptyState } from '../ui/EmptyState'
-import { MessageSquare, Send } from '../ui/icons'
+import { MessageSquare, Send, Trash2 } from '../ui/icons'
 import { Spinner } from '../ui/Spinner'
 import { TextArea } from '../ui/TextField'
+import { IconButton } from '../ui/IconButton'
 
 export interface EntityComment {
   id: number | string
@@ -67,9 +68,7 @@ export function EntityComments({ comments, onAdd, loading, error, busy, onDelete
                     <span className="font-medium text-ink">{c.author}</span> · <DateTime value={c.created_at} />
                   </p>
                   {onDelete && c.can_delete ? (
-                    <Button variant="dangerGhost" aria-label={t('entity.commentDelete', { author: c.author })} onClick={() => { onDelete(c.id) }}>
-                      {t('common.delete')}
-                    </Button>
+                    <IconButton icon={Trash2} tone="danger" label={t('entity.commentDelete', { author: c.author })} onClick={() => { onDelete(c.id) }} />
                   ) : null}
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-sm">{c.text}</p>

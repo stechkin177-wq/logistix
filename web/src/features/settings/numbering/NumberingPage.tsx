@@ -16,6 +16,7 @@ import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Hash } from '../../../shared/ui/icons'
+import { EditButton } from '../../../shared/ui/IconButton'
 
 interface Rule { kind: string; name: string; description: string; template: string; digits: number; next_value: number; sample: string }
 
@@ -114,7 +115,7 @@ export function NumberingPage() {
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
       cell: (r) => (
-        <WriteButton permission="numbering.update" aria-label={t('numbering.editNamed', { name: r.name })} onClick={() => { setEditor({ rule: r, nonce: Date.now() }) }}>{t('common.edit')}</WriteButton>
+        <EditButton permission="numbering.update" label={t('numbering.editNamed', { name: r.name })} onClick={() => { setEditor({ rule: r, nonce: Date.now() }) }} />
       ),
     },
   ]

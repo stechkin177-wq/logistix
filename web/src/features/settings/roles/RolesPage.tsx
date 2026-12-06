@@ -34,7 +34,7 @@ export function RolesPage() {
       key: 'name',
       header: t('roles.name'),
       cell: (r) => (
-        <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ role: r, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { setEditor({ role: r, nonce: Date.now() }) }}>
           {r.name}
         </button>
       ),

@@ -17,6 +17,7 @@ import { enqueueReport, isOffline, queuedReport } from './offline/queue'
 import { useDriverReportForm, useSaveDriverReport } from '../reports/hooks'
 import { ReportView, StatusBadge } from '../reports/ReportView'
 import type { DriverReportData, ReportField, ReportLine, ReportValues } from '../reports/types'
+import { IconButton } from '../../shared/ui/IconButton'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -46,7 +47,7 @@ function LineEditor({ line, data, onChange, onRemove }: { line: ReportLine; data
     <Card className="space-y-2 p-3" data-testid="report-line">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{fuel ? t('reports.lines.fuel') : t('reports.lines.expense')}</span>
-        <Button icon={Trash2} aria-label={t('common.delete')} onClick={onRemove} />
+        <IconButton icon={Trash2} tone="danger" label={t('common.delete')} onClick={onRemove} />
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {fuel ? null : <Select label={t('reports.lines.category')} value={line.category} placeholder="-" options={data.categories.filter((c) => c.code !== 'FUEL').map((c) => ({ value: c.code, label: c.name }))} onChange={(v) => { set({ category: v }) }} />}

@@ -14,10 +14,11 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Stat } from '../../shared/ui/Stat'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Camera, Check, Pencil, Plus, Trash2 } from '../../shared/ui/icons'
+import { Camera, Check, Plus } from '../../shared/ui/icons'
 import { PhotoPanel } from './Photos'
 import { useCompleteRule, useCreateRepair, useDeleteRule, useOverview, useRepairs, useRules, useSaveRule, useUpdateRepair } from './hooks'
 import type { Repair, RepairStatus, Rule, RuleState, RuleStatus } from './types'
+import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const STATE_TONE: Record<RuleState, Tone> = { overdue: 'danger', due_soon: 'warning', never: 'neutral', ok: 'success' }
 const int = (v: string) => v.replace(/\D/g, '')
@@ -170,8 +171,8 @@ export function RulesTab() {
               <p className="text-xs text-muted">{[r.plate || t('maintenance.allVehicles'), r.interval_km ? `${r.interval_km.toLocaleString('ru-RU')} ${t('maintenance.km')}` : '', r.interval_days ? `${String(r.interval_days)} ${t('maintenance.days')}` : ''].filter(Boolean).join(' · ')}</p>
             </div>
             <span className="flex gap-1">
-              <WriteButton permission="fleet.update" icon={Pencil} aria-label={t('common.edit')} onClick={() => { setEdit(r) }} />
-              <WriteButton permission="fleet.update" icon={Trash2} aria-label={t('common.delete')} disabled={remove.isPending} onClick={() => { remove.mutate(r.id) }} />
+              <EditButton permission="fleet.update" label={t('common.edit')} onClick={() => { setEdit(r) }} />
+              <DeleteButton permission="fleet.update" label={t('common.delete')} onClick={() => { remove.mutate(r.id) }} disabled={remove.isPending} />
             </span>
           </Card>
         ))}

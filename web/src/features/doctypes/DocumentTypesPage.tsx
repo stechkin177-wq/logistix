@@ -14,7 +14,8 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { useArchiveDocumentType, useDocumentTypes, useSaveDocumentType } from './hooks'
 import { STD_FIELDS, type DocSubject, type DocumentType, type ExtraField, type StdField } from './types'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { FileCog, Plus } from '../../shared/ui/icons'
+import { FileCog, Plus, Trash2 } from '../../shared/ui/icons'
+import { EditButton, IconButton } from '../../shared/ui/IconButton'
 
 const ACCESS: Record<DocSubject, { module: string; section: string }> = {
   tractor: { module: 'fleet', section: 'fleet' },
@@ -90,7 +91,7 @@ function TypeDrawer({ subject, type, onClose }: { subject: DocSubject; type: Doc
             <li key={e.key || String(i)} className="flex items-end gap-2">
               <TextField label={t('doctypes.extraLabel')} value={e.label} onChange={(ev) => { setExtra((s) => s.map((x, j) => (j === i ? { ...x, label: ev.target.value } : x))) }} />
               <Checkbox label={t('doctypes.requiredField')} checked={e.required} onChange={(ev) => { setExtra((s) => s.map((x, j) => (j === i ? { ...x, required: ev.target.checked } : x))) }} />
-              <Button variant="dangerGhost" onClick={() => { setExtra((s) => s.filter((_, j) => j !== i)) }}>{t('common.delete')}</Button>
+              <IconButton icon={Trash2} tone="danger" label={t('common.delete')} onClick={() => { setExtra((s) => s.filter((_, j) => j !== i)) }} />
             </li>
           ))}
         </ul>
@@ -135,7 +136,7 @@ function SubjectTab({ subject }: { subject: DocSubject }) {
                 <WriteButton permission={permission} onClick={() => { setError(undefined); archive.mutate({ id: row.id, archive: false }, { onError: fail }) }}>{t('doctypes.unarchive')}</WriteButton>
               ) : (
                 <>
-                  <WriteButton permission={permission} onClick={() => { setEditor({ type: row, nonce: Date.now() }) }}>{t('common.edit')}</WriteButton>
+                  <EditButton permission={permission} label={t('common.edit')} onClick={() => { setEditor({ type: row, nonce: Date.now() }) }} />
                   <WriteButton permission={permission} onClick={() => { setError(undefined); save.mutate({ id: row.id, body: { is_active: !row.is_active } }, { onError: fail }) }}>
                     {row.is_active ? t('doctypes.disable') : t('doctypes.enable')}
                   </WriteButton>

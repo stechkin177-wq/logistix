@@ -4,7 +4,6 @@ import { useCanWrite } from '../../shared/auth/useCanWrite'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { Badge } from '../../shared/ui/Badge'
-import { Trash2 } from '../../shared/ui/icons'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Drawer } from '../../shared/ui/Drawer'
@@ -18,6 +17,7 @@ import { IssueDocumentButton } from '../documents/IssueDocumentButton'
 import { ChildTab, type FieldDef } from './ChildTab'
 import { useFuelStats, useMileageCheck, useReminders, useSaveVehicle } from './hooks'
 import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle, type VehicleKind, type VehicleStatus } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 type TabKey = 'main' | 'documents' | 'insurance' | 'service' | 'fuel' | 'history'
 const TAB_KEYS: TabKey[] = ['main', 'documents', 'insurance', 'service', 'fuel', 'history']
@@ -169,7 +169,7 @@ function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onCl
       <div className="flex flex-wrap items-center justify-between gap-2">
         {vehicle ? <IssueDocumentButton kind="letter" module="fleet" source={{ subject_type: 'fleet.vehicle', subject_id: vehicle.id }} label={t('fleet.issueCertificate')} /> : <span />}
         <div className="flex gap-2">
-          {vehicle && onDelete ? <WriteButton permission="fleet.delete" variant="dangerSoft" icon={Trash2} onClick={onDelete}>{t('common.delete')}</WriteButton> : null}
+          {vehicle && onDelete ? <DeleteButton permission="fleet.delete" label={t('common.delete')} onClick={onDelete} /> : null}
           <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
           <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending || !canSave}>
             {save.isPending ? t('common.saving') : t('common.save')}

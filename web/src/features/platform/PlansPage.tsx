@@ -12,6 +12,7 @@ import { useDeletePlan, usePlanAction, usePlans, useReorder } from './hooks'
 import type { AdminPlan, PlanStatus } from './types'
 import { ManageHeader } from './ManageHeader'
 import { Plus, Archive, ArchiveRestore, ArrowDown, ArrowUp, EyeOff, Rocket, Star, Trash2 } from '../../shared/ui/icons'
+import { IconButton } from '../../shared/ui/IconButton'
 
 const TONE: Record<PlanStatus, 'neutral' | 'success' | 'warning'> = { draft: 'neutral', active: 'success', archived: 'warning' }
 
@@ -57,10 +58,10 @@ export function PlansPage() {
       ) : (
         <ul aria-label={t('nav.platformPlans')} className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {rows.map((p, index) => (
-            <li key={p.code} className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-3 shadow-card md:p-4">
+            <li key={p.code} className="name-link-host flex flex-col gap-2.5 rounded-card border border-line bg-surface p-3 shadow-card md:p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <button type="button" className="block max-w-full truncate text-left text-base font-semibold text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setEditor({ plan: p, nonce: Date.now() }) }}>
+                  <button type="button" className="block max-w-full truncate text-left text-base font-semibold name-link" onClick={() => { setEditor({ plan: p, nonce: Date.now() }) }}>
                     {p.name} <span className="text-xs font-normal text-muted">({p.code})</span>
                   </button>
                   <p className="mt-0.5 text-sm text-ink">{money(p.price, p.currency)} / {t(`platform.plans.periods.${p.billing_type}`)}</p>
@@ -81,7 +82,7 @@ export function PlansPage() {
                 {p.status === 'active' && !p.is_default ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Star} onClick={() => { run(p.code, 'set-default') }}>{t('platform.plans.makeDefault')}</Button> : null}
                 {p.status !== 'archived' && !p.is_default ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Archive} onClick={() => { run(p.code, 'archive') }}>{t('platform.plans.archive')}</Button> : null}
                 {p.status === 'archived' ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={ArchiveRestore} onClick={() => { run(p.code, 'restore') }}>{t('platform.plans.restore')}</Button> : null}
-                {!p.is_default ? <Button variant="dangerSoft" className="ml-auto h-8! gap-1.5! px-2.5! text-xs!" icon={Trash2} aria-label={t('platform.plans.deleteNamed', { name: p.name })} onClick={() => { setToDelete(p) }}>{t('common.delete')}</Button> : null}
+                {!p.is_default ? <IconButton icon={Trash2} tone="danger" label={t('platform.plans.deleteNamed', { name: p.name })} onClick={() => { setToDelete(p) }} className="ml-auto" /> : null}
               </div>
             </li>
           ))}

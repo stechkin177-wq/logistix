@@ -20,7 +20,7 @@ import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { Tabs } from '../../shared/ui/Tabs'
-import { Archive, ArchiveRestore, Eye, ScanText, Trash2, Upload } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, Eye, ScanText, Upload } from '../../shared/ui/icons'
 import { getOcrImage } from './api'
 import { PhotoDialog } from './ImageViewer'
 import { ReviewScreen } from './ReviewScreen'
@@ -28,6 +28,7 @@ import { SheetView } from './SheetView'
 import { useArchiveOcr, useDeleteOcr, useOcrDocTypes, useOcrDocuments, useOcrGroups, useReviewOcr, useUpdateOcr, useUploadOcr } from './hooks'
 import { shrinkImage } from './image'
 import { FUEL_TYPES, OCR_FIELD_KEYS, type OcrDocType, type OcrDocTypeRow, type OcrDocument, type OcrFieldKey, type OcrGroup, type OcrStatus } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const STATUSES: OcrStatus[] = ['processing', 'done', 'failed']
 const TONE = { processing: 'info', done: 'success', failed: 'danger' } as const
@@ -113,7 +114,7 @@ function DocumentDrawer({ doc, types, onClose }: { doc: OcrDocument; types: OcrD
       busy={update.isPending}
       footer={
         <>
-          <WriteButton permission="ocr.delete" variant="dangerSoft" icon={Trash2} onClick={() => { setConfirm(true) }}>{t('common.delete')}</WriteButton>
+          <DeleteButton permission="ocr.delete" label={t('common.delete')} onClick={() => { setConfirm(true) }} />
           <Button onClick={onClose} disabled={update.isPending}>{t('common.cancel')}</Button>
           {isSheet ? null : <WriteButton permission="ocr.update" variant="primary" onClick={save} disabled={update.isPending}>{update.isPending ? t('common.saving') : t('common.save')}</WriteButton>}
         </>
@@ -217,7 +218,7 @@ export function OcrPage() {
     {
       key: 'name',
       header: t('ocr.docType'),
-      cell: (d) => <button type="button" className="text-left font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setOpen({ doc: d, nonce: Date.now() }) }}>{d.doc_type_name || t('ocr.document')}</button>,
+      cell: (d) => <button type="button" className="text-left name-link" onClick={() => { setOpen({ doc: d, nonce: Date.now() }) }}>{d.doc_type_name || t('ocr.document')}</button>,
     },
     { key: 'status', header: t('common.status'), cell: (d) => <Badge tone={TONE[d.status]}>{t(`ocr.statuses.${d.status}`)}</Badge> },
     { key: 'amount', header: t('ocr.fields.amount'), align: 'right', cell: (d) => d.fields.amount ?? '' },

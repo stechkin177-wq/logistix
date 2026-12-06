@@ -10,7 +10,7 @@ import { Card, CardBody } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Money } from '../../shared/ui/Money'
-import { Plus, ReceiptText, Trash2 } from '../../shared/ui/icons'
+import { Plus, ReceiptText } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useDeleteInvoice, useInvoices } from './hooks'
@@ -20,6 +20,7 @@ import { LightEditDrawer } from './InvoiceDetailPage'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceDirection, InvoiceListFilters } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 type Kind = InvoiceDirection
 
@@ -40,7 +41,7 @@ function InvoiceCard({ invoice, today, onEdit, onPayment, onDelete }: { invoice:
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Link className="text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300" to={`/finance/invoices/${String(invoice.id)}`}>
+              <Link className="text-sm name-link" to={`/finance/invoices/${String(invoice.id)}`}>
                 {t('finance.orderInvoices.numberLabel', { number: invoiceLabel(invoice, t) })}
               </Link>
               <StatusBadge status={invoice.display_status} />
@@ -79,7 +80,7 @@ function InvoiceCard({ invoice, today, onEdit, onPayment, onDelete }: { invoice:
           ) : (
             <InvoiceActions invoice={invoice} onEdit={onEdit} onPayment={onPayment} />
           )}
-          {draft ? <WriteButton variant="dangerSoft" icon={Trash2} permission="finance.delete" onClick={onDelete}>{t('finance.orderInvoices.deleteInvoice')}</WriteButton> : null}
+          {draft ? <DeleteButton permission="finance.delete" label={t('finance.orderInvoices.deleteInvoice')} onClick={onDelete} /> : null}
         </div>
       </CardBody>
     </Card>

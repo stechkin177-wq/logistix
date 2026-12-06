@@ -4,7 +4,6 @@ import { useCanWrite } from '../../shared/auth/useCanWrite'
 import { useSession } from '../../shared/auth/useSession'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
-import { Trash2 } from '../../shared/ui/icons'
 import { Button } from '../../shared/ui/Button'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Drawer } from '../../shared/ui/Drawer'
@@ -17,6 +16,7 @@ import { TypedDocumentForm, documentSummary } from '../doctypes/TypedDocumentFor
 import { DriverAccess } from './DriverAccess'
 import { useAddDriverDocument, useDeleteDriverDocument, useSaveDriver } from './hooks'
 import { DRIVER_STATUSES, type Driver, type DriverStatus } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const IIN_RE = /^\d{12}$/
 
@@ -87,7 +87,7 @@ export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | n
       busy={save.isPending}
       footer={
         <>
-          {driver && onDelete ? <WriteButton permission="drivers.delete" variant="dangerSoft" icon={Trash2} className="mr-auto" onClick={onDelete}>{t('common.delete')}</WriteButton> : null}
+          {driver && onDelete ? <DeleteButton permission="drivers.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
           <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
           <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending || !canSave}>
             {save.isPending ? t('common.saving') : t('common.save')}
@@ -144,9 +144,7 @@ function DocumentsBlock({ driver }: { driver: Driver }) {
         {driver.documents.map((d) => (
           <li key={d.id} className="flex items-center justify-between gap-2 py-1.5">
             <span>{documentSummary(d, t(`drivers.docKind.${d.kind}`), t('drivers.until'))}</span>
-            <WriteButton permission="drivers.update" variant="dangerGhost" aria-label={t('drivers.deleteDocument')} onClick={() => { remove.mutate(d.id) }}>
-              {t('common.delete')}
-            </WriteButton>
+            <DeleteButton permission="drivers.update" label={t('drivers.deleteDocument')} onClick={() => { remove.mutate(d.id) }} />
           </li>
         ))}
       </ul>

@@ -143,7 +143,7 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
                       {!available ? ` (${t('platform.plans.needsModule', { module: f.module })})` : ''}
                     </span>
                     {f.kind === 'bool' ? (
-                      <Checkbox label={f.name} hideLabel disabled={!available} checked={features[f.code] === true} onChange={(e) => { setFeatures((s) => ({ ...s, [f.code]: e.target.checked })) }} />
+                      <Checkbox label={f.name} hideLabel variant="switch" disabled={!available} checked={features[f.code] === true} onChange={(e) => { setFeatures((s) => ({ ...s, [f.code]: e.target.checked })) }} />
                     ) : (
                       <Select
                         label={f.name}

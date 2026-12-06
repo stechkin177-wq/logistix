@@ -25,14 +25,13 @@ import { useUsers, userLabel } from '../../shared/users/useUsers'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Select } from '../../shared/ui/Select'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import {
-  useCancelInvoice, useDeleteInvoice, useDeletePayment, useInvoice, useInvoicePayments, useIssueInvoice, useSaveInvoice,
-} from './hooks'
+import { useCancelInvoice, useDeleteInvoice, useDeletePayment, useInvoice, useInvoicePayments, useIssueInvoice, useSaveInvoice } from './hooks'
 import { computeTotalsByRate, vatPercent } from './invoiceMath'
 import { OverrideDialog } from './OverrideDialog'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceItem, InvoiceLanguage, Payment } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 export function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const { t } = useTranslation()
@@ -124,9 +123,7 @@ function PaymentsBlock({ invoice }: { invoice: Invoice }) {
       align: 'right',
       cell: (p) =>
         hasPermission('finance.delete') ? (
-          <WriteButton variant="dangerGhost" permission="finance.delete" aria-label={t('finance.payments.deleteNamed', { date: p.date })} onClick={() => { setToDelete(p) }}>
-            {t('common.delete')}
-          </WriteButton>
+          <DeleteButton permission="finance.delete" label={t('finance.payments.deleteNamed', { date: p.date })} onClick={() => { setToDelete(p) }} />
         ) : null,
     },
   ]

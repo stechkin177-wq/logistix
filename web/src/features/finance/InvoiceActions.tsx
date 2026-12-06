@@ -14,10 +14,11 @@ import { downloadIssuedPdf } from '../documents/IssuedDialog'
 import { printHtml } from '../documents/print'
 import { ComposeMailDialog } from '../mail/ComposeMailDialog'
 import { useMailStatus } from '../mail/hooks'
-import { Download, Mail, Pencil, Plus, Printer } from '../../shared/ui/icons'
+import { Download, Mail, Plus, Printer } from '../../shared/ui/icons'
 import { ensureInvoiceDocument, invoiceHtml } from './invoiceFiles'
 import { invoiceLabel } from './StatusBadge'
 import type { Invoice } from './types'
+import { EditButton } from '../../shared/ui/IconButton'
 
 /** Отправка счёта письмом: печатная форма уходит вложением; без ящика - понятное пустое состояние. */
 function SendInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
@@ -100,7 +101,7 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
       {issued && Number(invoice.balance) > 0 && hasPermission('finance.create') ? (
         <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={onPayment}>{t('finance.invoices.payment')}</WriteButton>
       ) : null}
-      {invoice.status !== 'cancelled' ? <WriteButton icon={Pencil} permission="finance.update" onClick={onEdit}>{t('finance.invoices.edit')}</WriteButton> : null}
+      {invoice.status !== 'cancelled' ? <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={onEdit} /> : null}
       {error ? <span role="alert" className="basis-full text-xs text-red-600 dark:text-red-400">{error}</span> : null}
       {sending ? <SendInvoiceDialog invoice={invoice} onClose={() => { setSending(false) }} /> : null}
     </>

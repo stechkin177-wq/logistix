@@ -10,13 +10,14 @@ import { DateTime } from '../../shared/ui/DateTime'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
-import { FileStack, Plus, Trash2 } from '../../shared/ui/icons'
+import { FileStack, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useCreateTemplate, useDeleteTemplate, useTemplates } from './hooks'
 import { DOCUMENT_KINDS, TEMPLATE_LANGUAGES, type DocTemplate, type DocumentKind } from './types'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 const BASE = '/settings/document-templates'
 export const templatePath = (id: number) => `${BASE}/${String(id)}`
@@ -103,7 +104,7 @@ export function TemplatesPage() {
       key: 'name',
       header: t('documents.templates.name'),
       cell: (r) => (
-        <Link to={templatePath(r.id)} className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={(e) => { e.stopPropagation() }}>
+        <Link to={templatePath(r.id)} className="name-link" onClick={(e) => { e.stopPropagation() }}>
           {r.name}
         </Link>
       ),
@@ -123,14 +124,7 @@ export function TemplatesPage() {
       headerLabel: t('common.actions'),
       cell: (r) => (
         <div className="flex justify-end">
-          <WriteButton
-            permission="documents.delete"
-            variant="dangerGhost"
-            icon={Trash2}
-            className="size-8 p-0!"
-            aria-label={t('documents.templates.deleteNamed', { name: r.name })}
-            onClick={(e) => { e.stopPropagation(); setRemoving(r) }}
-          />
+          <DeleteButton permission="documents.delete" label={t('documents.templates.deleteNamed', { name: r.name })} onClick={(e) => { e.stopPropagation(); setRemoving(r) }} />
         </div>
       ),
     },

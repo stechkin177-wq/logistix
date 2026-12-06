@@ -8,6 +8,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useChildList, useCreateChild, useDeleteChild } from './hooks'
 import { Plus } from '../../shared/ui/icons'
+import { DeleteButton } from '../../shared/ui/IconButton'
 
 export interface FieldDef {
   key: string
@@ -69,9 +70,7 @@ export function ChildTab({ path, vehicle, fields, summary, emptyText, header, re
           <li key={row.id} className="flex items-center justify-between gap-2 py-1.5">
             <span>{summary(row)}</span>
             {readOnly ? null : (
-              <WriteButton permission="fleet.delete" variant="dangerGhost" aria-label={t('fleet.deleteRecord')} onClick={() => { remove.mutate(row.id) }}>
-                {t('common.delete')}
-              </WriteButton>
+              <DeleteButton permission="fleet.delete" label={t('fleet.deleteRecord')} onClick={() => { remove.mutate(row.id) }} />
             )}
           </li>
         ))}

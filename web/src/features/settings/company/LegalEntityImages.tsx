@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../shared/api/client'
 import { errorMessage } from '../../../shared/api/errors'
 import { Banner } from '../../../shared/ui/Banner'
-import { Stamp, Trash2, Upload } from '../../../shared/ui/icons'
+import { Stamp, Upload } from '../../../shared/ui/icons'
 import { WriteButton } from '../../../shared/ui/WriteButton'
+import { DeleteButton } from '../../../shared/ui/IconButton'
 
 export type ImageKind = 'stamp' | 'signature' | 'logo'
 const KINDS: ImageKind[] = ['stamp', 'signature', 'logo']
@@ -80,7 +81,7 @@ function ImageSlot({ entityId, kind, present, version, onChanged }: {
             {present ? t('legalEntity.images.replace') : t('legalEntity.images.upload')}
           </WriteButton>
           {present ? (
-            <WriteButton permission="company.update" variant="dangerGhost" icon={Trash2} disabled={busy} aria-label={t('legalEntity.images.remove', { name: label })} onClick={() => { remove.mutate() }} />
+            <DeleteButton permission="company.update" label={t('legalEntity.images.remove', { name: label })} onClick={() => { remove.mutate() }} disabled={busy} />
           ) : null}
         </div>
         <input
