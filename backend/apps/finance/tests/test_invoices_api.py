@@ -66,10 +66,74 @@ def test_patch_issued_forbidden_but_light_fields_ok(admin_client, company, order
         url(d["id"]), {"comment": "новый", "due_date": "2027-01-01"}, format="json"
     )
     assert r.status_code == 200 and r.data["comment"] == "новый"
-    r = admin_client.patch(url(d["id"]), {"vat_rate": vat(company, "0").pk}, format="json")
+    r = admin_client.patch(url(d["id"]), {"number": "СЧ-1"}, format="json")  # номер не правится
     assert r.status_code == 400 and r.data["code"] == "invoice_not_editable"
     r = admin_client.delete(url(d["id"]))
     assert r.status_code == 400 and r.data["code"] == "invoice_not_editable"
+
+
+def test_edit_issued_recalculates_and_audits(admin_client, company, order):
+    l1 = add_line(company, order, income=100)
+    l2 = add_line(company, order, income=50)
+    d = create(admin_client, company, order, [(l1, 100)], percent="0")
+    number = admin_client.post(url(d["id"], "issue/"), {}, format="json").data["number"]
+    r = admin_client.patch(
+        url(d["id"]),
+        {
+            "vat_rate": vat(company, "12").pk,
+            "items": [
+                {"title": "исправлено", "amount_net": "100", "line": l1.pk},
+                {"title": "добавлено", "amount_net": "50", "line": l2.pk},
+            ],
+        },
+        format="json",
+    )
+    assert r.status_code == 200, r.content
+    assert r.data["number"] == number and r.data["status"] == "issued"
+    assert r.data["totals"] == {"net": "150.00", "vat": "18.00", "gross": "168.00"}
+    assert r.data["balance"] == "168.00"
+    with tenant_context(company.id):
+        log = AuditLog.objects.filter(
+            object_type="finance.invoice", object_id=str(d["id"])
+        ).latest("id")
+    assert "items" in log.changes and "total_gross" in log.changes
+
+
+def test_edit_issued_with_payments_only_titles(admin_client, company, order):
+    line = add_line(company, order, income=100)
+    d = create(admin_client, company, order, [(line, 100)], percent="0")
+    admin_client.post(url(d["id"], "issue/"), {}, format="json")
+    admin_client.post(
+        url(d["id"], "payments/"), {"date": "2026-10-01", "amount": "10", "method": "bank"},
+        format="json",
+    )
+    ok = admin_client.patch(
+        url(d["id"]),
+        {"items": [{"title": "опечатка исправлена", "amount_net": "100", "line": line.pk}]},
+        format="json",
+    )
+    assert ok.status_code == 200 and ok.data["items"][0]["title"] == "опечатка исправлена"
+    bad = admin_client.patch(
+        url(d["id"]),
+        {"items": [{"title": "x", "amount_net": "90", "line": line.pk}]},
+        format="json",
+    )
+    assert bad.status_code == 400 and bad.data["code"] == "invoice_has_payments"
+    assert admin_client.patch(
+        url(d["id"]), {"vat_rate": vat(company, "12").pk}, format="json"
+    ).data["code"] == "invoice_has_payments"
+
+
+def test_edit_issued_checks_order_income_cap(admin_client, company, order):
+    line = add_line(company, order, income=100)
+    d = create(admin_client, company, order, [(line, 100)], percent="0")
+    admin_client.post(url(d["id"], "issue/"), {}, format="json")
+    r = admin_client.patch(
+        url(d["id"]),
+        {"items": [{"title": "много", "amount_net": "500", "line": line.pk}]},
+        format="json",
+    )
+    assert r.status_code == 400 and r.data["code"] == "invoice_exceeds_order_income"
 
 
 def test_draft_edit_and_delete(admin_client, company, order):

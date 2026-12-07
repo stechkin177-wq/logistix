@@ -231,7 +231,7 @@ export function InvoiceDetailPage() {
           ) : null}
           {isIssued ? (
             <>
-              <InvoiceActions invoice={invoice} onEdit={() => { setDialog('edit') }} onPayment={() => { setDialog('payment') }} />
+              <InvoiceActions invoice={invoice} onEdit={() => { void navigate(`/finance/invoices/${String(invoice.id)}/edit`) }} onPayment={() => { setDialog('payment') }} />
               {invoice.direction === 'out' ? <IssueDocumentButton kind="act" source={{ invoice: invoice.id }} label={t('documents.kind.act')} /> : null}
               {hasPermission('finance.cancel_invoice') ? (
                 <WriteButton permission="finance.cancel_invoice" onClick={() => { setDialog('cancel') }}>{t('finance.invoices.cancelInvoice')}</WriteButton>

@@ -155,8 +155,25 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
             items = data.pop("items", None)
             invoice = svc.update_draft(invoice, items=items, **data)
         else:
-            if "items" in data or set(data) - set(svc.LIGHT_FIELDS):
+            allowed = {*svc.LIGHT_FIELDS, *svc.STRUCTURAL_FIELDS, "items"}
+            if set(data) - allowed:
                 raise FinanceError("invoice_not_editable", "Выставленный счёт нельзя изменить")
+            if {*data} & {"items", *svc.STRUCTURAL_FIELDS}:
+                # полная правка выставленного счёта: свой аудит (позиции, суммы, старое/новое)
+                reason = (request.data.get("override_reason") or "").strip()
+                can_override = "finance.override_limit" in request.membership.role.permissions
+                items = data.pop("items", None)
+                invoice = svc.edit_issued(
+                    invoice,
+                    user=request.user,
+                    items=items,
+                    can_override=can_override,
+                    override_reason=reason,
+                    perms=periods.request_perms(request),
+                    adjust_reason=periods.request_adjust_reason(request),
+                    **data,
+                )
+                return self.respond(invoice)
             invoice = svc.update_issued(invoice, **data)
         self.audit_updated(before, invoice)
         return self.respond(invoice)

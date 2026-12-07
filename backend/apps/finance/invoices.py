@@ -33,6 +33,7 @@ LIGHT_FIELDS = (
     "external_number",
     "comment",
     "language",
+    "print_template",
     "no_stamps",
     "composed_by",
     "legal_entity",
@@ -43,6 +44,7 @@ FORM_FIELDS = (
     "composed_by",
     "legal_entity",
     "language",
+    "print_template",
     "delay_days",
     "price_mode",
     "no_stamps",
@@ -381,6 +383,165 @@ def update_issued(invoice: Invoice, **fields) -> Invoice:
     for name, value in fields.items():
         setattr(invoice, name, value)
     invoice.save(update_fields=[*fields, "updated_at"])
+    return invoice
+
+
+# поля выставленного счёта, меняющие деньги: правка допустима, пока по счёту нет оплат
+STRUCTURAL_FIELDS = ("currency", "vat_rate", "issue_date", "delay_days", "price_mode", "contract")
+
+
+def _money_key(it: dict) -> tuple:
+    """Всё, что влияет на деньги позиции (название и единица сюда не входят)."""
+    line = it.get("line")
+    vat = it.get("vat_rate")
+    return (
+        line.pk if line is not None else None,
+        Decimal(it["amount_net"]),
+        Decimal(it.get("quantity", 1)),
+        it.get("unit_price"),
+        vat.pk if vat is not None else None,
+    )
+
+
+def _items_audit(items: list[dict]) -> list[str]:
+    return [
+        f"{it['title']} | {it.get('quantity', 1)} x {it.get('unit_price') or '-'}"
+        f" = {it['amount_net']} (строка {it['line'].pk if it.get('line') is not None else '-'})"
+        for it in items
+    ]
+
+
+@transaction.atomic
+def edit_issued(
+    invoice: Invoice,
+    *,
+    user,
+    items=None,
+    can_override: bool = False,
+    override_reason: str | None = None,
+    perms=(),
+    adjust_reason: str | None = None,
+    **fields,
+) -> Invoice:
+    """Полная правка выставленного счёта (как в TransPRO): позиции, ставка НДС, дата, дни
+    отсрочки, тип цены, договор и реквизиты печати. Номер, контрагент, заказ и рейс остаются.
+
+    Безопасность: нельзя в закрытом периоде (если нет права корректировки - по старой и новой
+    дате); при наличии оплат правятся только названия позиций (суммы - после удаления оплат);
+    позиции, связанные с доходом/расходом новой модели, - только названия. Суммы, срок оплаты и
+    курс пересчитываются, каждое изменение пишется в аудит (старое и новое значение)."""
+    unknown = set(fields) - set(LIGHT_FIELDS) - set(STRUCTURAL_FIELDS)
+    if unknown:
+        raise _not_editable()
+    invoice = (
+        Invoice.objects.select_for_update(of=("self",))
+        .select_related("currency", "vat_rate", "client", "order", "trip", "contract")
+        .get(pk=invoice.pk)
+    )
+    if invoice.status != "issued":
+        raise _not_editable()
+    for name in STRUCTURAL_FIELDS:  # неизменённое значение (форма шлёт всё) правкой не считается
+        if name in fields and fields[name] == getattr(invoice, name):
+            del fields[name]
+    old_items = _item_dicts(invoice)
+    new_items = old_items if items is None else items
+    structural = (
+        set(fields) & set(STRUCTURAL_FIELDS)
+        or items is not None
+        and [_money_key(i) for i in new_items] != [_money_key(i) for i in old_items]
+    )
+    titles_only = items is not None and not structural
+    if structural or titles_only:
+        periods.assert_finance_writable(invoice.company_id)
+    old = audit.snapshot(invoice)
+    changes: dict = {}
+    adjusted = False
+    if structural:
+        if Payment.objects.filter(invoice=invoice).exists():
+            raise FinanceError(
+                "invoice_has_payments",
+                "По счёту есть оплаты: можно править только названия позиций и реквизиты печати. "
+                "Чтобы изменить суммы, сначала удалите оплаты",
+            )
+        linked = InvoiceItem.objects.filter(invoice=invoice, income__isnull=False).exists()
+        if not linked and invoice.direction == "in":
+            from .models import ExpenseInvoiceAllocation
+
+            linked = ExpenseInvoiceAllocation.objects.filter(invoice_item__invoice=invoice).exists()
+        if linked:
+            raise FinanceError(
+                "invoice_linked",
+                "Позиции счёта связаны с доходом или расходом: можно править только названия",
+            )
+        _check_manual(new_items)
+        for name, value in fields.items():
+            setattr(invoice, name, value)
+        if invoice.direction == "out":
+            invoice.order = Order.all_objects.select_for_update().get(pk=invoice.order_id)
+        _check_header(invoice.direction, _party(invoice), invoice.order, invoice.trip, invoice.currency)
+        _check_form(invoice.direction, _party(invoice), invoice.contract, "")
+        _check_items(
+            {"direction": invoice.direction, "order": invoice.order, "trip": invoice.trip},
+            new_items,
+            invoice,
+            invoice.currency,
+            invoice.split_group,
+        )
+        new_date = fields.get("issue_date") or invoice.issue_date
+        for day in {old["issue_date"], new_date}:
+            if day is not None:
+                adjusted |= periods.check_system_date(invoice.company_id, day, perms, adjust_reason)
+        net, vat, gross = _totals(new_items, invoice.vat_rate)
+        rate = invoice.rate_to_kzt
+        if new_date != old["issue_date"] or invoice.currency_id != old["currency_id"]:
+            rate = rate_on(invoice.currency, new_date)
+            invoice.rate_to_kzt = rate
+            for key, value in fx.base_rate_snapshot(invoice.company, invoice.currency, new_date).items():
+                setattr(invoice, key, value)
+        invoice.issue_date = new_date
+        if invoice.direction == "out":
+            service_net = sum((i["amount_net"] for i in new_items if i["line"] is not None), ZERO)
+            if _active_out_net(invoice.order, invoice) + service_net > _order_income(invoice.order):
+                raise FinanceError(
+                    "invoice_exceeds_order_income", "Сумма счетов превышает доход заказа"
+                )
+            client = Client.objects.select_for_update().get(pk=invoice.client_id)
+            grown = to_kzt(gross, rate) - to_kzt(old["total_gross"], old["rate_to_kzt"] or rate)
+            if (
+                client.credit_limit
+                and grown > 0
+                and client_debt_kzt(client) + grown > client.credit_limit
+            ):
+                reason = (override_reason or "").strip()
+                if not (can_override and reason):
+                    raise FinanceError("credit_limit_exceeded", "Превышен кредитный лимит клиента")
+                changes["credit_limit_override"] = reason
+        if "due_date" not in fields:  # срок оплаты следует за датой и днями отсрочки
+            if invoice.delay_days is not None and (
+                "delay_days" in fields or new_date != old["issue_date"]
+            ):
+                invoice.due_date = new_date + timedelta(days=invoice.delay_days)
+            elif old["issue_date"] and new_date != old["issue_date"] and old["due_date"]:
+                invoice.due_date = old["due_date"] + (new_date - old["issue_date"])
+        invoice.total_net, invoice.total_vat, invoice.total_gross = net, vat, gross
+    else:
+        for name, value in fields.items():
+            setattr(invoice, name, value)
+    invoice.save()
+    if items is not None and (structural or _items_audit(new_items) != _items_audit(old_items)):
+        _write_items(invoice, new_items)
+        changes["items"] = [_items_audit(old_items), _items_audit(new_items)]
+    new = audit.snapshot(invoice)
+    changes.update({k: v for k, v in audit.diff(old, new).items() if k != "updated_at"})
+    if adjusted:
+        changes.update(
+            periods.adjustment_changes(
+                adjust_reason, {"total_gross": str(old["total_gross"])}, {"total_gross": str(new["total_gross"])}
+            )
+        )
+    if changes:
+        audit.log("update", invoice, user, changes)
+        shadow.mirror_invoice(invoice, "invoice_edit")
     return invoice
 
 

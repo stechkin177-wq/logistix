@@ -273,6 +273,10 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
     // при правке черновика пустое значение отправляется явно: иначе очистка поля молча игнорируется
     const editing = invoice !== null
     if (editing) {
+      // выставленный счёт: контрагент, заказ, рейс, валюта и номер остаются прежними
+      if (invoice.status === 'issued') {
+        Object.assign(body, { direction: undefined, party: undefined, order: undefined, trip: undefined, currency: undefined })
+      }
       body.due_date = dueValue || null
       body.comment = comment.trim()
       if (!isOut) body.external_number = external.trim()
@@ -285,7 +289,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
       body.price_mode = priceMode
       body.no_stamps = noStamps
       body.issue_date = issueDate || null
-      body.number = number.trim()
+      if (invoice.status !== 'issued') body.number = number.trim()
     } else {
       if (dueValue) body.due_date = dueValue
       if (comment.trim()) body.comment = comment.trim()
@@ -340,7 +344,8 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const orderOption: ComboOption | null = order ? { id: order.id, label: `${order.number} · ${order.client_name}` } : orderId ? { id: orderId, label: `#${String(orderId)}` } : null
   const tripOption: ComboOption | null = trip ? { id: trip.id, label: trip.number } : tripId ? { id: tripId, label: `#${String(tripId)}` } : null
   const carrierOption: ComboOption | null = carrier ?? (trip?.carrier ? { id: trip.carrier, label: trip.carrier_name ?? `#${String(trip.carrier)}` } : null)
-  const title = invoice ? t('finance.invoices.editTitle', { id: invoice.id }) : isOut ? t('finance.invoices.createTitle') : t('finance.invoices.createTitleIn')
+  const isIssued = invoice?.status === 'issued'
+  const title = invoice ? (isIssued ? t('finance.invoices.editIssuedTitle', { number: invoice.number }) : t('finance.invoices.editTitle', { id: invoice.id })) : isOut ? t('finance.invoices.createTitle') : t('finance.invoices.createTitleIn')
   const partyOwner = isOut ? (order ? { kind: 'client' as const, id: order.client } : null) : trip?.carrier ? { kind: 'carrier' as const, id: trip.carrier } : null
   const splitOptions = (options.data?.splits ?? []).map((s) => ({ value: s.code, label: t('finance.invoices.splitOption', { a: s.parts[0], b: s.parts[1] }) }))
   const nothingToBill = sourceOrders.length > 0 && !linesLoading && rows.length === 0 && isOut
@@ -349,6 +354,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
     <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); submit(false) }} className="max-w-4xl space-y-4">
       <PageHeader icon={ReceiptText} back={{ to: '/finance?tab=invoices', label: t('finance.invoices.backToList') }} title={title} />
       <FormBanner message={errors.banner} />
+      {isIssued ? <Banner kind="info">{t(Number(invoice.paid) > 0 ? 'finance.invoices.editIssuedPaidHint' : 'finance.invoices.editIssuedHint')}</Banner> : null}
 
       <Card>
         <CardBody>
@@ -433,7 +439,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
             ) : null}
           </div>
           <div className="grid gap-3 md:grid-cols-4">
-            <TextField label={t('finance.invoices.number')} value={number} placeholder={t('finance.invoices.numberAuto')} error={f.number} onChange={(e) => { setNumber(e.target.value) }} />
+            <TextField label={t('finance.invoices.number')} disabled={invoice?.status === 'issued'} value={number} placeholder={t('finance.invoices.numberAuto')} error={f.number} onChange={(e) => { setNumber(e.target.value) }} />
             <DateInput label={t('finance.invoices.issuedOn')} required value={issueDate} error={f.issue_date} onChange={changeIssueDate} />
             <TextField label={t('finance.invoices.delayDays')} inputMode="numeric" value={delayValue} error={f.delay_days} onChange={(e) => { changeDelay(e.target.value) }} />
             <DateInput label={t('finance.invoices.dueDate')} value={dueValue} error={f.due_date} onChange={changeDue} />
@@ -574,11 +580,13 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
         {itemCount === 0 ? <span className="mr-auto text-sm text-muted">{t('finance.invoices.nothingToIssue')}</span> : null}
         <Button onClick={() => { void navigate('/finance?tab=invoices') }} disabled={busy}>{t('common.cancel')}</Button>
         <WriteButton type="submit" permission={invoice ? 'finance.update' : 'finance.create'} disabled={busy}>
-          {save.isPending ? t('common.saving') : t('finance.invoices.saveDraft')}
+          {save.isPending ? t('common.saving') : isIssued ? t('common.save') : t('finance.invoices.saveDraft')}
         </WriteButton>
-        <WriteButton variant="primary" permission="finance.update" disabled={busy || itemCount === 0} onClick={() => { submit(true) }}>
-          {t('finance.invoices.issue')}
-        </WriteButton>
+        {isIssued ? null : (
+          <WriteButton variant="primary" permission="finance.update" disabled={busy || itemCount === 0} onClick={() => { submit(true) }}>
+            {t('finance.invoices.issue')}
+          </WriteButton>
+        )}
       </div>
       {expenseOpen && trip ? <TripExpenseDialog tripId={trip.id} currency={currency} onClose={() => { setExpenseOpen(false) }} /> : null}
     </form>
@@ -598,7 +606,7 @@ export function InvoiceFormPage() {
   if (params.id !== undefined) {
     if (editId === null || loaded.isError) return <Banner kind="error">{loaded.isError ? errorMessage(loaded.error, t) : t('errors.notFound')}</Banner>
     if (!loaded.data) return <Spinner />
-    if (loaded.data.status !== 'draft') return <Banner kind="info">{t('finance.invoices.onlyDraftEditable')}</Banner>
+    if (loaded.data.status === 'cancelled') return <Banner kind="info">{t('finance.invoices.onlyDraftEditable')}</Banner>
     const inv = loaded.data
     return <InvoiceForm key={inv.id} invoice={inv} direction={inv.direction} orderId={inv.order?.id ?? null} tripId={inv.trip?.id ?? null} />
   }

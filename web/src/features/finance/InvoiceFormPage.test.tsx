@@ -163,10 +163,31 @@ describe('Правка черновика', () => {
     })
   })
 
-  it('выставленный счёт править нельзя', async () => {
-    loggedIn([['GET', '/api/finance/invoices/1/', { body: makeInvoice() }], ...orderRoutes, ...hb])
+  it('выставленный счёт правится целиком: PATCH без номера, заказа и валюты, кнопки «Выставить» нет', async () => {
+    const issued = makeInvoice({ items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null }] })
+    const m = loggedIn([['GET', '/api/finance/invoices/1/', { body: issued }], ['PATCH', '/api/finance/invoices/1/', { body: issued }], ...orderRoutes, ...hb])
+    const user = userEvent.setup()
     renderApp('/finance/invoices/1/edit')
-    expect(await screen.findByText(/Выставленный счёт нельзя менять/)).toBeInTheDocument()
+    expect(await screen.findByText(/номер остаётся прежним/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Выставить' })).not.toBeInTheDocument()
+    const title = await screen.findByLabelText('Название в счёте: Начальная ставка')
+    await waitFor(() => { expect(title).toHaveValue('Начальная ставка') })
+    await user.clear(title)
+    await user.type(title, 'Фрахт (исправлено)')
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      const body = m.calls.find((c) => c.method === 'PATCH')?.body as Record<string, unknown>
+      expect(body.items).toMatchObject([{ title: 'Фрахт (исправлено)', line: 100 }])
+      expect(body).not.toHaveProperty('number')
+      expect(body).not.toHaveProperty('order')
+      expect(body).not.toHaveProperty('currency')
+    })
+  })
+
+  it('отменённый счёт править нельзя', async () => {
+    loggedIn([['GET', '/api/finance/invoices/1/', { body: makeInvoice({ status: 'cancelled', display_status: 'cancelled' }) }], ...orderRoutes, ...hb])
+    renderApp('/finance/invoices/1/edit')
+    expect(await screen.findByText(/Отменённый счёт изменить нельзя/)).toBeInTheDocument()
   })
 })
 
