@@ -89,7 +89,7 @@ export function TripsPage() {
         </span>
       ),
     },
-    { key: 'cargo', hideOnMobile: true, header: t('trips.cargo'), cell: (trip) => trip.consignments.map((c) => c.name).join(', ') || '—' },
+    { key: 'cargo', hideOnMobile: true, header: t('trips.cargo'), cell: (trip) => (trip.consignments.length === 0 ? <Badge tone="warning">{t('trips.noCargoBadge')}</Badge> : trip.consignments.map((c) => c.name).join(', ')) },
     { key: 'carrier_price', hideOnMobile: true, header: t('trips.carrierPrice'), align: 'right', cell: (trip) => <Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /> },
   ]
 

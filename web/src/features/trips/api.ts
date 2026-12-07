@@ -40,6 +40,10 @@ export const changeTripStatus = (id: number, status: number, extra: TripStatusEx
 export const reassignTrip = (id: number, consignmentIds: number[]) =>
   api.post<Trip>(`/trips/${String(id)}/reassign/`, { consignment_ids: consignmentIds })
 
+/** «Добавить в консолидацию»: добавить грузы к грузам рейса, не трогая прежние. */
+export const addToTrip = (id: number, consignmentIds: number[]) =>
+  api.post<Trip>(`/trips/${String(id)}/add-consignments/`, { consignment_ids: consignmentIds })
+
 export const deleteTrip = (id: number) => api.delete(`/trips/${String(id)}/`)
 
 /** Активные перевозчики для выбора в рейсе (сервер принимает только активных). */

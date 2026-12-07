@@ -112,6 +112,7 @@ function Content({ trip }: { trip: Trip }) {
             <TripStatusControl trip={trip} />
             <SubjectLabels kind="trip" id={trip.id} labels={trip.labels} />
             {trip.is_consolidated ? <Badge tone="info">{t('trips.consolidatedShort')}</Badge> : null}
+            {trip.consignments.length === 0 ? <Badge tone="warning">{t('trips.noCargoBadge')}</Badge> : null}
             {trip.completed_at ? <span className="text-xs text-muted">{t('trips.completedAt')}: {dateTime(trip.completed_at)}</span> : null}
           </>
         }

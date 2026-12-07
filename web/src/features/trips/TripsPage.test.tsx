@@ -146,7 +146,7 @@ describe('Рейс: карточка', () => {
     expect(await within(dialog).findByText(/Завершён: .*2026/)).toBeInTheDocument()
   })
 
-  it('«Изменить грузы»: пустой набор не отправляется, иначе POST consignment_ids', async () => {
+  it('«Изменить грузы»: пустой набор допустим (груз станет свободным), иначе POST consignment_ids', async () => {
     const found = makeCargo({ id: 40, name: 'Трубы', order: 6, order_number: 'ORD-6' })
     const { m, dialog } = await open([
       ['GET', /^\/api\/consignments\/\?/, { body: page([makeCargo(), found]) }],
@@ -156,13 +156,23 @@ describe('Рейс: карточка', () => {
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Изменить грузы' }))
     const reassign = await screen.findByRole('dialog', { name: 'Грузы рейса ORD-2026-00005-1' })
     expect(within(reassign).getByText(/Номер рейса не изменится/)).toBeInTheDocument()
-    // убрали единственный груз -> ошибка, запроса нет
+    // убрали единственный груз -> предупреждение, пустой набор отправляется
     await userEvent.click(within(reassign).getByRole('checkbox', { name: 'Станки (ORD-2026-00005)' }))
+    expect(within(reassign).getByText(/рейс останется без грузов/)).toBeInTheDocument()
     await userEvent.click(within(reassign).getByRole('button', { name: 'Сохранить' }))
-    expect(await within(reassign).findByText('В рейсе должен остаться хотя бы один груз')).toBeInTheDocument()
-    expect(m.calls.some((c) => c.path.endsWith('/reassign/'))).toBe(false)
-    // вернули и добавили найденный
-    await userEvent.click(within(reassign).getByRole('checkbox', { name: 'Станки (ORD-2026-00005)' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/trips/90/reassign/')).toBe(true) })
+    expect(m.calls.find((c) => c.path === '/api/trips/90/reassign/')!.body).toEqual({ consignment_ids: [] })
+  })
+
+  it('«Изменить грузы»: вернули груз и добавили найденный - POST с обоими id', async () => {
+    const found = makeCargo({ id: 40, name: 'Трубы', order: 6, order_number: 'ORD-6' })
+    const { m, dialog } = await open([
+      ['GET', /^\/api\/consignments\/\?/, { body: page([makeCargo(), found]) }],
+      ['POST', '/api/trips/90/reassign/', { body: makeTrip() }],
+    ])
+    await userEvent.click(await within(dialog).findByRole('tab', { name: /Грузы/ }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Изменить грузы' }))
+    const reassign = await screen.findByRole('dialog', { name: 'Грузы рейса ORD-2026-00005-1' })
     await userEvent.click(await within(reassign).findByRole('checkbox', { name: 'Трубы (ORD-6)' }))
     await userEvent.click(within(reassign).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/trips/90/reassign/')).toBe(true) })

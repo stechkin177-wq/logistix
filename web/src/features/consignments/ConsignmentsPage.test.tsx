@@ -54,7 +54,7 @@ describe('Грузы', () => {
     renderApp('/consignments')
     await screen.findByText('Станки')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все на странице' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Создать рейс' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Объединить в консолидацию' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/Сборный рейс \(консолидация\)/)).toBeInTheDocument()
     await userEvent.type(within(dialog).getByLabelText('Госномер'), '777AAA02')
@@ -72,7 +72,7 @@ describe('Грузы', () => {
     renderApp('/consignments')
     await screen.findByText('Станки')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Станки' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Создать рейс' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Объединить в консолидацию' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByText(/Сборный рейс/)).not.toBeInTheDocument()
   })
@@ -83,7 +83,7 @@ describe('Грузы', () => {
     renderApp('/consignments')
     await screen.findByText('Станки')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Станки' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Создать рейс' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Объединить в консолидацию' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Создать' }))
     expect(await within(dialog).findByText('Цена не может быть отрицательной')).toBeInTheDocument()
@@ -98,11 +98,34 @@ describe('Грузы', () => {
     expect(await within(dialog).findByText('Грузы не найдены или удалены: 31')).toBeInTheDocument()
   })
 
+  it('«Добавить в консолидацию»: выбор сборного рейса и POST add-consignments', async () => {
+    const closed = makeTrip({ id: 11, number: 'C9', is_consolidated: true, status_code: 'COMPLETED', status_name: 'Завершён' })
+    const open = makeTrip({ id: 12, number: 'C10', is_consolidated: true, status_code: 'PLANNED', status_name: 'Планируется' })
+    const m = loggedIn([
+      ...base(),
+      ['GET', /^\/api\/trips\/\?/, { body: page([closed, open]) }],
+      ['POST', '/api/trips/12/add-consignments/', { body: open }],
+    ])
+    renderApp('/consignments')
+    await screen.findByText('Станки')
+    expect(screen.getByRole('button', { name: 'Добавить в консолидацию' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все на странице' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить в консолидацию' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('C10')).toBeInTheDocument()
+    expect(within(dialog).queryByText('C9')).not.toBeInTheDocument() // завершённый рейс не предлагается
+    await userEvent.click(within(dialog).getByRole('radio'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить в рейс' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/trips/12/add-consignments/')).toBe(true) })
+    expect(m.calls.find((c) => c.path === '/api/trips/12/add-consignments/')!.body).toEqual({ consignment_ids: [31, 32] })
+    expect(await screen.findByText(/Грузы добавлены в рейс C10/)).toBeInTheDocument()
+  })
+
   it('без trips.create и в режиме только чтения «Создать рейс» отключена', async () => {
     loggedIn(base(), { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'trips.create') } })
     renderApp('/consignments')
     await screen.findByText('Станки')
-    expect(screen.getByRole('button', { name: 'Создать рейс' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Объединить в консолидацию' })).toBeDisabled()
   })
 
   it('в режиме только чтения «Создать рейс» отключена', async () => {
@@ -110,7 +133,7 @@ describe('Грузы', () => {
     renderApp('/consignments')
     await screen.findByText('Станки')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Станки' }))
-    expect(screen.getByRole('button', { name: 'Создать рейс' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Объединить в консолидацию' })).toBeDisabled()
   })
 
   it('прямой заход без права consignments.view даёт 403', async () => {

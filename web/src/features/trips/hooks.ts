@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { changeTripStatus, createTrip, deleteTrip, getTrip, listTrips, patchTrip, reassignTrip, type TripStatusExtra } from './api'
+import { addToTrip, changeTripStatus, createTrip, deleteTrip, getTrip, listTrips, patchTrip, reassignTrip, type TripStatusExtra } from './api'
 import type { TripCreatePayload, TripListParams, TripPatchPayload } from './types'
 
 export function useTripList(params: TripListParams, enabled = true) {
@@ -49,6 +49,11 @@ export function useChangeTripStatus() {
 export function useReassignTrip() {
   const invalidate = useInvalidateTrips()
   return useMutation({ mutationFn: ({ id, ids }: { id: number; ids: number[] }) => reassignTrip(id, ids), onSuccess: invalidate })
+}
+
+export function useAddToTrip() {
+  const invalidate = useInvalidateTrips()
+  return useMutation({ mutationFn: ({ id, ids }: { id: number; ids: number[] }) => addToTrip(id, ids), onSuccess: invalidate })
 }
 
 export function useDeleteTrip() {

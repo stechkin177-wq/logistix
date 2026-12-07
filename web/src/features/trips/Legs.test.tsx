@@ -129,7 +129,7 @@ describe('Создание рейса: выбор участков', () => {
     renderApp('/consignments')
     await screen.findByText('Станки')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все на странице' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Создать рейс' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Объединить в консолидацию' }))
     return { m, dialog: await screen.findByRole('dialog') }
   }
 

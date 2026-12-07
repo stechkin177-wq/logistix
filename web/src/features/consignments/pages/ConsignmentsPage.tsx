@@ -17,6 +17,7 @@ import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { searchClients } from '../../clients/api'
 import { usePartyOption } from '../../orders/hooks'
+import { AddToConsolidationDrawer } from '../components/AddToConsolidationDrawer'
 import { CreateTripDrawer } from '../components/CreateTripDrawer'
 import { ExcelButton } from '../../../shared/ui/ExcelButton'
 import { exportConsignments } from '../api'
@@ -37,7 +38,7 @@ const SCHEMA = {
 
 const place = (c: Consignment, kind: 'load' | 'unload') => c.points.find((p) => p.kind === kind)
 
-/** Грузы: очередь распределения по рейсам, выбор строк и создание (в том числе сборного) рейса. */
+/** Грузы: очередь распределения по рейсам, выбор строк, «Объединить в консолидацию» (новый рейс) и «Добавить в консолидацию» (существующий сборный). */
 /** Число из «12000.00» в «12 000» (до двух знаков, без лишних нулей). */
 const num = (value: string): string => {
   const n = Number(value)
@@ -53,6 +54,7 @@ export function ConsignmentsPage() {
   // выбор переживает смену страницы и фильтров: храним сами грузы, а не только id
   const [selected, setSelected] = useState<Map<number, Consignment>>(new Map())
   const [creating, setCreating] = useState(false)
+  const [adding, setAdding] = useState(false)
   const rows = list.data?.results
   const filtered = state.q !== '' || state.client !== null || state.withoutTrip || state.consolidated
   const allOnPage = (rows ?? []).length > 0 && (rows ?? []).every((c) => selected.has(c.id))
@@ -133,8 +135,11 @@ export function ConsignmentsPage() {
                 </>
               ) : null}
               <ExcelButton download={() => exportConsignments(state)} fallbackName="consignments.xlsx" />
+              <WriteButton permission="trips.update" icon={Plus} disabled={selected.size === 0} onClick={() => { setAdding(true) }}>
+                {t('consignments.addToConsolidation')}
+              </WriteButton>
               <WriteButton permission="trips.create" variant="primary" icon={Plus} disabled={selected.size === 0} onClick={() => { setCreating(true) }}>
-                {t('consignments.createTrip')}
+                {t('consignments.mergeToConsolidation')}
               </WriteButton>
             </div>
           </>
@@ -172,6 +177,13 @@ export function ConsignmentsPage() {
         }
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
+      {adding ? (
+        <AddToConsolidationDrawer
+          selected={[...selected.values()]}
+          onClose={() => { setAdding(false) }}
+          onAdded={() => { setAdding(false); setSelected(new Map()) }}
+        />
+      ) : null}
       {creating ? (
         <CreateTripDrawer
           selected={[...selected.values()]}

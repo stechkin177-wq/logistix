@@ -71,6 +71,8 @@ export interface Trip {
   currency: number
   status: number
   status_name: string
+  /** Системный код статуса рейса (PLANNED, IN_PROGRESS, COMPLETED, CANCELLED...) или пусто. */
+  status_code?: string
   status_bg_color?: string
   status_text_color?: string
   is_consolidated: boolean

@@ -11,7 +11,7 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 import { useReassignTrip } from '../hooks'
 import type { Trip, TripCargo } from '../types'
 
-/** Изменение набора грузов рейса (POST /trips/{id}/reassign/): текущие грузы + поиск других. Нужен хотя бы один. */
+/** Изменение набора грузов рейса (POST /trips/{id}/reassign/): текущие грузы + поиск других. Можно убрать все: грузы станут свободными, рейс останется «без грузов». */
 export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<Map<number, TripCargo>>(() => new Map(trip.consignments.map((c) => [c.id, c])))
@@ -30,10 +30,6 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
   }
 
   const submit = () => {
-    if (chosen.size === 0) {
-      setError(t('trips.needCargo'))
-      return
-    }
     setError(undefined)
     reassign.mutate(
       { id: trip.id, ids: [...chosen.keys()] },
@@ -64,6 +60,7 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
     >
       <div className="space-y-3">
         <Banner kind="info">{t('trips.numberNeverChanges')}</Banner>
+        {chosen.size === 0 ? <Banner kind="warning">{t('trips.reassignEmptyHint')}</Banner> : null}
         {error ? <Banner kind="error">{error}</Banner> : null}
         <section aria-labelledby="reassign-current">
           <h3 id="reassign-current" className="mb-1 text-xs font-medium">{t('trips.cargoInTrip', { count: chosen.size })}</h3>
