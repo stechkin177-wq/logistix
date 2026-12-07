@@ -143,6 +143,8 @@ def suggest_listing(*, user, company) -> dict:
             continue
         last = stops[-1]
         free_at = last["window_to"] or last["window_from"]
+        if free_at is None:
+            continue
         if best is None or free_at > best[0]:
             best = (free_at, trip, last["city"])
     vehicle = None

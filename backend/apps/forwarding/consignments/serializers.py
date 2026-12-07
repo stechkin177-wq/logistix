@@ -57,6 +57,7 @@ class PointSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id"]
         extra_kwargs = {
+            "window_from": {"required": False, "allow_null": True},
             "city": {"required": True, "allow_blank": False},
             "lat": {"min_value": -90, "max_value": 90},
             "lng": {"min_value": -180, "max_value": 180},
@@ -107,7 +108,7 @@ class StopSerializer(PointSerializer):
         ]
         read_only_fields = ["seq"]
         extra_kwargs = {
-            "window_from": {"required": False},
+            "window_from": {"required": False, "allow_null": True},
             "city": {"required": False, "allow_blank": False},
             "lat": {"min_value": -90, "max_value": 90},
             "lng": {"min_value": -180, "max_value": 180},

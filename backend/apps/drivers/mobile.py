@@ -117,7 +117,9 @@ def _stops_of(trip: Trip) -> list[dict]:
                     "consignment": link.consignment.name,
                 },
             )
-    return sorted(seen.values(), key=lambda s: (s["window_from"], s["id"]))
+    return sorted(
+        seen.values(), key=lambda s: (s["window_from"] is None, s["window_from"] or 0, s["id"])
+    )
 
 
 class DriverMeSerializer(serializers.ModelSerializer):

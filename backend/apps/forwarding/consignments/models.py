@@ -181,7 +181,7 @@ class ConsignmentPoint(TenantModel):
         max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
     )
     pallets = models.PositiveIntegerField(null=True, blank=True)
-    window_from = models.DateTimeField()
+    window_from = models.DateTimeField(null=True, blank=True)
     window_to = models.DateTimeField(null=True, blank=True)
     country = models.ForeignKey(
         "core.HandbookValue",

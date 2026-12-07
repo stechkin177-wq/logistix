@@ -5,7 +5,7 @@
 `catalog.placeholders(kind)`. Отсутствующие данные дают пустые строки и пустые списки.
 """
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.utils import timezone
@@ -15,6 +15,9 @@ from apps.core.models import LegalEntity
 
 from .catalog import _KIND_BLOCKS, KINDS
 from .words import amount_in_words, date_long
+
+# точка без времени (окно «с» необязательно) в сортировках идёт в конец
+_EPOCH = datetime.min.replace(tzinfo=UTC)
 
 _CENTS = Decimal("0.01")
 
@@ -234,7 +237,7 @@ def _merged_stops(consignments, language: str) -> list[dict]:
             if key not in seen:
                 seen.add(key)
                 merged.append(p)
-    merged.sort(key=lambda p: (p.window_from, p.seq, p.pk))
+    merged.sort(key=lambda p: (p.window_from is None, p.window_from or _EPOCH, p.seq, p.pk))
     return [_stop(p, n, language) for n, p in enumerate(merged, start=1)]
 
 
@@ -339,8 +342,12 @@ def _trip(trip, language: str) -> dict:
         if unload is not None:
             unloads.append(unload)
         items.append({**_consignment(c, language), "order": c.order.number})
-    loading = min(loads, key=lambda p: p.window_from, default=None)
-    delivery = max(unloads, key=lambda p: p.window_from, default=None)
+    loading = min(
+        loads, key=lambda p: (p.window_from is None, p.window_from or _EPOCH), default=None
+    )
+    delivery = max(
+        unloads, key=lambda p: (p.window_from is not None, p.window_from or _EPOCH), default=None
+    )
     return {
         "number": trip.number,
         # price/price_words устарели (используйте carrier_price); оставлены для старых шаблонов

@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
 
-from .labels import changes_labels
+from .labels import changes_display, changes_labels
 from .models import AuditLog
 from .services import ACTIONS
 
@@ -16,9 +16,14 @@ from .services import ACTIONS
 class AuditLogSerializer(serializers.ModelSerializer):
     # человекочитаемые подписи ключей changes (для известных полей); старые записи не меняются
     changes_labels = serializers.SerializerMethodField()
+    # значения-идентификаторы справочников/сотрудников/контрагентов словами (статус 1 -> «Новый»)
+    changes_display = serializers.SerializerMethodField()
 
     def get_changes_labels(self, obj):
         return changes_labels(obj.object_type, obj.changes)
+
+    def get_changes_display(self, obj):
+        return changes_display(obj.object_type, obj.changes)
 
     class Meta:
         model = AuditLog
@@ -31,6 +36,7 @@ class AuditLogSerializer(serializers.ModelSerializer):
             "object_repr",
             "changes",
             "changes_labels",
+            "changes_display",
             "ip",
             "created_at",
         ]

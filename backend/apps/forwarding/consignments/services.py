@@ -221,7 +221,7 @@ def replace_stops(consignment: Consignment, items: list[dict]) -> bool:
                 raise ValidationError({"stops": {index: {"id": ["Остановка указана дважды"]}}})
             seen.add(pk)
         else:
-            for required in ("kind", "window_from", "city"):
+            for required in ("kind", "city"):
                 if not item.get(required):
                     raise ValidationError(
                         {"stops": {index: {required: ["Обязательное поле новой остановки"]}}}

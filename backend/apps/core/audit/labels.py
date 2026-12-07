@@ -83,3 +83,74 @@ def changes_labels(object_type: str, changes) -> dict[str, str]:
     if not isinstance(changes, dict):
         return {}
     return {key: labels[key] for key in changes if key in labels}
+
+
+# --- значения-идентификаторы словами (статус 1 -> 6 показываем как «Новый -> В работе») ---
+
+HANDBOOK_KEYS = frozenset(
+    {
+        "status_id",
+        "currency_id",
+        "cargo_value_currency_id",
+        "transport_condition_id",
+        "payment_delay_condition_id",
+        "packaging_id",
+        "transport_type_id",
+        "load_method_id",
+        "unload_method_id",
+        "vat_rate_id",
+    }
+)
+USER_KEYS = frozenset({"manager_id", "forwarder_id"})
+PARTY_KEYS = {"client_id": "Client", "carrier_id": "Carrier"}
+
+
+def _ids(changes: dict, keys) -> set[int]:
+    """Идентификаторы из значений changes для ключей keys (пара [было, стало] или одно значение)."""
+    found: set[int] = set()
+    for key, value in changes.items():
+        if key not in keys:
+            continue
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, int) and not isinstance(item, bool):
+                found.add(item)
+    return found
+
+
+def _lookup(model, ids: set[int], name) -> dict[int, str]:
+    if not ids:
+        return {}
+    manager = getattr(model, "all_objects", model.objects)
+    return {obj.pk: name(obj) for obj in manager.filter(pk__in=ids)}
+
+
+def changes_display(object_type: str, changes) -> dict:
+    """Значения changes словами только для ключей-идентификаторов справочников, сотрудников и
+    контрагентов: {ключ: [было, стало] | значение}. Нет названия (удалён) - остаётся числом.
+    Сами changes в журнале не меняются."""
+    if not isinstance(changes, dict) or not changes:
+        return {}
+    from apps.core.handbooks.models import HandbookValue
+    from apps.core.models import User
+    from apps.forwarding import models as fw
+
+    names: dict[str, dict[int, str]] = {}
+    names["handbook"] = _lookup(HandbookValue, _ids(changes, HANDBOOK_KEYS), lambda o: o.name)
+    names["user"] = _lookup(User, _ids(changes, USER_KEYS), lambda o: o.full_name or str(o))
+    for key, model_name in PARTY_KEYS.items():
+        names[key] = _lookup(getattr(fw, model_name), _ids(changes, {key}), lambda o: o.name)
+
+    def resolve(key: str, item):
+        if not isinstance(item, int) or isinstance(item, bool):
+            return item
+        kind = "handbook" if key in HANDBOOK_KEYS else "user" if key in USER_KEYS else key
+        return names.get(kind, {}).get(item, item)
+
+    result = {}
+    for key, value in changes.items():
+        if key not in HANDBOOK_KEYS and key not in USER_KEYS and key not in PARTY_KEYS:
+            continue
+        result[key] = (
+            [resolve(key, v) for v in value] if isinstance(value, list) else resolve(key, value)
+        )
+    return result
