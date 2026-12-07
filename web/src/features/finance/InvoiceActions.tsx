@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
 import { Banner } from '../../shared/ui/Banner'
@@ -11,11 +12,10 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useCapabilities } from '../documents/hooks'
 import { downloadIssuedPdf } from '../documents/IssuedDialog'
-import { printHtml } from '../documents/print'
 import { ComposeMailDialog } from '../mail/ComposeMailDialog'
 import { useMailStatus } from '../mail/hooks'
 import { Download, Mail, Plus, Printer } from '../../shared/ui/icons'
-import { ensureInvoiceDocument, invoiceHtml } from './invoiceFiles'
+import { ensureInvoiceDocument } from './invoiceFiles'
 import { invoiceLabel } from './StatusBadge'
 import type { Invoice } from './types'
 import { EditButton } from '../../shared/ui/IconButton'
@@ -26,7 +26,7 @@ function SendInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: ()
   const { configured, loading } = useMailStatus()
   const doc = useQuery({
     queryKey: ['finance', 'invoice-document', invoice.id, invoice.updated_at ?? ''],
-    queryFn: () => ensureInvoiceDocument(invoice),
+    queryFn: async () => (await ensureInvoiceDocument(invoice)).doc,
     enabled: configured,
     retry: false,
     gcTime: 0,
@@ -72,6 +72,7 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
   const { hasPermission, hasModule } = useSession()
   const caps = useCapabilities()
   const mail = useMailStatus()
+  const navigate = useNavigate()
   const [busy, setBusy] = useState<'print' | 'download' | null>(null)
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
@@ -82,9 +83,10 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
     setError('')
     setBusy(kind)
     try {
-      const doc = await ensureInvoiceDocument(invoice)
-      if (kind === 'download') await downloadIssuedPdf(doc, caps.data?.pdf_available === true)
-      else if (doc.format === 'html') printHtml(await invoiceHtml(doc))
+      const { doc, manualEdited, stale } = await ensureInvoiceDocument(invoice)
+      // «Печать» открывает страницу документа с редактором; «Скачать» - файл, но текст, правленый руками
+      // и разошедшийся со счётом, сначала показывается на странице документа с предупреждением
+      if (kind === 'print' || (manualEdited && stale)) void navigate(`/documents/${String(doc.id)}`)
       else await downloadIssuedPdf(doc, caps.data?.pdf_available === true)
     } catch (e) {
       setError(errorMessage(e, t))

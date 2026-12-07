@@ -3,7 +3,7 @@ import { safeFilename } from '../../shared/api/filename'
 import { saveBlob } from '../../shared/api/saveBlob'
 import type { Paginated } from '../../shared/ui/Pagination'
 import type {
-  Capabilities, Checklist, DocTemplate, DocTemplateDetail, DocumentKind, FileFormat, IssuedDocument, IssuedFilters,
+  Capabilities, Checklist, InvoiceDocContent, InvoiceDocRef, InvoiceDocRevision, InvoiceDocSave, DocTemplate, DocTemplateDetail, DocumentKind, FileFormat, IssuedDocument, IssuedFilters,
   IssuePayload, PlaceholderCatalog, PreviewPayload, PreviewResult, Seal, TemplatePatch, TemplateVersion,
 } from './types'
 
@@ -83,3 +83,17 @@ export async function saveDownloaded(request: Promise<{ blob: Blob; filename: st
   const { blob, filename } = await request
   saveBlob(blob, safeFilename(filename, fallback))
 }
+
+const issued = (id: number) => `/documents/issued/${String(id)}/`
+
+/** Печатная форма счёта: найти документ счёта или создать (одна на счёт). */
+export const documentForInvoice = (invoice: number) => api.post<InvoiceDocRef>('/documents/issued/for-invoice/', { invoice })
+export const getInvoiceDoc = (id: number, signal?: AbortSignal) => api.get<InvoiceDocContent>(`${issued(id)}content/`, undefined, { signal })
+export const saveInvoiceDoc = (id: number, body: InvoiceDocSave) => api.put<InvoiceDocContent>(`${issued(id)}content/`, body)
+export const resetInvoiceDoc = (id: number) => api.post<InvoiceDocContent>(`${issued(id)}reset/`, {})
+export const listInvoiceDocRevisions = (id: number, signal?: AbortSignal) => api.get<InvoiceDocRevision[]>(`${issued(id)}revisions/`, undefined, { signal })
+export const restoreInvoiceDocRevision = (id: number, number: number) =>
+  api.post<InvoiceDocContent>(`${issued(id)}revisions/${String(number)}/restore/`, {})
+export const previewInvoiceDoc = (id: number, body: InvoiceDocSave & { revision?: number }) =>
+  api.post<{ html: string }>(`${issued(id)}preview/`, body)
+export const deleteInvoiceDoc = (id: number) => api.delete(issued(id))

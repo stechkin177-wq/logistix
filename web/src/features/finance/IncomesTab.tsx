@@ -12,7 +12,11 @@ import { Money } from '../../shared/ui/Money'
 import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { WriteButton } from '../../shared/ui/WriteButton'
+import { api } from '../../shared/api/client'
+import type { ComboOption } from '../../shared/ui/Combobox'
+import type { Paginated as Page } from '../../shared/ui/Pagination'
 import { FieldsDialog } from './FieldsDialog'
+import { LedgerSummary } from './LedgerSummary'
 import { useCreateIncome, useIncomeAction, useIncomes } from './ledgerHooks'
 import { IncomeStatusBadge } from './LedgerBadges'
 import type { IncomeRow, LedgerFilters } from './ledgerTypes'
@@ -24,6 +28,11 @@ const SCHEMA = {
   date_to: codecs.date(),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
+}
+
+const searchOrders = async (q: string, signal: AbortSignal): Promise<ComboOption[]> => {
+  const page = await api.get<Page<{ id: number; number: string; client_name: string }>>('/orders/', { q, page_size: 20 }, { signal })
+  return page.results.map((o) => ({ id: o.id, label: `${o.number} · ${o.client_name}` }))
 }
 
 type Dialog = { kind: 'create' } | { kind: 'deliver' | 'adjust' | 'void'; income: IncomeRow } | null
@@ -76,6 +85,7 @@ export function IncomesTab() {
 
   return (
     <div className="space-y-3">
+      <LedgerSummary dateFrom={state.date_from} dateTo={state.date_to} />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-wrap items-end gap-2">
           <Select
@@ -109,7 +119,7 @@ export function IncomesTab() {
           permission="finance.create"
           onClose={close}
           fields={[
-            { key: 'order', label: t('finance.ledger.orderId'), type: 'decimal', required: true },
+            { key: 'order', label: t('finance.ledger.order'), type: 'combobox', fetchOptions: searchOrders, queryKey: ['finance', 'order-search'], required: true },
             { key: 'title', label: t('finance.operations.name'), required: true },
             { key: 'category', label: t('finance.operations.category') },
             { key: 'amount', label: t('finance.ledger.amount'), type: 'decimal', required: true },

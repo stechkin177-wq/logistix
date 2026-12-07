@@ -38,6 +38,8 @@ interface Props {
   /** Колонтитул: лист невысокий. */
   compact?: boolean
   readOnly?: boolean
+  /** Без меню «Значение»: текст уже без подстановок (выданный документ). */
+  noValues?: boolean
 }
 
 function ToolButton({ icon: Icon, label, onClick, active, disabled, children }: {
@@ -172,10 +174,11 @@ function LinkDialog({ initial, onClose, onApply }: { initial: string; onClose: (
 }
 
 function Toolbar({
-  editor, catalog, onSource, marks, setMarks, zoom, setZoom,
+  editor, catalog, onSource, marks, setMarks, zoom, setZoom, noValues,
 }: {
   editor: Editor
   catalog: PlaceholderCatalog | undefined
+  noValues?: boolean
   onSource: () => void
   marks: boolean
   setMarks: (v: boolean) => void
@@ -251,11 +254,13 @@ function Toolbar({
         <ToolButton icon={Scaling} label={zoom === 1 ? t('documents.editor.zoomFit') : t('documents.editor.zoomNatural')} onClick={() => { setZoom(zoom === 1 ? 0.76 : 1) }}>
           <span className="text-xs text-muted">{zoom === 1 ? '100 %' : '76 %'}</span>
         </ToolButton>
-        <ValueMenu
-          catalog={catalog}
-          onInsert={(text) => { chain().insertContent(text).run() }}
-          onInsertTable={(html) => { chain().insertContent(html).run() }}
-        />
+        {noValues ? null : (
+          <ValueMenu
+            catalog={catalog}
+            onInsert={(text) => { chain().insertContent(text).run() }}
+            onInsertTable={(html) => { chain().insertContent(html).run() }}
+          />
+        )}
         <span className="ml-auto" />
         <ToolButton icon={Code} label={t('documents.editor.showSource')} onClick={onSource} />
       </div>
@@ -301,7 +306,7 @@ const SHEET_CSS = `
  * с переключением в режим разметки. Изменения отдаются наружу HTML-строкой.
  */
 export const RichEditor = forwardRef<RichEditorHandle, Props>(function RichEditor(
-  { value, onChange, label, catalog, page, compact = false, readOnly = false },
+  { value, onChange, label, catalog, page, compact = false, readOnly = false, noValues = false },
   ref,
 ) {
   const { t } = useTranslation()
@@ -361,6 +366,7 @@ export const RichEditor = forwardRef<RichEditorHandle, Props>(function RichEdito
         <Toolbar
           editor={editor}
           catalog={catalog}
+          noValues={noValues}
           marks={marks}
           setMarks={setMarks}
           zoom={zoom}

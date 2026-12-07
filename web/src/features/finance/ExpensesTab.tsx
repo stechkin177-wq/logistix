@@ -15,7 +15,8 @@ import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { FieldsDialog } from './FieldsDialog'
-import { useCreateExpense, useExpenses, useReallocateExpense, useVoidExpense } from './ledgerHooks'
+import { expenseScopeOf, LedgerSummary } from './LedgerSummary'
+import { useCreateExpense, useExpenses, useLedgerSummary, useReallocateExpense, useVoidExpense } from './ledgerHooks'
 import { ExpenseStatusBadge, ReviewBadge } from './LedgerBadges'
 import type { ExpenseRow, LedgerFilters } from './ledgerTypes'
 import { Plus } from '../../shared/ui/icons'
@@ -23,6 +24,7 @@ import { Plus } from '../../shared/ui/icons'
 const SCHEMA = {
   status: codecs.string(''),
   needs_review: codecs.string(''),
+  scope: codecs.string(''),
   date_from: codecs.date(),
   date_to: codecs.date(),
   page: codecs.positiveInt(1),
@@ -82,6 +84,7 @@ export function ExpensesTab() {
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const filters: LedgerFilters = state
   const list = useExpenses(filters)
+  const scopes = useLedgerSummary({ date_from: '', date_to: '' }).data?.scopes ?? []
   const create = useCreateExpense()
   const voidExpense = useVoidExpense()
   const categories = useHandbookValues('expense_category', { activeOnly: true })
@@ -109,6 +112,7 @@ export function ExpensesTab() {
         </div>
       ),
     },
+    { key: 'scope', header: t('finance.ledger.scope.title'), cell: (e) => t(`finance.ledger.scope.${expenseScopeOf(e)}`) },
     { key: 'category', header: t('finance.operations.category'), cell: (e) => e.category.name },
     { key: 'trip', header: t('finance.ledger.trip'), cell: (e) => e.trip?.number ?? '—' },
     {
@@ -140,6 +144,7 @@ export function ExpensesTab() {
 
   return (
     <div className="space-y-3">
+      <LedgerSummary dateFrom={state.date_from} dateTo={state.date_to} />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-wrap items-end gap-2">
           <Select
@@ -149,6 +154,15 @@ export function ExpensesTab() {
             placeholder={t('finance.ledger.status')}
             options={(['active', 'void'] as const).map((s) => ({ value: s, label: t(`finance.ledger.expenseStatus.${s}`) }))}
           />
+          {scopes.length > 1 ? (
+            <Select
+              label={t('finance.ledger.scope.title')} hideLabel
+              value={state.scope}
+              onChange={(value) => { setState({ scope: value }) }}
+              placeholder={t('finance.ledger.scope.title')}
+              options={scopes.map((s) => ({ value: s, label: t(`finance.ledger.scope.${s}`) }))}
+            />
+          ) : null}
           <Select
             label={t('finance.ledger.needsReview')} hideLabel
             value={state.needs_review}

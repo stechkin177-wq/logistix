@@ -86,6 +86,9 @@ import { RootRoute } from './RootRoute'
 /** Редактор шаблонов тянет Tiptap: отдельный чанк, грузится только при открытии шаблона. */
 const TemplateEditorPage = lazy(() => import('../features/documents/TemplateEditorPage').then((m) => ({ default: m.TemplateEditorPage })))
 
+/** Страница «Документ» (печатная форма счёта) тянет Tiptap: отдельный чанк. */
+const DocumentPage = lazy(() => import('../features/documents/DocumentPage').then((m) => ({ default: m.DocumentPage })))
+
 const PAGES: Record<string, () => ReactElement> = {
   '/': DashboardPage,
   '/clients': ClientsPage,
@@ -174,6 +177,10 @@ export function createRoutes(): RouteObject[] {
   const templatesItem = flattenNav(NAV).find((item) => item.key === 'doctemplates')
   const templatePages: RouteObject[] = templatesItem
     ? [{ path: '/settings/document-templates/:id', element: <RequireAccess item={templatesItem}><Suspense fallback={<div className="p-6"><Spinner /></div>}><TemplateEditorPage /></Suspense></RequireAccess> }]
+    : []
+  const documentsItem = flattenNav(NAV).find((item) => item.key === 'documents')
+  const documentPages: RouteObject[] = documentsItem
+    ? [{ path: '/documents/:id', element: <RequireAccess item={documentsItem}><Suspense fallback={<div className="p-6"><Spinner /></div>}><DocumentPage /></Suspense></RequireAccess> }]
     : []
   return [
     {

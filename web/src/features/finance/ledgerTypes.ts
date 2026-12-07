@@ -63,11 +63,27 @@ export interface ExpenseRow {
   order_amount?: string
 }
 
+export type ExpenseScope = 'carrier' | 'trip' | 'other'
+
+/** Мини-дашборд «Доходы/Расходы»: итоги за период в базовой валюте. */
+export interface LedgerSummary {
+  base_currency: { id: number; code: string; name: string } | null
+  income: string
+  income_planned: string
+  expense: string
+  difference: string
+  expense_by_scope: Partial<Record<ExpenseScope, string>>
+  expense_needs_review: number
+  without_base: number
+  scopes: ExpenseScope[]
+}
+
 export interface LedgerFilters {
   status: string
   date_from: string
   date_to: string
   needs_review: string
+  scope?: string
   page: number
   pageSize: number
 }

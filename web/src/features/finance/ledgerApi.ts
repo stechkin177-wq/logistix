@@ -2,7 +2,7 @@ import { api } from '../../shared/api/client'
 import type { Paginated } from '../../shared/ui/Pagination'
 import type {
   EngineInfo, ExpenseRow, FinanceSettings, IncomeRow, LedgerFilters, MigrationData, MigrationIssue, OrderFinance,
-  PeriodRow, StatusMappingReport, TripFinance,
+  LedgerSummary, PeriodRow, StatusMappingReport, TripFinance,
 } from './ledgerTypes'
 
 const id = (value: number) => String(value)
@@ -14,12 +14,15 @@ const listQuery = (f: LedgerFilters) => ({
   date_from: f.date_from || undefined,
   date_to: f.date_to || undefined,
   needs_review: f.needs_review || undefined,
+  scope: f.scope || undefined,
   page: f.page,
   page_size: f.pageSize,
 })
 
 export const listIncomes = (f: LedgerFilters, signal?: AbortSignal) =>
   api.get<Paginated<IncomeRow>>('/finance/incomes/', listQuery(f), { signal })
+export const getLedgerSummary = (range: { date_from: string; date_to: string }, signal?: AbortSignal) =>
+  api.get<LedgerSummary>('/finance/incomes/summary/', { date_from: range.date_from || undefined, date_to: range.date_to || undefined }, { signal })
 export const createIncome = (body: { order: number; title: string; category?: string; amount: string }) =>
   api.post<IncomeRow>('/finance/incomes/', body)
 export const incomeAction = (incomeId: number, action: 'deliver' | 'confirm' | 'adjust' | 'void', body: Record<string, unknown>) =>

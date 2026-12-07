@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useSession } from '../../shared/auth/useSession'
 import {
   closePeriod, createCarrierExpense, createExpense, createIncome, getEngine, getFinanceSettings, getMigration,
-  getOrderFinance, getStatusMapping, getTripFinance, incomeAction, listExpenses, listIncomes, listPeriods,
+  getLedgerSummary, getOrderFinance, getStatusMapping, getTripFinance, incomeAction, listExpenses, listIncomes, listPeriods,
   mapStatus, patchFinanceSettings, reallocateExpense, reopenPeriod, resolveIssue, voidExpense,
 } from './ledgerApi'
 import type { LedgerFilters } from './ledgerTypes'
@@ -138,4 +138,12 @@ export function useMigration() {
 export function useResolveIssue() {
   const invalidate = useInvalidate()
   return useMutation({ mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => resolveIssue(id, body), onSuccess: invalidate })
+}
+
+export function useLedgerSummary(range: { date_from: string; date_to: string }) {
+  return useQuery({
+    queryKey: ['finance', 'ledger-summary', range],
+    queryFn: ({ signal }) => getLedgerSummary(range, signal),
+    placeholderData: keepPreviousData,
+  })
 }

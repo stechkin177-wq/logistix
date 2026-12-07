@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
+import { Combobox, type ComboOption } from '../../shared/ui/Combobox'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Select, type Option } from '../../shared/ui/Select'
@@ -12,7 +13,10 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 export interface FieldDef {
   key: string
   label: string
-  type?: 'text' | 'date' | 'decimal' | 'select'
+  type?: 'text' | 'date' | 'decimal' | 'select' | 'combobox'
+  /** Для combobox: серверный поиск; в значение поля пишется id выбранной записи. */
+  fetchOptions?: (query: string, signal: AbortSignal) => Promise<ComboOption[]>
+  queryKey?: readonly unknown[]
   options?: Option[]
   required?: boolean
   initial?: string
@@ -35,6 +39,7 @@ export function FieldsDialog({
 }) {
   const { t } = useTranslation()
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.initial ?? ''])))
+  const [picked, setPicked] = useState<Record<string, ComboOption | null>>({})
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const missing = fields.some((f) => f.required && !(values[f.key] ?? '').trim())
@@ -64,6 +69,19 @@ export function FieldsDialog({
         {fields.map((f) => {
           const set = (value: string) => { setValues((x) => ({ ...x, [f.key]: value })) }
           if (f.type === 'date') return <DateInput key={f.key} label={f.label} value={values[f.key] ?? ''} onChange={set} required={f.required} />
+          if (f.type === 'combobox' && f.fetchOptions) {
+            return (
+              <Combobox
+                key={f.key}
+                label={f.label}
+                queryKey={f.queryKey ?? ['fields-dialog', f.key]}
+                fetchOptions={f.fetchOptions}
+                value={picked[f.key] ?? null}
+                required={f.required}
+                onChange={(o) => { setPicked((x) => ({ ...x, [f.key]: o })); set(o ? String(o.id) : '') }}
+              />
+            )
+          }
           if (f.type === 'select') {
             return <Select key={f.key} label={f.label} options={f.options ?? []} value={values[f.key] ?? ''} onChange={set} placeholder="—" required={f.required} />
           }

@@ -108,6 +108,9 @@ export interface IssuedDocument {
   template_name?: string
   /** html - новая версия шаблона (печать/PDF), docx - прежняя версия (DOCX/PDF). Нет поля - считаем docx. */
   format?: 'html' | 'docx'
+  /** Название и признак «текст правили руками» (печатная форма счёта). */
+  title?: string
+  manual_edited?: boolean
   created_by: UserRef | null
   created_at: string
 }
@@ -154,3 +157,45 @@ export interface IssuePayload extends IssueSource {
 export interface Capabilities { pdf_available: boolean }
 
 export type FileFormat = 'docx' | 'pdf' | 'html'
+
+/** Страница «Документ» (печатная форма счёта): текст, стили и признаки расхождения со счётом. */
+export interface InvoiceDocContent extends IssuedDocument {
+  title: string
+  body_html: string
+  header_html: string
+  footer_html: string
+  /** Собственные стили документа (к стилям шаблона). */
+  css: string
+  page: PageSettings
+  manual_edited: boolean
+  /** Счёт изменился после сборки текста документа. */
+  stale: boolean
+  edited_at: string | null
+  edited_by: UserRef | null
+}
+
+export interface InvoiceDocSave {
+  title?: string
+  number?: string
+  body_html?: string
+  header_html?: string
+  footer_html?: string
+  css?: string
+}
+
+export interface InvoiceDocRevision {
+  id: number
+  number: number
+  kind: 'created' | 'edited' | 'regenerated' | 'restored'
+  summary: string
+  title: string
+  doc_number: string
+  body_html: string
+  header_html: string
+  footer_html: string
+  css: string
+  created_at: string
+  created_by: UserRef | null
+}
+
+export interface InvoiceDocRef { id: number; created: boolean; manual_edited: boolean; stale: boolean }
