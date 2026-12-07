@@ -34,6 +34,7 @@ from apps.core.api.auth import (
 from apps.core.api.branding import CompanyBrandingView, PublicBrandingView
 from apps.core.api.comments import CommentDetailView, SubjectCommentsView
 from apps.core.api.company import CompanySettingsView
+from apps.core.api.setup import CompanySetupDismissView, CompanySetupView
 from apps.core.api.document_types import DocumentTypeViewSet
 from apps.core.api.labels import LabelViewSet, SubjectLabelsView
 from apps.core.api.legal_entity import LegalEntityView, LegalEntityViewSet
@@ -391,6 +392,8 @@ urlpatterns = [
     path("api/company/modules/", CompanyModulesView.as_view()),
     path("api/activity-profiles/", ActivityProfilesView.as_view()),
     path("api/company/settings/", CompanySettingsView.as_view()),
+    path("api/company/setup/", CompanySetupView.as_view()),
+    path("api/company/setup/dismiss/", CompanySetupDismissView.as_view()),
     path("api/company/legal-entity/", LegalEntityView.as_view()),
     path("api/company/branding/", CompanyBrandingView.as_view()),
     path("api/branding/", PublicBrandingView.as_view()),

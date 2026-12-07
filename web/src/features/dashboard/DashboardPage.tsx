@@ -18,6 +18,7 @@ import { PeriodPicker } from './PeriodPicker'
 import { periodQuery, usePeriod } from './profitPeriod'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { LayoutDashboard } from '../../shared/ui/icons'
+import { SetupPrompt } from '../welcome/SetupPrompt'
 import { LinkButton } from '../../shared/ui/LinkButton'
 
 function StatusBars({ data }: { data: DashboardSummary }) {
@@ -113,6 +114,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-4">
       <PageHeader icon={LayoutDashboard} title={t('nav.dashboard')} actions={canFinance || profitOnly ? <PeriodPicker /> : undefined} />
+      <SetupPrompt />
       {query.isPending ? <Spinner label={t('common.loading')} /> : null}
       {query.isError ? (
         <div className="space-y-2">

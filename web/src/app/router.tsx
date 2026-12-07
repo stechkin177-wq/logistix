@@ -65,6 +65,7 @@ import { SettingsIndex } from '../features/settings/SettingsIndex'
 import { SettingsLayout } from '../features/settings/SettingsLayout'
 import { UsersPage } from '../features/settings/users/UsersPage'
 import { ProfilePage } from '../features/profile/ProfilePage'
+import { WelcomePage } from '../features/welcome/WelcomePage'
 import { TrashPage } from '../features/trash/TrashPage'
 import { PartyDetailPage } from '../features/parties/pages/PartyDetailPage'
 import { TripDetailPage } from '../features/trips/pages/TripDetailPage'
@@ -235,7 +236,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

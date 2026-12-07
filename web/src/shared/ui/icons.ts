@@ -3,7 +3,7 @@
  * так набор виден в одном месте, а сборка берёт лишь используемые.
  */
 export {
-  Activity, Archive, Bell, BellRing, Camera, ArchiveRestore, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpFromLine, ArrowUpRight, Ban, Banknote, BookOpen, Blocks, Boxes, Building, Building2, Calendar,
+  Activity, Archive, Bell, BellRing, Camera, ArchiveRestore, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpFromLine, ArrowUpRight, Ban, Banknote, BookOpen, Blocks, Boxes, Building, Building2, Calendar,
   CarFront, ChartColumn, CloudOff, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleUserRound,
   ClipboardCheck, ClipboardList, Clock, Coins, Copy, CreditCard, Download, Ellipsis, ExternalLink, Eye, EyeOff, FileCog, FileStack, FileText,
   FlaskConical, Filter, Fuel, Gauge, Hash, History, Inbox, Info, KeyRound, Landmark, Languages, Layers, LayoutDashboard,
