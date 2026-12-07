@@ -89,6 +89,8 @@ def issued_data(doc):
         "template_name": version.template.name,
         "format": version.format,
         "seal_ids": list(doc.seal_ids or []),
+        "title": doc.title,
+        "manual_edited": doc.manual_edited,
         "created_by": _user(doc.created_by),
         "created_at": doc.created_at,
     }
@@ -237,3 +239,58 @@ class IssueSerializer(serializers.Serializer):
         if kind != "letter" and attrs.get("letter"):
             raise serializers.ValidationError({"letter": "Поле только для вида «письмо»."})
         return attrs
+
+
+class IssuedContentSerializer(serializers.Serializer):
+    """Правка печатной формы счёта: название, номер, текст, колонтитулы и собственные стили."""
+
+    title = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    number = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    body_html = _html_field()
+    header_html = _html_field()
+    footer_html = _html_field()
+    css = _html_field()
+
+
+class IssuedPreviewSerializer(serializers.Serializer):
+    """Предпросмотр текущего (несохранённого) состояния или одной из ревизий."""
+
+    body_html = _html_field()
+    header_html = _html_field()
+    footer_html = _html_field()
+    css = _html_field()
+    revision = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
+def issued_content_data(doc, state, *, page):
+    """Содержимое страницы «Документ»: текст, стили, признаки расхождения со счётом."""
+    from .. import invoice_doc
+
+    content = invoice_doc.effective_content(doc)
+    return {
+        **issued_data(doc),
+        **content,
+        "css": doc.custom_css,
+        "page": page,
+        "manual_edited": state["manual_edited"],
+        "stale": state["stale"],
+        "edited_at": doc.edited_at,
+        "edited_by": _user(doc.edited_by),
+    }
+
+
+def revision_data(rev):
+    return {
+        "id": rev.pk,
+        "number": rev.number,
+        "kind": rev.kind,
+        "summary": rev.summary,
+        "title": rev.title,
+        "doc_number": rev.doc_number,
+        "body_html": rev.body_html,
+        "header_html": rev.header_html,
+        "footer_html": rev.footer_html,
+        "css": rev.css,
+        "created_at": rev.created_at,
+        "created_by": _user(rev.created_by),
+    }

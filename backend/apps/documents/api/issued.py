@@ -10,14 +10,23 @@ from rest_framework.response import Response
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
+from apps.finance.models import Invoice
 from apps.forwarding.orders.filters import date_param, int_param
 
-from .. import access, providers, services
+from .. import access, editing, invoice_doc, providers, services
 from ..errors import DocumentError
 from ..issuing import issue_for_subject
 from ..models import KINDS, IssuedDocument
-from .http import PdfDownloadThrottle, file_response
-from .serializers import IssueSerializer, issued_data
+from ..sanitize import check_css, sanitize_html
+from .http import PdfDownloadThrottle, PreviewThrottle, file_response
+from .serializers import (
+    IssuedContentSerializer,
+    IssuedPreviewSerializer,
+    IssueSerializer,
+    issued_content_data,
+    issued_data,
+    revision_data,
+)
 
 SOURCE_PERMISSION = {
     "contract": "clients.view",
@@ -27,7 +36,15 @@ SOURCE_PERMISSION = {
     "act": "finance.view",
     "invoice_print": "finance.view",
 }
-PERMISSIONS = {"list": "documents.view", "retrieve": "documents.view", "download": "documents.view"}
+PERMISSIONS = {
+    "list": "documents.view",
+    "retrieve": "documents.view",
+    "download": "documents.view",
+    "revisions": "documents.view",
+    "preview": "documents.view",
+    # правка печатной формы счёта - тому, кто её выдаёт; удаление - по праву на изменение документов
+    "destroy": "documents.update",
+}
 RELATED = ("client", "order", "trip", "invoice", "created_by")
 VERSION = ("template_version", "template_version__template")
 DEFERRED = (
@@ -55,9 +72,13 @@ class IssuedViewSet(viewsets.GenericViewSet):
 
     def get_permissions(self):
         code = PERMISSIONS.get(self.action, "documents.create")
+        if self.action == "content" and self.request.method == "GET":
+            code = "documents.view"
         return [ModuleRequired("documents")(), permission_required(code)()]
 
     def get_throttles(self):
+        if self.action == "preview":
+            return [PreviewThrottle()]
         if self.action == "download" and self.request.query_params.get("format") == "pdf":
             return [PdfDownloadThrottle()]
         return super().get_throttles()
@@ -164,3 +185,100 @@ class IssuedViewSet(viewsets.GenericViewSet):
             raise ValidationError({"format": f"Допустимо: {' или '.join(allowed)}"})
         content, content_type, name = services.render_issued(doc, fmt)
         return file_response(content, content_type, name)
+
+    # --- печатная форма счёта как редактируемый документ ---------------------------------------
+
+    def _invoice_doc(self, pk=None) -> IssuedDocument:
+        doc = (
+            IssuedDocument.objects.select_related(
+                "template_version", "template_version__template", "invoice", "edited_by",
+                "client", "order", "trip", "created_by",
+            )
+            .get(pk=self.get_object().pk)
+        )  # fmt: skip
+        if doc.kind != invoice_doc.KIND:
+            raise DocumentError("not_editable", "Этот документ нельзя править.")
+        if "finance.view" not in self.request.membership.role.permissions:
+            raise PermissionDenied("Нет доступа к источнику документа")
+        return doc
+
+    def _content(self, doc, code=status.HTTP_200_OK):
+        _, page = services.issued_page_html(doc)
+        return Response(
+            issued_content_data(doc, invoice_doc.status_of(doc), page=page), status=code
+        )
+
+    @action(detail=False, methods=["post"], url_path="for-invoice")
+    def for_invoice(self, request):
+        """Печатная форма счёта: найти документ счёта или создать (одна на счёт)."""
+        if "finance.view" not in request.membership.role.permissions:
+            raise PermissionDenied("Нет доступа к источнику документа")
+        raw = request.data.get("invoice") if hasattr(request.data, "get") else None
+        invoice = Invoice.objects.filter(pk=raw).first() if isinstance(raw, int) else None
+        if invoice is None:
+            raise DocumentError("source_not_ready", "Счёт не найден или удалён.", status_code=404)
+        doc, created = invoice_doc.ensure_for_invoice(invoice, request.user)
+        state = invoice_doc.status_of(doc)
+        return Response(
+            {"id": doc.pk, "created": created, **state},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["get", "put"], url_path="content")
+    def content(self, request, pk=None):
+        doc = self._invoice_doc()
+        if request.method == "PUT":
+            ser = IssuedContentSerializer(data=request.data)
+            ser.is_valid(raise_exception=True)
+            invoice_doc.save(doc, request.user, dict(ser.validated_data))
+            doc = self._invoice_doc()
+        return self._content(doc)
+
+    @action(detail=True, methods=["post"], url_path="reset")
+    def reset(self, request, pk=None):
+        """«Из счёта»: пересобрать текст по счёту и шаблону (правки руками заменяются)."""
+        invoice_doc.regenerate(self._invoice_doc(), request.user)
+        return self._content(self._invoice_doc())
+
+    @action(detail=True, methods=["get"], url_path="revisions")
+    def revisions(self, request, pk=None):
+        doc = self._invoice_doc()
+        return Response([revision_data(r) for r in invoice_doc.revisions(doc)])
+
+    @action(detail=True, methods=["post"], url_path=r"revisions/(?P<number>\d+)/restore")
+    def revision_restore(self, request, pk=None, number=None):
+        invoice_doc.restore_revision(self._invoice_doc(), request.user, int(number))
+        return self._content(self._invoice_doc())
+
+    @action(detail=True, methods=["post"], url_path="preview")
+    def preview(self, request, pk=None):
+        """Страница документа из текущего состояния редактора (или из ревизии), без сохранения."""
+        doc = self._invoice_doc()
+        ser = IssuedPreviewSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        snapshot = doc.template_version.snapshot or {}
+        seals = editing.seal_images(snapshot.get("seals") or [], doc.seal_ids or [])
+        if v.get("revision"):
+            rev = doc.revisions.filter(number=v["revision"]).first()
+            if rev is None:
+                raise DocumentError("revision_missing", "Такой версии документа нет.", 404)
+            content = {
+                "body_html": rev.body_html,
+                "header_html": rev.header_html,
+                "footer_html": rev.footer_html,
+            }
+            css = rev.css
+        else:
+            content = invoice_doc.effective_content(doc)
+            for field in invoice_doc.SECTIONS:
+                if v.get(field) is not None:
+                    content[field] = sanitize_html(v[field], label=editing.HTML_LABELS[field])
+            css = check_css(v["css"]) if v.get("css") is not None else doc.custom_css
+        html, _ = invoice_doc.page_html(doc, seals, content, css)
+        return Response({"html": html})
+
+    def destroy(self, request, pk=None):
+        doc = self._invoice_doc()
+        invoice_doc.delete(doc, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)

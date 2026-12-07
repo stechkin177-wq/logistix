@@ -28,10 +28,57 @@ from .. import expenses as exp_svc
 from .. import income as inc_svc
 from .. import invoice_links, periods
 from ..errors import FinanceError
-from ..models import Expense, ExpenseAllocation, ExpenseInvoiceAllocation, Income, InvoiceItem
+from ..models import (
+    CompanyFinancialSettings,
+    Expense,
+    ExpenseAllocation,
+    ExpenseInvoiceAllocation,
+    Income,
+    InvoiceItem,
+)
 from .serializers import money
 
 _MONEY = DecimalField(max_digits=18, decimal_places=2)
+
+
+def _modules() -> set[str]:
+    from apps.documents.access import effective_modules
+
+    return set(effective_modules())
+
+
+EXPENSE_SCOPES = ("carrier", "trip", "other")
+
+
+def expense_scopes() -> list[str]:
+    """Какие расходы видит компания по тарифу: перевозчикам за рейс - экспедитору (модуль forwarding),
+    расходы рейса на свой транспорт (топливо, ремонт, отчёты водителей) - перевозчику (fleet/drivers),
+    прочие (офис, таможня, платная дорога) - всем."""
+    modules = _modules()
+    scopes = ["other"]
+    if "forwarding" in modules:
+        scopes.insert(0, "carrier")
+    if "fleet" in modules or "drivers" in modules:
+        scopes.insert(0, "trip")
+    return scopes
+
+
+def scope_filter(scope: str) -> Q:
+    if scope == "carrier":
+        return Q(kind="carrier_transport")
+    if scope == "trip":
+        return Q(kind="other", trip__isnull=False)
+    return Q(kind="other", trip__isnull=True)
+
+
+def visible_expenses(qs, scope: str | None = None):
+    """Расходы, доступные профилю компании; scope сужает до одного вида (если он доступен)."""
+    allowed = expense_scopes()
+    chosen = [scope] if scope in allowed else ([] if scope in EXPENSE_SCOPES else allowed)
+    query = Q(pk__in=[])
+    for item in chosen:
+        query |= scope_filter(item)
+    return qs.filter(query)
 
 
 def ctx(request) -> dict:
@@ -174,6 +221,54 @@ class IncomeViewSet(viewsets.GenericViewSet):
         )
         return self._respond(inc, status.HTTP_201_CREATED)
 
+    @action(detail=False, methods=["get"], url_path="summary")
+    def summary(self, request):
+        """Мини-дашборд «Доходы и расходы»: итоги за период в базовой валюте (даты - как в фильтрах)."""
+        p = request.query_params
+        date_from, date_to = date_param(p, "date_from"), date_param(p, "date_to")
+        settings = CompanyFinancialSettings.objects.select_related("base_currency").first()
+        incomes = Income.objects.annotate(day=Coalesce("recognized_on", TruncDate("created_at")))
+        if date_from is not None:
+            incomes = incomes.filter(day__gte=date_from)
+        if date_to is not None:
+            incomes = incomes.filter(day__lte=date_to)
+        expenses = visible_expenses(Expense.objects.filter(status="active"))
+        if date_from is not None:
+            expenses = expenses.filter(expense_date__gte=date_from)
+        if date_to is not None:
+            expenses = expenses.filter(expense_date__lte=date_to)
+        zero = Decimal("0")
+
+        def total(qs, **extra):
+            agg = qs.filter(**extra).aggregate(
+                s=Coalesce(Sum("base_amount"), zero, output_field=_MONEY)
+            )
+            return agg["s"]
+
+        recognized = incomes.filter(status="recognized")
+        by_scope = {
+            scope: total(expenses.filter(scope_filter(scope))) for scope in expense_scopes()
+        }
+        income = total(recognized)
+        expense = total(expenses)
+        return Response(
+            {
+                "base_currency": _currency(settings.base_currency)
+                if settings and settings.base_currency_id
+                else None,
+                "income": money(income),
+                "income_planned": money(total(incomes.filter(status="planned"))),
+                "expense": money(expense),
+                "difference": money(income - expense),
+                "expense_by_scope": {k: money(v) for k, v in by_scope.items()},
+                "expense_needs_review": expenses.filter(needs_review=True).count(),
+                # записи без суммы в базовой валюте (нет курса) в итоги не входят
+                "without_base": recognized.filter(base_amount__isnull=True).count()
+                + expenses.filter(base_amount__isnull=True).count(),
+                "scopes": expense_scopes(),
+            }
+        )
+
     @action(detail=True, methods=["post"])
     def deliver(self, request, pk=None):
         data = _body(request)
@@ -293,6 +388,12 @@ class ExpenseViewSet(viewsets.GenericViewSet):
             .prefetch_related("allocations__order", "allocations__trip")
             .annotate(linked_total=Subquery(active_links, output_field=_MONEY))
         )
+        if self.action == "list":
+            qs = visible_expenses(
+                qs, (self.request.query_params.get("scope") or "").strip() or None
+            )
+        elif self.action == "retrieve":
+            qs = visible_expenses(qs)
         if self.action == "list":
             p = self.request.query_params
             if (v := int_param(p, "trip")) is not None:

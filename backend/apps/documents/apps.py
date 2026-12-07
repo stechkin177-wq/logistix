@@ -11,6 +11,13 @@ class DocumentsConfig(AppConfig):
 
         register_builtin_providers()  # семь прежних видов - встроенными поставщиками
 
+        from apps.core import trash
+
+        from .models import IssuedDocument
+
+        # удалённая печатная форма счёта восстанавливается из корзины
+        trash.register(IssuedDocument, "documents", "documents.view")
+
         from apps.core.signals import company_created
 
         from .starter import seed_starter_templates

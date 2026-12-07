@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from apps.core.models import TenantModel
+from apps.core.models import SoftDeleteModel, TenantModel
 
 KINDS = [
     "contract",
@@ -143,8 +143,14 @@ class TemplateSeal(TenantModel):
         return f"{self.template_id}: {self.name}"
 
 
-class IssuedDocument(TenantModel):
-    """Журнал выданных документов: версия шаблона, номер, снимок данных (JSON)."""
+class IssuedDocument(TenantModel, SoftDeleteModel):
+    """Журнал выданных документов: версия шаблона, номер, снимок данных (JSON).
+
+    Печатная форма счёта (invoice_print) дополнительно редактируется как документ:
+    ``custom_content``
+    хранит уже подставленный текст (тело и колонтитулы), правки пишутся ревизиями. Пока
+    ``custom_content`` пуст, текст собирается из шаблона и снимка данных, как у остальных видов.
+    """
 
     kind = models.CharField(max_length=32, choices=KIND_CHOICES)
     template_version = models.ForeignKey(
@@ -176,6 +182,19 @@ class IssuedDocument(TenantModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # --- правка выданного документа (печатная форма счёта) ---
+    title = models.CharField(max_length=255, blank=True, default="")
+    # {"body_html", "header_html", "footer_html"} с уже подставленными значениями; None - из шаблона
+    custom_content = models.JSONField(null=True, blank=True)
+    custom_css = models.TextField(blank=True, default="")
+    # текст правили руками (не совпадает с автосгенерированным по счёту)
+    manual_edited = models.BooleanField(default=False)
+    # отпечаток цифр счёта на момент сборки текста: расхождение с текущим = счёт изменили после
+    source_fingerprint = models.CharField(max_length=64, blank=True, default="")
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     class Meta:
         ordering = ["-issue_date", "-id"]
@@ -194,4 +213,41 @@ class IssuedDocument(TenantModel):
         ]
 
     def __str__(self):
-        return f"{self.kind} {self.number}"
+        return self.title or f"{self.kind} {self.number}"
+
+    def trash_subtitle(self) -> str:
+        """Вторая строка в корзине: вид и номер документа."""
+        return " · ".join(x for x in (self.kind, self.number) if x)
+
+
+REVISION_KINDS = ["created", "edited", "regenerated", "restored"]
+
+
+class IssuedDocumentRevision(TenantModel):
+    """Ревизия текста выданного документа: полный снимок содержимого после каждого сохранения."""
+
+    document = models.ForeignKey(IssuedDocument, on_delete=models.CASCADE, related_name="revisions")
+    number = models.PositiveIntegerField()
+    kind = models.CharField(max_length=16, choices=[(k, k) for k in REVISION_KINDS])
+    title = models.CharField(max_length=255, blank=True, default="")
+    doc_number = models.CharField(max_length=64, blank=True, default="")
+    body_html = models.TextField(blank=True, default="")
+    header_html = models.TextField(blank=True, default="")
+    footer_html = models.TextField(blank=True, default="")
+    css = models.TextField(blank=True, default="")
+    summary = models.CharField(max_length=200, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["document", "-number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["document", "number"], name="issueddocumentrevision_number_uniq"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.document_id} r{self.number}"

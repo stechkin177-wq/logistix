@@ -86,6 +86,22 @@ class ItemSerializer(serializers.Serializer):
         return attrs
 
 
+class PrintTemplateField(serializers.PrimaryKeyRelatedField):
+    """Шаблон печатной формы счёта: видимый шаблон вида «счёт на оплату» этой компании."""
+
+    def __init__(self, **kwargs):
+        from apps.documents.models import DocumentTemplate
+
+        super().__init__(queryset=DocumentTemplate._base_manager.none(), **kwargs)
+
+    def get_queryset(self):
+        from apps.documents.models import DocumentTemplate
+
+        return DocumentTemplate.objects.filter(
+            kind="invoice_print", hidden_at__isnull=True, current_version__isnull=False
+        )
+
+
 class InvoiceWriteSerializer(serializers.Serializer):
     direction = serializers.ChoiceField(choices=["out", "in"], required=False)
     party = serializers.IntegerField(required=False)
@@ -104,6 +120,7 @@ class InvoiceWriteSerializer(serializers.Serializer):
     language = serializers.ChoiceField(
         choices=[c for c, _ in Invoice.LANGUAGES], required=False, allow_blank=True
     )
+    print_template = PrintTemplateField(required=False, allow_null=True)
     delay_days = serializers.IntegerField(
         min_value=0, max_value=3650, required=False, allow_null=True
     )
@@ -234,6 +251,7 @@ def invoice_data(invoice: Invoice, today) -> dict:
         ),
         "legal_entity": _ref(invoice.legal_entity, "name"),
         "language": invoice.language,
+        "print_template": _ref(invoice.print_template, "name"),
         "delay_days": invoice.delay_days,
         "price_mode": invoice.price_mode,
         "no_stamps": invoice.no_stamps,

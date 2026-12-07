@@ -132,6 +132,11 @@ class Invoice(TenantModel, SoftDeleteModel):
         "core.LegalEntity", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     language = models.CharField(max_length=2, blank=True, choices=LANGUAGES)
+    # шаблон печатной формы; пусто - «подобрать» (активный шаблон по языку)
+    print_template = models.ForeignKey(
+        "documents.DocumentTemplate", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+",
+    )  # fmt: skip
     delay_days = models.PositiveIntegerField(null=True, blank=True)
     price_mode = models.CharField(max_length=5, choices=PRICE_MODES, default="net")
     no_stamps = models.BooleanField(default=False)
@@ -272,11 +277,6 @@ class Payment(TenantModel, SoftDeleteModel):
         # читаемое название для корзины и журналов (без него Django даёт «Payment object (1)»)
         return f"Оплата {self.amount} от {self.date:%d.%m.%Y}"
 
-    def restore_blocker(self) -> str | None:
-        """Восстановить оплату нельзя, если счёт не выставлен или не хватает остатка."""
-        invoice = Invoice.all_objects.filter(pk=self.invoice_id).first()
-        if invoice is None or invoice.deleted_at is not None or invoice.status != "issued":
-            return "Счёт оплаты отменён или удалён: восстановить оплату нельзя"
     def trash_subtitle(self) -> str:
         """Вторая строка в корзине: счёт, сумма с валютой и контрагент."""
         from apps.core.trash import money
@@ -296,6 +296,11 @@ class Payment(TenantModel, SoftDeleteModel):
             if x
         )
 
+    def restore_blocker(self) -> str | None:
+        """Восстановить оплату нельзя, если счёт не выставлен или не хватает остатка."""
+        invoice = Invoice.all_objects.filter(pk=self.invoice_id).first()
+        if invoice is None or invoice.deleted_at is not None or invoice.status != "issued":
+            return "Счёт оплаты отменён или удалён: восстановить оплату нельзя"
         paid = Payment.objects.filter(invoice=invoice).aggregate(t=models.Sum("amount"))["t"] or 0
         if self.amount > invoice.total_gross - paid:
             return "Сумма оплаты больше остатка по счёту: восстановить оплату нельзя"

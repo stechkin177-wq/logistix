@@ -325,6 +325,10 @@ def issued_page_html(doc: IssuedDocument) -> tuple[str, dict]:
     """Готовая HTML-страница выданного документа и параметры листа (только HTML-версии)."""
     snapshot = doc.template_version.snapshot or {}
     seals = editing.seal_images(snapshot.get("seals") or [], doc.seal_ids or [])
+    if doc.custom_content is not None:  # текст правился как документ: он хранится в самом документе
+        from . import invoice_doc
+
+        return invoice_doc.page_html(doc, seals)
     html = htmlrender.build_page(snapshot, doc.snapshot, language=doc.language, seals=seals)
     return html, htmlrender.normalize_page(snapshot.get("page"))
 

@@ -224,7 +224,8 @@ def test_issued_has_no_patch_or_delete(admin_client, company):
         I, {"kind": "contract", "client": make_client(company).pk}, format="json"
     ).data
     assert admin_client.patch(f"{I}{d['id']}/", {}, format="json").status_code == 405
-    assert admin_client.delete(f"{I}{d['id']}/").status_code == 405
+    # удаляется только печатная форма счёта (F9); остальные виды - нет
+    assert admin_client.delete(f"{I}{d['id']}/").status_code == 400
     assert admin_client.put(f"{I}{d['id']}/", {}, format="json").status_code == 405
     assert admin_client.get(f"{I}{d['id']}/").status_code == 200
 
