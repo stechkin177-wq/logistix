@@ -222,7 +222,6 @@ export function validateConsignment(c: ConsignmentForm, prefix: string, t: Trans
 
 function validatePoint(p: PointForm, base: string, t: Translate, errors: Record<string, string>): void {
   const required = t('errors.requiredField')
-  if (!p.window_from) errors[`${base}.window_from`] = required
   if (!p.city.trim()) errors[`${base}.city`] = required
   if (p.window_from && p.window_to && p.window_to < p.window_from) errors[`${base}.window_to`] = t('orders.windowOrder')
   for (const key of ['lat', 'lng'] as const) {

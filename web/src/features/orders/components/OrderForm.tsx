@@ -39,7 +39,8 @@ interface Props {
   error: unknown
   /** labels - метки нового заказа (ставятся отдельным запросом после создания). */
   onSubmit: (body: Record<string, unknown>, labels: number[]) => void
-  onCancel: () => void
+  /** Без onCancel кнопки «Отмена» нет (карточка заказа всегда в режиме правки). */
+  onCancel?: () => void
 }
 
 /** Поля блока «Дополнительно»: по ним проверяется, есть ли в блоке ошибка. */
@@ -304,7 +305,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
       </Collapsible>
 
       <div className="flex justify-end gap-2">
-        <Button onClick={onCancel} disabled={submitting}>{t('common.cancel')}</Button>
+        {onCancel ? <Button onClick={onCancel} disabled={submitting}>{t('common.cancel')}</Button> : null}
         <WriteButton type="submit" variant="primary" permission={mode === 'create' ? 'orders.create' : 'orders.update'} disabled={submitting}>
           {submitting ? t('common.saving') : t('common.save')}
         </WriteButton>

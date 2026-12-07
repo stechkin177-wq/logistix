@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../../shared/auth/useSession'
 import { useHandbookValues } from '../../../shared/handbooks/useHandbook'
@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useCurrencies, useUpdateOrder } from '../hooks'
 import type { Order } from '../types'
 import { OrderForm } from './OrderForm'
-import { EditButton } from '../../../shared/ui/IconButton'
+import { pushToast } from '../../../shared/ui/toast'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -29,7 +29,6 @@ function useName(code: string, id: number | null) {
 
 export function OverviewTab({ order }: { order: Order }) {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState(false)
   const update = useUpdateOrder(order.id)
   const { hasPermission } = useSession()
   const { users } = useUsers()
@@ -49,28 +48,22 @@ export function OverviewTab({ order }: { order: Order }) {
   }
   const contact = order.contact === null ? '—' : (client.data?.contacts.find((c) => c.id === order.contact)?.name ?? '—')
 
-  if (editing) {
+  // как в TransPRO: с правом правки карточка сразу открыта в режиме редактирования («Сохранить»);
+  // без права - просмотр, поля только для чтения
+  if (hasPermission('orders.update')) {
     return (
       <OrderForm
         mode="edit"
         order={order}
         submitting={update.isPending}
         error={update.error}
-        onSubmit={(body) => { update.mutate(body, { onSuccess: () => { setEditing(false) } }) }}
-        onCancel={() => { update.reset(); setEditing(false) }}
+        onSubmit={(body) => { update.mutate(body, { onSuccess: () => { pushToast('success', t('orders.saved')) } }) }}
       />
     )
   }
   return (
     <Card aria-label={t('orders.tabOverview')}>
-      <CardHeader
-        title={t('orders.tabOverview')}
-        actions={
-          hasPermission('orders.update') ? (
-            <EditButton permission="orders.update" onClick={() => { setEditing(true) }} />
-          ) : null
-        }
-      />
+      <CardHeader title={t('orders.tabOverview')} />
       <CardBody>
       <dl className="grid gap-x-8 md:grid-cols-2">
         <Row label={t('orders.client')}>{order.client_name}</Row>

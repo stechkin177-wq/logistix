@@ -3,7 +3,8 @@ export interface OrderPoint {
   kind: 'load' | 'unload'
   /** Место/компания точки (склад, терминал). */
   place?: string
-  window_from: string
+  /** Окно «с» необязательно: у точки без времени null. */
+  window_from: string | null
   window_to: string | null
   country: number | null
   country_name?: string | null
@@ -274,7 +275,11 @@ export interface TripRef {
   id: number
   number: string
   carrier_name: string | null
+  /** Статус рейса (id справочника): для смены статуса прямо во вкладке заказа. */
+  status: number
   status_name: string
+  status_bg_color?: string
+  status_text_color?: string
   is_consolidated: boolean
   vehicle_plate: string
   driver_name: string

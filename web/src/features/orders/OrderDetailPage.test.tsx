@@ -7,6 +7,7 @@ import { CURRENCIES, ORDER_STATUSES, handbookBody, makeLine, makeOrder } from '.
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
 import { pickStatus } from '../../test/statusMenu'
+import { TRIP_STATUSES } from '../../test/trips'
 
 const common = [
   ['GET', '/api/handbooks/?code=order_status', { body: handbookBody('order_status', ORDER_STATUSES) }],
@@ -52,9 +53,20 @@ describe('Карточка заказа', () => {
     renderApp('/orders/5')
     expect(await screen.findByRole('heading', { name: 'ORD-2026-00005' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'ТОО Ромашка' })).toHaveAttribute('href', '/clients/7')
-    expect(screen.getByText('Д-1')).toBeInTheDocument()
-    // ставка видна и в сводке над вкладками, и в обзоре
-    expect((await screen.findAllByText(/^250\s000,00\sKZT$/)).length).toBeGreaterThanOrEqual(2)
+    expect(await screen.findByLabelText('Номер договора')).toHaveValue('Д-1')
+    // с правом правки карточка сразу открыта как форма со «Сохранить» (без шага «Изменить»)
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument()
+    expect((await screen.findAllByText(/^250\s000,00\sKZT$/)).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('без orders.update обзор - только чтение: значения текстом, формы и «Сохранить» нет', async () => {
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'orders.update') } })
+    renderApp('/orders/5')
+    await screen.findByRole('heading', { name: 'ORD-2026-00005' })
+    expect(await screen.findByText('Д-1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Номер договора')).not.toBeInTheDocument()
   })
 
   it('смена статуса: POST /status/ и обновление карточки', async () => {
@@ -86,13 +98,11 @@ describe('Карточка заказа', () => {
   it('правка: «Дополнительно» раскрыто, если в нём есть заполненные поля, и свёрнуто, если пусто', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: 5 }) }], ...common])
     const { unmount } = renderApp('/orders/5')
-    await userEvent.click(await screen.findByRole('button', { name: 'Изменить' }))
     expect(await screen.findByRole('button', { name: /Дополнительно/ })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByLabelText('Срок доставки, дней')).toHaveValue('5')
     unmount()
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: null }) }], ...common])
     renderApp('/orders/5')
-    await userEvent.click(await screen.findByRole('button', { name: 'Изменить' }))
     expect(await screen.findByRole('button', { name: /Дополнительно/ })).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -103,7 +113,6 @@ describe('Карточка заказа', () => {
       ...common,
     ])
     renderApp('/orders/5')
-    await userEvent.click(await screen.findByRole('button', { name: 'Изменить' }))
     const input = await screen.findByLabelText('Номер договора')
     await userEvent.clear(input)
     await userEvent.type(input, 'Д-2')
@@ -250,8 +259,8 @@ describe('Карточка заказа', () => {
     const m = loggedIn([
       ['GET', '/api/orders/5/', { body: makeOrder() }],
       ['GET', /^\/api\/trips\/\?/, { body: page([
-        { id: 1, number: 'ORD-2026-00005-1', carrier_name: 'ТОО Перевоз', status_name: 'В пути', is_consolidated: false, vehicle_plate: '', driver_name: '', orders: [{ id: 5, number: 'ORD-2026-00005' }] },
-        { id: 2, number: 'C00001', carrier_name: 'ИП Быстров', status_name: 'Планируется', is_consolidated: true, vehicle_plate: 'A1', driver_name: '', orders: [{ id: 5, number: 'ORD-2026-00005' }, { id: 9, number: 'X' }] },
+        { id: 1, number: 'ORD-2026-00005-1', carrier_name: 'ТОО Перевоз', status: 22, status_name: 'В пути', is_consolidated: false, vehicle_plate: '', driver_name: '', orders: [{ id: 5, number: 'ORD-2026-00005' }] },
+        { id: 2, number: 'C00001', carrier_name: 'ИП Быстров', status: 21, status_name: 'Планируется', is_consolidated: true, vehicle_plate: 'A1', driver_name: '', orders: [{ id: 5, number: 'ORD-2026-00005' }, { id: 9, number: 'X' }] },
       ]) }],
       ...common,
     ])
@@ -262,6 +271,54 @@ describe('Карточка заказа', () => {
     expect(trips).toHaveLength(1)
     expect(new URL(trips[0]!.path, 'http://x').searchParams.get('order')).toBe('5')
     expect(trips[0]!.path).not.toContain('only_consolidated')
+  })
+
+  describe('вкладка «Рейсы»: добавить рейс, статус, значки', () => {
+    const TRIP = { id: 1, number: 'ORD-2026-00005-1', carrier_name: 'ТОО Перевоз', status: 22, status_name: 'В пути', is_consolidated: false, vehicle_plate: '', driver_name: '', orders: [{ id: 5, number: 'ORD-2026-00005' }] }
+    const routes = (): MockRoutes => [
+      ['GET', '/api/orders/5/', { body: makeOrder() }],
+      ['GET', /^\/api\/trips\/\?/, { body: page([TRIP]) }],
+      ['GET', '/api/handbooks/?code=trip_status', { body: handbookBody('trip_status', TRIP_STATUSES) }],
+      ...common,
+    ]
+
+    it('«Добавить рейс» открывает панель создания с грузами этого заказа; подсказки про раздел «Грузы» нет', async () => {
+      const m = loggedIn([...routes(), ['POST', '/api/trips/', { status: 201, body: { id: 91, number: 'ORD-2026-00005-2' } }]])
+      renderApp('/orders/5?tab=trips')
+      await userEvent.click(await screen.findByRole('button', { name: 'Добавить рейс' }))
+      const drawer = await screen.findByRole('dialog')
+      expect(within(drawer).getByText(makeOrder().consignments[0]!.name)).toBeInTheDocument()
+      await userEvent.click(within(drawer).getByRole('button', { name: 'Создать' }))
+      await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/' && c.method === 'POST')?.body).toMatchObject({ consignments: [makeOrder().consignments[0]!.id] }) })
+      expect(screen.queryByText(/создаются в разделе/)).not.toBeInTheDocument()
+    })
+
+    it('статус рейса меняется прямо во вкладке (POST /trips/<id>/status/)', async () => {
+      const m = loggedIn([...routes(), ['POST', '/api/trips/1/status/', { body: { ...TRIP, status: 23, status_name: 'Завершён' } }]])
+      renderApp('/orders/5?tab=trips')
+      await pickStatus(await screen.findByRole('combobox', { name: /Статус рейса ORD-2026-00005-1/ }), 'Завершён')
+      await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/trips/1/status/')).toBe(true) })
+    })
+
+    it('значки в строке: открыть, изменить, удалить (с подтверждением)', async () => {
+      const m = loggedIn([...routes(), ['DELETE', '/api/trips/1/', { status: 204, body: null }]])
+      renderApp('/orders/5?tab=trips')
+      expect(await screen.findByRole('link', { name: 'Открыть рейс ORD-2026-00005-1' })).toHaveAttribute('href', '/trips/1')
+      expect(screen.getByRole('button', { name: 'Изменить рейс ORD-2026-00005-1' })).toBeEnabled()
+      await userEvent.click(screen.getByRole('button', { name: 'Удалить рейс ORD-2026-00005-1' }))
+      expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+      await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/trips/1/')).toBe(true) })
+    })
+
+    it('без прав trips.create / trips.delete / trips.update кнопки и значки скрыты', async () => {
+      loggedIn(routes(), { session: { permissions: ALL_PERMISSIONS.filter((p) => !['trips.create', 'trips.delete', 'trips.update'].includes(p)) } })
+      renderApp('/orders/5?tab=trips')
+      await screen.findByRole('link', { name: 'Открыть рейс ORD-2026-00005-1' })
+      expect(screen.queryByRole('button', { name: 'Добавить рейс' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Удалить рейс/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Изменить рейс/ })).not.toBeInTheDocument()
+    })
   })
 
   it('удаление заказа: подтверждение, DELETE и переход к списку', async () => {
@@ -296,7 +353,7 @@ describe('Карточка заказа', () => {
       session: { subscription: { status: 'readonly', plan_code: 'x', days_left: 0, grace_days_left: null, is_free_period: false } },
     })
     renderApp('/orders/5')
-    expect(await screen.findByRole('button', { name: 'Изменить' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Удалить заказ' })).toBeDisabled()
     expect(screen.queryByRole('combobox', { name: /Статус заказа/ })).not.toBeInTheDocument()
   })

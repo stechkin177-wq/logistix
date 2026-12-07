@@ -107,7 +107,7 @@ describe('Новый заказ', () => {
     expect(m.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   })
 
-  it('груз без точек (пустые окно и город) блокирует отправку: ошибки на полях обеих точек', async () => {
+  it('груз без точек (пустой город) блокирует отправку: ошибки на городе обеих точек; окно «с» необязательно', async () => {
     const m = loggedIn(base)
     renderApp('/orders/new')
     await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
@@ -121,7 +121,9 @@ describe('Новый заказ', () => {
     for (const point of ['Погрузка', 'Выгрузка']) {
       const section = within(within(route).getByRole('region', { name: point }))
       await waitFor(() => { expect(section.getByLabelText(/Город/)).toHaveAttribute('aria-invalid', 'true') })
-      expect(section.getByLabelText(/Окно с/)).toHaveAttribute('aria-invalid', 'true')
+      // «Окно с» необязательно: ошибки у него нет и звёздочки тоже
+      expect(section.getByLabelText(/Окно с/)).not.toHaveAttribute('aria-invalid', 'true')
+      expect(section.getByLabelText('Окно с')).toBeInTheDocument()
     }
     expect(m.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   })

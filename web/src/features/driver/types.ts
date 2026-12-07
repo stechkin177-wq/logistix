@@ -27,7 +27,7 @@ export interface DriverStop {
   street: string
   contact: string
   note: string
-  window_from: string
+  window_from: string | null
   window_to: string | null
   consignment: string
 }

@@ -106,7 +106,7 @@ function PointFields({ point, base, err, patch, compact, clientId, kind }: Point
     <div className="@container">
     <div className="grid grid-cols-1 gap-2 @lg:grid-cols-[repeat(2,minmax(0,1fr))]">
       <TextField fieldClassName="@lg:col-span-2" label={t('orders.place')} value={point.place} error={err(`${base}place`)} onChange={(e) => { patch({ place: e.target.value }) }} />
-      <DateInput withTime label={t('orders.windowFrom')} required value={point.window_from} error={err(`${base}window_from`)} onChange={(v) => { patch({ window_from: v }) }} />
+      <DateInput withTime label={t('orders.windowFrom')} value={point.window_from} error={err(`${base}window_from`)} onChange={(v) => { patch({ window_from: v }) }} />
       <TextField label={t('orders.city')} required value={point.city} error={err(`${base}city`)} onChange={(e) => { patch({ city: e.target.value }) }} />
       <TextField fieldClassName="@lg:col-span-2" label={t('orders.street')} value={point.street} error={err(`${base}street`)} onChange={(e) => { patch({ street: e.target.value }) }} />
       {clientId && kind ? <div className="@lg:col-span-2"><SavedAddressPicker clientId={clientId} kind={kind} patch={patch} /></div> : null}

@@ -13,6 +13,20 @@ const entry = (over: Record<string, unknown>) => ({
 })
 
 describe('EntityHistory', () => {
+  it('значения-идентификаторы показываются названиями (статус 1 → 6 как «Новый → В работе»)', async () => {
+    loggedIn([
+      ['GET', /^\/api\/audit\//, { body: { count: 1, next: null, previous: null, results: [
+        entry({ changes: { status_id: [1, 6] }, changes_labels: { status_id: 'Статус' }, changes_display: { status_id: ['Новый', 'В работе'] } }),
+      ] } }],
+      ['GET', '/api/users/', { body: [] }],
+    ])
+    renderWithProviders(<EntityHistory objectType="forwarding.order" objectId={5} />)
+    expect(await screen.findByText('Статус:')).toBeInTheDocument()
+    expect(screen.getByText('Новый')).toBeInTheDocument()
+    expect(screen.getByText('В работе')).toBeInTheDocument()
+    expect(screen.queryByText('6')).not.toBeInTheDocument()
+  })
+
   it('показывает кто и что изменил: было → стало с подписями полей', async () => {
     const m = loggedIn([
       ['GET', /^\/api\/audit\//, { body: { count: 2, next: null, previous: null, results: [

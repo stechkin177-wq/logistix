@@ -30,6 +30,8 @@ describe('Заказы: список', () => {
     expect(within(row).getByText('Алматы → Астана')).toBeInTheDocument()
     expect(within(row).getByText('Без перевозчика')).toBeInTheDocument()
     expect(within(row).getByText(/^250\s000,00\sKZT$/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Менеджер' })).toBeInTheDocument()
+    expect(within(row).getByText('Админ Админов')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Расходы' })).toBeInTheDocument()
     expect(within(row).getByText(/^150\s000,00$/)).toBeInTheDocument()
   })

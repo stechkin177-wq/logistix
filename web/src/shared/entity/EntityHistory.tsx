@@ -25,6 +25,8 @@ export interface AuditEntry {
   ip: string | null
   changes: Record<string, unknown>
   changes_labels: Record<string, string>
+  /** Значения-идентификаторы словами (статус, валюта, менеджер...); у остальных полей ключа нет. */
+  changes_display?: Record<string, unknown>
   created_at: string
 }
 
@@ -50,7 +52,8 @@ function ChangeList({ entry }: { entry: AuditEntry }) {
   }
   return (
     <ul className="mt-1 space-y-0.5 text-xs">
-      {rows.map(([key, value]) => {
+      {rows.map(([key, raw]) => {
+        const value = entry.changes_display?.[key] ?? raw
         const pair = Array.isArray(value) && value.length === 2 ? value : null
         return (
           <li key={key} className="flex flex-wrap gap-x-1.5">

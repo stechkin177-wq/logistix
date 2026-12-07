@@ -21,7 +21,7 @@ export function loadingAt(order: Order): string | null {
   let best: string | null = null
   for (const c of order.consignments) {
     for (const p of c.points) {
-      if (p.kind === 'load' && (best === null || p.window_from < best)) best = p.window_from
+      if (p.kind === 'load' && p.window_from && (best === null || p.window_from < best)) best = p.window_from
     }
   }
   return best
@@ -84,6 +84,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       header: t('common.status'),
       cell: (o) => <StatusControl orderId={o.id} number={o.number} statusId={o.status} statusName={o.status_name} bgColor={o.status_bg_color} textColor={o.status_text_color} />,
     },
+    { key: 'manager', hideOnMobile: true, header: t('orders.manager'), cell: (o) => o.manager_name || '—' },
     { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} /> },
     {
       key: 'rate',
