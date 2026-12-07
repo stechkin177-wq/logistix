@@ -20,6 +20,7 @@ from apps.core.permissions_catalog import (
     EXTRA_PERMISSIONS,
     FINANCE_ARCHITECTURE_PERMISSIONS,
     FINANCE_EXTRA_PERMISSIONS,
+    MAIL_RESTRICTION_PERMISSIONS,
     SYSTEM_ROLES,
 )
 from apps.core.tenancy import tenant_context
@@ -176,7 +177,7 @@ def test_catalog_contains_five_new_permissions_in_separate_list():
     assert set(NEW_PERMS) <= set(ALL_PERMISSIONS) and set(NEW_PERMS) <= set(EXTRA_PERMISSIONS)
     # Бухгалтер получил бы лишнее, если бы они попали в FINANCE_EXTRA_PERMISSIONS
     assert not set(NEW_PERMS) & set(FINANCE_EXTRA_PERMISSIONS)
-    assert len(ALL_PERMISSIONS) == 91 == len(set(ALL_PERMISSIONS))
+    assert len(ALL_PERMISSIONS) == 92 == len(set(ALL_PERMISSIONS))
 
 
 def test_default_matrix_of_system_roles():
@@ -229,11 +230,19 @@ def test_m6_updates_existing_roles_per_matrix_and_is_idempotent(company, make_co
         assert custom.permissions == ["finance.view", "orders.view"]  # пользовательские - как были
         admin = Role.objects.get(name="Администратор")
         # прежние права на месте, пять новых добавлены в конец (company.manage_modules - этап 1.5-A)
-        assert admin.permissions[:-5] == [p for p in ALL_PERMISSIONS if p not in NEW_PERMS]
-        assert set(admin.permissions) == set(ALL_PERMISSIONS)
+        # mail.own_only - ограничение, Администратору по умолчанию не выдаётся
+        base = [
+            p
+            for p in ALL_PERMISSIONS
+            if p not in NEW_PERMS and p not in MAIL_RESTRICTION_PERMISSIONS
+        ]
+        assert admin.permissions[:-5] == base
+        assert set(admin.permissions) == set(ALL_PERMISSIONS) - set(MAIL_RESTRICTION_PERMISSIONS)
     # другая компания не затронута (у неё и так по матрице)
     with tenant_context(other.id):
-        assert set(Role.objects.get(name="Администратор").permissions) == set(ALL_PERMISSIONS)
+        assert set(Role.objects.get(name="Администратор").permissions) == set(
+            ALL_PERMISSIONS
+        ) - set(MAIL_RESTRICTION_PERMISSIONS)
 
 
 def test_m6_does_not_remove_extra_grants_from_other_roles(company):
