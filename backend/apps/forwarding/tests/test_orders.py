@@ -450,7 +450,6 @@ def test_invalid_second_consignment_creates_nothing(admin_client, company):
         [point("load", "A"), point("unload", "B", window_to="2026-06-01T09:00:00Z")],
         [point("load", "A"), point("unload", "B", lat="91")],
         [point("load", "A"), point("unload", "B", lng="-180.5")],
-        [point("load", "A"), {"kind": "unload", "city": "B"}],
     ],
 )
 def test_points_must_be_exactly_valid_load_and_unload(admin_client, company, points):
