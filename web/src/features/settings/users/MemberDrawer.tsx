@@ -21,6 +21,8 @@ import { useLegalEntities } from '../../orders/hooks'
 import { useDepartments } from '../departments/useDepartments'
 import { useRoles } from '../roles/RolesPage'
 import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
+import { Copy } from '../../../shared/ui/icons'
+import { Toggle } from '../../../shared/ui/Toggle'
 
 
 interface CreateResult {
@@ -28,6 +30,32 @@ interface CreateResult {
   /** Есть только у присоединённого существующего пользователя (профиль чужого аккаунта не раскрывается). */
   login?: string
   full_name?: string
+  /** Части одноразовой ссылки установки пароля (приглашение). */
+  invite?: InviteParts
+}
+
+interface InviteParts { uid: string; token: string; expires_in_hours: number }
+
+const inviteUrl = (i: InviteParts): string => `${window.location.origin}/setup-password?uid=${encodeURIComponent(i.uid)}&token=${encodeURIComponent(i.token)}`
+
+/** Ссылка для сотрудника: копируется и передаётся любым способом; пароль выбирает сам сотрудник. */
+function InvitePanel({ invite, onClose }: { invite: InviteParts; onClose: () => void }) {
+  const { t } = useTranslation()
+  const url = inviteUrl(invite)
+  return (
+    <Drawer open title={t('users.inviteTitle')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('users.inviteDone')}</Button>}>
+      <div className="space-y-3">
+        <Banner kind="info">{t('users.inviteHint', { hours: invite.expires_in_hours })}</Banner>
+        <TextField label={t('users.inviteLink')} readOnly value={url} onFocus={(e) => { e.currentTarget.select() }} />
+        <Button
+          icon={Copy}
+          onClick={() => { void navigator.clipboard.writeText(url).then(() => { pushToast('success', t('users.inviteCopied')) }, () => { pushToast('error', t('users.inviteCopyFailed')) }) }}
+        >
+          {t('users.inviteCopy')}
+        </Button>
+      </div>
+    </Drawer>
+  )
 }
 
 /** Новый сотрудник или присоединение существующего пользователя (по логину решает сервер); правка роли/отдела/активности. */
@@ -41,6 +69,9 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   const [login, setLogin] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
+  // новый сотрудник по умолчанию получает ссылку и сам выбирает пароль; без приглашения пароль задаёт администратор
+  const [invite, setInvite] = useState(true)
+  const [invited, setInvited] = useState<InviteParts | null>(null)
   const [role, setRole] = useState(member?.role != null ? String(member.role) : '')
   const [active, setActive] = useState(member?.is_active ?? true)
   const positions = useHandbookValues('employee_position', { activeOnly: true })
@@ -63,6 +94,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
       await Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), qc.invalidateQueries({ queryKey: ['roles'] })])
       if (!editing) {
         const created = result as CreateResult
+        if (created.invite) { setInvited(created.invite); pushToast('info', t('users.created')); return }
         pushToast('info', created.login !== undefined && created.full_name === undefined ? t('users.attached', { login: created.login }) : t('users.created'))
       }
       onClose()
@@ -76,10 +108,16 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
     },
   })
 
+  const reissue = useMutation({
+    mutationFn: () => api.post<InviteParts>(`/users/${String(member?.id ?? 0)}/invite/`),
+    onSuccess: (parts) => { setInvited(parts) },
+    onError: (error) => { setErrors(serverErrors(error, t, () => false)) },
+  })
+
   const submit = () => {
     const local: Record<string, string> = {}
     if (!editing && !login.trim()) local.login = t('errors.requiredField')
-    if (!editing && !password) local.password = t('errors.requiredField')
+    if (!editing && !invite && !password) local.password = t('errors.requiredField')
     if (!role) local.role = t('errors.requiredField')
     if (Object.keys(local).length > 0) {
       setErrors({ fields: local, banner: undefined })
@@ -105,7 +143,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         login: login.trim(),
         full_name: fullName.trim(),
         role: Number(role),
-        password,
+        ...(invite ? { invite: true } : { password }),
         position: position ? Number(position) : null,
         contact_phone: phone.trim(),
         orders_scope: scope,
@@ -116,6 +154,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   }
 
   const f = errors.fields
+  if (invited) return <InvitePanel invite={invited} onClose={onClose} />
   return (
     <Drawer
       open
@@ -138,7 +177,10 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
             <Banner kind="info">{t('users.attachHint')}</Banner>
             <TextField label={t('users.login')} required value={login} error={f.login} hint={t('users.loginHint')} autoComplete="off" onChange={(e) => { setLogin(e.target.value) }} />
             <TextField label={t('users.fullName')} value={fullName} error={f.full_name} onChange={(e) => { setFullName(e.target.value) }} />
-            <TextField label={t('users.password')} type="password" required value={password} error={f.password} hint={t('users.passwordHint')} autoComplete="new-password" onChange={(e) => { setPassword(e.target.value) }} />
+            <Toggle label={t('users.inviteToggle')} checked={invite} onChange={(e) => { setInvite(e.target.checked) }} />
+            {invite ? <p className="text-xs text-muted">{t('users.inviteToggleHint')}</p> : (
+              <TextField label={t('users.password')} type="password" required value={password} error={f.password} hint={t('users.passwordHint')} autoComplete="new-password" onChange={(e) => { setPassword(e.target.value) }} />
+            )}
           </>
         )}
         <Select
@@ -164,6 +206,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         {editing && !member.is_me ? (
           <>
             <TextField label={t('users.fullName')} value={newName} error={f.full_name} onChange={(e) => { setNewName(e.target.value) }} />
+            <WriteButton permission="users.update" icon={Copy} onClick={() => { reissue.mutate() }} disabled={reissue.isPending}>{member.invite_pending ? t('users.inviteLinkAgain') : t('users.inviteReset')}</WriteButton>
             <TextField label={t('users.newPassword')} type="password" value={newPassword} error={f.new_password} hint={t('users.newPasswordHint')} autoComplete="new-password" onChange={(e) => { setNewPassword(e.target.value) }} />
           </>
         ) : null}

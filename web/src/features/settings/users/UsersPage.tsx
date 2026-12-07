@@ -100,6 +100,7 @@ export function UsersPage() {
       cell: (u) => (
         <span className="inline-flex items-center gap-2">
           <Badge tone={u.is_active ? 'success' : 'neutral'}>{t(u.is_active ? 'common.active' : 'common.inactive')}</Badge>
+          {u.invite_pending ? <Badge tone="warning">{t('users.invitePending')}</Badge> : null}
           {u.is_me ? <span className="text-xs text-slate-500">{t('users.itsYou')}</span> : null}
         </span>
       ),

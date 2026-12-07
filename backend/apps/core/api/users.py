@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -10,7 +11,9 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from apps.billing import limits
+from apps.billing import events, limits
+from apps.billing.models import BillingEvent
+from apps.core import password_setup
 from apps.core.api_permissions import SectionPermissionMixin, permission_required
 from apps.core.audit import snapshot
 from apps.core.audit.mixins import AuditedMixin
@@ -43,6 +46,8 @@ class MembershipSerializer(serializers.ModelSerializer):
     # последний вход в эту компанию (из журнала входов) и признак «это вы»
     last_login = serializers.SerializerMethodField()
     is_me = serializers.SerializerMethodField()
+    # сотрудник приглашён и ещё не задал пароль по ссылке
+    invite_pending = serializers.SerializerMethodField()
 
     class Meta:
         model = Membership
@@ -64,7 +69,11 @@ class MembershipSerializer(serializers.ModelSerializer):
             "is_active",
             "last_login",
             "is_me",
+            "invite_pending",
         ]
+
+    def get_invite_pending(self, obj):
+        return not obj.user.has_usable_password()
 
     def get_last_login(self, obj):
         value = getattr(obj, "last_login_at", None)
@@ -124,6 +133,8 @@ class _CardFieldsMixin(serializers.Serializer):
 class MembershipCreateSerializer(_CardFieldsMixin):
     login = serializers.CharField()
     password = serializers.CharField(required=False, trim_whitespace=False, write_only=True)
+    # приглашение: пароль не задаётся, сотрудник выбирает его сам по одноразовой ссылке
+    invite = serializers.BooleanField(required=False, default=False)
     full_name = serializers.CharField(required=False, allow_blank=True, default="")
     role = _RoleField(queryset=Role.objects)
     department = _DepartmentField(queryset=Department.objects, required=False, allow_null=True)
@@ -201,7 +212,7 @@ class MembershipViewSet(
     pagination_class = None
 
     def get_permissions(self):
-        if getattr(self, "action", None) == "terminate_session":
+        if getattr(self, "action", None) in ("terminate_session", "invite"):
             return [permission_required("users.update")()]
         return super().get_permissions()
 
@@ -247,9 +258,14 @@ class MembershipViewSet(
             user = User.objects.filter(**{field: login}).first()
             attached = user is not None
             password = data.get("password")
-            if not password:
+            invite = data["invite"] and user is None
+            if not password and not invite:
                 raise serializers.ValidationError({"password": "Укажите пароль"})
-            if user is None:
+            if user is None and invite:
+                user = User.objects.create_user(
+                    password=None, full_name=data["full_name"], **{field: login}
+                )
+            elif user is None:
                 try:
                     validate_password(
                         password,
@@ -284,6 +300,8 @@ class MembershipViewSet(
         self.audit_created(membership)
         membership = self.get_queryset().get(pk=membership.pk)
         out = MembershipSerializer(membership, context=self.get_serializer_context()).data
+        if invite:
+            out["invite"] = self._issue_invite(user)
         if attached:
             # профиль чужого аккаунта (телефон, имя, второй логин) не раскрываем
             out = {
@@ -374,6 +392,36 @@ class MembershipViewSet(
                 raise serializers.ValidationError({"new_password": list(exc.messages)}) from None
             user.set_password(data["new_password"])  # прежние токены сотрудника отзываются
         user.save()
+
+    @staticmethod
+    def _issue_invite(user) -> dict:
+        """Части одноразовой ссылки установки пароля; адрес приложения собирает клиент."""
+        uid, token = password_setup.make_link_parts(user)
+        events.record(BillingEvent.AUTH, user.pk, "password_link_issued", {}, None)
+        return {
+            "uid": uid,
+            "token": token,
+            "expires_in_hours": max(1, round(settings.PASSWORD_RESET_TIMEOUT / 3600)),
+        }
+
+    @action(detail=True, methods=["post"], url_path="invite")
+    def invite(self, request, pk=None):
+        """Новая ссылка установки пароля для сотрудника (приглашение или сброс пароля). Только для
+        аккаунта, который состоит в одной этой компании: общий аккаунт чужой компании не трогаем.
+        Прежний пароль действует, пока сотрудник не задаст новый."""
+        instance = self.get_object()
+        if instance.role is not None:
+            ensure_can_grant(request.membership, instance.role.permissions)
+        user = instance.user
+        if (
+            user.is_platform_admin
+            or not user.is_active
+            or Membership.objects.filter(user=user).count() != 1
+        ):
+            raise serializers.ValidationError(
+                {"detail": "Ссылку можно выдать только сотруднику, который состоит в одной компании"}
+            )
+        return Response(self._issue_invite(user))
 
     @action(detail=True, methods=["post"], url_path="terminate-session")
     def terminate_session(self, request, pk=None):

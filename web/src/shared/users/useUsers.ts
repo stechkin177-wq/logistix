@@ -25,6 +25,8 @@ export interface CompanyUser {
   email: string | null
   phone: string | null
   is_active: boolean
+  /** Приглашён по ссылке и ещё не задал пароль. */
+  invite_pending?: boolean
 }
 
 export const userLabel = (u: CompanyUser): string => u.full_name || u.email || u.phone || `#${String(u.user_id)}`

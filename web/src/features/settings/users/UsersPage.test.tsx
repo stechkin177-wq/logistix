@@ -20,9 +20,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const fillNew = async (login: string) => {
+const fillNew = async (login: string, invite = false) => {
   await userEvent.click(await screen.findByRole('button', { name: 'Новый сотрудник' }))
   const dialog = await screen.findByRole('dialog')
+  // по умолчанию включено приглашение по ссылке; для сценариев с паролем его выключаем
+  if (!invite) await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Отправить приглашение со ссылкой' }))
   await userEvent.type(within(dialog).getByLabelText(/^Email или телефон/), login)
   await within(dialog).findByRole('option', { name: 'Менеджер' })
   await userEvent.selectOptions(within(dialog).getByLabelText(/^Роль/), '2')
@@ -47,6 +49,18 @@ describe('Сотрудники', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'n@x.kz', full_name: 'Новый', role: 2, departments: [], password: 'S3cret-pass!' }) })
     expect(await screen.findByText('Сотрудник создан')).toBeInTheDocument()
+  })
+
+  it('приглашение: пароль не отправляется, показывается ссылка для сотрудника', async () => {
+    const m = loggedIn([['POST', '/api/users/', { status: 201, body: { id: 3, user_id: 3, email: 'n@x.kz', full_name: 'Новый', role: 2, is_active: true, invite_pending: true, invite: { uid: 'Mw', token: 'abc-123', expires_in_hours: 2 } } }], ...base])
+    renderApp('/settings/users')
+    const dialog = await fillNew('n@x.kz', true)
+    expect(within(dialog).queryByLabelText(/^Пароль/)).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'n@x.kz', role: 2, invite: true }) })
+    expect(m.calls.find((c) => c.method === 'POST')?.body).not.toHaveProperty('password')
+    const link = await screen.findByLabelText('Ссылка')
+    expect(link).toHaveValue(`${window.location.origin}/setup-password?uid=Mw&token=abc-123`)
   })
 
   it('присоединение существующего: отправляется его действующий пароль, ответ без профиля даёт «добавлен»', async () => {
