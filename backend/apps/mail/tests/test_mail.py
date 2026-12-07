@@ -428,3 +428,43 @@ def test_document_sends_endpoint_empty_for_unsent_and_bad_ids(admin_client):
     setup_account(admin_client)
     assert admin_client.get("/api/mail/document-sends/?documents=1,2,x").json() == {}
     assert admin_client.get("/api/mail/document-sends/").json() == {}
+
+
+def test_account_owner_visibility_and_default(company, make_company):
+    """Ящик сотрудника: виден владельцу и настраивающим почту, ему же подставляется по умолчанию."""
+    manager_user, manager = client_with_role(company, "Менеджер")
+    _, admin = client_with_role(company, "Администратор")
+    shared = setup_account(admin, from_email="info@example.com")
+    assert shared["owner"] is None and shared["owner_name"] == ""
+    r = admin.post(
+        ACCOUNTS,
+        {**GOOD, "from_email": "buh@example.com", "owner": manager_user.pk, "is_default": True},
+        format="json",
+    )
+    assert r.status_code == 201, r.content
+    own = r.json()
+    assert own["owner"] == manager_user.pk and own["is_default"] is False  # не общий по умолчанию
+    assert [a["id"] for a in admin.get(ACCOUNTS).json() if a["is_default"]] == [shared["id"]]
+    # владелец видит свой и общий ящики, свой подставляется по умолчанию
+    status = manager.get("/api/mail/status/").json()
+    assert {a["id"] for a in status["accounts"]} == {shared["id"], own["id"]}
+    assert [a["id"] for a in status["accounts"] if a["is_default"]] == [own["id"]]
+    assert status["from_email"] == "buh@example.com"
+    r = send(manager)
+    assert r.status_code == 201 and r.json()["account"] == own["id"]
+    assert "buh@example.com" in django_mail.outbox[-1].from_email
+    # у остальных ящик сотрудника не виден и выбрать его нельзя
+    _, other = client_with_role(company, "Менеджер")
+    status = other.get("/api/mail/status/").json()
+    assert [a["id"] for a in status["accounts"]] == [shared["id"]]
+    assert send(other, account=own["id"]).status_code == 400
+    assert send(other).json()["from_email"] == "info@example.com"
+    # администратор видит все ящики
+    assert {a["id"] for a in admin.get(ACCOUNTS).json()} == {shared["id"], own["id"]}
+    # сотрудник из чужой компании не назначается владельцем
+    _, foreign_user, _ = make_company("Чужая")
+    r = admin.patch(f"{ACCOUNTS}{shared['id']}/", {"owner": foreign_user.pk}, format="json")
+    assert r.status_code == 400
+    # снятие владельца возвращает ящик в общие
+    r = admin.patch(f"{ACCOUNTS}{own['id']}/", {"owner": None}, format="json")
+    assert r.status_code == 200 and r.json()["owner"] is None

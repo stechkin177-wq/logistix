@@ -33,6 +33,11 @@ class MailAccount(TenantModel):
     is_default = models.BooleanField(default=False)
     # подпись (простой текст: имя, должность, телефон, сайт) добавляется внизу нового письма
     signature = models.TextField(blank=True)
+    # владелец ящика (например, бухгалтер): ящик виден ему и тем, кто настраивает почту, и
+    # подставляется ему в «От кого» по умолчанию. Пусто - общий ящик компании.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

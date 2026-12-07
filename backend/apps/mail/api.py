@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from apps.core.api_permissions import permission_any, permission_required
 from apps.core.audit import services as audit_services
 from apps.core.audit.mixins import AuditedMixin
-from apps.core.models import Company
+from apps.core.models import Company, Membership
 from apps.core.pagination import StandardPagination
 from apps.documents.models import IssuedDocument
 from apps.finance.models import Invoice
@@ -38,6 +38,15 @@ def _own_only(request) -> bool:
     return _can(request, OWN_ONLY)
 
 
+def visible_accounts(request):
+    """Ящики, доступные пользователю: общие (без владельца) и свои. Все ящики видит только тот, кто
+    настраивает почту (mail.manage_account) и не ограничен правом «Видеть только свои»."""
+    qs = MailAccount.objects.select_related("owner")
+    if _can(request, "mail.manage_account") and not _own_only(request):
+        return qs
+    return qs.filter(Q(owner__isnull=True) | Q(owner=request.user))
+
+
 class MailSendThrottle(UserRateThrottle):
     scope = "mail_send"
 
@@ -50,18 +59,33 @@ class AccountSerializer(serializers.ModelSerializer):
         write_only=True, required=False, allow_blank=True, trim_whitespace=False
     )
     has_password = serializers.SerializerMethodField()
+    owner = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), required=False, allow_null=True
+    )
+    owner_name = serializers.SerializerMethodField()
 
     class Meta:
         model = MailAccount
         fields = [
             "id", "name", "host", "port", "security", "username", "password", "has_password",
             "from_email", "from_name", "is_active", "send_only", "is_default", "signature",
-            "updated_at",
+            "owner", "owner_name", "updated_at",
         ]  # fmt: skip
         read_only_fields = ["id", "updated_at"]
 
     def get_has_password(self, obj):
         return bool(obj.password_enc)
+
+    def get_owner_name(self, obj):
+        owner = obj.owner
+        return (owner.full_name or owner.email or "") if owner else ""
+
+    def validate_owner(self, value):
+        if value is not None and not Membership.objects.filter(
+            user=value, company_id=self.context["request"].membership.company_id, is_active=True
+        ).exists():
+            raise serializers.ValidationError("Сотрудник не найден в компании")
+        return value
 
     def validate_signature(self, value):
         if len(value) > 2000:
@@ -90,7 +114,7 @@ class AccountViewSet(AuditedMixin, viewsets.ModelViewSet):
         return [MailSendThrottle()] if self.action == "test" else super().get_throttles()
 
     def get_queryset(self):
-        return MailAccount.objects.all()
+        return MailAccount.objects.select_related("owner")
 
     def _save(self, serializer, **extra):
         data = dict(serializer.validated_data)
@@ -105,7 +129,9 @@ class AccountViewSet(AuditedMixin, viewsets.ModelViewSet):
                     setattr(instance, key, value)
             if password:
                 instance.password_enc = crypto.encrypt(password)
-            if first:
+            if instance.owner_id is not None:
+                instance.is_default = False  # ящик сотрудника не бывает общим по умолчанию
+            elif first:
                 instance.is_default = True
             if instance.is_default:
                 MailAccount.objects.filter(is_default=True).exclude(pk=instance.pk).update(
@@ -132,10 +158,8 @@ class AccountViewSet(AuditedMixin, viewsets.ModelViewSet):
         with transaction.atomic():
             instance.delete()
             if was_default:
-                nxt = (
-                    MailAccount.objects.filter(is_active=True).first()
-                    or MailAccount.objects.first()
-                )
+                shared = MailAccount.objects.filter(owner__isnull=True)
+                nxt = shared.filter(is_active=True).first() or shared.first()
                 if nxt is not None:
                     nxt.is_default = True
                     nxt.save(update_fields=["is_default"])
@@ -168,8 +192,8 @@ class StatusView(APIView):
         return [permission_any("mail.view", "mail.send")()]
 
     def get(self, request):
-        accounts = [a for a in MailAccount.objects.all() if a.is_active]
-        default = services.default_account()
+        accounts = [a for a in visible_accounts(request) if a.is_active]
+        default = services.default_account(request.user, accounts)
         return Response(
             {
                 "configured": bool(accounts),
@@ -182,6 +206,7 @@ class StatusView(APIView):
                         "from_name": a.from_name,
                         "is_default": default is not None and a.pk == default.pk,
                         "signature": a.signature,
+                        "owner": a.owner_id,
                     }
                     for a in accounts
                 ],
@@ -550,9 +575,11 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
         if (account_id := data.get("account")) not in (None, ""):
             if isinstance(account_id, bool) or not isinstance(account_id, int):
                 raise ValidationError({"account": "Ожидается id"})
-            account = MailAccount.objects.filter(pk=account_id, is_active=True).first()
+            account = visible_accounts(request).filter(pk=account_id, is_active=True).first()
             if account is None:
                 raise ValidationError({"account": "Ящик не найден или выключен"})
+        else:
+            account = services.default_account(request.user, visible_accounts(request))
         doc_ids = _id_list(data.get("attachments", []), "attachments")
         file_ids = _id_list(data.get("files", []), "files")
         if len(doc_ids) + len(file_ids) > services.MAX_ATTACHMENTS:
@@ -588,7 +615,11 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
         message = self.get_object()
         if message.state == MailMessage.SENT:
             raise ValidationError({"detail": "Письмо уже отправлено"})
-        services.send_message(message)
+        visible = visible_accounts(request)
+        if message.account_id and not visible.filter(pk=message.account_id).exists():
+            raise ValidationError({"account": "Ящик недоступен"})
+        fallback = None if message.account_id else services.default_account(request.user, visible)
+        services.send_message(message, account=fallback)
         return Response(MessageSerializer(message).data)
 
 

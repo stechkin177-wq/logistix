@@ -127,19 +127,26 @@ def _daily_count() -> int:
     return MailMessage.objects.filter(state=MailMessage.SENT, sent_at__gte=since).count()
 
 
-def default_account() -> MailAccount | None:
-    """Ящик по умолчанию; если не помечен - первый включённый."""
-    accounts = list(MailAccount.objects.all())
-    for acc in accounts:
+def default_account(user=None, accounts=None) -> MailAccount | None:
+    """Ящик для письма по умолчанию. Если у пользователя есть свой включённый ящик, то он;
+    иначе ящик компании по умолчанию; если не помечен - первый включённый. `accounts` -
+    ящики, доступные пользователю (по умолчанию все ящики компании)."""
+    accounts = list(MailAccount.objects.all() if accounts is None else accounts)
+    if user is not None and getattr(user, "pk", None):
+        for acc in accounts:
+            if acc.owner_id == user.pk and acc.is_active:
+                return acc
+    shared = [a for a in accounts if a.owner_id is None]
+    for acc in shared:
         if acc.is_default and acc.is_active:
             return acc
-    return next((a for a in accounts if a.is_active), None)
+    return next((a for a in shared + accounts if a.is_active), None)
 
 
 def send_message(message: MailMessage, *, account: MailAccount | None = None) -> MailMessage:
     """Отправляет письмо ящиком письма (поле «От кого»), иначе ящиком по умолчанию, и
     записывает результат (sent или failed + причина)."""
-    account = account or message.account or default_account()
+    account = account or message.account or default_account(message.created_by)
     if account is None or not account.is_active:
         raise MailNotConfigured()
     if _daily_count() >= getattr(settings, "MAIL_DAILY_LIMIT", 200):

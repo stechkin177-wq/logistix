@@ -16,6 +16,9 @@ export interface MailAccount {
   is_active: boolean
   is_default: boolean
   signature: string
+  /** id пользователя-владельца; null - общий ящик компании. */
+  owner: number | null
+  owner_name: string
 }
 
 /** Ящик для выбора «От кого» в письме (без настроек сервера). */
@@ -26,6 +29,7 @@ export interface MailSender {
   from_name: string
   is_default: boolean
   signature: string
+  owner: number | null
 }
 
 export interface MailStatus { configured: boolean; from_email: string; accounts: MailSender[] }
@@ -54,6 +58,7 @@ export interface MailAccountForm {
   from_email: string
   from_name: string
   is_active: boolean
+  owner: number | null
 }
 
 export interface MailTemplate {

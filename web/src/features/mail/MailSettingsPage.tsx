@@ -18,6 +18,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { useCreateMailAccount, useCreateMailTemplate, useDeleteMailAccount, useDeleteMailTemplate, useMailAccounts, useMailTemplates, useTestMailAccount, useUpdateMailAccount, useUpdateMailTemplate } from './hooks'
 import type { MailAccount, MailAccountForm, MailSecurity, MailTemplate } from './types'
 import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
+import { useUsers, userLabel } from '../../shared/users/useUsers'
 
 const SECURITY: MailSecurity[] = ['starttls', 'ssl', 'none']
 const DEFAULT_PORT: Record<MailSecurity, number> = { starttls: 587, ssl: 465, none: 25 }
@@ -26,10 +27,11 @@ function AccountDialog({ account, first, onClose }: { account: MailAccount | nul
   const { t } = useTranslation()
   const create = useCreateMailAccount()
   const update = useUpdateMailAccount()
+  const users = useUsers()
   const [form, setForm] = useState<MailAccountForm>({
     name: account?.name ?? '', send_only: account?.send_only ?? true, is_default: account?.is_default ?? first, signature: account?.signature ?? '',
     host: account?.host ?? '', port: account?.port ?? 587, security: account?.security ?? 'starttls', username: account?.username ?? '',
-    password: '', from_email: account?.from_email ?? '', from_name: account?.from_name ?? '', is_active: account?.is_active ?? true,
+    password: '', from_email: account?.from_email ?? '', from_name: account?.from_name ?? '', is_active: account?.is_active ?? true, owner: account?.owner ?? null,
   })
   const set = <K extends keyof MailAccountForm>(key: K, value: MailAccountForm[K]) => { setForm((f) => ({ ...f, [key]: value })) }
   const busy = create.isPending || update.isPending
@@ -70,6 +72,17 @@ function AccountDialog({ account, first, onClose }: { account: MailAccount | nul
           onChange={(e) => { set('password', e.target.value) }}
           hint={account?.has_password ? t('mail.passwordKept') : t('mail.passwordHint')}
         />
+        {users.allowed ? (
+          <div className="sm:col-span-2">
+            <Select
+              label={t('mail.owner')}
+              hint={t('mail.ownerHint')}
+              value={form.owner === null ? '' : String(form.owner)}
+              options={[{ value: '', label: t('mail.ownerNone') }, ...users.users.filter((u) => u.is_active || u.user_id === form.owner).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))]}
+              onChange={(v) => { set('owner', v === '' ? null : Number(v)) }}
+            />
+          </div>
+        ) : null}
         <div className="sm:col-span-2">
           <TextArea label={t('mail.signature')} rows={4} maxLength={2000} value={form.signature} onChange={(e) => { set('signature', e.target.value) }} hint={t('mail.signatureHint')} />
         </div>
@@ -109,6 +122,7 @@ function Accounts({ accounts }: { accounts: MailAccount[] }) {
                 <span className="font-medium">{a.name || a.from_email}</span>
                 {a.is_default ? <span className="ml-2"><Badge tone="success">{t('mail.defaultBadge')}</Badge></span> : null}
                 {!a.is_active ? <span className="ml-2"><Badge tone="neutral">{t('mail.inactiveBadge')}</Badge></span> : null}
+                {a.owner !== null ? <span className="ml-2"><Badge tone="info">{a.owner_name}</Badge></span> : null}
                 <span className="block text-xs text-muted">{a.from_name ? `${a.from_name} <${a.from_email}>` : a.from_email} · {a.host}:{a.port}</span>
               </span>
               <span className="flex items-center gap-1">

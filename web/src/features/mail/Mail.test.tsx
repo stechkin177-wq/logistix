@@ -87,7 +87,7 @@ describe('Почта', () => {
   })
 
   it('настройки: список ящиков, пароль не показывается, сохранение PATCH', async () => {
-    const acc = { id: 5, name: 'Основной', send_only: true, host: 'smtp.c.kz', port: 587, security: 'starttls', username: 'u', has_password: true, from_email: 'o@c.kz', from_name: '', is_active: true, is_default: true, signature: '' }
+    const acc = { id: 5, name: 'Основной', send_only: true, host: 'smtp.c.kz', port: 587, security: 'starttls', username: 'u', has_password: true, from_email: 'o@c.kz', from_name: '', is_active: true, is_default: true, signature: '', owner: null, owner_name: '' }
     const m = loggedIn([
       ['GET', '/api/mail/accounts/', { body: [acc] }],
       ['GET', '/api/mail/templates/', { body: [{ id: 1, name: 'Счёт', subject: 'Заказ', body: '' }] }],
@@ -105,6 +105,26 @@ describe('Почта', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH' && c.path === '/api/mail/accounts/5/')).toBe(true) })
     expect(m.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ host: 'smtp.c.kz', password: '', is_default: true })
+  })
+
+  it('настройки: ящик привязывается к сотруднику (поле owner в PATCH)', async () => {
+    const acc = { id: 6, name: 'Бухгалтерия', send_only: true, host: 'smtp.c.kz', port: 587, security: 'starttls', username: 'u', has_password: true, from_email: 'buh@c.kz', from_name: '', is_active: true, is_default: false, signature: '', owner: 9, owner_name: 'Мария' }
+    const m = loggedIn([
+      ['GET', '/api/mail/accounts/', { body: [acc] }],
+      ['GET', '/api/mail/templates/', { body: [] }],
+      ['GET', '/api/users/', { body: [{ id: 1, user_id: 9, full_name: 'Мария', email: 'm@c.kz', phone: null, is_active: true }, { id: 2, user_id: 4, full_name: 'Нурлан', email: 'n@c.kz', phone: null, is_active: true }] }],
+      ['PATCH', '/api/mail/accounts/6/', { body: acc }],
+    ])
+    renderApp('/settings/mail')
+    expect(await screen.findByText('Бухгалтерия')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить ящик Бухгалтерия' }))
+    const dialog = await screen.findByRole('dialog')
+    const owner = await within(dialog).findByLabelText('Сотрудник')
+    await waitFor(() => { expect(within(dialog).getByRole('option', { name: 'Нурлан' })).toBeInTheDocument() })
+    await userEvent.selectOptions(owner, 'Нурлан')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH' && c.path === '/api/mail/accounts/6/')).toBe(true) })
+    expect(m.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ owner: 4 })
   })
 
   it('без mail.view раздел недоступен', async () => {
