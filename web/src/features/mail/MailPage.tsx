@@ -6,22 +6,26 @@ import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { Button } from '../../shared/ui/Button'
-import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Mail, RotateCcw, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Pagination } from '../../shared/ui/Pagination'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
+import { Combobox } from '../../shared/ui/Combobox'
 import { Select } from '../../shared/ui/Select'
+import { useSession } from '../../shared/auth/useSession'
+import { searchCarriers } from '../carriers/api'
+import { searchClients } from '../clients/api'
+import { usePartyOption } from '../orders/hooks'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { ComposeMailDialog } from './ComposeMailDialog'
-import { useMailMessages, useMailStatus, useResendMail } from './hooks'
-import type { MailMessage, MailState } from './types'
+import { useMailAuthors, useMailMessages, useMailOwnOnly, useMailStatus, useResendMail } from './hooks'
+import { MailViewDialog, STATE_TONE } from './MailViewDialog'
+import type { MailMessage } from './types'
 import { LinkButton } from '../../shared/ui/LinkButton'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
 
-const STATE_TONE: Record<MailState, 'neutral' | 'success' | 'warning'> = { draft: 'neutral', sent: 'success', failed: 'warning' }
 const FILTER_STATES = ['draft', 'sent', 'received'] as const
 
 /** Письма компании: список, фильтры, повторная отправка; новое письмо. */
@@ -30,9 +34,17 @@ export function MailPage() {
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [state, setState] = useState('')
+  const [author, setAuthor] = useState('')
+  const [clientId, setClientId] = useState<number | null>(null)
+  const [carrierId, setCarrierId] = useState<number | null>(null)
+  const client = usePartyOption('clients', clientId)
+  const carrier = usePartyOption('carriers', carrierId)
+  const { hasModule } = useSession()
+  const ownOnly = useMailOwnOnly()
+  const authors = useMailAuthors(!ownOnly)
   const [composing, setComposing] = useState<number | null>(null)
   const [opened, setOpened] = useState<MailMessage | null>(null)
-  const list = useMailMessages({ page, q, state })
+  const list = useMailMessages({ page, q, state, author: author ? Number(author) : undefined, client: clientId ?? undefined, carrier: carrierId ?? undefined })
   const resend = useResendMail()
   const { configured } = useMailStatus()
   const canSend = useCanWrite('mail.send')
@@ -49,7 +61,8 @@ export function MailPage() {
         {m.order ? <Link className="name-link" to={`/orders/${String(m.order)}`}>{m.order_number}</Link> : null}
         {m.trip ? <Link className="name-link" to={`/trips/${String(m.trip)}`}>{m.trip_number}</Link> : null}
         {m.client ? <Link className="name-link" to={`/clients/${String(m.client)}`}>{m.client_name}</Link> : null}
-        {!m.order && !m.trip && !m.client ? <span className="text-muted">—</span> : null}
+        {m.carrier ? <Link className="name-link" to={`/carriers/${String(m.carrier)}`}>{m.carrier_name}</Link> : null}
+        {!m.order && !m.trip && !m.client && !m.carrier ? <span className="text-muted">—</span> : null}
       </span>
     ) },
     { key: 'state', header: t('mail.state'), cell: (m) => <Badge tone={STATE_TONE[m.state]}>{t(`mail.states.${m.state}`)}</Badge> },
@@ -73,6 +86,19 @@ export function MailPage() {
         <FilterItem className="w-48">
           <Select label={t('mail.state')} hideLabel value={state} placeholder={t('mail.allStates')} options={FILTER_STATES.map((s) => ({ value: s, label: t(`mail.states.${s}`) }))} onChange={(v) => { setState(v); setPage(1) }} />
         </FilterItem>
+        <FilterItem className="w-44">
+          <Combobox label={t('mail.filterClient')} placeholder={t('mail.filterClient')} hideLabel queryKey={['clients', 'search']} fetchOptions={searchClients} value={client} onChange={(o) => { setClientId(o?.id ?? null); setPage(1) }} />
+        </FilterItem>
+        {hasModule('forwarding') ? (
+          <FilterItem className="w-44">
+            <Combobox label={t('mail.filterCarrier')} placeholder={t('mail.filterCarrier')} hideLabel queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { setCarrierId(o?.id ?? null); setPage(1) }} />
+          </FilterItem>
+        ) : null}
+        {!ownOnly ? (
+          <FilterItem className="w-44">
+            <Select label={t('mail.filterAuthor')} hideLabel value={author} placeholder={t('mail.filterAuthor')} options={(Array.isArray(authors.data) ? authors.data : []).map((a) => ({ value: String(a.id), label: a.name }))} onChange={(v) => { setAuthor(v); setPage(1) }} />
+          </FilterItem>
+        ) : null}
       </FilterBar>
       <DataTable
         caption={t('nav.mail')}
@@ -94,22 +120,7 @@ export function MailPage() {
         }
       />
       {list.data ? <Pagination page={page} pageSize={50} count={list.data.count} onPage={setPage} /> : null}
-      {opened ? (
-        <Dialog open title={opened.subject} onClose={() => { setOpened(null) }} footer={<Button onClick={() => { setOpened(null) }}>{t('common.close')}</Button>}>
-          <div className="space-y-3 text-sm">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <dt className="text-muted">{t('mail.to')}</dt><dd className="break-all">{opened.to.join(', ')}</dd>
-              {opened.cc.length > 0 ? <><dt className="text-muted">{t('mail.cc')}</dt><dd className="break-all">{opened.cc.join(', ')}</dd></> : null}
-              <dt className="text-muted">{t('mail.date')}</dt><dd>{fmt(opened.sent_at ?? opened.created_at)}</dd>
-              <dt className="text-muted">{t('mail.author')}</dt><dd>{opened.created_by_name}</dd>
-              <dt className="text-muted">{t('mail.state')}</dt><dd><Badge tone={STATE_TONE[opened.state]}>{t(`mail.states.${opened.state}`)}</Badge></dd>
-            </dl>
-            {opened.state === 'failed' && opened.error ? <Banner kind="warning">{opened.error}</Banner> : null}
-            <div className="whitespace-pre-wrap rounded-control border border-line bg-surface-2 p-3">{opened.body || '—'}</div>
-            {opened.attachments.length > 0 ? <p className="text-muted">{t('mail.attachments')}: {opened.attachments.map((a) => a.filename).join(', ')}</p> : null}
-          </div>
-        </Dialog>
-      ) : null}
+      {opened ? <MailViewDialog message={opened} onClose={() => { setOpened(null) }} /> : null}
       {composing !== null ? <ComposeMailDialog key={composing} onClose={() => { setComposing(null) }} /> : null}
     </div>
   )

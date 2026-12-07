@@ -64,6 +64,9 @@ LABEL_PERMISSIONS = ["labels.manage"]
 # Исходящая почта (apps.mail): просмотр писем, отправка, настройка ящика компании. Наблюдателю по
 # умолчанию не выдаётся (переписка - персональные данные).
 MAIL_PERMISSIONS = ["mail.view", "mail.send", "mail.manage_account"]
+# Ограничение, а не расширение: роль с «mail.own_only» видит в почте только письма, которые написала
+# сама. Никому не выдаётся по умолчанию (в том числе Администратору); включается в роли вручную.
+MAIL_RESTRICTION_PERMISSIONS = ["mail.own_only"]
 
 # GPS-мониторинг (apps.gps): просмотр позиций, юнитов, геозон и событий; настройка аккаунта Wialon,
 # привязки юнитов и геозон. Наблюдателю по умолчанию достаётся только просмотр (все *.view).
@@ -98,6 +101,7 @@ ALL_PERMISSIONS: list[str] = (
     + AUDIT_PERMISSIONS
     + LABEL_PERMISSIONS
     + MAIL_PERMISSIONS
+    + MAIL_RESTRICTION_PERMISSIONS
     + GPS_PERMISSIONS
     + OCR_PERMISSIONS
     + NOTIFICATION_PERMISSIONS
@@ -115,7 +119,7 @@ _OPERATIONS = ["clients", "carriers", "orders", "consignments", "trips"]
 _VCU = ["view", "create", "update"]
 
 SYSTEM_ROLES: dict[str, list[str]] = {
-    "Администратор": list(ALL_PERMISSIONS),
+    "Администратор": [p for p in ALL_PERMISSIONS if p not in MAIL_RESTRICTION_PERMISSIONS],
     "Менеджер": _codes(_OPERATIONS, _VCU)
     + BOARD_PERMISSIONS[:1]
     + LABEL_PERMISSIONS

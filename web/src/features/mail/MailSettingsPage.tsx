@@ -8,69 +8,132 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Mail, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { Checkbox } from '../../shared/ui/Checkbox'
+import { Badge } from '../../shared/ui/Badge'
+import { Toggle } from '../../shared/ui/Toggle'
+import { pushToast } from '../../shared/ui/toast'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { useCreateMailTemplate, useDeleteMailTemplate, useMailAccount, useMailTemplates, useSaveMailAccount, useTestMailAccount, useUpdateMailTemplate } from './hooks'
+import { useCreateMailAccount, useCreateMailTemplate, useDeleteMailAccount, useDeleteMailTemplate, useMailAccounts, useMailTemplates, useTestMailAccount, useUpdateMailAccount, useUpdateMailTemplate } from './hooks'
 import type { MailAccount, MailAccountForm, MailSecurity, MailTemplate } from './types'
 import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
 const SECURITY: MailSecurity[] = ['starttls', 'ssl', 'none']
 const DEFAULT_PORT: Record<MailSecurity, number> = { starttls: 587, ssl: 465, none: 25 }
 
-function AccountForm({ account }: { account: MailAccount }) {
+function AccountDialog({ account, first, onClose }: { account: MailAccount | null; first: boolean; onClose: () => void }) {
   const { t } = useTranslation()
-  const save = useSaveMailAccount()
-  const test = useTestMailAccount()
+  const create = useCreateMailAccount()
+  const update = useUpdateMailAccount()
   const [form, setForm] = useState<MailAccountForm>({
-    name: account.name ?? '', send_only: account.send_only ?? true,
-    host: account.host ?? '', port: account.port ?? 587, security: account.security ?? 'starttls', username: account.username ?? '',
-    password: '', from_email: account.from_email ?? '', from_name: account.from_name ?? '', is_active: account.is_active ?? true,
+    name: account?.name ?? '', send_only: account?.send_only ?? true, is_default: account?.is_default ?? first, signature: account?.signature ?? '',
+    host: account?.host ?? '', port: account?.port ?? 587, security: account?.security ?? 'starttls', username: account?.username ?? '',
+    password: '', from_email: account?.from_email ?? '', from_name: account?.from_name ?? '', is_active: account?.is_active ?? true,
   })
   const set = <K extends keyof MailAccountForm>(key: K, value: MailAccountForm[K]) => { setForm((f) => ({ ...f, [key]: value })) }
+  const busy = create.isPending || update.isPending
+  const error = account ? update.error : create.error
+  const ready = form.host.trim() !== '' && form.from_email.trim() !== ''
+  const submit = () => {
+    if (!ready) return
+    if (account) update.mutate({ id: account.id, body: form }, { onSuccess: onClose })
+    else create.mutate(form, { onSuccess: onClose })
+  }
   return (
-    <Card>
-      <CardHeader title={t('mail.accountTitle')} />
-      <form className="grid gap-3 p-4 sm:grid-cols-2" noValidate onSubmit={(e) => { e.preventDefault(); save.mutate(form) }}>
-        <TextField label={t('mail.name')} value={form.name} onChange={(e) => { set('name', e.target.value) }} placeholder={t('mail.namePlaceholder')} />
-        <p className="self-end text-xs text-muted">{t('mail.defaultNote')}</p>
+    <Dialog
+      open
+      title={account ? t('mail.accountEdit') : t('mail.accountNew')}
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+          <Button variant="primary" onClick={submit} disabled={busy || !ready}>{busy ? t('common.saving') : t('common.save')}</Button>
+        </>
+      }
+    >
+      <form className="grid gap-3 sm:grid-cols-2" noValidate onSubmit={(e) => { e.preventDefault(); submit() }}>
+        {error ? <div className="sm:col-span-2"><Banner kind="error">{errorMessage(error, t)}</Banner></div> : null}
+        <TextField label={t('mail.name')} value={form.name} onChange={(e) => { set('name', e.target.value) }} placeholder={t('mail.namePlaceholder')} hint={t('mail.nameHint')} />
+        <TextField label={t('mail.fromName')} value={form.from_name} onChange={(e) => { set('from_name', e.target.value) }} hint={t('mail.fromNameHint')} />
+        <TextField label={t('mail.fromEmail')} type="email" required value={form.from_email} onChange={(e) => { set('from_email', e.target.value) }} />
+        <TextField label={t('mail.username')} value={form.username} autoComplete="off" onChange={(e) => { set('username', e.target.value) }} />
         <TextField label={t('mail.host')} required value={form.host} onChange={(e) => { set('host', e.target.value) }} placeholder="smtp.company.kz" />
         <Select label={t('mail.security')} value={form.security} options={SECURITY.map((s) => ({ value: s, label: t(`mail.securityKinds.${s}`) }))} onChange={(v) => { const s = SECURITY.find((x) => x === v) ?? 'starttls'; setForm((f) => ({ ...f, security: s, port: DEFAULT_PORT[s] })) }} />
         <TextField label={t('mail.port')} type="number" value={form.port} onChange={(e) => { set('port', Number(e.target.value)) }} hint={t('mail.portHint')} />
-        <TextField label={t('mail.username')} value={form.username} autoComplete="off" onChange={(e) => { set('username', e.target.value) }} />
         <TextField
           label={t('mail.password')}
           type="password"
           autoComplete="new-password"
           value={form.password}
           onChange={(e) => { set('password', e.target.value) }}
-          hint={account.has_password ? t('mail.passwordKept') : t('mail.passwordHint')}
+          hint={account?.has_password ? t('mail.passwordKept') : t('mail.passwordHint')}
         />
-        <TextField label={t('mail.fromEmail')} type="email" required value={form.from_email} onChange={(e) => { set('from_email', e.target.value) }} />
-        <TextField label={t('mail.fromName')} value={form.from_name} onChange={(e) => { set('from_name', e.target.value) }} />
-        <Checkbox className="self-end" label={t('mail.sendOnly')} checked={form.send_only} onChange={(e) => { set('send_only', e.target.checked) }} />
-        <Checkbox className="self-end" label={t('mail.active')} checked={form.is_active} onChange={(e) => { set('is_active', e.target.checked) }} />
+        <div className="sm:col-span-2">
+          <TextArea label={t('mail.signature')} rows={4} maxLength={2000} value={form.signature} onChange={(e) => { set('signature', e.target.value) }} hint={t('mail.signatureHint')} />
+        </div>
         <div className="space-y-2 sm:col-span-2">
-          {save.isError ? <Banner kind="error">{errorMessage(save.error, t)}</Banner> : null}
-          {save.isSuccess ? <Banner kind="info">{t('mail.saved')}</Banner> : null}
-          {test.isError ? <Banner kind="error">{errorMessage(test.error, t)}</Banner> : null}
-          {test.data ? (
-            <Banner kind={test.data.state === 'sent' ? 'info' : 'error'}>
-              {test.data.state === 'sent' ? t('mail.testSent', { to: test.data.to }) : t('mail.testFailed', { error: test.data.error })}
-            </Banner>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <WriteButton type="submit" permission="mail.manage_account" variant="primary" disabled={save.isPending || !form.host.trim() || !form.from_email.trim()}>
-              {save.isPending ? t('common.saving') : t('common.save')}
-            </WriteButton>
-            <WriteButton permission="mail.manage_account" disabled={!account.configured || test.isPending} onClick={() => { test.mutate() }} title={account.configured ? undefined : t('mail.saveFirst')}>
-              {test.isPending ? t('mail.sending') : t('mail.sendTest')}
-            </WriteButton>
-          </div>
+          <Toggle label={t('mail.makeDefault')} checked={form.is_default} onChange={(e) => { set('is_default', e.target.checked) }} />
+          <Toggle label={t('mail.active')} checked={form.is_active} onChange={(e) => { set('is_active', e.target.checked) }} />
+          <Toggle label={t('mail.sendOnly')} checked={form.send_only} onChange={(e) => { set('send_only', e.target.checked) }} />
         </div>
       </form>
+    </Dialog>
+  )
+}
+
+function Accounts({ accounts }: { accounts: MailAccount[] }) {
+  const { t } = useTranslation()
+  const test = useTestMailAccount()
+  const remove = useDeleteMailAccount()
+  const [editor, setEditor] = useState<{ account: MailAccount | null; nonce: number } | null>(null)
+  const [toDelete, setToDelete] = useState<MailAccount | null>(null)
+  const [testingId, setTestingId] = useState<number | null>(null)
+  const runTest = (a: MailAccount) => {
+    setTestingId(a.id)
+    test.mutate(a.id, {
+      onSuccess: (r) => { pushToast(r.state === 'sent' ? 'success' : 'error', r.state === 'sent' ? t('mail.testSent', { to: r.to }) : t('mail.testFailed', { error: r.error })) },
+      onError: (e) => { pushToast('error', errorMessage(e, t)) },
+      onSettled: () => { setTestingId(null) },
+    })
+  }
+  return (
+    <Card>
+      <CardHeader title={t('mail.accountsTitle')} actions={<WriteButton icon={Plus} permission="mail.manage_account" onClick={() => { setEditor({ account: null, nonce: Date.now() }) }}>{t('mail.accountNew')}</WriteButton>} />
+      {accounts.length === 0 ? <p className="p-4 text-sm text-muted">{t('mail.accountsEmpty')}</p> : (
+        <ul className="divide-y divide-line text-sm">
+          {accounts.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <span className="min-w-0">
+                <span className="font-medium">{a.name || a.from_email}</span>
+                {a.is_default ? <span className="ml-2"><Badge tone="success">{t('mail.defaultBadge')}</Badge></span> : null}
+                {!a.is_active ? <span className="ml-2"><Badge tone="neutral">{t('mail.inactiveBadge')}</Badge></span> : null}
+                <span className="block text-xs text-muted">{a.from_name ? `${a.from_name} <${a.from_email}>` : a.from_email} · {a.host}:{a.port}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <WriteButton permission="mail.manage_account" disabled={testingId !== null} onClick={() => { runTest(a) }} aria-label={t('mail.testNamed', { name: a.name || a.from_email })}>
+                  {testingId === a.id ? t('mail.sending') : t('mail.check')}
+                </WriteButton>
+                <EditButton permission="mail.manage_account" label={t('mail.accountEditNamed', { name: a.name || a.from_email })} onClick={() => { setEditor({ account: a, nonce: Date.now() }) }} />
+                <DeleteButton permission="mail.manage_account" label={t('mail.accountDeleteNamed', { name: a.name || a.from_email })} onClick={() => { setToDelete(a) }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editor ? <AccountDialog key={editor.nonce} account={editor.account} first={accounts.length === 0} onClose={() => { setEditor(null) }} /> : null}
+      <ConfirmDialog
+        open={toDelete !== null}
+        danger
+        title={t('mail.accountDeleteTitle')}
+        message={t('mail.accountDeleteMessage', { name: toDelete?.name || toDelete?.from_email || '' })}
+        confirmLabel={t('common.delete')}
+        busy={remove.isPending}
+        error={remove.isError ? errorMessage(remove.error, t) : undefined}
+        onConfirm={() => { if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => { setToDelete(null) } }) }}
+        onCancel={() => { setToDelete(null); remove.reset() }}
+      />
     </Card>
   )
 }
@@ -157,13 +220,13 @@ function Templates() {
 /** Настройки почты: SMTP-ящик компании (пароль только на запись) и шаблоны писем. */
 export function MailSettingsPage() {
   const { t } = useTranslation()
-  const account = useMailAccount()
+  const accounts = useMailAccounts()
   return (
     <div className="space-y-4">
       <PageHeader icon={Mail} title={t('nav.mailSettings')} subtitle={t('mail.settingsIntro')} />
-      {account.isPending ? <Spinner label={t('common.loading')} /> : null}
-      {account.isError ? <Banner kind="error">{errorMessage(account.error, t)}</Banner> : null}
-      {account.data ? <AccountForm key={account.dataUpdatedAt} account={account.data} /> : null}
+      {accounts.isPending ? <Spinner label={t('common.loading')} /> : null}
+      {accounts.isError ? <Banner kind="error">{errorMessage(accounts.error, t)}</Banner> : null}
+      {accounts.data ? <Accounts accounts={accounts.data} /> : null}
       <Templates />
     </div>
   )

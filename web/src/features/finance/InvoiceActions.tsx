@@ -55,7 +55,7 @@ function SendInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: ()
   const label = invoiceLabel(invoice, t)
   return (
     <ComposeMailDialog
-      context={{ order: invoice.order?.id, client: invoice.client?.id }}
+      context={{ order: invoice.order?.id, client: invoice.client?.id, invoice: invoice.id }}
       defaults={{ subject: t('finance.invoices.send.subject', { number: label }), body: t('finance.invoices.send.body', { number: label }) }}
       attachments={[{ id: doc.data.id, name: doc.data.number || label }]}
       onClose={onClose}

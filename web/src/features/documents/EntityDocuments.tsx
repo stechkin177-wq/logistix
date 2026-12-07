@@ -8,6 +8,8 @@ import { DateTime } from '../../shared/ui/DateTime'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FileText } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
+import { useDocumentSends } from '../mail/hooks'
+import { SendDocumentMail } from '../mail/SendDocumentMail'
 import { useIssued } from './hooks'
 import { DownloadButtons } from './IssuedDialog'
 import type { IssuedFilters } from './types'
@@ -22,6 +24,7 @@ export function EntityDocuments({ source, actions, hint }: { source: Source; act
   const list = useIssued({ ...source, kind: '', date_from: '', date_to: '', search: '', page: 1, pageSize: 50 }, canList)
   const [downloadError, setDownloadError] = useState('')
   const rows = list.data?.results ?? []
+  const sends = useDocumentSends(rows.map((d) => d.id))
 
   return (
     <div className="space-y-3">
@@ -40,7 +43,7 @@ export function EntityDocuments({ source, actions, hint }: { source: Source; act
                   <span className="font-medium">{doc.number}</span>
                   <span className="ml-2 text-muted">{t(`documents.kind.${doc.kind}`)} · <DateTime value={doc.issue_date} dateOnly /></span>
                 </span>
-                <span className="flex gap-1"><DownloadButtons doc={doc} onError={setDownloadError} /></span>
+                <span className="flex flex-wrap items-center gap-1"><SendDocumentMail doc={doc} sentAt={sends.data?.[String(doc.id)]} /><DownloadButtons doc={doc} onError={setDownloadError} /></span>
               </li>
             ))}
           </ul>

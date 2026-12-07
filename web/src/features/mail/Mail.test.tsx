@@ -7,15 +7,22 @@ import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
 
 const SENT = {
-  id: 1, to: ['a@client.kz'], cc: [], subject: 'Счёт по заказу', body: '', state: 'sent', error: '', sent_at: '2026-11-13T10:00:00Z', attempts: 1,
+  id: 1, to: ['a@client.kz'], cc: [], bcc: [], body_html: '', account: null, from_email: null, carrier: null, carrier_name: null, subject: 'Счёт по заказу', body: '', state: 'sent', error: '', sent_at: '2026-11-13T10:00:00Z', attempts: 1,
   order: null, order_number: null, trip: null, trip_number: null, client: null, client_name: null, created_by_name: 'Мария', created_at: '2026-11-13T10:00:00Z', attachments: [],
+}
+const STATUS = {
+  configured: true, from_email: 'o@c.kz',
+  accounts: [
+    { id: 1, name: 'Основной', from_email: 'o@c.kz', from_name: 'Логистика', is_default: true, signature: 'Иван\nМенеджер' },
+    { id: 2, name: 'Бухгалтерия', from_email: 'buh@c.kz', from_name: '', is_default: false, signature: '' },
+  ],
 }
 const FAILED = { ...SENT, id: 2, subject: 'Не ушло', state: 'failed', error: 'SMTPAuthenticationError: bad credentials', sent_at: null }
 
 describe('Почта', () => {
   it('список писем: статусы, ошибка не в списке, открытие письма и повторная отправка', async () => {
     const m = loggedIn([
-      ['GET', '/api/mail/status/', { body: { configured: true, from_email: 'o@c.kz' } }],
+      ['GET', '/api/mail/status/', { body: STATUS }],
       ['GET', /^\/api\/mail\/messages\//, { body: page([SENT, FAILED]) }],
       ['POST', '/api/mail/messages/2/send/', { body: { ...FAILED, state: 'sent', error: '' } }],
     ])
@@ -32,7 +39,7 @@ describe('Почта', () => {
 
   it('новое письмо: получатели разбираются по запятой и уходят с send=true', async () => {
     const m = loggedIn([
-      ['GET', '/api/mail/status/', { body: { configured: true, from_email: 'o@c.kz' } }],
+      ['GET', '/api/mail/status/', { body: STATUS }],
       ['GET', /^\/api\/mail\/messages\//, { body: page([]) }],
       ['GET', '/api/mail/templates/', { body: [] }],
       ['POST', '/api/mail/messages/', { status: 201, body: SENT }],
@@ -49,7 +56,7 @@ describe('Почта', () => {
 
   it('ящик не настроен: кнопка отключена, видно предупреждение', async () => {
     loggedIn([
-      ['GET', '/api/mail/status/', { body: { configured: false, from_email: '' } }],
+      ['GET', '/api/mail/status/', { body: { configured: false, from_email: '', accounts: [] } }],
       ['GET', /^\/api\/mail\/messages\//, { body: page([]) }],
     ])
     renderApp('/mail')
@@ -58,20 +65,46 @@ describe('Почта', () => {
     expect(await screen.findByRole('link', { name: 'Настроить почту' })).toHaveAttribute('href', '/settings/mail')
   })
 
-  it('настройки: пароль не показывается, пустой пароль уходит пустым, сохранение PUT', async () => {
+  it('новое письмо: выбор «От кого», скрытая копия и подпись выбранного ящика', async () => {
     const m = loggedIn([
-      ['GET', '/api/mail/account/', { body: { configured: true, host: 'smtp.c.kz', port: 587, security: 'starttls', username: 'u', has_password: true, from_email: 'o@c.kz', from_name: '', is_active: true } }],
+      ['GET', '/api/mail/status/', { body: STATUS }],
+      ['GET', /^\/api\/mail\/messages\//, { body: page([]) }],
+      ['GET', '/api/mail/templates/', { body: [] }],
+      ['POST', '/api/mail/messages/', { status: 201, body: SENT }],
+    ])
+    renderApp('/mail')
+    await userEvent.click(await screen.findByRole('button', { name: 'Написать письмо' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('textbox', { name: 'Текст письма' })).toHaveTextContent('Иван')
+    expect(within(dialog).getByLabelText('От кого')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Копии' }))
+    await userEvent.type(within(dialog).getByLabelText('Скрытая копия'), 'boss@c.kz')
+    await userEvent.type(within(dialog).getByLabelText(/Кому/), 'a@b.kz')
+    await userEvent.type(within(dialog).getByLabelText(/Тема/), 'Тема')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Отправить' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/mail/messages/')).toBe(true) })
+    expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ to: ['a@b.kz'], bcc: ['boss@c.kz'], account: 1, send: true })
+  })
+
+  it('настройки: список ящиков, пароль не показывается, сохранение PATCH', async () => {
+    const acc = { id: 5, name: 'Основной', send_only: true, host: 'smtp.c.kz', port: 587, security: 'starttls', username: 'u', has_password: true, from_email: 'o@c.kz', from_name: '', is_active: true, is_default: true, signature: '' }
+    const m = loggedIn([
+      ['GET', '/api/mail/accounts/', { body: [acc] }],
       ['GET', '/api/mail/templates/', { body: [{ id: 1, name: 'Счёт', subject: 'Заказ', body: '' }] }],
-      ['PUT', '/api/mail/account/', { body: { configured: true } }],
+      ['PATCH', '/api/mail/accounts/5/', { body: acc }],
     ])
     renderApp('/settings/mail')
-    expect(await screen.findByDisplayValue('smtp.c.kz')).toBeInTheDocument()
-    expect(screen.getByText(/Пароль сохранён/)).toBeInTheDocument()
-    expect((screen.getByLabelText<HTMLInputElement>('Пароль')).value).toBe('')
+    expect(await screen.findByText('Основной')).toBeInTheDocument()
+    expect(screen.getByText('По умолчанию')).toBeInTheDocument()
     expect(screen.getByText('Счёт')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PUT' && c.path === '/api/mail/account/')).toBe(true) })
-    expect(m.calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ host: 'smtp.c.kz', password: '' })
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить ящик Основной' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByDisplayValue('smtp.c.kz')).toBeInTheDocument()
+    expect(within(dialog).getByText(/Пароль сохранён/)).toBeInTheDocument()
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Пароль').value).toBe('')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH' && c.path === '/api/mail/accounts/5/')).toBe(true) })
+    expect(m.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ host: 'smtp.c.kz', password: '', is_default: true })
   })
 
   it('без mail.view раздел недоступен', async () => {

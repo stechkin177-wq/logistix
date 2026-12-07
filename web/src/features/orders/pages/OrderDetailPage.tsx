@@ -10,9 +10,10 @@ import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, MessageSquare, Package, Paperclip, ReceiptText, Route, Wallet } from '../../../shared/ui/icons'
+import { Boxes, FileText, History, Mail, MessageSquare, Package, Paperclip, ReceiptText, Route, Wallet } from '../../../shared/ui/icons'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { ComposeMailButton } from '../../mail/ComposeMailButton'
+import { EntityMail } from '../../mail/EntityMail'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { Tabs, type TabDef } from '../../../shared/ui/Tabs'
@@ -31,7 +32,7 @@ import { TripsTab } from '../components/TripsTab'
 import { useDeleteOrder, useOrder, useTripsOfOrder } from '../hooks'
 import { DeleteButton } from '../../../shared/ui/IconButton'
 
-const TABS = ['overview', 'cargo', 'trips', 'finance', 'invoices', 'documents', 'comments', 'history'] as const
+const TABS = ['overview', 'cargo', 'trips', 'finance', 'invoices', 'documents', 'mail', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'overview') }
 
 export function OrderDetailPage() {
@@ -79,6 +80,7 @@ export function OrderDetailPage() {
     ...(canFinance ? [{ key: 'finance', label: t('orders.tabFinance'), icon: Wallet }] : []),
     ...(canFinance ? [{ key: 'invoices', label: t('orders.tabInvoices'), icon: ReceiptText, count: invoicesCount.data?.count || undefined }] : []),
     ...(canDocs ? [{ key: 'documents', label: t('orders.tabDocuments'), icon: Paperclip }] : []),
+    ...(hasPermission('mail.view') ? [{ key: 'mail', label: t('mail.tabTitle'), icon: Mail }] : []),
     { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('orders.tabHistory'), icon: History, count: (order.history ?? []).length },
   ]
@@ -119,6 +121,7 @@ export function OrderDetailPage() {
         {active === 'invoices' ? <OrderInvoicesPanel orderId={order.id} /> : null}
         {active === 'trips' ? <TripsTab order={order} /> : null}
         {active === 'documents' ? <EntityDocuments source={{ order: order.id }} actions={<IssueDocumentButton kind="order_request" source={{ order: order.id }} label={t('documents.kind.order_request')} />} /> : null}
+        {active === 'mail' ? <EntityMail source={{ order: order.id }} /> : null}
         {active === 'comments' ? <SubjectComments kind="order" id={order.id} /> : null}
         {active === 'history' ? (
           <div className="space-y-4">

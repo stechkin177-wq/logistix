@@ -9,7 +9,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import EmailMessage, get_connection
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.core.validators import validate_email
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
@@ -21,11 +21,14 @@ from .models import MailAccount, MailAttachment, MailMessage
 
 ALLOWED_PORTS = {25, 465, 587, 2525}
 MAX_RECIPIENTS = 10
-MAX_ATTACHMENTS = 5
+MAX_ATTACHMENTS = 20  # выданные документы и файлы с диска вместе
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_TOTAL_BYTES = 25 * 1024 * 1024
+FILE_SUFFIXES = {
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".txt",
+    ".zip", ".rtf", ".odt", ".ods",
+}  # fmt: skip
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
-PLACEHOLDERS = (
-    "company_name", "client_name", "order_number", "trip_number", "carrier_name", "sender_name",
-)  # fmt: skip
 
 
 class MailNotConfigured(APIException):
@@ -124,27 +127,51 @@ def _daily_count() -> int:
     return MailMessage.objects.filter(state=MailMessage.SENT, sent_at__gte=since).count()
 
 
+def default_account() -> MailAccount | None:
+    """Ящик по умолчанию; если не помечен - первый включённый."""
+    accounts = list(MailAccount.objects.all())
+    for acc in accounts:
+        if acc.is_default and acc.is_active:
+            return acc
+    return next((a for a in accounts if a.is_active), None)
+
+
 def send_message(message: MailMessage, *, account: MailAccount | None = None) -> MailMessage:
-    """Отправляет письмо ящиком компании и записывает результат (sent или failed + причина)."""
-    account = account or MailAccount.objects.first()
+    """Отправляет письмо ящиком письма (поле «От кого»), иначе ящиком по умолчанию, и
+    записывает результат (sent или failed + причина)."""
+    account = account or message.account or default_account()
     if account is None or not account.is_active:
         raise MailNotConfigured()
     if _daily_count() >= getattr(settings, "MAIL_DAILY_LIMIT", 200):
         raise MailLimitReached()
-    email = EmailMessage(
+    email = EmailMultiAlternatives(
         subject=message.subject,
-        body=message.body,
+        body=message.body or _plain_from_html(message.body_html),
         from_email=_from_header(account),
         to=list(message.to),
         cc=list(message.cc),
+        bcc=list(message.bcc),
         connection=_connection(account),
     )
+    if message.body_html:
+        email.attach_alternative(f"<div>{message.body_html}</div>", "text/html")
     for att in message.attachments.select_related("document__template_version"):
-        if att.document is None:
-            continue
-        content, content_type, name = document_services.render_attachment(att.document)
-        email.attach(_attachment_name(att.filename, name), content, content_type)
+        if att.document is not None:
+            content, content_type, name = document_services.render_attachment(att.document)
+            email.attach(_attachment_name(att.filename, name), content, content_type)
+        elif att.file:
+            try:
+                with att.file.open("rb") as fh:
+                    data = fh.read()
+            except OSError:
+                message.state = MailMessage.FAILED
+                message.error = f"Файл вложения не найден: {att.filename}"[:300]
+                message.save(update_fields=["state", "error"])
+                return message
+            email.attach(att.filename or "file", data, _guess_type(att.filename))
     message.attempts += 1
+    if message.account_id != account.pk:
+        message.account = account
     try:
         email.send(fail_silently=False)
     except (smtplib.SMTPException, OSError, ssl.SSLError) as exc:
@@ -154,8 +181,20 @@ def send_message(message: MailMessage, *, account: MailAccount | None = None) ->
         message.state = MailMessage.SENT
         message.error = ""
         message.sent_at = timezone.now()
-    message.save(update_fields=["state", "error", "sent_at", "attempts"])
+    message.save(update_fields=["state", "error", "sent_at", "attempts", "account"])
     return message
+
+
+def _plain_from_html(html: str) -> str:
+    from .html import html_to_text
+
+    return html_to_text(html)
+
+
+def _guess_type(filename: str) -> str:
+    import mimetypes
+
+    return mimetypes.guess_type(filename or "")[0] or "application/octet-stream"
 
 
 def _attachment_name(stored: str, rendered: str) -> str:
@@ -169,10 +208,35 @@ def _attachment_name(stored: str, rendered: str) -> str:
 
 
 def attach_documents(message: MailMessage, documents) -> None:
-    if len(documents) > MAX_ATTACHMENTS:
-        raise ValidationError({"attachments": f"Не больше {MAX_ATTACHMENTS} вложений"})
     for doc in documents:
         ext = document_services.attachment_extension(doc)
         MailAttachment.objects.create(
             message=message, document=doc, filename=f"{doc.number or doc.kind}.{ext}"
         )
+
+
+def validate_upload(upload) -> str:
+    """Проверка файла с диска (тип по расширению, размер); возвращает безопасное имя файла."""
+    name = (upload.name or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    name = "".join(ch for ch in name if ch >= " " and ch not in '"<>|?*:')[:255] or "file"
+    suffix = ("." + name.rsplit(".", 1)[-1]).lower() if "." in name else ""
+    if suffix not in FILE_SUFFIXES:
+        raise ValidationError(
+            {"file": "Допустимы PDF, Word, Excel, изображения, TXT, ZIP и похожие файлы"}
+        )
+    if upload.size <= 0:
+        raise ValidationError({"file": "Файл пустой"})
+    if upload.size > MAX_FILE_BYTES:
+        raise ValidationError({"file": f"Файл больше {MAX_FILE_BYTES // (1024 * 1024)} МБ"})
+    return name
+
+
+def attach_uploads(message: MailMessage, uploads) -> None:
+    """Привязывает загруженные заранее файлы к письму (общий размер ограничен)."""
+    if sum(u.size for u in uploads) > MAX_TOTAL_BYTES:
+        raise ValidationError(
+            {"attachments": f"Вложения больше {MAX_TOTAL_BYTES // (1024 * 1024)} МБ"}
+        )
+    for upload in uploads:
+        upload.message = message
+        upload.save(update_fields=["message"])

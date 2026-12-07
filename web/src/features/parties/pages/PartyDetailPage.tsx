@@ -13,12 +13,13 @@ import { Button } from '../../../shared/ui/Button'
 import { Card, CardBody } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Archive, ArchiveRestore, Building2, FileText, History, Info, Landmark, MapPin, MessageSquare, Package, Phone, Route, Truck } from '../../../shared/ui/icons'
+import { Archive, ArchiveRestore, Building2, FileText, History, Info, Landmark, Mail, MapPin, MessageSquare, Package, Phone, Route, Truck } from '../../../shared/ui/icons'
 import { DeleteButton, WriteIconButton } from '../../../shared/ui/IconButton'
 import { pushToast } from '../../../shared/ui/toast'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { ComposeMailButton } from '../../mail/ComposeMailButton'
+import { EntityMail } from '../../mail/EntityMail'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { Tabs, type TabDef } from '../../../shared/ui/Tabs'
@@ -32,7 +33,7 @@ import { usePartyForm } from '../components/usePartyForm'
 import { useDeleteParty, useParty, useSetPartyStatus } from '../hooks'
 import type { Carrier, Client, Party, PartyKind } from '../types'
 
-const TABS = ['main', 'contacts', 'addresses', 'vehicles', 'requisites', 'documents', 'comments', 'history'] as const
+const TABS = ['main', 'contacts', 'addresses', 'vehicles', 'requisites', 'documents', 'mail', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'main') }
 const FORM_ID = 'party-card-form'
 
@@ -61,6 +62,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
     ...(kind === 'carriers' && carrierVehicles ? [{ key: 'vehicles', label: t('parties.tabVehicles'), icon: Truck, count: (party as Carrier).vehicles_count || undefined }] : []),
     { key: 'requisites', label: t('parties.tabRequisites'), icon: Landmark, count: party.accounts?.length || undefined },
     ...(counterpartyDocs ? [{ key: 'documents', label: t('parties.tabDocuments'), icon: FileText, count: party.documents_count || undefined }] : []),
+    ...(hasPermission('mail.view') ? [{ key: 'mail', label: t('mail.tabTitle'), icon: Mail }] : []),
     { key: 'comments', label: t('entity.comments'), icon: MessageSquare, count: commentsCount.data || undefined },
     { key: 'history', label: t('parties.tabHistory'), icon: History },
   ]
@@ -94,7 +96,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
         }
         actions={
           <>
-            {kind === 'clients' ? <ComposeMailButton context={{ client: party.id, to: party.contacts.find((c) => c.email)?.email }} /> : null}
+            <ComposeMailButton context={kind === 'clients' ? { client: party.id } : { carrier: party.id }} />
             <Link
               to={kind === 'clients' ? `/orders?client=${String(party.id)}` : `/trips?carrier=${String(party.id)}`}
               className="inline-flex h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-sm font-medium text-ink shadow-sm transition-colors hover:bg-surface-2"
@@ -153,6 +155,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
         {active === 'requisites' ? <BankAccountsPanel owner={owner} /> : null}
         {active === 'addresses' ? <AddressesPanel owner={owner} /> : null}
         {active === 'documents' ? <PartyDocumentsPanel owner={owner} party={party} /> : null}
+        {active === 'mail' ? <EntityMail source={kind === 'clients' ? { client: party.id } : { carrier: party.id }} /> : null}
         {active === 'comments' ? <SubjectComments kind={owner.kind} id={party.id} /> : null}
         {active === 'history' ? <EntityHistory objectType={`forwarding.${kind === 'clients' ? 'client' : 'carrier'}`} objectId={party.id} /> : null}
       </div>

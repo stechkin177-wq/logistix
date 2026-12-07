@@ -14,6 +14,8 @@ import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useIssued } from './hooks'
+import { useDocumentSends } from '../mail/hooks'
+import { SendDocumentMail } from '../mail/SendDocumentMail'
 import { DownloadButtons, IssuedDialog } from './IssuedDialog'
 import { LetterDrawer } from './LetterDrawer'
 import { DOCUMENT_KINDS, type IssuedDocument, type IssuedFilters } from './types'
@@ -55,6 +57,7 @@ export function DocumentsPage() {
   const [state, setState] = useUrlState(ISSUED_SCHEMA, { pageKey: 'page' })
   const filters: IssuedFilters = state
   const list = useIssued(filters)
+  const sends = useDocumentSends((list.data?.results ?? []).map((d) => d.id))
   const [letterOpen, setLetterOpen] = useState(false)
   const [issued, setIssued] = useState<IssuedDocument | null>(null)
   const [downloadError, setDownloadError] = useState('')
@@ -69,7 +72,7 @@ export function DocumentsPage() {
       key: 'files',
       header: <span className="sr-only">{t('documents.issued.files')}</span>,
       headerLabel: t('documents.issued.files'),
-      cell: (d) => <div className="flex justify-end gap-1"><DownloadButtons doc={d} onError={setDownloadError} /></div>,
+      cell: (d) => <div className="flex items-center justify-end gap-1"><SendDocumentMail doc={d} sentAt={sends.data?.[String(d.id)]} /><DownloadButtons doc={d} onError={setDownloadError} /></div>,
     },
   ]
 

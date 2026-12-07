@@ -129,12 +129,14 @@ from apps.gps.api import SyncView as GpsSyncView
 from apps.gps.api import UnitViewSet as GpsUnitViewSet
 from apps.gps.api import WialonWebhookView as GpsWebhookView
 from apps.knowledge.api import ArticleViewSet
-from apps.mail.api import AccountTestView as MailAccountTestView
-from apps.mail.api import AccountView as MailAccountView
+from apps.mail.api import AccountViewSet as MailAccountViewSet
+from apps.mail.api import DocumentSendsView as MailDocumentSendsView
 from apps.mail.api import MessageViewSet as MailMessageViewSet
 from apps.mail.api import StatusView as MailStatusView
+from apps.mail.api import RecipientsView as MailRecipientsView
 from apps.mail.api import TemplateViewSet as MailTemplateViewSet
 from apps.messenger import api as messenger_api
+from apps.mail.api import UploadViewSet as MailUploadViewSet
 from apps.notifications import api as notifications_api
 from apps.ocr.api import CronPurgeView as OcrCronPurgeView
 from apps.ocr.api import DocTypeViewSet as OcrDocTypeViewSet
@@ -162,6 +164,8 @@ router.register("knowledge/articles", ArticleViewSet, basename="knowledge-articl
 router.register("mail/templates", MailTemplateViewSet, basename="mail-template")
 router.register("mail/messages", MailMessageViewSet, basename="mail-message")
 router.register("handbook-values", HandbookValueViewSet, basename="handbook-value")
+router.register("mail/accounts", MailAccountViewSet, basename="mail-account")
+router.register("mail/uploads", MailUploadViewSet, basename="mail-upload")
 router.register("clients", ClientViewSet, basename="client")
 router.register("carriers", CarrierViewSet, basename="carrier")
 router.register("bank-accounts", BankAccountViewSet, basename="bank-account")
@@ -219,8 +223,8 @@ urlpatterns = [
     path("api/gps/sync/", GpsSyncView.as_view()),
     path("api/gps/fuel-check/", GpsFuelCheckView.as_view()),
     path("api/gps/wialon/webhook/<int:company_id>/<str:secret>/", GpsWebhookView.as_view()),
-    path("api/mail/account/", MailAccountView.as_view()),
-    path("api/mail/account/test/", MailAccountTestView.as_view()),
+    path("api/mail/recipients/", MailRecipientsView.as_view()),
+    path("api/mail/document-sends/", MailDocumentSendsView.as_view()),
     path("api/mail/status/", MailStatusView.as_view()),
     path("api/messenger/users/", messenger_api.UsersView.as_view()),
     path("api/messenger/unread/", messenger_api.UnreadView.as_view()),

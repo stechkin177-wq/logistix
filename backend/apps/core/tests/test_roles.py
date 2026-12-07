@@ -75,7 +75,7 @@ def test_catalog_has_72_unique_codes():
     # audit.view и labels.manage) + права почты (3) + права GPS (gps.view, gps.manage)
     # + распознавание: раздел ocr (4 действия) и ocr.manage; + driver.use (мобильная версия)
     # + notifications.manage (правила уведомлений) + права доски (board.view, board.publish)
-    assert len(ALL_PERMISSIONS) == 91 == len(set(ALL_PERMISSIONS))
+    assert len(ALL_PERMISSIONS) == 92 == len(set(ALL_PERMISSIONS))  # + mail.own_only
     assert "orders.create" in ALL_PERMISSIONS and "numbering.delete" in ALL_PERMISSIONS
     assert "trips.revert_completed" in ALL_PERMISSIONS
 
@@ -90,7 +90,8 @@ def test_system_roles_content():
         "Наблюдатель",
         "Водитель",
     ]
-    assert SYSTEM_ROLES[ADMIN] == ALL_PERMISSIONS
+    # Администратор получает всё, кроме ограничения «видеть только свои письма» (mail.own_only)
+    assert SYSTEM_ROLES[ADMIN] == [p for p in ALL_PERMISSIONS if p != "mail.own_only"]
     assert SYSTEM_ROLES["Механик"] == [
         "trips.view", "fleet.view", "fleet.create", "fleet.update", "gps.view",
         "ocr.view", "ocr.create", "knowledge.view", "messenger.use",
@@ -127,7 +128,9 @@ def test_company_gets_seven_system_roles(company_a):
     roles = Role.all_objects.filter(company=company_a)
     assert roles.count() == 7
     assert all(r.is_system for r in roles)
-    assert role_of(company_a, ADMIN).permissions == ALL_PERMISSIONS
+    assert role_of(company_a, ADMIN).permissions == [
+        p for p in ALL_PERMISSIONS if p != "mail.own_only"
+    ]
 
 
 def test_company_defaults_legal_entity_and_owner_membership(company_a, owner_a):

@@ -28,7 +28,7 @@ def test_documents_section_in_catalog():
     # 68 (17 разделов x 4 действия, в том числе knowledge) + 8 особых финансовых и рейсовых +
     # 15 прочих (модули, передачи, аудит, метки, почта, GPS, OCR, уведомления, водитель, доска,
     # messenger.use)
-    assert len(ALL_PERMISSIONS) == 91
+    assert len(ALL_PERMISSIONS) == 92  # + mail.own_only
 
 
 def test_roles_documents_rights():
