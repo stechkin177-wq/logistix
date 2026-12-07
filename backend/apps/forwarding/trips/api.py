@@ -22,6 +22,7 @@ from ..orders.export import AnyAcceptNegotiation
 from ..orders.filters import flag_param, int_param
 from . import odometer
 from .serializers import (
+    AddConsignmentsSerializer,
     ReassignSerializer,
     TripCreateSerializer,
     TripOdometerSerializer,
@@ -33,6 +34,7 @@ from .services import (
     ConcurrentChange,
     is_concurrency_failure,
     refresh_tracking,
+    sync_order_statuses,
 )
 
 
@@ -47,7 +49,7 @@ def concurrency_guard():
         raise ConcurrentChange() from None
 
 
-UPDATE_ACTIONS = ("reassign", "change_status", "set_odometer")
+UPDATE_ACTIONS = ("reassign", "add_consignments", "change_status", "set_odometer")
 
 
 def filter_trips(qs, params):
@@ -156,11 +158,15 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         from apps.finance import hooks  # корректировка расхода перевозчика (только engine=new)
 
         old_price = serializer.instance.carrier_price
+        old_carrier_id = serializer.instance.carrier_id
         if "currency" in serializer.validated_data:
             hooks.trip_currency_blocker(
                 serializer.instance, serializer.validated_data["currency"].pk
             )
         super().perform_update(serializer)
+        if serializer.instance.carrier_id not in (None, old_carrier_id):
+            # рейсу назначили перевозчика: заказы рейса -> «В работе»
+            sync_order_statuses(serializer.instance, self.request.user, ip=client_ip(self.request))
 
         data = request_data = self.request.data
         reason = data.get("adjust_reason") if hasattr(request_data, "get") else None
@@ -189,6 +195,16 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         необязательные явные участки {consignment, from_stop, to_stop, shares})."""
         trip = self.get_object()
         serializer = ReassignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with concurrency_guard():
+            serializer.save(trip, request.user, ip=client_ip(request))
+        return Response(self._output(trip))
+
+    @action(detail=True, methods=["post"], url_path="add-consignments")
+    def add_consignments(self, request, pk=None):
+        """Добавить грузы в рейс, не трогая прежние: тело {"consignment_ids": [id, ...]}."""
+        trip = self.get_object()
+        serializer = AddConsignmentsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with concurrency_guard():
             serializer.save(trip, request.user, ip=client_ip(request))

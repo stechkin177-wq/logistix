@@ -650,7 +650,9 @@ def test_status_value_validation(two):
         r = api_b.post(url, {"status": value}, format="json")
         assert r.status_code == 400 and "status" in r.data, value
     assert api_b.post(url, {}, format="json").status_code == 400
-    inactive = status_id(comp_b, "В пути")
+    inactive = status_id(
+        comp_b, "На погрузке"
+    )  # «В пути» - системный (in_transit), не деактивируется
     with tenant_context(comp_b.id):
         HandbookValue.objects.filter(pk=inactive).update(is_active=False)
     assert api_b.post(url, {"status": inactive}, format="json").status_code == 400

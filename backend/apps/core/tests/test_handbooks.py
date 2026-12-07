@@ -72,6 +72,8 @@ def test_order_status_seeded_in_order(company):
     assert [v.name for v in vals if v.is_final] == ["Завершён", "Отменён"]
     # коды для бизнес-логики заказов (completed_at ставится по коду, а не по названию)
     assert {v.name: v.code for v in vals if v.code} == {
+        "В работе": "in_progress",
+        "В пути": "in_transit",
         "Завершён": "completed",
         "Отменён": "cancelled",
     }
@@ -348,11 +350,11 @@ def test_cannot_add_second_initial(admin_client, company):
 
 
 def test_make_initial_swaps_atomically(admin_client, company):
-    vid = value_id(company, "order_status", "В работе")
+    vid = value_id(company, "order_status", "На погрузке")
     r = admin_client.post(f"/api/handbook-values/{vid}/make-initial/")
     assert r.status_code == 200
     initials = [v.name for v in values_of(company, "order_status") if v.is_initial]
-    assert initials == ["В работе"]
+    assert initials == ["На погрузке"]
 
 
 def test_inactive_value_cannot_become_initial(admin_client, company):

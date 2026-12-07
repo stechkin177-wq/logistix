@@ -278,6 +278,8 @@ class Command(BaseCommand):
     def _order_status(self, api, order_id, name):
         values = api.get("/api/handbooks/?code=order_status")["values"]
         status = next(v["id"] for v in values if v["name"] == name)
+        if api.get(f"/api/orders/{order_id}/")["status"] == status:
+            return  # рейс с перевозчиком уже перевёл заказ в этот статус (автосмена)
         api.post(f"/api/orders/{order_id}/status/", {"status": status})
 
     def _orders(self, api, clients, carriers, vehicles, drivers):

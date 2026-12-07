@@ -33,8 +33,19 @@ TRIP_STATUS_SPECS: tuple[StatusSpec, ...] = (
     StatusSpec("Отменён", "CANCELLED", is_final=True),
 )
 
+ORDER_STATUS = "order_status"
+
+# Статусы заказа, которые автоматически выставляются от рейсов (completed/cancelled уже с кодами)
+ORDER_STATUS_SPECS: tuple[StatusSpec, ...] = (
+    StatusSpec("В работе", "in_progress"),
+    StatusSpec("В пути", "in_transit"),
+)
+
 # Справочники, у которых есть эталонные названия и признаки для автоматического сопоставления
-SPECS_BY_HANDBOOK: dict[str, tuple[StatusSpec, ...]] = {TRIP_STATUS: TRIP_STATUS_SPECS}
+SPECS_BY_HANDBOOK: dict[str, tuple[StatusSpec, ...]] = {
+    TRIP_STATUS: TRIP_STATUS_SPECS,
+    ORDER_STATUS: ORDER_STATUS_SPECS,
+}
 
 
 @dataclass

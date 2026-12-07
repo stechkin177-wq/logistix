@@ -271,7 +271,7 @@ def test_handbook_values_audited(admin_client, company):
 
 def test_make_initial_audited_as_update(admin_client, company):
     with tenant_context(company.id):
-        target = HandbookValue.objects.get(handbook__code="order_status", name="В работе")
+        target = HandbookValue.objects.get(handbook__code="order_status", name="На погрузке")
     r = admin_client.post(f"/api/handbook-values/{target.pk}/make-initial/")
     assert r.status_code == 200
     row = last_row(
@@ -651,7 +651,7 @@ def test_auditlog_cannot_be_overwritten_by_pk(company, admin_user):
 def test_make_initial_logs_previous_initial_losing_flag(admin_client, company):
     with tenant_context(company.id):
         old = HandbookValue.objects.get(handbook__code="order_status", is_initial=True)
-        target = HandbookValue.objects.get(handbook__code="order_status", name="В работе")
+        target = HandbookValue.objects.get(handbook__code="order_status", name="На погрузке")
     assert admin_client.post(f"/api/handbook-values/{target.pk}/make-initial/").status_code == 200
     lost = last_row(company, action="update", object_id=str(old.pk))
     assert lost.object_type == "core.handbookvalue"

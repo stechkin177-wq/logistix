@@ -41,7 +41,7 @@ def planned(company):
 @pytest.fixture
 def free(company):
     """Несистемное значение order_status."""
-    return get(company, "order_status", name="В работе")
+    return get(company, "order_status", name="На погрузке")
 
 
 def attempt(company, action, exc=BAD):
@@ -360,5 +360,5 @@ def test_make_initial_still_works_for_nonsystem_initial(admin_client, company):
     assert HandbookValue.all_objects.get(pk=other.pk).is_initial
     assert not HandbookValue.all_objects.get(pk=first.pk).is_initial
     # и в order_status начальный «Новый» не системный
-    new = get(company, "order_status", name="В работе")
+    new = get(company, "order_status", name="На погрузке")
     assert admin_client.post(f"{URL}{new.pk}/make-initial/").status_code == 200

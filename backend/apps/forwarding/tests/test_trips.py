@@ -16,7 +16,7 @@ from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Membership, Role, User
 from apps.core.numbering.models import NumberingRule
 from apps.core.tenancy import tenant_context
-from apps.forwarding.models import Carrier, Consignment, Trip, TripConsignment
+from apps.forwarding.models import Carrier, Consignment, Order, Trip, TripConsignment
 from apps.forwarding.tests.test_orders import (
     CONSIGNMENTS,
     ORDERS,
@@ -457,7 +457,8 @@ def test_has_carrier_ignores_deleted_cargo(admin_client, company):
     carrier = make_carrier(company)
     new_trip(admin_client, [ids[0]], carrier=carrier.pk)
     assert has_carrier(admin_client, order.pk) is True
-    admin_client.delete(f"{CONSIGNMENTS}{ids[0]}/")
+    with tenant_context(company.id):  # груз в рейсе через API не удалить: удаляем напрямую
+        Consignment.objects.get(pk=ids[0]).delete()
     assert has_carrier(admin_client, order.pk) is False
 
 
@@ -546,7 +547,7 @@ def test_reassign_same_set_writes_no_audit(admin_client, company):
     assert audit_rows(company, action="update", object_type="forwarding.trip") == []
 
 
-@pytest.mark.parametrize("payload", [{}, {"consignment_ids": []}, {"consignment_ids": "x"}])
+@pytest.mark.parametrize("payload", [{}, {"consignment_ids": "x"}])
 def test_reassign_empty_is_400_and_unchanged(admin_client, company, payload):
     _, ids = make_cargos(company)
     trip = new_trip(admin_client, ids)
@@ -595,9 +596,9 @@ def test_reassign_service_directly(company):
         user = Membership.objects.filter(company=company).first().user
         out = reassign(trip, ids1 + ids2, user)
         assert out.is_consolidated and out.number == trip.number
-        with pytest.raises(ValidationError):
-            reassign(out, [], user)
-        assert TripConsignment.objects.filter(trip=out).count() == 2
+        emptied = reassign(out, [], user)  # пустой набор допустим: грузы свободны, рейс остаётся
+        assert emptied.is_consolidated is False and emptied.number == trip.number
+        assert TripConsignment.objects.filter(trip=out).count() == 0
 
 
 # --- статус ---
@@ -891,12 +892,16 @@ def test_deleted_cargo_disappears_from_active_trip(admin_client, company):
     order1, ids1 = make_cargos(company, 2)
     order2, ids2 = make_cargos(company)
     trip = new_trip(admin_client, [*ids1, *ids2])
-    admin_client.delete(f"{CONSIGNMENTS}{ids2[0]}/")
+    assert admin_client.delete(f"{CONSIGNMENTS}{ids2[0]}/").status_code == 400  # груз в рейсе
+    with tenant_context(company.id):
+        Consignment.objects.get(pk=ids2[0]).delete()
     got = admin_client.get(trip_url(trip["id"])).data
     assert [c["id"] for c in got["consignments"]] == ids1
     assert [o["id"] for o in got["orders"]] == [order1.pk]
     # то же при удалении заказа
-    admin_client.delete(f"{ORDERS}{order1.pk}/")
+    assert admin_client.delete(f"{ORDERS}{order1.pk}/").status_code == 400  # грузы в рейсе
+    with tenant_context(company.id):
+        Order.objects.get(pk=order1.pk).delete()
     got = admin_client.get(trip_url(trip["id"])).data
     assert got["consignments"] == [] and got["orders"] == []
     assert admin_client.get(TRIPS).data["results"][0]["consignments"] == []

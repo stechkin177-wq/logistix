@@ -17,9 +17,10 @@ DEFAULTS: dict[str, dict] = {
         "group": "Статусы",
         "values": [
             {"name": "Новый", "is_initial": True, "bg_color": "#e0e7ff"},
-            {"name": "В работе", "bg_color": "#dbeafe"},
+            # коды in_progress / in_transit читает автосмена статуса заказа от рейсов
+            {"name": "В работе", "code": "in_progress", "bg_color": "#dbeafe"},
             {"name": "На погрузке", "bg_color": "#fef3c7"},
-            {"name": "В пути", "bg_color": "#cffafe"},
+            {"name": "В пути", "code": "in_transit", "bg_color": "#cffafe"},
             {"name": "На выгрузке", "bg_color": "#ede9fe"},
             # code нужен бизнес-логике заказов: completed_at ставится по коду, не по названию
             {"name": "Завершён", "code": "completed", "is_final": True, "bg_color": "#dcfce7"},

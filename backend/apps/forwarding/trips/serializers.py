@@ -14,7 +14,13 @@ from ..fields import ActiveHandbookField, CompanyUserField, CurrentTolerantField
 from ..models import Carrier, Contact, Contract, Trip, TripConsignment
 from . import odometer
 from .resources import validate_assignment
-from .services import change_trip_status, create_trip, ensure_carrier_allowed, reassign
+from .services import (
+    add_consignments,
+    change_trip_status,
+    create_trip,
+    ensure_carrier_allowed,
+    reassign,
+)
 
 SERVER_FIELDS = {
     "number": "Номер выдаётся автоматически",
@@ -140,6 +146,7 @@ class TripSerializer(serializers.ModelSerializer):
     )
     carrier_name = serializers.SerializerMethodField()
     status_name = serializers.CharField(source="status.name", read_only=True)
+    status_code = serializers.CharField(source="status.code", read_only=True)
     status_bg_color = serializers.SerializerMethodField()
     status_text_color = serializers.SerializerMethodField()
     orders = serializers.SerializerMethodField()
@@ -184,6 +191,7 @@ class TripSerializer(serializers.ModelSerializer):
             "currency",
             "status",
             "status_name",
+            "status_code",
             "status_bg_color",
             "status_text_color",
             "is_consolidated",
@@ -369,7 +377,8 @@ class ReassignSerializer(serializers.Serializer):
     legs = LegInputSerializer(many=True, required=False, max_length=MAX_LEGS)
 
     def validate(self, attrs):
-        if not attrs.get("consignment_ids") and not attrs.get("legs"):
+        # пустой список consignment_ids допустим (убрать все грузы из рейса); нужен хотя бы ключ
+        if "consignment_ids" not in attrs and not attrs.get("legs"):
             raise serializers.ValidationError(
                 {"consignment_ids": "В рейсе должен быть хотя бы один груз"}
             )
@@ -383,6 +392,17 @@ class ReassignSerializer(serializers.Serializer):
             legs=self.validated_data.get("legs", []),
             ip=ip,
         )
+
+
+class AddConsignmentsSerializer(serializers.Serializer):
+    consignment_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+        max_length=MAX_CONSIGNMENTS,
+    )
+
+    def save(self, trip, user, ip=None):
+        return add_consignments(trip, self.validated_data["consignment_ids"], user, ip=ip)
 
 
 class TripStatusField(serializers.PrimaryKeyRelatedField):

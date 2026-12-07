@@ -18,7 +18,7 @@ from .board import build_board, limit_param
 from .export import AnyAcceptNegotiation, export_orders
 from .filters import filter_orders
 from .serializers import OrderSerializer, StatusChangeSerializer, consignments_prefetch
-from .services import carried_with_carrier
+from .services import carried_with_carrier, ensure_order_not_in_trips
 
 
 class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
@@ -96,7 +96,8 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         from apps.finance import hooks  # engine=new: блокировка при деньгах, void плановых доходов
 
         with transaction.atomic():
-            hooks.before_order_delete(instance, self.request.user)
+            hooks.before_order_delete(instance, self.request.user)  # деньги: 409 раньше рейсов
+            ensure_order_not_in_trips(instance)  # грузы заказа в рейсах: сначала убрать из рейсов
             super().perform_destroy(instance)
 
     def perform_create(self, serializer):

@@ -16,6 +16,7 @@ from ..finance_lines.models import zone_from_name
 from ..models import Consignment, ConsignmentPoint, TripConsignment
 from ..orders.export import AnyAcceptNegotiation
 from ..orders.filters import flag_param, int_param
+from ..orders.services import ensure_consignment_not_in_trip
 from ..tracking.api import ConsignmentTrackingMixin, consignment_permissions
 from . import services
 from .serializers import BoxesInputSerializer, BoxSerializer, ConsignmentSerializer
@@ -100,7 +101,7 @@ class ConsignmentViewSet(
                 qs = search(
                     qs,
                     q,
-                    fields=("name", "order__number", "order__client__name"),
+                    fields=("name", "waybill", "order__number", "order__client__name"),
                     extra=lambda term: Exists(
                         ConsignmentPoint.objects.filter(
                             consignment=OuterRef("pk"), city__icontains=term
@@ -109,6 +110,10 @@ class ConsignmentViewSet(
                 )
             qs = qs.order_by("id")
         return qs
+
+    def perform_destroy(self, instance):
+        ensure_consignment_not_in_trip(instance)  # груз в рейсе не удаляется
+        super().perform_destroy(instance)
 
     @action(
         detail=False,

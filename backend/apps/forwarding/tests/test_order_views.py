@@ -75,7 +75,14 @@ def cargo_ids(company, order):
 
 
 def carry(company, order, carrier):
-    return svc_create(company, cargo_ids(company, order), carrier)
+    """Рейс на грузы заказа. Автосмена статуса заказа от рейса здесь не нужна (проверяется в
+    test_trip_order_sync): возвращаем начальный статус, чтобы тесты списков не зависели от неё."""
+    trip = svc_create(company, cargo_ids(company, order), carrier)
+    with tenant_context(company.id):
+        Order.objects.filter(pk=order.pk).update(
+            status=hv(company, "order_status", is_initial=True)
+        )
+    return trip
 
 
 def to_status(company, order, name):
@@ -360,14 +367,14 @@ def test_board_columns_follow_handbook_order_including_empty(admin_client, compa
 
 def test_board_inactive_status_only_with_orders(admin_client, company):
     order = mk(company)
-    to_status(company, order, "В работе")
+    to_status(company, order, "На выгрузке")
     with tenant_context(company.id):
         HandbookValue.objects.filter(
-            handbook__code="order_status", name__in=["В работе", "На погрузке"]
+            handbook__code="order_status", name__in=["На выгрузке", "На погрузке"]
         ).update(is_active=False)
     names = [c["status"]["name"] for c in admin_client.get(BOARD).data]
-    # «Отменён» - системный статус, его деактивировать нельзя, поэтому берём «На погрузке»
-    assert "В работе" in names and "На погрузке" not in names
+    # системные статусы деактивировать нельзя, поэтому берём «На выгрузке» и «На погрузке»
+    assert "На выгрузке" in names and "На погрузке" not in names
 
 
 def test_board_card_fields(admin_client, company):

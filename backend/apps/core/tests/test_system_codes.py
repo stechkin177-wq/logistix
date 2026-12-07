@@ -38,7 +38,7 @@ def done(company):
 
 
 def test_registry_shape_is_extensible_mapping_of_frozensets():
-    assert SYSTEM_CODES["order_status"] == {"completed", "cancelled"}
+    assert SYSTEM_CODES["order_status"] == {"in_progress", "in_transit", "completed", "cancelled"}
     assert SYSTEM_CODES["trip_status"] == {
         "PLANNED",
         "ASSIGNED",
@@ -65,6 +65,8 @@ def test_is_system_exposed_read_only_in_api(admin_client, company, done):
     assert got["is_system"] is True
     listed = admin_client.get(URL, {"handbook": "order_status"}).json()
     assert {v["code"]: v["is_system"] for v in listed if v["code"]} == {
+        "in_progress": True,
+        "in_transit": True,
         "completed": True,
         "cancelled": True,
     }
@@ -226,7 +228,7 @@ def test_model_save_blocks_reserved_code_on_nonsystem(company):
 def test_assignment_context_allows_giving_reserved_code(company):
     with tenant_context(company.id):
         value = HandbookValue.objects.select_related("handbook").get(
-            handbook__code="order_status", name="В работе"
+            handbook__code="order_status", name="На погрузке"
         )
         value.code = "cancelled"
         with pytest.raises(SystemValueProtected):

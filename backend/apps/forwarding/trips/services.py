@@ -11,6 +11,7 @@
 from decimal import Decimal
 
 from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from rest_framework import status as http_status
 from rest_framework.exceptions import (
@@ -28,7 +29,12 @@ from apps.core.numbering.services import next_number, peek_number
 from ..consignments.models import Consignment, ConsignmentPoint
 from ..consignments.services import initial_status
 from ..models import Carrier, Order
-from ..orders.services import _default_currency
+from ..orders.services import (
+    IN_PROGRESS_CODE,
+    IN_TRANSIT_CODE,
+    _default_currency,
+    advance_order_status,
+)
 from . import legs as leg_rules
 from . import resources
 from .models import Trip, TripConsignment
@@ -54,6 +60,7 @@ TRIP_FIELDS = (
 )
 NUMBER_CONSTRAINT = "trip_company_number_uniq"
 COMPLETED_CODE = "COMPLETED"  # системный код статуса рейса «Завершён»
+COMPLETED_ORDER_CODE = "completed"  # системный код статуса заказа «Завершён»
 REVERT_PERMISSION = "trips.revert_completed"
 
 
@@ -301,6 +308,43 @@ def refresh_tracking(consignment_ids) -> None:
         recompute_location(consignment)
 
 
+IN_TRANSIT_TRIP_CODES = ("IN_PROGRESS", "UNLOADING")  # рейс выехал и ещё не завершён
+
+
+def sync_order_statuses(trip: Trip, user, *, ip: str | None = None) -> None:
+    """Автосмена статуса заказов рейса (всегда, без настроек; только вперёд, «Отменён» и
+    конечные статусы не трогаются, статусы ищутся по системному коду справочника):
+    рейс с перевозчиком -> «В работе»; рейс «В пути» -> «В пути»; все действующие рейсы заказа
+    завершены (и свободных грузов в заказе не осталось) -> «Завершён»."""
+    code = trip.status.code
+    order_ids = sorted(
+        set(
+            Consignment.objects.filter(
+                trip_links__trip=trip, order__deleted_at__isnull=True
+            ).values_list("order_id", flat=True)
+        )
+    )
+    for order in Order.objects.filter(pk__in=order_ids).order_by("pk"):
+        if trip.carrier_id is not None and code != "CANCELLED":
+            advance_order_status(order, IN_PROGRESS_CODE, user, ip=ip)
+        if code in IN_TRANSIT_TRIP_CODES:
+            advance_order_status(order, IN_TRANSIT_CODE, user, ip=ip)
+        if _all_trips_completed(order):
+            advance_order_status(order, COMPLETED_ORDER_CODE, user, ip=ip)
+
+
+def _all_trips_completed(order: Order) -> bool:
+    """У заказа есть рейсы, все они (кроме отменённых) завершены, а каждый действующий груз
+    заказа едет хотя бы в одном из них."""
+    live = Trip.objects.filter(links__consignment__order=order).exclude(status__code="CANCELLED")
+    if not live.exists() or live.exclude(status__code=COMPLETED_CODE).exists():
+        return False
+    carried = TripConsignment.objects.filter(
+        consignment=OuterRef("pk"), trip__in=live, trip__deleted_at__isnull=True
+    )
+    return not Consignment.objects.filter(order=order).filter(~Exists(carried)).exists()
+
+
 @transaction.atomic
 def create_trip(
     consignment_ids: list[int],
@@ -378,6 +422,7 @@ def create_trip(
     from apps.finance import hooks  # новый рейс меняет условия признания (только engine=new)
 
     hooks.after_trip_changed(trip, user)
+    sync_order_statuses(trip, user, ip=ip)
     return trip
 
 
@@ -397,7 +442,8 @@ def reassign(
     legs: list[dict] | None = None,
     ip: str | None = None,
 ) -> Trip:
-    """Заменяет набор грузов рейса (не менее одного; требования к грузам как при создании).
+    """Заменяет набор грузов рейса (требования к грузам как при создании). Пустой набор допустим:
+    грузы выходят из рейса и снова свободны, рейс остаётся пустым («без грузов»).
 
     consignment_ids - грузы (для новых - участок на весь маршрут, у прежних участки сохраняются);
     legs (необязательно) - явные участки: для грузов с явными участками участки рейса заменяются
@@ -410,7 +456,7 @@ def reassign(
     locked = _locked_trip(trip)
     legs = legs or []
     all_ids = _unique([*(consignment_ids or []), *(item["consignment"] for item in legs)])
-    consignments = _load_consignments(all_ids)
+    consignments = _load_consignments(all_ids) if all_ids else []
     new_ids = [c.pk for c in consignments]
     old_order_ids = set(locked.consignments.values_list("order_id", flat=True))
     current = list(
@@ -492,7 +538,24 @@ def reassign(
     from apps.finance import hooks  # пересчёт признания по прежним и новым заказам
 
     hooks.after_trip_changed(locked, user, extra_order_ids=old_order_ids)
+    sync_order_statuses(locked, user, ip=ip)
     return locked
+
+
+@transaction.atomic
+def add_consignments(
+    trip: Trip, consignment_ids: list[int], user, *, ip: str | None = None
+) -> Trip:
+    """Добавляет грузы к действующим грузам рейса («Добавить в консолидацию»): участки прежних
+    грузов сохраняются, новые едут на весь маршрут. Завершённый и отменённый рейс не меняется."""
+    locked = _locked_trip(trip)
+    if locked.status.code in (COMPLETED_CODE, "CANCELLED"):
+        raise ValidationError({"trip": "В завершённый или отменённый рейс грузы добавлять нельзя"})
+    if not consignment_ids:
+        raise ValidationError({"consignment_ids": "Выберите хотя бы один груз"})
+    current = TripConsignment.objects.filter(trip=locked).order_by("consignment_id")
+    ids = _unique([*current.values_list("consignment_id", flat=True), *consignment_ids])
+    return reassign(locked, ids, user, ip=ip)
 
 
 @transaction.atomic
@@ -559,4 +622,5 @@ def change_trip_status(
     from apps.notifications import services as notifications  # водителю: статус его рейса изменён
 
     notifications.trip_status_changed(locked, user)
+    sync_order_statuses(locked, user, ip=ip)
     return locked

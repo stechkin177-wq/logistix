@@ -99,7 +99,9 @@ def test_reassign_with_legs_and_without(admin_client, company):
     r = admin_client.post(url, {"consignment_ids": [c.pk]}, format="json")
     assert r.status_code == 200 and len(r.data["legs"]) == 1
     assert admin_client.post(url, {}, format="json").status_code == 400
-    assert admin_client.post(url, {"consignment_ids": []}, format="json").status_code == 400
+    assert (
+        admin_client.post(url, {"consignment_ids": []}, format="json").status_code == 200
+    )  # пустой рейс
     r = admin_client.post(url, {"legs": [leg_body(c, s1, s3)]}, format="json")  # пересекается с t2
     assert r.status_code == 400 and "legs" in r.data
 

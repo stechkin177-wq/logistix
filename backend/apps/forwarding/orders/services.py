@@ -37,6 +37,43 @@ def carried_with_carrier(order=OuterRef("pk")):
     )
 
 
+class InTripBlocked(APIException):
+    """Удаление груза/заказа, груз которого лежит в рейсе: 400 с понятным текстом."""
+
+    status_code = http_status.HTTP_400_BAD_REQUEST
+    default_code = "in_trip"
+
+
+def trip_numbers_of_consignments(consignment_ids) -> list[str]:
+    """Номера не удалённых рейсов, в которых едут грузы (по возрастанию номера)."""
+    return sorted(
+        set(
+            TripConsignment.objects.filter(
+                consignment_id__in=list(consignment_ids), trip__deleted_at__isnull=True
+            ).values_list("trip__number", flat=True)
+        )
+    )
+
+
+def ensure_consignment_not_in_trip(consignment) -> None:
+    numbers = trip_numbers_of_consignments([consignment.pk])
+    if numbers:
+        raise InTripBlocked(
+            f"Нельзя удалить груз: он в рейсе {', '.join(numbers)}. "
+            "Сначала уберите его из рейса (карточка рейса, вкладка «Грузы»)."
+        )
+
+
+def ensure_order_not_in_trips(order) -> None:
+    ids = order.consignments.filter(deleted_at__isnull=True).values_list("pk", flat=True)
+    numbers = trip_numbers_of_consignments(ids)
+    if numbers:
+        raise InTripBlocked(
+            f"Нельзя удалить заказ: его грузы в рейсах {', '.join(numbers)}. "
+            "Сначала уберите грузы из рейсов."
+        )
+
+
 def _default_currency() -> HandbookValue:
     value = HandbookValue.objects.filter(
         handbook__code="currency", code=BASE_CURRENCY_CODE, is_active=True
@@ -166,3 +203,29 @@ def change_status(order: Order, status: HandbookValue, user, *, ip: str | None =
     ).save()
     audit.log("update", locked, user, audit.diff(before, audit.snapshot(locked)), ip=ip)
     return locked
+
+
+# --- автосмена статуса заказа от рейсов (всегда включена, без настроек) ---
+
+IN_PROGRESS_CODE = "in_progress"  # системный код статуса заказа «В работе»
+IN_TRANSIT_CODE = "in_transit"  # системный код статуса заказа «В пути»
+
+
+def advance_order_status(order: Order, code: str, user, *, ip: str | None = None) -> bool:
+    """Переводит заказ в статус order_status с системным кодом ``code``, только если он «позже»
+    текущего (по порядку справочника). Не откатывает назад, не трогает заказ в конечном
+    статусе («Завершён», «Отменён»). Нет активного значения с таким кодом - тихо ничего.
+    История статусов и аудит пишутся change_status. Возвращает True, если статус сменён."""
+    target = HandbookValue.objects.filter(
+        handbook__code="order_status", code=code, is_active=True
+    ).first()
+    if target is None:
+        return False
+    locked = Order.objects.select_for_update().select_related("status").filter(pk=order.pk).first()
+    if locked is None or locked.deleted_at is not None:
+        return False
+    current = locked.status
+    if current.is_final or target.pk == current.pk or target.order <= current.order:
+        return False
+    change_status(locked, target, user, ip=ip)
+    return True

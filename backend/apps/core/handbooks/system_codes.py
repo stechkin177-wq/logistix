@@ -19,7 +19,7 @@ from rest_framework.exceptions import ValidationError
 
 # handbook_code -> коды, зарезервированные системой. Расширяется добавлением записи.
 SYSTEM_CODES: dict[str, frozenset[str]] = {
-    "order_status": frozenset({"completed", "cancelled"}),
+    "order_status": frozenset({"in_progress", "in_transit", "completed", "cancelled"}),
     "trip_status": frozenset(
         {"PLANNED", "ASSIGNED", "IN_PROGRESS", "UNLOADING", "COMPLETED", "CANCELLED"}
     ),
