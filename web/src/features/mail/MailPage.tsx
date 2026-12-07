@@ -26,7 +26,7 @@ import type { MailMessage } from './types'
 import { LinkButton } from '../../shared/ui/LinkButton'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
 
-const FILTER_STATES = ['draft', 'sent', 'received'] as const
+const FILTER_STATES = ['draft', 'sent'] as const
 
 /** Письма компании: список, фильтры, повторная отправка; новое письмо. */
 export function MailPage() {

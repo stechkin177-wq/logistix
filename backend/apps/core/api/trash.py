@@ -36,13 +36,15 @@ class TrashListView(APIView):
             if query:
                 found = [
                     (obj.deleted_at, code, obj.pk)
-                    for obj in model.trash.all()
+                    for obj in _visible(code, model.trash.all(), granted)
                     if query in f"{obj} {trash.subtitle(obj)}".casefold()
                 ]
             else:
                 found = [
                     (deleted_at, code, pk)
-                    for pk, deleted_at in model.trash.values_list("pk", "deleted_at")
+                    for pk, deleted_at in _visible(code, model.trash.all(), granted).values_list(
+                        "pk", "deleted_at"
+                    )
                 ]
             counts[code] = len(found)
             if not wanted or code == wanted:
@@ -76,6 +78,17 @@ class TrashListView(APIView):
         return response
 
 
+def _visible(code, queryset, granted):
+    """Дополнительное сужение по стороне: договор в корзине виден тем, у кого есть право
+    документов и право на его сторону (клиента или перевозчика)."""
+    if code == "contracts":
+        if "clients.view" not in granted:
+            queryset = queryset.filter(client__isnull=True)
+        if "carriers.view" not in granted:
+            queryset = queryset.filter(carrier__isnull=True)
+    return queryset
+
+
 class TrashRestoreView(APIView):
     """Восстановление: нужны trash.update И право типа (permission из register)."""
 
@@ -90,7 +103,7 @@ class TrashRestoreView(APIView):
             raise PermissionDenied()
         try:
             pk = model._meta.pk.to_python(pk)
-            obj = model.trash.filter(pk=pk).first()
+            obj = _visible(code, model.trash.filter(pk=pk), _permissions(request)).first()
         except Exception:  # noqa: BLE001 - нечисловой/некорректный id = нет такого объекта
             raise Http404 from None
         if obj is None:

@@ -3,7 +3,7 @@
 Постоянный пароль никому не передаётся: администратор сервера создаёт аккаунт без пароля и выдаёт
 ссылку, человек сам выбирает пароль. Используется токен Django (PasswordResetTokenGenerator):
 привязан к хэшу пароля, поэтому после установки пароля ссылка перестаёт работать; срок -
-PASSWORD_RESET_TIMEOUT (PASSWORD_SETUP_TIMEOUT_SECONDS, по умолчанию 2 часа).
+PASSWORD_RESET_TIMEOUT (PASSWORD_SETUP_TIMEOUT_SECONDS, по умолчанию 3 дня).
 """
 
 from django.contrib.auth.tokens import default_token_generator

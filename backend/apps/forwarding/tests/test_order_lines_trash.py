@@ -65,3 +65,26 @@ def test_trash_search_and_counts(admin_client, company):
     assert [r["id"] for r in found["results"]] == [line["id"]]
     none = admin_client.get("/api/trash/?q=нет-такого").data
     assert none["count"] == 0 and none["counts"]["order_services"] == 0
+
+
+def test_deleted_contract_visible_only_with_side_permission(admin_client, company):
+    """Договор в корзине виден при документах И праве на его сторону (клиент/перевозчик)."""
+    from apps.core.models import Role
+    from apps.forwarding.models import Contract
+    from apps.forwarding.tests.test_parties import client_with_role
+
+    cl = make_client(company)
+    with tenant_context(company.id):
+        contract = Contract.objects.create(client=cl, number="Д-1", date="2026-01-01")
+        contract.delete()
+        role = Role.objects.create(
+            name="Только документы",
+            permissions=["trash.view", "trash.update", "documents.view"],
+        )
+    _, api = client_with_role(company, role.name)
+    rows = api.get("/api/trash/?code=contracts").data["results"]
+    assert contract.pk not in [r["id"] for r in rows]
+    assert api.post(f"/api/trash/contracts/{contract.pk}/restore/").status_code == 404
+    # админ (есть оба права) видит и восстанавливает
+    rows = admin_client.get("/api/trash/?code=contracts").data["results"]
+    assert contract.pk in [r["id"] for r in rows]

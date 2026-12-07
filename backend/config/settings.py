@@ -181,7 +181,7 @@ if SERVERLESS or not DEBUG:
     REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
 
 # срок одноразовой ссылки первоначальной установки пароля (секунды); по умолчанию 2 часа
-PASSWORD_RESET_TIMEOUT = int(env("PASSWORD_SETUP_TIMEOUT_SECONDS", "7200"))
+PASSWORD_RESET_TIMEOUT = int(env("PASSWORD_SETUP_TIMEOUT_SECONDS", "259200"))
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(env("JWT_ACCESS_MINUTES", "30"))),
