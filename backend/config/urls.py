@@ -133,11 +133,11 @@ from apps.knowledge.api import ArticleViewSet
 from apps.mail.api import AccountViewSet as MailAccountViewSet
 from apps.mail.api import DocumentSendsView as MailDocumentSendsView
 from apps.mail.api import MessageViewSet as MailMessageViewSet
-from apps.mail.api import StatusView as MailStatusView
 from apps.mail.api import RecipientsView as MailRecipientsView
+from apps.mail.api import StatusView as MailStatusView
 from apps.mail.api import TemplateViewSet as MailTemplateViewSet
-from apps.messenger import api as messenger_api
 from apps.mail.api import UploadViewSet as MailUploadViewSet
+from apps.messenger import api as messenger_api
 from apps.notifications import api as notifications_api
 from apps.ocr.api import CronPurgeView as OcrCronPurgeView
 from apps.ocr.api import DocTypeViewSet as OcrDocTypeViewSet
@@ -164,9 +164,9 @@ router.register("gps/events", GpsEventViewSet, basename="gps-event")
 router.register("knowledge/articles", ArticleViewSet, basename="knowledge-article")
 router.register("mail/templates", MailTemplateViewSet, basename="mail-template")
 router.register("mail/messages", MailMessageViewSet, basename="mail-message")
-router.register("handbook-values", HandbookValueViewSet, basename="handbook-value")
 router.register("mail/accounts", MailAccountViewSet, basename="mail-account")
 router.register("mail/uploads", MailUploadViewSet, basename="mail-upload")
+router.register("handbook-values", HandbookValueViewSet, basename="handbook-value")
 router.register("clients", ClientViewSet, basename="client")
 router.register("carriers", CarrierViewSet, basename="carrier")
 router.register("bank-accounts", BankAccountViewSet, basename="bank-account")
