@@ -12,6 +12,10 @@ const two = [
   makeCargo({ id: 31, name: 'Станки', order: 5, order_number: 'ORD-5' }),
   makeCargo({ id: 32, name: 'Ящики', order: 6, order_number: 'ORD-6', client_name: 'ИП Лютик', trips_count: 2 }),
 ]
+const sameOrder = [
+  makeCargo({ id: 31, name: 'Станки', order: 5, order_number: 'ORD-5' }),
+  makeCargo({ id: 32, name: 'Ящики', order: 5, order_number: 'ORD-5' }),
+]
 const base = (rows = two): MockRoutes => [
   ['GET', /^\/api\/consignments\/\?/, { body: page(rows) }],
   ['GET', '/api/handbooks/?code=currency', { body: handbookBody('currency', CURRENCIES) }],
@@ -68,21 +72,57 @@ describe('Грузы', () => {
   })
 
   it('грузы одного заказа: уведомления о сборном рейсе нет', async () => {
-    loggedIn(base([makeCargo()]))
+    loggedIn(base(sameOrder))
     renderApp('/consignments')
     await screen.findByText('Станки')
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Станки' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все на странице' }))
     await userEvent.click(screen.getByRole('button', { name: 'Объединить в консолидацию' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByText(/Сборный рейс/)).not.toBeInTheDocument()
   })
 
-  it('ошибка поля сервера ложится на поле, номер занят и чужие id показываются', async () => {
-    let reply: { status: number; body: unknown } = { status: 400, body: { carrier_price: ['Цена не может быть отрицательной'] } }
-    loggedIn([...base([makeCargo()]), ['POST', '/api/trips/', () => reply]])
+  it('«Объединить» нужно минимум два груза; один груз - только «Добавить в консолидацию»', async () => {
+    loggedIn(base())
+    renderApp('/consignments')
+    await screen.findByText('Станки')
+    const merge = screen.getByRole('button', { name: 'Объединить в консолидацию' })
+    const add = screen.getByRole('button', { name: 'Добавить в консолидацию' })
+    expect(merge).toBeDisabled()
+    expect(add).toBeDisabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Станки' }))
+    expect(merge).toBeDisabled()
+    expect(merge).toHaveAttribute('title', expect.stringContaining('минимум два груза'))
+    expect(add).toBeEnabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Ящики' }))
+    expect(merge).toBeEnabled()
+    expect(add).toBeEnabled()
+  })
+
+  it('«Добавить в консолидацию»: один груз добавляется в существующий рейс с одним грузом (1+1)', async () => {
+    const single = makeTrip({ id: 13, number: 'ORD-6-1', is_consolidated: false, status_code: 'PLANNED', status_name: 'Планируется' })
+    const m = loggedIn([
+      ...base(),
+      ['GET', /^\/api\/trips\/\?/, { body: page([single]) }],
+      ['POST', '/api/trips/13/add-consignments/', { body: { ...single, is_consolidated: true } }],
+    ])
     renderApp('/consignments')
     await screen.findByText('Станки')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать груз Станки' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить в консолидацию' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('ORD-6-1')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('radio'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить в рейс' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/trips/13/add-consignments/')).toBe(true) })
+    expect(m.calls.find((c) => c.path === '/api/trips/13/add-consignments/')!.body).toEqual({ consignment_ids: [31] })
+  })
+
+  it('ошибка поля сервера ложится на поле, номер занят и чужие id показываются', async () => {
+    let reply: { status: number; body: unknown } = { status: 400, body: { carrier_price: ['Цена не может быть отрицательной'] } }
+    loggedIn([...base(sameOrder), ['POST', '/api/trips/', () => reply]])
+    renderApp('/consignments')
+    await screen.findByText('Станки')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все на странице' }))
     await userEvent.click(screen.getByRole('button', { name: 'Объединить в консолидацию' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Создать' }))

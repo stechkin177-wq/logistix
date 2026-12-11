@@ -244,6 +244,23 @@ def test_add_consignments_keeps_existing_and_recomputes_flag(admin_client, compa
     assert r.data["is_consolidated"] is True and r.data["number"] == trip["number"]
 
 
+def test_add_one_cargo_to_trip_with_one_cargo_makes_it_consolidated(admin_client, company):
+    """«1+1»: один груз другого заказа к рейсу с одним грузом даёт сборный рейс; номер прежний."""
+    _, ids1 = make_cargos(company)
+    _, ids2 = make_cargos(company)
+    trip = new_trip(admin_client, ids1)
+    assert trip["is_consolidated"] is False
+    r = admin_client.post(add_url(trip["id"]), {"consignment_ids": ids2}, format="json")
+    assert r.status_code == 200, r.content
+    assert sorted(c["id"] for c in r.data["consignments"]) == sorted(ids1 + ids2)
+    assert r.data["is_consolidated"] is True and r.data["number"] == trip["number"]
+    # груз того же заказа сборность не даёт
+    _, ids3 = make_cargos(company, 2)
+    single = new_trip(admin_client, ids3[:1])
+    r = admin_client.post(add_url(single["id"]), {"consignment_ids": ids3[1:]}, format="json")
+    assert r.data["is_consolidated"] is False
+
+
 def test_add_consignments_validation(admin_client, company):
     _, ids1 = make_cargos(company)
     _, ids2 = make_cargos(company)

@@ -14,13 +14,13 @@ import type { Consignment } from '../types'
 
 const CLOSED = ['COMPLETED', 'CANCELLED']
 
-/** «Добавить в консолидацию»: выбранные грузы добавляются в существующий сборный рейс (без завершённых и отменённых). */
+/** «Добавить в консолидацию»: выбранные грузы (достаточно одного) добавляются в существующий рейс (без завершённых и отменённых); груз другого заказа делает рейс сборным («1+1»). */
 export function AddToConsolidationDrawer({ selected, onClose, onAdded }: { selected: Consignment[]; onClose: () => void; onAdded: () => void }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [pick, setPick] = useState<Trip | null>(null)
   const [error, setError] = useState<string | undefined>()
-  const list = useTripList({ q, order: null, status: null, carrier: null, consolidated: true, page: 1, pageSize: 20 })
+  const list = useTripList({ q, order: null, status: null, carrier: null, consolidated: false, page: 1, pageSize: 50 })
   const add = useAddToTrip()
   const trips = (list.data?.results ?? []).filter((trip) => !CLOSED.includes(trip.status_code ?? ''))
 

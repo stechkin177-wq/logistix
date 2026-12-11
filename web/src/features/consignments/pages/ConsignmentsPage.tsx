@@ -38,13 +38,13 @@ const SCHEMA = {
 
 const place = (c: Consignment, kind: 'load' | 'unload') => c.points.find((p) => p.kind === kind)
 
-/** Грузы: очередь распределения по рейсам, выбор строк, «Объединить в консолидацию» (новый рейс) и «Добавить в консолидацию» (существующий сборный). */
 /** Число из «12000.00» в «12 000» (до двух знаков, без лишних нулей). */
 const num = (value: string): string => {
   const n = Number(value)
   return Number.isFinite(n) ? n.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) : value
 }
 
+/** Грузы: очередь распределения по рейсам, выбор строк, «Объединить в консолидацию» (новый рейс, не меньше двух грузов) и «Добавить в консолидацию» (к существующему рейсу, достаточно одного груза). */
 export function ConsignmentsPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
@@ -138,7 +138,7 @@ export function ConsignmentsPage() {
               <WriteButton permission="trips.update" icon={Plus} disabled={selected.size === 0} onClick={() => { setAdding(true) }}>
                 {t('consignments.addToConsolidation')}
               </WriteButton>
-              <WriteButton permission="trips.create" variant="primary" icon={Plus} disabled={selected.size === 0} onClick={() => { setCreating(true) }}>
+              <WriteButton permission="trips.create" variant="primary" icon={Plus} disabled={selected.size < 2} title={selected.size === 1 ? t('consignments.mergeNeedsTwo') : undefined} onClick={() => { setCreating(true) }}>
                 {t('consignments.mergeToConsolidation')}
               </WriteButton>
             </div>
