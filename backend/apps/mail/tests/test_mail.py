@@ -55,6 +55,17 @@ def setup_account(api, **over):
     return r.json()
 
 
+def own_account(admin_api, user, **over):
+    """Ящик, привязанный к сотруднику."""
+    r = admin_api.post(
+        ACCOUNTS,
+        {**GOOD, "from_email": f"u{user.pk}@example.com", "owner": user.pk, **over},
+        format="json",
+    )
+    assert r.status_code == 201, r.content
+    return r.json()
+
+
 def send(api, **over):
     data = {"to": ["a@client.kz"], "subject": "Тема", "body": "Текст", **over}
     return api.post(MESSAGES, data, format="json")
@@ -170,10 +181,11 @@ def test_templates_render_placeholders(admin_client, company):
 
 def test_permissions(company):
     _, admin = client_with_role(company, "Администратор")
-    _, manager = client_with_role(company, "Менеджер")
+    manager_user, manager = client_with_role(company, "Менеджер")
     _, observer = client_with_role(company, "Наблюдатель")
     _, accountant = client_with_role(company, "Бухгалтер")
     setup_account(admin)
+    own_account(admin, manager_user)  # сотрудник пишет только со своего ящика
     assert manager.get(ACCOUNTS).status_code == 403  # настройка ящика - только mail.manage_account
     assert manager.post(ACCOUNTS, GOOD, format="json").status_code == 403
     assert send(manager).status_code == 201
@@ -411,17 +423,99 @@ def test_own_only_permission_limits_messages(company, admin_client):
             name="Менеджер (свои письма)", permissions=[*base.permissions, "mail.own_only"]
         )
     me, mine = client_with_role(company, "Менеджер (свои письма)")
-    _, other = client_with_role(company, "Менеджер")
+    other_user, other = client_with_role(company, "Менеджер")
+    own_account(admin_client, me)
+    own_account(admin_client, other_user)
     mine_id = send(mine).json()["id"]
-    # без ограничения менеджер видит письма компании, с ограничением - только свои
-    assert other.get(MESSAGES).json()["count"] == 2
+    other_id = send(other).json()["id"]
+    # каждый сотрудник видит только письма своего ящика
     listed = mine.get(MESSAGES).json()
     assert listed["count"] == 1 and listed["results"][0]["id"] == mine_id
+    assert [m["id"] for m in other.get(MESSAGES).json()["results"]] == [other_id]
     assert mine.get(f"{MESSAGES}{admin_msg}/").status_code == 404
+    assert mine.get(f"{MESSAGES}{other_id}/").status_code == 404
     assert mine.post(f"{MESSAGES}{admin_msg}/send/").status_code == 404
     assert mine.get(f"{MESSAGES}authors/").json() == [{"id": me.pk, "name": me.email}]
     # Администратору право «только свои» по умолчанию не выдаётся
     assert "mail.own_only" not in SYSTEM_ROLES["Администратор"]
+
+
+def test_owner_sees_everything_others_only_own_mailbox(company):
+    """Все ящики и письма видит только владелец компании (роль «Администратор»); остальные -
+    только свой ящик и его письма, во всех разрезах: список, поиск, карточка, вложения, повтор."""
+    u1, e1 = client_with_role(company, "Менеджер")
+    u2, e2 = client_with_role(company, "Менеджер")
+    _, owner = client_with_role(company, "Администратор")
+    shared = setup_account(owner, from_email="info@example.com")
+    a1, a2 = own_account(owner, u1), own_account(owner, u2)
+    m_shared = send(owner, subject="Общий ящик").json()
+    m1 = send(e1, subject="Секрет первого").json()
+    m2 = send(e2, subject="Второй").json()
+    assert m_shared["account"] == shared["id"] and m1["account"] == a1["id"]
+    # владелец: все ящики и письма
+    assert len(owner.get(ACCOUNTS).json()) == 3
+    assert owner.get(MESSAGES).json()["count"] == 3
+    # сотрудник: свой ящик, только его письма
+    assert [a["id"] for a in e1.get("/api/mail/status/").json()["accounts"]] == [a1["id"]]
+    assert [m["id"] for m in e1.get(MESSAGES).json()["results"]] == [m1["id"]]
+    assert e1.get(f"{MESSAGES}?q=Второй").json()["count"] == 0  # поиск не выходит за ящик
+    assert e1.get(f"{MESSAGES}?q=Секрет").json()["count"] == 1
+    for foreign in (m_shared["id"], m2["id"]):
+        assert e1.get(f"{MESSAGES}{foreign}/").status_code == 404
+        assert e1.post(f"{MESSAGES}{foreign}/send/").status_code == 404
+    # чужой и общий ящики выбрать нельзя; без выбора пишется со своего
+    assert send(e1, account=a2["id"]).status_code == 400
+    assert send(e1, account=shared["id"]).status_code == 400
+    assert send(e1).json()["account"] == a1["id"]
+    # вложение чужого письма - 404
+    from apps.mail.models import MailAttachment
+
+    with tenant_context(company.id):
+        att = MailAttachment.objects.create(
+            company_id=company.id, message_id=m2["id"], filename="f.txt", file="x/f.txt"
+        )
+    assert e1.get(f"/api/mail/uploads/{att.pk}/file/").status_code == 404
+    # настраивающий почту не-владелец не получает чужие ящики
+    with tenant_context(company.id):
+        from apps.core.models import Role
+
+        base = Role.objects.get(name="Менеджер")
+        Role.objects.create(
+            name="Менеджер+почта", permissions=[*base.permissions, "mail.manage_account"]
+        )
+    u3, e3 = client_with_role(company, "Менеджер+почта")
+    assert e3.get(ACCOUNTS).json() == []
+    assert e3.get(f"{ACCOUNTS}{a1['id']}/").status_code == 404
+    mine = e3.post(
+        ACCOUNTS, {**GOOD, "from_email": "m3@example.com", "owner": u1.pk}, format="json"
+    )
+    assert mine.status_code == 400  # чужого сотрудника назначить нельзя
+    mine = e3.post(ACCOUNTS, {**GOOD, "from_email": "m3@example.com"}, format="json")
+    assert mine.status_code == 201 and mine.json()["owner"] == u3.pk
+
+
+def test_one_mailbox_per_employee(company):
+    u, _ = client_with_role(company, "Менеджер")
+    _, owner = client_with_role(company, "Администратор")
+    first = own_account(owner, u)
+    r = owner.post(
+        ACCOUNTS, {**GOOD, "from_email": "dup@example.com", "owner": u.pk}, format="json"
+    )
+    assert r.status_code == 400
+    assert "уже есть почтовый ящик" in str(r.json()["owner"])
+    # правка того же ящика сотрудника допустима; перевешивание на занятого - нет
+    assert owner.patch(f"{ACCOUNTS}{first['id']}/", {"name": "Х"}, format="json").status_code == 200
+    u2, _ = client_with_role(company, "Менеджер")
+    second = own_account(owner, u2)
+    r = owner.patch(f"{ACCOUNTS}{second['id']}/", {"owner": u.pk}, format="json")
+    assert r.status_code == 400
+    # освободили - можно назначить другому
+    assert (
+        owner.patch(f"{ACCOUNTS}{first['id']}/", {"owner": None}, format="json").status_code == 200
+    )
+    assert (
+        owner.patch(f"{ACCOUNTS}{second['id']}/", {"owner": u.pk}, format="json").status_code == 200
+    )
 
 
 def test_document_sends_endpoint_empty_for_unsent_and_bad_ids(admin_client):
@@ -445,9 +539,9 @@ def test_account_owner_visibility_and_default(company, make_company):
     own = r.json()
     assert own["owner"] == manager_user.pk and own["is_default"] is False  # не общий по умолчанию
     assert [a["id"] for a in admin.get(ACCOUNTS).json() if a["is_default"]] == [shared["id"]]
-    # владелец видит свой и общий ящики, свой подставляется по умолчанию
+    # сотрудник видит только свой ящик, он же подставляется по умолчанию
     status = manager.get("/api/mail/status/").json()
-    assert {a["id"] for a in status["accounts"]} == {shared["id"], own["id"]}
+    assert {a["id"] for a in status["accounts"]} == {own["id"]}
     assert [a["id"] for a in status["accounts"] if a["is_default"]] == [own["id"]]
     assert status["from_email"] == "buh@example.com"
     r = send(manager)
@@ -456,9 +550,9 @@ def test_account_owner_visibility_and_default(company, make_company):
     # у остальных ящик сотрудника не виден и выбрать его нельзя
     _, other = client_with_role(company, "Менеджер")
     status = other.get("/api/mail/status/").json()
-    assert [a["id"] for a in status["accounts"]] == [shared["id"]]
+    assert status["accounts"] == [] and status["configured"] is False
     assert send(other, account=own["id"]).status_code == 400
-    assert send(other).json()["from_email"] == "info@example.com"
+    assert send(other).status_code == 409  # у сотрудника без ящика писать не с чего
     # администратор видит все ящики
     assert {a["id"] for a in admin.get(ACCOUNTS).json()} == {shared["id"], own["id"]}
     # сотрудник из чужой компании не назначается владельцем

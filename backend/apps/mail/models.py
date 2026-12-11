@@ -33,8 +33,9 @@ class MailAccount(TenantModel):
     is_default = models.BooleanField(default=False)
     # подпись (простой текст: имя, должность, телефон, сайт) добавляется внизу нового письма
     signature = models.TextField(blank=True)
-    # владелец ящика (например, бухгалтер): ящик виден ему и тем, кто настраивает почту, и
-    # подставляется ему в «От кого» по умолчанию. Пусто - общий ящик компании.
+    # владелец ящика (например, бухгалтер): ящик и его письма видит он сам и владелец компании,
+    # ему же ящик подставляется в «От кого». Один сотрудник - один ящик. Пусто - общий ящик
+    # компании (виден только владельцу компании).
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -47,6 +48,11 @@ class MailAccount(TenantModel):
                 fields=["company"],
                 condition=models.Q(is_default=True),
                 name="mailaccount_one_default",
+            ),
+            models.UniqueConstraint(
+                fields=["company", "owner"],
+                condition=models.Q(owner__isnull=False),
+                name="mailaccount_one_per_owner",
             ),
         ]
 

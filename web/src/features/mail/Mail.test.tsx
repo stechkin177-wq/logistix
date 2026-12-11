@@ -127,6 +127,26 @@ describe('Почта', () => {
     expect(m.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ owner: 4 })
   })
 
+  it('настройки: у сотрудника уже есть ящик - ошибка, сохранить нельзя', async () => {
+    const base = { send_only: true, host: 'smtp.c.kz', port: 587, security: 'starttls', username: 'u', has_password: true, from_name: '', is_active: true, is_default: false, signature: '' }
+    const taken = { ...base, id: 6, name: 'Бухгалтерия', from_email: 'buh@c.kz', owner: 9, owner_name: 'Мария' }
+    const other = { ...base, id: 7, name: 'Склад', from_email: 'sklad@c.kz', owner: null, owner_name: '' }
+    const m = loggedIn([
+      ['GET', '/api/mail/accounts/', { body: [taken, other] }],
+      ['GET', '/api/mail/templates/', { body: [] }],
+      ['GET', '/api/users/', { body: [{ id: 1, user_id: 9, full_name: 'Мария', email: 'm@c.kz', phone: null, is_active: true }] }],
+    ])
+    renderApp('/settings/mail')
+    expect(await screen.findByText('Склад')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить ящик Склад' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => { expect(within(dialog).getByRole('option', { name: 'Мария' })).toBeInTheDocument() })
+    await userEvent.selectOptions(await within(dialog).findByLabelText('Сотрудник'), 'Мария')
+    expect(within(dialog).getByText(/уже есть почтовый ящик/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(m.calls.some((c) => c.method === 'PATCH')).toBe(false)
+  })
+
   it('без mail.view раздел недоступен', async () => {
     loggedIn([['GET', /^\/api\/mail\/messages\//, { body: page([]) }]], { session: { permissions: ALL_PERMISSIONS.filter((p) => !p.startsWith('mail.')) } })
     renderApp('/mail')

@@ -1,10 +1,10 @@
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.http import FileResponse
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
@@ -15,6 +15,7 @@ from apps.core.audit import services as audit_services
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.models import Company, Membership
 from apps.core.pagination import StandardPagination
+from apps.core.permissions_catalog import ADMIN_ROLE_NAME
 from apps.documents.models import IssuedDocument
 from apps.finance.models import Invoice
 from apps.forwarding.models import Carrier, Client, Order, Trip
@@ -38,13 +39,26 @@ def _own_only(request) -> bool:
     return _can(request, OWN_ONLY)
 
 
+def is_company_owner(request) -> bool:
+    """Владелец компании: сотрудник с системной ролью «Администратор» (её получает создатель
+    компании; отдельного признака владельца в проекте нет)."""
+    membership = getattr(request, "membership", None)
+    role = membership.role if membership is not None else None
+    return bool(role is not None and role.is_system and role.name == ADMIN_ROLE_NAME)
+
+
+def full_mail_access(request) -> bool:
+    """Все ящики и все письма компании видит только владелец; «Видеть только свои» его сужает."""
+    return is_company_owner(request) and not _own_only(request)
+
+
 def visible_accounts(request):
-    """Ящики, доступные пользователю: общие (без владельца) и свои. Все ящики видит только тот, кто
-    настраивает почту (mail.manage_account) и не ограничен правом «Видеть только свои»."""
+    """Ящики, доступные пользователю: владелец компании видит все (включая общие без сотрудника),
+    остальные - только свой. Право mail.manage_account чужие ящики не открывает."""
     qs = MailAccount.objects.select_related("owner")
-    if _can(request, "mail.manage_account") and not _own_only(request):
+    if full_mail_access(request):
         return qs
-    return qs.filter(Q(owner__isnull=True) | Q(owner=request.user))
+    return qs.filter(owner=request.user)
 
 
 class MailSendThrottle(UserRateThrottle):
@@ -81,10 +95,20 @@ class AccountSerializer(serializers.ModelSerializer):
         return (owner.full_name or owner.email or "") if owner else ""
 
     def validate_owner(self, value):
-        if value is not None and not Membership.objects.filter(
-            user=value, company_id=self.context["request"].membership.company_id, is_active=True
-        ).exists():
+        request = self.context["request"]
+        if (
+            value is not None
+            and not Membership.objects.filter(
+                user=value, company_id=request.membership.company_id, is_active=True
+            ).exists()
+        ):
             raise serializers.ValidationError("Сотрудник не найден в компании")
+        if value is not None:  # один сотрудник - один ящик
+            taken = MailAccount.objects.filter(owner=value)
+            if self.instance is not None:
+                taken = taken.exclude(pk=self.instance.pk)
+            if taken.exists():
+                raise serializers.ValidationError("У этого сотрудника уже есть почтовый ящик")
         return value
 
     def validate_signature(self, value):
@@ -96,6 +120,13 @@ class AccountSerializer(serializers.ModelSerializer):
         host = attrs.get("host", getattr(self.instance, "host", ""))
         port = attrs.get("port", getattr(self.instance, "port", 587))
         services.validate_account_fields(host, port)
+        request = self.context["request"]
+        if not full_mail_access(request):  # настраивающий не-владелец правит только свой ящик
+            if attrs.get("owner", request.user) != request.user:
+                raise serializers.ValidationError({"owner": "Можно настраивать только свой ящик"})
+            if self.instance is None or "owner" in attrs:
+                attrs["owner"] = request.user
+                self.validate_owner(request.user)
         return attrs
 
 
@@ -114,7 +145,7 @@ class AccountViewSet(AuditedMixin, viewsets.ModelViewSet):
         return [MailSendThrottle()] if self.action == "test" else super().get_throttles()
 
     def get_queryset(self):
-        return MailAccount.objects.select_related("owner")
+        return visible_accounts(self.request)
 
     def _save(self, serializer, **extra):
         data = dict(serializer.validated_data)
@@ -137,7 +168,12 @@ class AccountViewSet(AuditedMixin, viewsets.ModelViewSet):
                 MailAccount.objects.filter(is_default=True).exclude(pk=instance.pk).update(
                     is_default=False
                 )
-            instance.save()
+            try:
+                instance.save()
+            except IntegrityError:  # гонка двух запросов: ящик сотрудника уже создан
+                raise ValidationError(
+                    {"owner": "У этого сотрудника уже есть почтовый ящик"}
+                ) from None
         serializer.instance = instance
         return instance
 
@@ -257,10 +293,23 @@ class DocumentSendsView(APIView):
         raw = request.query_params.get("documents", "")
         ids = [int(x) for x in raw.split(",") if x.strip().isdigit()][:200]
         qs = MailAttachment.objects.filter(document_id__in=ids, message__state=MailMessage.SENT)
-        if _own_only(request):
-            qs = qs.filter(message__created_by=request.user)
+        qs = qs.filter(message__in=_visible_messages(request))
         rows = qs.values("document_id").annotate(last=Max("message__sent_at"))
         return Response({str(r["document_id"]): r["last"] for r in rows})
+
+
+def _scope_messages(qs, request):
+    """Письма, видимые пользователю: владельцу все, остальным - только письма их ящика."""
+    if full_mail_access(request):
+        return qs
+    qs = qs.filter(account__owner=request.user)
+    if _own_only(request):
+        qs = qs.filter(created_by=request.user)
+    return qs
+
+
+def _visible_messages(request):
+    return _scope_messages(MailMessage.objects.all(), request)
 
 
 def _as_int(value, field: str):
@@ -472,12 +521,12 @@ class UploadViewSet(viewsets.GenericViewSet):
     def file(self, request, pk=None):
         att = self.get_queryset().select_related("message").filter(pk=pk).first()
         if att is None or not att.file:
-            raise ValidationError({"detail": "Файл не найден"})
+            raise NotFound("Файл не найден")
         if att.message_id is None:
             if att.uploaded_by_id != request.user.pk:
-                raise ValidationError({"detail": "Файл не найден"})
-        elif _own_only(request) and att.message.created_by_id != request.user.pk:
-            raise ValidationError({"detail": "Файл не найден"})
+                raise NotFound("Файл не найден")
+        elif not _visible_messages(request).filter(pk=att.message_id).exists():
+            raise NotFound("Файл не найден")
         return FileResponse(att.file.open("rb"), as_attachment=True, filename=att.filename)
 
 
@@ -502,8 +551,7 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
         qs = MailMessage.objects.select_related(
             "order", "trip", "client", "carrier", "created_by", "account"
         ).prefetch_related("attachments")
-        if _own_only(self.request):
-            qs = qs.filter(created_by=self.request.user)
+        qs = _scope_messages(qs, self.request)
         if self.action != "list":
             return qs
         params = self.request.query_params
@@ -607,7 +655,9 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
             services.attach_uploads(message, uploads)
             self.audit_created(message)
         if data.get("send", True):
-            services.send_message(message)
+            if account is None:  # у сотрудника без доступного ящика писать не с чего
+                raise services.MailNotConfigured()
+            services.send_message(message, account=account)
         return Response(MessageSerializer(message).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="send")
@@ -619,7 +669,9 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
         if message.account_id and not visible.filter(pk=message.account_id).exists():
             raise ValidationError({"account": "Ящик недоступен"})
         fallback = None if message.account_id else services.default_account(request.user, visible)
-        services.send_message(message, account=fallback)
+        if message.account_id is None and fallback is None:
+            raise services.MailNotConfigured()
+        services.send_message(message, account=fallback or message.account)
         return Response(MessageSerializer(message).data)
 
 

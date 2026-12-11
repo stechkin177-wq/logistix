@@ -23,7 +23,7 @@ import { useUsers, userLabel } from '../../shared/users/useUsers'
 const SECURITY: MailSecurity[] = ['starttls', 'ssl', 'none']
 const DEFAULT_PORT: Record<MailSecurity, number> = { starttls: 587, ssl: 465, none: 25 }
 
-function AccountDialog({ account, first, onClose }: { account: MailAccount | null; first: boolean; onClose: () => void }) {
+function AccountDialog({ account, first, accounts, onClose }: { account: MailAccount | null; first: boolean; accounts: MailAccount[]; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useCreateMailAccount()
   const update = useUpdateMailAccount()
@@ -36,7 +36,9 @@ function AccountDialog({ account, first, onClose }: { account: MailAccount | nul
   const set = <K extends keyof MailAccountForm>(key: K, value: MailAccountForm[K]) => { setForm((f) => ({ ...f, [key]: value })) }
   const busy = create.isPending || update.isPending
   const error = account ? update.error : create.error
-  const ready = form.host.trim() !== '' && form.from_email.trim() !== ''
+  // один сотрудник - один ящик: занятого другим ящиком сотрудника выбрать нельзя
+  const taken = form.owner !== null ? accounts.find((a) => a.owner === form.owner && a.id !== account?.id) : undefined
+  const ready = form.host.trim() !== '' && form.from_email.trim() !== '' && !taken
   const submit = () => {
     if (!ready) return
     if (account) update.mutate({ id: account.id, body: form }, { onSuccess: onClose })
@@ -77,6 +79,7 @@ function AccountDialog({ account, first, onClose }: { account: MailAccount | nul
             <Select
               label={t('mail.owner')}
               hint={t('mail.ownerHint')}
+              error={taken ? t('mail.ownerTaken') : undefined}
               value={form.owner === null ? '' : String(form.owner)}
               options={[{ value: '', label: t('mail.ownerNone') }, ...users.users.filter((u) => u.is_active || u.user_id === form.owner).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))]}
               onChange={(v) => { set('owner', v === '' ? null : Number(v)) }}
@@ -136,7 +139,7 @@ function Accounts({ accounts }: { accounts: MailAccount[] }) {
           ))}
         </ul>
       )}
-      {editor ? <AccountDialog key={editor.nonce} account={editor.account} first={accounts.length === 0} onClose={() => { setEditor(null) }} /> : null}
+      {editor ? <AccountDialog key={editor.nonce} account={editor.account} first={accounts.length === 0} accounts={accounts} onClose={() => { setEditor(null) }} /> : null}
       <ConfirmDialog
         open={toDelete !== null}
         danger
