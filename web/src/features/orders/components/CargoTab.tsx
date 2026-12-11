@@ -14,6 +14,7 @@ import { Drawer } from '../../../shared/ui/Drawer'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { WriteButton } from '../../../shared/ui/WriteButton'
+import { pushToast } from '../../../shared/ui/toast'
 import { useDeleteConsignment, useSaveConsignment } from '../hooks'
 import {
   CONSIGNMENT_KNOWN_PATH, consignmentFromApi, consignmentPayload, emptyConsignment, isMultiStop, validateConsignment, type ConsignmentForm,
@@ -51,7 +52,10 @@ function ConsignmentDrawer({ order, consignment, onClose }: { order: Order; cons
     const body = { ...consignmentPayload(form, tz), ...(consignment ? {} : { order: order.id }) }
     save.mutate(
       { id: consignment?.id ?? null, body },
-      { onSuccess: onClose, onError: (error) => { setErrors(serverErrors(error, t, (p) => CONSIGNMENT_KNOWN_PATH.test(p))) } },
+      {
+        onSuccess: () => { pushToast('success', t(consignment ? 'toasts.orders.cargoSaved' : 'toasts.orders.cargoAdded')); onClose() },
+        onError: (error) => { setErrors(serverErrors(error, t, (p) => CONSIGNMENT_KNOWN_PATH.test(p))) },
+      },
     )
   }
 

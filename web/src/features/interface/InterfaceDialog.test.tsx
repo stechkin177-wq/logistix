@@ -35,4 +35,23 @@ describe('Настроить интерфейс', () => {
       expect(body?.nav.items.some((n) => typeof n === 'object' && n !== null && 'divider' in n)).toBe(true)
     })
   })
+
+  it('«Таблицы»: переключатель колонки сохраняет скрытые колонки; «Показать все» возвращает', async () => {
+    const m = loggedIn(
+      [['PATCH', '/api/profile/interface/', { body: { nav: {}, table_widths: {}, table_hidden: { orders: ['manager'] } } }]],
+      { session: { interface: { nav: {}, table_widths: {}, table_hidden: {} } } },
+    )
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Меню профиля' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Настроить интерфейс' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('tab', { name: 'Таблицы' }))
+    // название/номер записи скрыть нельзя
+    expect(within(dialog).getByRole('checkbox', { name: 'Заказы: колонка «Номер»' })).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Заказы: колонка «Менеджер»' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH' && c.path === '/api/profile/interface/')?.body).toEqual({ table_hidden: { orders: ['manager'] } }) })
+    await waitFor(() => { expect(within(dialog).getByRole('checkbox', { name: 'Заказы: колонка «Менеджер»' })).not.toBeChecked() })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Показать все колонки: Заказы' }))
+    await waitFor(() => { expect(m.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ table_hidden: {} }) })
+  })
 })

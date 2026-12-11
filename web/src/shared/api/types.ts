@@ -19,7 +19,7 @@ export interface Session {
   /** Карточка сотрудника: должность, рабочий телефон, юрлицо по умолчанию, видимость заказов. */
   profile?: { full_name: string; email: string | null; phone: string | null; role_name: string | null; position_name: string | null; contact_phone: string; orders_scope: 'all' | 'departments'; default_legal_entity: number | null }
   /** Личные настройки интерфейса: порядок меню и ширина колонок (на сервере, не в браузере). */
-  interface?: { nav: import('../../layout/navPrefs').NavPrefs; table_widths: Record<string, Record<string, number>> }
+  interface?: { nav: import('../../layout/navPrefs').NavPrefs; table_widths: Record<string, Record<string, number>>; table_hidden?: Record<string, string[]> }
   modules: string[]
   /** Функции тарифа, доступные компании: {код: true | уровень}. */
   features?: Record<string, boolean | string>

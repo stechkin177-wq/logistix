@@ -39,7 +39,11 @@ def profile_payload(membership) -> dict:
 
 def interface_payload(user, company_id) -> dict:
     row = UserInterface.objects.filter(user=user, company_id=company_id).first()
-    return {"nav": row.nav if row else {}, "table_widths": row.table_widths if row else {}}
+    return {
+        "nav": row.nav if row else {},
+        "table_widths": row.table_widths if row else {},
+        "table_hidden": row.table_hidden if row else {},
+    }
 
 
 class ProfileSerializer(serializers.Serializer):
@@ -148,9 +152,30 @@ def _check_widths(value):
     return {t: {c: round(w) for c, w in cols.items()} for t, cols in value.items()}
 
 
+def _check_hidden(value):
+    """{"orders": ["колонка", ...]} - скрытые колонки по спискам."""
+    if not isinstance(value, dict) or len(value) > MAX_TABLES:
+        raise serializers.ValidationError("Ожидается объект списков")
+    out = {}
+    for table, columns in value.items():
+        if not KEY_RE.match(str(table)) or not isinstance(columns, list):
+            raise serializers.ValidationError("Неверный список")
+        if len(columns) > MAX_COLUMNS:
+            raise serializers.ValidationError("Слишком много колонок")
+        if not all(isinstance(c, str) and KEY_RE.match(c) for c in columns):
+            raise serializers.ValidationError("Неверный ключ колонки")
+        if columns:
+            out[table] = list(dict.fromkeys(columns))
+    return out
+
+
 class InterfaceSerializer(serializers.Serializer):
     nav = serializers.JSONField(required=False)
     table_widths = serializers.JSONField(required=False)
+    table_hidden = serializers.JSONField(required=False)
+
+    def validate_table_hidden(self, value):
+        return _check_hidden(value or {})
 
     def validate_nav(self, value):
         return _check_nav(value) if value else {}
@@ -160,7 +185,7 @@ class InterfaceSerializer(serializers.Serializer):
 
 
 class InterfaceView(APIView):
-    """Личные настройки интерфейса: GET, PATCH (nav и/или table_widths; пустое - сброс)."""
+    """Личные настройки интерфейса: GET, PATCH (nav, table_widths, table_hidden; пустое - сброс)."""
 
     def get(self, request):
         return Response(interface_payload(request.user, request.membership.company_id))
@@ -172,7 +197,7 @@ class InterfaceView(APIView):
             row, _ = UserInterface.objects.get_or_create(
                 user=request.user, company_id=request.membership.company_id
             )
-            for field in ("nav", "table_widths"):
+            for field in ("nav", "table_widths", "table_hidden"):
                 if field in ser.validated_data:
                     setattr(row, field, ser.validated_data[field])
             row.save()

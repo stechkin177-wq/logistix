@@ -259,7 +259,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
     try {
       const saved = await saveInvoiceDoc(doc.id, draft)
       apply(saved)
-      pushToast('info', t('documents.doc.saved'))
+      pushToast('success', t('toasts.documents.invoiceDocSaved'))
       return true
     } catch (e) {
       setError(errorMessage(e, t))
@@ -376,7 +376,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
       ) : (
         <PagePreview title={t('documents.editor.previewFrame')} html={preview} size={doc.page.size} landscape={doc.page.landscape} maxHeight={1200} />
       )}
-      {dialog === 'history' ? <HistoryDialog doc={doc} onClose={() => { setDialog(null) }} onRestored={(d) => { setDialog(null); apply(d); pushToast('info', t('documents.doc.restored')) }} /> : null}
+      {dialog === 'history' ? <HistoryDialog doc={doc} onClose={() => { setDialog(null) }} onRestored={(d) => { setDialog(null); apply(d); pushToast('success', t('toasts.documents.invoiceDocRestored')) }} /> : null}
       {dialog === 'styles' ? <StylesDialog css={css} onClose={() => { setDialog(null) }} onApply={(v) => { setCss(v); setDialog(null) }} /> : null}
       {dialog === 'send' ? (
         mail.configured ? (
@@ -421,7 +421,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
           void run(async () => {
             apply(await resetInvoiceDoc(doc.id))
             setDialog(null)
-            pushToast('info', doc.invoice ? t('documents.doc.resetDone') : t('documents.doc.resetDoneOrder'))
+            pushToast('success', doc.invoice ? t('documents.doc.resetDone') : t('documents.doc.resetDoneOrder'))
           })
         }}
       />

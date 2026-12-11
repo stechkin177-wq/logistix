@@ -51,11 +51,15 @@ interface Props<T> {
 
 /** Плотная таблица: горизонтальный скролл, состояния loading/error/empty, сортировка через ordering API. */
 export function DataTable<T>({
-  columns, rows, rowKey, loading, error, onRetry, empty, ordering, onOrderingChange, caption, bare = false, fit = false, onRowClick, mobileRow, tableId,
+  columns: allColumns, rows, rowKey, loading, error, onRetry, empty, ordering, onOrderingChange, caption, bare = false, fit = false, onRowClick, mobileRow, tableId,
 }: Props<T>) {
   const isMobile = useIsMobile()
   const widthsApi = useTableWidthsApi()
   const saved = tableId && widthsApi ? widthsApi.widths(tableId) : undefined
+  // колонки, скрытые сотрудником в «Настроить интерфейс»; последнюю колонку не прячем
+  const hiddenKeys = tableId && widthsApi?.hidden ? widthsApi.hidden(tableId) : []
+  const shown = hiddenKeys.length > 0 ? allColumns.filter((c) => !hiddenKeys.includes(c.key)) : allColumns
+  const columns = shown.length > 0 ? shown : allColumns
   // ширина колонки во время перетаскивания (до отпускания кнопки)
   const [drag, setDrag] = useState<{ key: string; width: number } | null>(null)
   const dragStart = useRef<{ x: number; width: number } | null>(null)

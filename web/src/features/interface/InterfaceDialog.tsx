@@ -15,12 +15,13 @@ import { Button } from '../../shared/ui/Button'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Eye, EyeOff, Plus, RotateCcw, X } from '../../shared/ui/icons'
 import { Tabs } from '../../shared/ui/Tabs'
-import { RESIZABLE_TABLES } from '../../shared/ui/tableWidths'
+import { RESIZABLE_TABLES, TABLE_COLUMNS } from '../../shared/ui/tableWidths'
+import { Toggle } from '../../shared/ui/Toggle'
 import { pushToast } from '../../shared/ui/toast'
 
 type Tab = 'menu' | 'tables'
 
-interface Saved { nav: NavPrefs; table_widths: Record<string, Record<string, number>> }
+interface Saved { nav: NavPrefs; table_widths: Record<string, Record<string, number>>; table_hidden: Record<string, string[]> }
 
 function useSaveInterface() {
   const qc = useQueryClient()
@@ -205,25 +206,56 @@ function TablesEditor() {
   const { session } = useSession()
   const save = useSaveInterface()
   const widths = session?.interface?.table_widths ?? {}
+  const hiddenAll = session?.interface?.table_hidden ?? {}
+  const setHidden = (id: string, columns: string[]) => {
+    const rest = Object.fromEntries(Object.entries(hiddenAll).filter(([key]) => key !== id))
+    save.mutate({ table_hidden: columns.length > 0 ? { ...rest, [id]: columns } : rest })
+  }
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">{t('interface.tablesHint')}</p>
-      <ul className="divide-y divide-line rounded-control border border-line">
+      <ul className="max-h-[56vh] divide-y divide-line overflow-y-auto rounded-control border border-line">
         {RESIZABLE_TABLES.map((id) => {
           const custom = Object.keys(widths[id] ?? {}).length
+          const hidden = hiddenAll[id] ?? []
+          const name = t(`interface.tables.${id}`)
           return (
-            <li key={id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span className="font-medium">{t(`interface.tables.${id}`)}{custom > 0 ? <span className="ml-2 text-xs font-normal text-muted">{t('interface.customColumns', { count: custom })}</span> : null}</span>
-              <Button
-                aria-label={t('interface.resetWidthsNamed', { name: t(`interface.tables.${id}`) })}
-                disabled={save.isPending || custom === 0}
-                onClick={() => {
-                  const next = Object.fromEntries(Object.entries(widths).filter(([key]) => key !== id))
-                  save.mutate({ table_widths: next }, { onSuccess: () => { pushToast('success', t('interface.widthsReset')) } })
-                }}
-              >
-                {t('interface.resetWidths')}
-              </Button>
+            <li key={id} className="space-y-2 px-3 py-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{name}{custom > 0 ? <span className="ml-2 text-xs font-normal text-muted">{t('interface.customColumns', { count: custom })}</span> : null}</span>
+                <div className="flex gap-2">
+                  <Button
+                    aria-label={t('interface.showAllNamed', { name })}
+                    disabled={save.isPending || hidden.length === 0}
+                    onClick={() => { setHidden(id, []) }}
+                  >
+                    {t('interface.showAll')}
+                  </Button>
+                  <Button
+                    aria-label={t('interface.resetWidthsNamed', { name })}
+                    disabled={save.isPending || custom === 0}
+                    onClick={() => {
+                      const next = Object.fromEntries(Object.entries(widths).filter(([key]) => key !== id))
+                      save.mutate({ table_widths: next }, { onSuccess: () => { pushToast('success', t('interface.widthsReset')) } })
+                    }}
+                  >
+                    {t('interface.resetWidths')}
+                  </Button>
+                </div>
+              </div>
+              <ul aria-label={t('interface.columnsOf', { name })} className="grid gap-x-4 sm:grid-cols-2">
+                {TABLE_COLUMNS[id].map((col) => (
+                  <li key={col.key}>
+                    <Toggle
+                      label={t(col.labelKey)}
+                      aria-label={t('interface.columnToggle', { table: name, column: t(col.labelKey) })}
+                      checked={!hidden.includes(col.key)}
+                      disabled={col.locked === true || save.isPending}
+                      onChange={(event) => { setHidden(id, event.target.checked ? hidden.filter((k) => k !== col.key) : [...hidden, col.key]) }}
+                    />
+                  </li>
+                ))}
+              </ul>
             </li>
           )
         })}

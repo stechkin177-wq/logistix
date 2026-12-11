@@ -13,7 +13,6 @@ import type { Order } from '../types'
 import { OrderForm } from './OrderForm'
 import { OrderSummary } from './OrderSummary'
 import { useSetSubjectLabels } from '../../labels/hooks'
-import { pushToast } from '../../../shared/ui/toast'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -69,7 +68,6 @@ export function OverviewTab({ order }: { order: Order }) {
               onSuccess: () => {
                 const before = (order.labels ?? []).map((l) => l.id).sort().join(',')
                 if (before !== [...labels].sort().join(',')) setLabels.mutate(labels)
-                pushToast('success', t('orders.saved'))
               },
             })
           }}

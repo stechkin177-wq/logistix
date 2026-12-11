@@ -31,27 +31,30 @@ function useTemplateSaved() {
 
 export function useCreateTemplate() {
   const saved = useTemplateSaved()
-  return useMutation({ mutationFn: createTemplate, onSuccess: saved })
+  return useMutation({ meta: { toast: 'toasts.documents.templateCreated' }, mutationFn: createTemplate, onSuccess: saved })
 }
 
 export function useSaveTemplate() {
   const saved = useTemplateSaved()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: TemplatePatch }) => patchTemplate(id, body), onSuccess: saved })
+  return useMutation({ meta: { toast: 'toasts.documents.templateSaved' }, mutationFn: ({ id, body }: { id: number; body: TemplatePatch }) => patchTemplate(id, body), onSuccess: saved })
 }
 
 export function useResetTemplate() {
   const saved = useTemplateSaved()
-  return useMutation({ mutationFn: (id: number) => resetTemplate(id), onSuccess: saved })
+  return useMutation({ meta: { toast: 'toasts.documents.templateReset' }, mutationFn: (id: number) => resetTemplate(id), onSuccess: saved })
 }
 
 export function useRestoreVersion() {
   const saved = useTemplateSaved()
-  return useMutation({ mutationFn: ({ id, number }: { id: number; number: number }) => restoreVersion(id, number), onSuccess: saved })
+  return useMutation({
+    meta: { toast: (_data, v: { number: number }) => ({ key: 'toasts.documents.versionRestored', params: { number: v.number } }) },
+    mutationFn: ({ id, number }: { id: number; number: number }) => restoreVersion(id, number), onSuccess: saved })
 }
 
 export function useDeleteTemplate() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: 'toasts.documents.templateDeleted', trash: true },
     mutationFn: (id: number) => deleteTemplate(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['documents', 'templates'] }),
   })
@@ -82,6 +85,7 @@ export function useIssued(filters: IssuedFilters, enabled = true) {
 export function useIssueDocument() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: (_data, v: IssuePayload) => (v.kind === 'letter' ? 'toasts.documents.letterCreated' : 'toasts.documents.issued') },
     mutationFn: (body: IssuePayload) => issueDocument(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['documents', 'issued'] }),
   })

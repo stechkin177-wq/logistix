@@ -17,7 +17,7 @@ export function HistoryTab({
 }: {
   templateId: number
   dirty: boolean
-  onRestored: (template: DocTemplateDetail, notice: string) => void
+  onRestored: (template: DocTemplateDetail) => void
 }) {
   const { t } = useTranslation()
   const versions = useVersions(templateId)
@@ -31,12 +31,12 @@ export function HistoryTab({
   const confirm = () => {
     if (target === null) return
     if (target === 'starter') {
-      reset.mutate(templateId, { onSuccess: (tpl) => { setTarget(null); onRestored(tpl, t('documents.editor.resetDone')) } })
+      reset.mutate(templateId, { onSuccess: (tpl) => { setTarget(null); onRestored(tpl) } })
       return
     }
     restore.mutate(
       { id: templateId, number: target.number },
-      { onSuccess: (tpl) => { setTarget(null); onRestored(tpl, t('documents.editor.restored', { number: target.number })) } },
+      { onSuccess: (tpl) => { setTarget(null); onRestored(tpl) } },
     )
   }
 

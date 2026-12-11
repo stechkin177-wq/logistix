@@ -51,6 +51,7 @@ function useInvalidateOrders() {
 export function useChangeOrderStatus() {
   const invalidate = useInvalidateOrders()
   return useMutation({
+    meta: { toast: 'toasts.orders.statusChanged' },
     mutationFn: ({ id, status }: { id: number; status: number }) => changeOrderStatus(id, status),
     onSuccess: invalidate,
   })
@@ -58,17 +59,17 @@ export function useChangeOrderStatus() {
 
 export function useCreateOrder() {
   const invalidate = useInvalidateOrders()
-  return useMutation({ mutationFn: (body: unknown) => createOrder(body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.orders.created' }, mutationFn: (body: unknown) => createOrder(body), onSuccess: invalidate })
 }
 
 export function useUpdateOrder(id: number) {
   const invalidate = useInvalidateOrders()
-  return useMutation({ mutationFn: (body: unknown) => updateOrder(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.orders.saved' }, mutationFn: (body: unknown) => updateOrder(id, body), onSuccess: invalidate })
 }
 
 export function useDeleteOrder() {
   const invalidate = useInvalidateOrders()
-  return useMutation({ mutationFn: (id: number) => deleteOrder(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.orders.deleted', trash: true }, mutationFn: (id: number) => deleteOrder(id), onSuccess: invalidate })
 }
 
 export function useSaveConsignment() {
@@ -82,7 +83,7 @@ export function useSaveConsignment() {
 
 export function useDeleteConsignment() {
   const invalidate = useInvalidateOrders()
-  return useMutation({ mutationFn: (id: number) => deleteConsignment(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.orders.cargoDeleted', trash: true }, mutationFn: (id: number) => deleteConsignment(id), onSuccess: invalidate })
 }
 
 export function useOrderLines(order: number, enabled: boolean) {
@@ -96,6 +97,7 @@ export function useOrderLines(order: number, enabled: boolean) {
 export function useSaveOrderLine() {
   const invalidate = useInvalidateOrders()
   return useMutation({
+    meta: { toast: (_data, v: { id: number | null }) => (v.id === null ? 'toasts.orders.lineAdded' : 'toasts.orders.lineSaved') },
     mutationFn: ({ id, body }: { id: number | null; body: OrderLinePayload }) =>
       id === null ? createOrderLine(body) : updateOrderLine(id, body),
     onSuccess: invalidate,
@@ -104,7 +106,7 @@ export function useSaveOrderLine() {
 
 export function useDeleteOrderLine() {
   const invalidate = useInvalidateOrders()
-  return useMutation({ mutationFn: (id: number) => deleteOrderLine(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.orders.lineDeleted', trash: true }, mutationFn: (id: number) => deleteOrderLine(id), onSuccess: invalidate })
 }
 
 export function useTripsOfOrder(order: Pick<Order, 'id' | 'number'>, enabled: boolean) {

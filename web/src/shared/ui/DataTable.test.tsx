@@ -86,3 +86,26 @@ describe('DataTable: ширина колонок', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 })
+
+describe('DataTable: скрытые колонки', () => {
+  const renderHidden = (hidden: string[], tableId = 'orders') =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <TableWidthsContext.Provider value={{ widths: () => ({}), commit: vi.fn(), hidden: () => hidden }}>
+          <DataTable caption="Тест" tableId={tableId} columns={COLUMNS} rows={[{ id: 1, name: 'Альфа' }]} rowKey={(r) => r.id} />
+        </TableWidthsContext.Provider>
+      </I18nextProvider>,
+    )
+
+  it('скрытая колонка не показывается ни в заголовке, ни в строках', () => {
+    renderHidden(['plain'])
+    expect(screen.queryByRole('columnheader', { name: 'Без сортировки' })).not.toBeInTheDocument()
+    expect(screen.queryByText('x')).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /Название/ })).toBeInTheDocument()
+  })
+
+  it('если скрыты все колонки, список не пустеет', () => {
+    renderHidden(['name', 'plain'])
+    expect(screen.getByRole('columnheader', { name: /Название/ })).toBeInTheDocument()
+  })
+})

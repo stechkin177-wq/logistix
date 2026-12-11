@@ -163,9 +163,29 @@ def test_interface_roundtrip_and_validation(admin_client):
     )
     assert bad.status_code == 400
     r = admin_client.patch(
-        "/api/profile/interface/", {"nav": {}, "table_widths": {}}, format="json"
+        "/api/profile/interface/",
+        {"nav": {}, "table_widths": {}, "table_hidden": {}},
+        format="json",
     )
-    assert r.json() == {"nav": {}, "table_widths": {}}
+    assert r.json() == {"nav": {}, "table_widths": {}, "table_hidden": {}}
+    r = admin_client.patch(
+        "/api/profile/interface/",
+        {"table_hidden": {"orders": ["carrier", "carrier", "manager"], "trips": []}},
+        format="json",
+    )
+    assert r.json()["table_hidden"] == {"orders": ["carrier", "manager"]}
+    assert (
+        admin_client.patch(
+            "/api/profile/interface/", {"table_hidden": {"orders": ["a b"]}}, format="json"
+        ).status_code
+        == 400
+    )
+    assert (
+        admin_client.patch(
+            "/api/profile/interface/", {"table_hidden": {"orders": "x"}}, format="json"
+        ).status_code
+        == 400
+    )
 
 
 def test_seat_request_visible_to_platform(admin_client, company, platform_api):
@@ -189,7 +209,7 @@ def test_seat_request_visible_to_platform(admin_client, company, platform_api):
 def test_session_has_profile_and_interface(admin_client):
     data = admin_client.get("/api/session/").json()
     assert data["profile"]["orders_scope"] == "all"
-    assert data["interface"] == {"nav": {}, "table_widths": {}}
+    assert data["interface"] == {"nav": {}, "table_widths": {}, "table_hidden": {}}
 
 
 def test_numbering_new_placeholders(admin_client):

@@ -189,7 +189,7 @@ function SaveAddressButton({ clientId, kind, point }: { clientId: number; kind: 
         contact: point.contact,
         note: point.note,
       }),
-    onSuccess: () => { pushToast('info', t('orders.addressSaved')) },
+    onSuccess: () => { pushToast('success', t('orders.addressSaved')) },
     onError: (error) => { pushToast('error', errorMessage(error, t)) },
   })
   return (

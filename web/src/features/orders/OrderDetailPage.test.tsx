@@ -18,32 +18,16 @@ const common = [
 
 const LINES = page([makeLine(), makeLine({ id: 101, title: 'Фрахт', is_base: false, income: '0.00', expense: '100000.00' })])
 
-describe('Карточка заказа: рейс одной кнопкой', () => {
-  it('«Создать рейс» отправляет POST /trips/ со всеми грузами заказа и открывает карточку рейса', async () => {
-    const m = loggedIn([
-      ['GET', '/api/orders/5/', { body: makeOrder() }],
-      ['POST', '/api/trips/', { status: 201, body: { id: 90, number: 'ORD-2026-00005-1' } }],
-      ['GET', /^\/api\/trips\//, { body: page([]) }],
-      ['GET', '/api/handbooks/?code=trip_status', { body: handbookBody('trip_status', []) }],
-      ...common,
-    ])
-    const { router } = renderApp('/orders/5')
-    await userEvent.click(await screen.findByRole('button', { name: 'Создать рейс' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/' && c.method === 'POST')?.body).toMatchObject({ consignments: [makeOrder().consignments[0]!.id] }) })
-    await waitFor(() => { expect(router.state.location.pathname + router.state.location.search).toBe('/trips/90') })
-  })
-
-  it('без права trips.create кнопки «Создать рейс» нет', async () => {
-    loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'trips.create') } })
+describe('Карточка заказа: шапка как в TransPRO', () => {
+  it('в шапке нет «Создать рейс» и «Написать письмо»: стрелка назад, номер, статус и меню «Ещё действия»', async () => {
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common])
     renderApp('/orders/5')
     await screen.findByRole('heading', { name: 'ORD-2026-00005' })
     expect(screen.queryByRole('button', { name: 'Создать рейс' })).not.toBeInTheDocument()
-  })
-
-  it('заказ без грузов: кнопка отключена', async () => {
-    loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ consignments: [] }) }], ...common])
-    renderApp('/orders/5')
-    expect(await screen.findByRole('button', { name: 'Создать рейс' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Написать письмо/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Назад/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ещё действия' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Удалить заказ' })).not.toBeInTheDocument()
   })
 })
 
@@ -148,7 +132,7 @@ describe('Карточка заказа', () => {
     await screen.findByRole('heading', { name: 'ORD-2026-00005' })
     expect(screen.queryByRole('tab', { name: 'Финансы' })).not.toBeInTheDocument()
     // адрес с tab=finance не открывает скрытую вкладку
-    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Заказ' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('финансы: кнопки записи скрыты без finance.create/update/delete', async () => {
@@ -326,17 +310,19 @@ describe('Карточка заказа', () => {
       ...common,
     ])
     const { router } = renderApp('/orders/5')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить заказ' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ещё действия' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Удалить заказ' }))
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить заказ' }))
     await waitFor(() => { expect(router.state.location.pathname).toBe('/orders') })
+    expect(await screen.findByText('Заказ удалён')).toBeInTheDocument()
   })
 
   it('без orders.delete кнопки удаления нет; чужой/несуществующий заказ - «не найден»', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'orders.delete') } })
     renderApp('/orders/5')
     await screen.findByRole('heading', { name: 'ORD-2026-00005' })
-    expect(screen.queryByRole('button', { name: 'Удалить заказ' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ещё действия' })).not.toBeInTheDocument()
   })
 
   it('404 заказа', async () => {
@@ -351,7 +337,8 @@ describe('Карточка заказа', () => {
     })
     renderApp('/orders/5')
     expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Удалить заказ' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Ещё действия' }))
+    expect(screen.getByRole('menuitem', { name: 'Удалить заказ' })).toBeDisabled()
     expect(screen.queryByRole('combobox', { name: /Статус заказа/ })).not.toBeInTheDocument()
   })
 

@@ -14,7 +14,6 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextField } from '../../shared/ui/TextField'
-import { pushToast } from '../../shared/ui/toast'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { checkTemplate, previewTemplate, saveDownloaded, templatePdf } from './api'
 import { ChecklistPanel } from './editor/ChecklistPanel'
@@ -212,7 +211,6 @@ function TemplateEditor({ template }: { template: DocTemplateDetail }) {
           // сервер мог почистить разметку: тогда редакторы показывают сохранённый вариант
           const changed = (['body_html', 'header_html', 'footer_html'] as const).some((k) => next[k] !== sent[k])
           if (changed) setRevision((r) => r + 1)
-          pushToast('info', t('documents.editor.saved'))
         },
         onError: (e) => { setError(detail(e, t)) },
       },
@@ -363,7 +361,7 @@ function TemplateEditor({ template }: { template: DocTemplateDetail }) {
               <HistoryTab
                 templateId={template.id}
                 dirty={dirty}
-                onRestored={(tpl, notice) => { applyServer(tpl); pushToast('info', notice) }}
+                onRestored={(tpl) => { applyServer(tpl) }}
               />
             ) : null}
           </div>

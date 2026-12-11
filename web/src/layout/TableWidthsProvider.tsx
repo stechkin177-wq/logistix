@@ -22,7 +22,7 @@ export function TableWidthsProvider({ children }: { children: ReactNode }) {
   const save = useMutation({
     mutationFn: (body: Widths) => api.patch<{ table_widths: Widths }>('/profile/interface/', { table_widths: body }),
     onSuccess: (data) => {
-      qc.setQueryData<Session>(SESSION_KEY, (old) => (old ? { ...old, interface: { nav: old.interface?.nav ?? {}, table_widths: data.table_widths } } : old))
+      qc.setQueryData<Session>(SESSION_KEY, (old) => (old ? { ...old, interface: { nav: old.interface?.nav ?? {}, table_widths: data.table_widths, table_hidden: old.interface?.table_hidden ?? {} } } : old))
       setLocal(null)
     },
   })
@@ -37,6 +37,23 @@ export function TableWidthsProvider({ children }: { children: ReactNode }) {
     timer.current = setTimeout(() => { save.mutate(latest.current) }, 400)
   }, [save])
   useEffect(() => () => { clearTimeout(timer.current) }, [])
-  const api_ = useMemo<TableWidthsApi>(() => ({ widths: (id) => widths[id] ?? {}, commit }), [widths, commit])
+  const hiddenSaved = session?.interface?.table_hidden
+  const saveHidden = useMutation({
+    mutationFn: (body: Record<string, string[]>) => api.patch<{ table_hidden: Record<string, string[]> }>('/profile/interface/', { table_hidden: body }),
+    onSuccess: (data) => {
+      qc.setQueryData<Session>(SESSION_KEY, (old) => (old?.interface ? { ...old, interface: { ...old.interface, table_hidden: data.table_hidden } } : old))
+    },
+  })
+  const setHidden = useCallback((tableId: string, columns: string[]) => {
+    const rest = Object.fromEntries(Object.entries(hiddenSaved ?? {}).filter(([key]) => key !== tableId))
+    const next = columns.length > 0 ? { ...rest, [tableId]: columns } : rest
+    // сразу показываем в списке, затем сервер подтверждает
+    qc.setQueryData<Session>(SESSION_KEY, (old) => (old?.interface ? { ...old, interface: { ...old.interface, table_hidden: next } } : old))
+    saveHidden.mutate(next)
+  }, [hiddenSaved, qc, saveHidden])
+  const api_ = useMemo<TableWidthsApi>(
+    () => ({ widths: (id) => widths[id] ?? {}, commit, hidden: (id) => hiddenSaved?.[id] ?? [], setHidden }),
+    [widths, commit, hiddenSaved, setHidden],
+  )
   return <TableWidthsContext.Provider value={api_}>{children}</TableWidthsContext.Provider>
 }

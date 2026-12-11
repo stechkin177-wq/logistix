@@ -683,6 +683,8 @@ class UserInterface(TenantModel):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     nav = models.JSONField(default=dict, blank=True)
     table_widths = models.JSONField(default=dict, blank=True)
+    # скрытые колонки списков: {"orders": ["carrier", "manager"]}
+    table_hidden = models.JSONField(default=dict, blank=True)
     # сотрудник нажал «Всё готово, начать работу» в мастере «Настройка компании»
     setup_dismissed = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)

@@ -10,15 +10,13 @@ import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, Mail, MessageSquare, Paperclip, ReceiptText, Route, Wallet } from '../../../shared/ui/icons'
-import { ComposeMailButton } from '../../mail/ComposeMailButton'
+import { Boxes, FileText, History, Mail, MessageSquare, Paperclip, ReceiptText, Route, Trash2, Wallet } from '../../../shared/ui/icons'
 import { EntityMail } from '../../mail/EntityMail'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { Tabs, type TabDef } from '../../../shared/ui/Tabs'
 import { OrderDocuments } from '../components/OrderDocuments'
 import { useOrderDocuments } from '../documentsApi'
-import { CreateTripButton } from '../components/CreateTripButton'
 import { CargoTab } from '../components/CargoTab'
 import { OrderInvoicesPanel, orderInvoiceFilters } from '../../finance/OrderInvoicesPanel'
 import { useInvoices } from '../../finance/hooks'
@@ -28,7 +26,8 @@ import { OverviewTab } from '../components/OverviewTab'
 import { StatusControl } from '../components/StatusControl'
 import { TripsTab } from '../components/TripsTab'
 import { useDeleteOrder, useOrder, useTripsOfOrder } from '../hooks'
-import { DeleteButton } from '../../../shared/ui/IconButton'
+import { ActionMenu, ActionMenuItem } from '../../../shared/ui/ActionMenu'
+import { useWriteBlockReason } from '../../../shared/auth/useCanWrite'
 
 const TABS = ['overview', 'cargo', 'trips', 'finance', 'invoices', 'documents', 'mail', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'overview') }
@@ -42,6 +41,7 @@ export function OrderDetailPage() {
   const id = /^\d{1,12}$/.test(rawId) ? Number(rawId) : null
   const query = useOrder(id)
   const remove = useDeleteOrder()
+  const deleteBlocked = useWriteBlockReason('orders.delete') !== null
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [state, setState] = useUrlState(SCHEMA)
   // те же рейсы использует вкладка «Рейсы» (общий ключ запроса): сводка не добавляет лишнего запроса
@@ -90,17 +90,18 @@ export function OrderDetailPage() {
       <PageHeader
         back={{ to: '/orders', label: t('nav.orders') }}
         title={order.number}
-        meta={
-          <>
-            <StatusControl orderId={order.id} number={order.number} statusId={order.status} statusName={order.status_name} bgColor={order.status_bg_color} textColor={order.status_text_color} />
-          </>
-        }
+        // как в TransPRO: слева стрелка и номер, справа меню статуса; удаление - в меню «⋯»
         actions={
           <>
-            <CreateTripButton order={order} />
-            <ComposeMailButton context={{ order: order.id, client: order.client }} />
+            <StatusControl orderId={order.id} number={order.number} statusId={order.status} statusName={order.status_name} bgColor={order.status_bg_color} textColor={order.status_text_color} />
             {hasPermission('orders.delete') ? (
-              <DeleteButton permission="orders.delete" label={t('orders.delete')} onClick={() => { setConfirmDelete(true) }} />
+              <ActionMenu label={t('orders.moreActions')}>
+                {(close) => (
+                  <ActionMenuItem icon={Trash2} danger disabled={deleteBlocked} title={deleteBlocked ? t('readonly.writeDisabled') : undefined} onClick={() => { close(); setConfirmDelete(true) }}>
+                    {t('orders.delete')}
+                  </ActionMenuItem>
+                )}
+              </ActionMenu>
             ) : null}
           </>
         }
