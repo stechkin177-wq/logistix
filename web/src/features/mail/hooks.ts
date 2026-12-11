@@ -35,36 +35,36 @@ function useInvalidateMail() {
 
 export function useCreateMailAccount() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: createMailAccount, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.accountCreated' }, mutationFn: createMailAccount, onSuccess: invalidate })
 }
 export function useUpdateMailAccount() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateMailAccount>[1] }) => updateMailAccount(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.accountSaved' }, mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateMailAccount>[1] }) => updateMailAccount(id, body), onSuccess: invalidate })
 }
 export function useDeleteMailAccount() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: deleteMailAccount, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.accountDeleted' }, mutationFn: deleteMailAccount, onSuccess: invalidate })
 }
 export const useTestMailAccount = () => useMutation({ mutationFn: testMailAccount })
 export function useSendMail() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: sendMail, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.sent' }, mutationFn: sendMail, onSuccess: invalidate })
 }
 export function useResendMail() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: resendMail, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.resent' }, mutationFn: resendMail, onSuccess: invalidate })
 }
 export function useCreateMailTemplate() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: createMailTemplate, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.templateCreated' }, mutationFn: createMailTemplate, onSuccess: invalidate })
 }
 export function useUpdateMailTemplate() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateMailTemplate>[1] }) => updateMailTemplate(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.templateSaved' }, mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateMailTemplate>[1] }) => updateMailTemplate(id, body), onSuccess: invalidate })
 }
 export function useDeleteMailTemplate() {
   const invalidate = useInvalidateMail()
-  return useMutation({ mutationFn: deleteMailTemplate, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.mail.templateDeleted' }, mutationFn: deleteMailTemplate, onSuccess: invalidate })
 }
 
 /** Когда документы уходили письмом ({id: дата}); без права просмотра почты запрос не делается. */

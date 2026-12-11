@@ -45,8 +45,8 @@ export function SubjectComments({ kind, id }: { kind: CommentSubject; id: number
     queryFn: ({ signal }) => api.get<Paginated<ApiComment>>(path(kind, id), { page_size: 200 }, { signal }),
   })
   const refresh = () => qc.invalidateQueries({ queryKey: key })
-  const add = useMutation({ mutationFn: (text: string) => api.post<ApiComment>(path(kind, id), { text }), onSuccess: refresh })
-  const remove = useMutation({ mutationFn: (commentId: number | string) => api.delete(`${path(kind, id)}${String(commentId)}/`), onSuccess: refresh })
+  const add = useMutation({ meta: { toast: 'toasts.comments.added' }, mutationFn: (text: string) => api.post<ApiComment>(path(kind, id), { text }), onSuccess: refresh })
+  const remove = useMutation({ meta: { toast: 'toasts.comments.deleted' }, mutationFn: (commentId: number | string) => api.delete(`${path(kind, id)}${String(commentId)}/`), onSuccess: refresh })
   const canWrite = hasPermission(`${SECTION[kind]}.update`)
   const failure = list.isError ? list.error : add.isError ? add.error : remove.isError ? remove.error : null
   return (

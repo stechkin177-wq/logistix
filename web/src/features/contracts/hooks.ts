@@ -21,6 +21,7 @@ function useInvalidateContracts() {
 export function useSaveContract() {
   const invalidate = useInvalidateContracts()
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.contracts.contract.created' : 'toasts.contracts.contract.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: ContractPayload }) => (id === null ? createContract(body) : updateContract(id, body)),
     onSuccess: invalidate,
   })
@@ -28,7 +29,7 @@ export function useSaveContract() {
 
 export function useDeleteContract() {
   const invalidate = useInvalidateContracts()
-  return useMutation({ mutationFn: (id: number) => deleteContract(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.contracts.contractDeleted', trash: true }, mutationFn: (id: number) => deleteContract(id), onSuccess: invalidate })
 }
 
 export function useAccounts(owner: AccountOwner | null) {
@@ -54,6 +55,7 @@ function useInvalidateAccounts(owner: AccountOwner) {
 export function useSaveAccount(owner: AccountOwner) {
   const invalidate = useInvalidateAccounts(owner)
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.contracts.account.created' : 'toasts.contracts.account.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: BankAccountPayload }) => (id === null ? createAccount(body) : updateAccount(id, body)),
     onSuccess: invalidate,
   })
@@ -61,5 +63,5 @@ export function useSaveAccount(owner: AccountOwner) {
 
 export function useDeleteAccount(owner: AccountOwner) {
   const invalidate = useInvalidateAccounts(owner)
-  return useMutation({ mutationFn: (id: number) => deleteAccount(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.contracts.accountDeleted' }, mutationFn: (id: number) => deleteAccount(id), onSuccess: invalidate })
 }

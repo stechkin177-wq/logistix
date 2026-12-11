@@ -26,6 +26,7 @@ function useInvalidate() {
 export function useSaveDriver() {
   const invalidate = useInvalidate()
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.drivers.driver.created' : 'toasts.drivers.driver.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: DriverPayload }) => (id === null ? createDriver(body) : updateDriver(id, body)),
     onSuccess: invalidate,
   })
@@ -33,25 +34,25 @@ export function useSaveDriver() {
 
 export function useDeleteDriver() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (id: number) => deleteDriver(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.drivers.driverDeleted', trash: true }, mutationFn: (id: number) => deleteDriver(id), onSuccess: invalidate })
 }
 
 export function useAddDriverDocument() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (body: Partial<DriverDocument>) => createDriverDocument(body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.drivers.documentAdded' }, mutationFn: (body: Partial<DriverDocument>) => createDriverDocument(body), onSuccess: invalidate })
 }
 
 export function useDeleteDriverDocument() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (id: number) => deleteDriverDocument(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.drivers.documentDeleted' }, mutationFn: (id: number) => deleteDriverDocument(id), onSuccess: invalidate })
 }
 
 export function useGrantDriverAccess() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ id, password }: { id: number; password: string }) => grantDriverAccess(id, password), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.drivers.accessGranted' }, mutationFn: ({ id, password }: { id: number; password: string }) => grantDriverAccess(id, password), onSuccess: invalidate })
 }
 
 export function useRevokeDriverAccess() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (id: number) => revokeDriverAccess(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.drivers.accessRevoked' }, mutationFn: (id: number) => revokeDriverAccess(id), onSuccess: invalidate })
 }

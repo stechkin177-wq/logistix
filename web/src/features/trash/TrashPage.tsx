@@ -64,7 +64,7 @@ export function TrashPage() {
   const restore = useMutation({
     mutationFn: (entry: TrashEntry) => api.post<{ code: string; id: number; label: string }>(`/trash/${entry.code}/${String(entry.id)}/restore/`),
     onSuccess: async (_, entry) => {
-      pushToast('info', t('trash.restored', { label: entry.label || `#${String(entry.id)}` }))
+      pushToast('success', t('trash.restored', { label: entry.label || `#${String(entry.id)}` }))
       // восстановленный объект возвращается в свои списки
       await Promise.all(
         ['trash', entry.code, 'dashboard', 'orders', 'consignments', 'trips', 'finance'].map((key) => qc.invalidateQueries({ queryKey: [key] })),

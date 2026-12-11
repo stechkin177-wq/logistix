@@ -47,6 +47,7 @@ function ImageSlot({ entityId, kind, present, version, onChanged }: {
   const [error, setError] = useState('')
   const label = t(`legalEntity.images.${kind}`)
   const save = useMutation({
+    meta: { toast: 'toasts.settings.imageUploaded' },
     mutationFn: (file: File) => {
       const form = new FormData()
       form.append('file', file)
@@ -56,6 +57,7 @@ function ImageSlot({ entityId, kind, present, version, onChanged }: {
     onError: (e) => { setError(errorMessage(e, t)) },
   })
   const remove = useMutation({
+    meta: { toast: 'toasts.settings.imageDeleted' },
     mutationFn: () => api.delete(`${BASE}${entityId}/images/${kind}/`),
     onSuccess: () => { setError(''); onChanged() },
     onError: (e) => { setError(errorMessage(e, t)) },

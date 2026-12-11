@@ -25,18 +25,18 @@ export function useMarkAllRead() {
 }
 export function useSavePreferences() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: savePreferences, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.notifications.preferencesSaved' }, mutationFn: savePreferences, onSuccess: invalidate })
 }
 export function useSaveRule() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: saveRule, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.notifications.ruleSaved' }, mutationFn: saveRule, onSuccess: invalidate })
 }
 
 /** Состояние привязки; пока ждём привязку по коду (pending), опрашиваем каждые 3 секунды. */
 export const useTelegram = (pending: boolean) =>
   useQuery({ queryKey: [...KEY, 'telegram'], queryFn: ({ signal }) => getTelegram(signal), refetchInterval: pending ? 3000 : false })
-export const useCreateTelegramLink = () => useMutation({ mutationFn: createTelegramLink })
+export const useCreateTelegramLink = () => useMutation({ meta: { toast: 'toasts.notifications.telegramLink' }, mutationFn: createTelegramLink })
 export function useUnlinkTelegram() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: unlinkTelegram, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.notifications.telegramUnlinked' }, mutationFn: unlinkTelegram, onSuccess: invalidate })
 }

@@ -88,6 +88,7 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
   const ref = useRef<HTMLFormElement>(null)
   useFocusInvalid(ref, errors)
   const save = useMutation({
+    meta: { toast: 'toasts.settings.handbookSaved' },
     mutationFn: (body: Record<string, unknown>) =>
       value ? api.patch<HandbookValue>(`/handbook-values/${String(value.id)}/`, body) : api.post<HandbookValue>('/handbook-values/', { handbook: handbook.code, ...body }),
     onSuccess: async () => { await invalidate(); onClose() },
@@ -178,16 +179,19 @@ function ValuesPanel({ code }: { code: string }) {
   const [editor, setEditor] = useState<{ value: HandbookValue | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<HandbookValue | null>(null)
   const makeInitial = useMutation({
+    meta: { toast: 'toasts.settings.handbookInitial' },
     mutationFn: (id: number) => api.post<HandbookValue>(`/handbook-values/${String(id)}/make-initial/`),
     onSuccess: invalidate,
     onError: (error) => { pushToast('error', errorMessage(error, t)) },
   })
   const toggleActive = useMutation({
+    meta: { toast: (_d, v: { is_active: boolean }) => (v.is_active ? 'toasts.settings.handbookDisabled' : 'toasts.settings.handbookEnabled') },
     mutationFn: (v: HandbookValue) => api.patch<HandbookValue>(`/handbook-values/${String(v.id)}/`, { is_active: !v.is_active }),
     onSuccess: invalidate,
     onError: (error) => { pushToast('error', errorMessage(error, t)) },
   })
   const remove = useMutation({
+    meta: { toast: 'toasts.settings.handbookDeleted' },
     mutationFn: (id: number) => api.delete(`/handbook-values/${String(id)}/`),
     onSuccess: async () => { await invalidate(); setToDelete(null) },
   })

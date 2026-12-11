@@ -25,6 +25,7 @@ export function RolesPage() {
   const [editor, setEditor] = useState<{ role: Role | null; base?: Role; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Role | null>(null)
   const remove = useMutation({
+    meta: { toast: 'toasts.settings.roleDeleted' },
     mutationFn: (id: number) => api.delete(`/roles/${String(id)}/`),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['roles'] }); setToDelete(null) },
   })

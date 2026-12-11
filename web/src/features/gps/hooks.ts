@@ -19,7 +19,7 @@ function useInvalidateGps() {
 
 export function useSaveGpsAccount() {
   const invalidate = useInvalidateGps()
-  return useMutation({ mutationFn: saveGpsAccount, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.gps.accountSaved' }, mutationFn: saveGpsAccount, onSuccess: invalidate })
 }
 export const useTestGpsAccount = () => useMutation({ mutationFn: testGpsAccount })
 export function useSyncGps() {
@@ -28,26 +28,27 @@ export function useSyncGps() {
 }
 export function useLinkUnit() {
   const invalidate = useInvalidateGps()
-  return useMutation({ mutationFn: ({ id, vehicle }: { id: number; vehicle: number }) => linkGpsUnit(id, vehicle), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.gps.unitLinked' }, mutationFn: ({ id, vehicle }: { id: number; vehicle: number }) => linkGpsUnit(id, vehicle), onSuccess: invalidate })
 }
 export function useUnlinkUnit() {
   const invalidate = useInvalidateGps()
-  return useMutation({ mutationFn: unlinkGpsUnit, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.gps.unitUnlinked' }, mutationFn: unlinkGpsUnit, onSuccess: invalidate })
 }
 export function useAutoLinkUnits() {
   const invalidate = useInvalidateGps()
-  return useMutation({ mutationFn: autoLinkGpsUnits, onSuccess: invalidate })
+  return useMutation({ meta: { toast: (d: { linked: number }) => ({ key: 'gps.autoLinked', params: { count: d.linked } }) }, mutationFn: autoLinkGpsUnits, onSuccess: invalidate })
 }
 export function useSaveGeofence() {
   const invalidate = useInvalidateGps()
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.gps.geofence.created' : 'toasts.gps.geofence.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: Parameters<typeof createGeofence>[0] }) => (id === null ? createGeofence(body) : updateGeofence(id, body)),
     onSuccess: invalidate,
   })
 }
 export function useDeleteGeofence() {
   const invalidate = useInvalidateGps()
-  return useMutation({ mutationFn: deleteGeofence, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.gps.geofenceDeleted' }, mutationFn: deleteGeofence, onSuccess: invalidate })
 }
 
 /** Трек юнита за период; запрашивается только по нажатию «Показать» (enabled). */

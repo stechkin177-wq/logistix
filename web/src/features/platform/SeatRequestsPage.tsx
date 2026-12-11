@@ -46,6 +46,7 @@ export function SeatRequestsPage() {
     queryFn: ({ signal }) => api.get<Paginated<SeatRequest>>('/platform/seat-requests/', { status: state.status || undefined, page: state.page, page_size: state.pageSize }, { signal }),
   })
   const mark = useMutation({
+    meta: { toast: 'toasts.platform.seatStatus' },
     mutationFn: ({ id, status }: { id: number; status: SeatStatus }) => api.patch<SeatRequest>(`/platform/seat-requests/${String(id)}/`, { status }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'seat-requests'] }),
   })

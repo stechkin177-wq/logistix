@@ -11,6 +11,7 @@ export const useDriverTrip = (id: number) => useQuery({ queryKey: ['driver', 'tr
 export function useTripAction(id: number) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: 'toasts.driver.tripUpdated' },
     mutationFn: (body: { action: DriverAction; vehicle_km?: number; engine_hours?: number }) => doTripAction(id, body),
     onSuccess: (trip) => {
       qc.setQueryData(['driver', 'trip', id], trip)
@@ -24,6 +25,7 @@ export const useDriverReportTypes = () => useQuery({ queryKey: ['driver', 'repor
 export function useSendReport() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: 'toasts.driver.reportSent' },
     networkMode: 'always',
     mutationFn: ({ file, name, docType, trip }: { file: Blob; name: string; docType: OcrDocType; trip: number | null }) => sendDriverReport(file, name, docType, trip),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'reports'] }),
@@ -31,5 +33,5 @@ export function useSendReport() {
 }
 export function useArchiveReport() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: ({ id, archived }: { id: number; archived: boolean }) => archiveDriverReport(id, archived), onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'reports'] }) })
+  return useMutation({ meta: { toast: (_d, v: { archived: boolean }) => (v.archived ? 'toasts.driver.reportArchived' : 'toasts.driver.reportRestored') }, mutationFn: ({ id, archived }: { id: number; archived: boolean }) => archiveDriverReport(id, archived), onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'reports'] }) })
 }

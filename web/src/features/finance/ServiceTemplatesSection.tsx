@@ -6,6 +6,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Card, CardBody, CardHeader } from '../../shared/ui/Card'
+import { pushToast } from '../../shared/ui/toast'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useDeleteServiceTemplate, useSaveServiceTemplate, useServiceTemplates } from '../orders/hooks'
 import type { ServiceTemplate } from '../orders/types'
@@ -59,8 +60,8 @@ export function ServiceTemplatesSection() {
               </span>
               <span className="flex gap-1">
                 <EditButton permission="finance.update" label={t('common.edit')} onClick={() => { setEditing(tpl) }} />
-                <DeleteButton permission="finance.delete" label={t('common.delete')} onClick={() => { remove.mutate(tpl.id) }} disabled={remove.isPending} />
-                <Button variant="ghost" disabled={save.isPending} onClick={() => { save.mutate({ id: tpl.id, body: { is_active: !tpl.is_active } }) }}>
+                <DeleteButton permission="finance.delete" label={t('common.delete')} onClick={() => { remove.mutate(tpl.id, { onSuccess: () => { pushToast('success', t('toasts.finance.templateDeleted')) } }) }} disabled={remove.isPending} />
+                <Button variant="ghost" disabled={save.isPending} onClick={() => { save.mutate({ id: tpl.id, body: { is_active: !tpl.is_active } }, { onSuccess: () => { pushToast('success', t('toasts.finance.templateSaved')) } }) }}>
                   {tpl.is_active ? t('finance.serviceTemplates.deactivate') : t('finance.serviceTemplates.activate')}
                 </Button>
               </span>
@@ -76,13 +77,15 @@ export function ServiceTemplatesSection() {
           permission={editing === 'new' ? 'finance.create' : 'finance.update'}
           onClose={() => { setEditing(null) }}
           onSubmit={(v) =>
-            save.mutateAsync({
-              id: editing === 'new' ? null : editing.id,
-              body: {
-                name: v.name?.trim(), category: idOrNull(v.category), subcategory: idOrNull(v.subcategory), unit: idOrNull(v.unit),
-                vat_rate: idOrNull(v.vat_rate), currency: idOrNull(v.currency),
-              },
-            })
+            save
+              .mutateAsync({
+                id: editing === 'new' ? null : editing.id,
+                body: {
+                  name: v.name?.trim(), category: idOrNull(v.category), subcategory: idOrNull(v.subcategory), unit: idOrNull(v.unit),
+                  vat_rate: idOrNull(v.vat_rate), currency: idOrNull(v.currency),
+                },
+              })
+              .then((saved) => { pushToast('success', t(editing === 'new' ? 'toasts.finance.templateCreated' : 'toasts.finance.templateSaved')); return saved })
           }
         />
       ) : null}

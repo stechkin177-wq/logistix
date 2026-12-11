@@ -38,17 +38,17 @@ export function useCreateTrip() {
 
 export function usePatchTrip() {
   const invalidate = useInvalidateTrips()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: TripPatchPayload }) => patchTrip(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.trips.saved' }, mutationFn: ({ id, body }: { id: number; body: TripPatchPayload }) => patchTrip(id, body), onSuccess: invalidate })
 }
 
 export function useChangeTripStatus() {
   const invalidate = useInvalidateTrips()
-  return useMutation({ mutationFn: ({ id, status, ...extra }: { id: number; status: number } & TripStatusExtra) => changeTripStatus(id, status, extra), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.trips.statusChanged' }, mutationFn: ({ id, status, ...extra }: { id: number; status: number } & TripStatusExtra) => changeTripStatus(id, status, extra), onSuccess: invalidate })
 }
 
 export function useReassignTrip() {
   const invalidate = useInvalidateTrips()
-  return useMutation({ mutationFn: ({ id, ids }: { id: number; ids: number[] }) => reassignTrip(id, ids), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.trips.reassigned' }, mutationFn: ({ id, ids }: { id: number; ids: number[] }) => reassignTrip(id, ids), onSuccess: invalidate })
 }
 
 export function useAddToTrip() {
@@ -58,5 +58,5 @@ export function useAddToTrip() {
 
 export function useDeleteTrip() {
   const invalidate = useInvalidateTrips()
-  return useMutation({ mutationFn: (id: number) => deleteTrip(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.trips.deleted', trash: true }, mutationFn: (id: number) => deleteTrip(id), onSuccess: invalidate })
 }

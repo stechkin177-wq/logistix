@@ -38,6 +38,7 @@ function useInvalidateTracking() {
 export function useCreateEvent(consignment: number) {
   const invalidate = useInvalidateTracking()
   return useMutation({
+    meta: { toast: 'toasts.tracking.eventAdded' },
     mutationFn: (body: { event_type: EventType; stop: number; note?: string }) => createEvent(consignment, body),
     onSuccess: invalidate,
   })
@@ -45,15 +46,15 @@ export function useCreateEvent(consignment: number) {
 
 export function useCreateTransfer(consignment: number) {
   const invalidate = useInvalidateTracking()
-  return useMutation({ mutationFn: (body: TransferPayload) => createTransfer(consignment, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.tracking.transferCreated' }, mutationFn: (body: TransferPayload) => createTransfer(consignment, body), onSuccess: invalidate })
 }
 
 export function useConfirmTransfer() {
   const invalidate = useInvalidateTracking()
-  return useMutation({ mutationFn: (id: number) => confirmTransfer(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.tracking.transferConfirmed' }, mutationFn: (id: number) => confirmTransfer(id), onSuccess: invalidate })
 }
 
 export function useReverseTransfer() {
   const invalidate = useInvalidateTracking()
-  return useMutation({ mutationFn: ({ id, note }: { id: number; note?: string }) => reverseTransfer(id, note), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.tracking.transferReversed' }, mutationFn: ({ id, note }: { id: number; note?: string }) => reverseTransfer(id, note), onSuccess: invalidate })
 }

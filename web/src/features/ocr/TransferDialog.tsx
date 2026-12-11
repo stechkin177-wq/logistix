@@ -23,7 +23,7 @@ export function TransferDialog({ doc, onClose }: { doc: OcrDocument; onClose: ()
   const patch = (key: string, p: Partial<ExpenseLine>) => { setEdits((e) => ({ ...e, [key]: { ...e[key], ...p } })) }
   const toggle = (key: string) => { setOff((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n }) }
   const submit = () => {
-    transfer.mutate({ id: doc.id, lines: picked }, { onSuccess: (r) => { pushToast('info', t('ocr.transfer.done', { count: r.created.length })); onClose() } })
+    transfer.mutate({ id: doc.id, lines: picked }, { onSuccess: (r) => { pushToast('success', t('ocr.transfer.done', { count: r.created.length })); onClose() } })
   }
   return (
     <Dialog

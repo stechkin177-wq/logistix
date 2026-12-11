@@ -23,6 +23,7 @@ function useInvalidate(kind: PartyKind) {
 export function useSaveParty(kind: PartyKind) {
   const invalidate = useInvalidate(kind)
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => `toasts.parties.${kind}.${v.id === null ? 'created' : 'saved'}` },
     mutationFn: ({ id, body }: { id: number | null; body: PartyPayload }) =>
       id === null ? createParty(kind, body) : updateParty(kind, id, body),
     onSuccess: invalidate,
@@ -39,7 +40,7 @@ export function useSetPartyStatus(kind: PartyKind) {
 
 export function useDeleteParty(kind: PartyKind) {
   const invalidate = useInvalidate(kind)
-  return useMutation({ mutationFn: (id: number) => deleteParty(kind, id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: () => ({ key: `toasts.parties.${kind}.deleted`, trash: true }) }, mutationFn: (id: number) => deleteParty(kind, id), onSuccess: invalidate })
 }
 
 /** Карточка клиента/перевозчика по id; id=null - запрос не отправляется. */

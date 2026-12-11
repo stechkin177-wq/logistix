@@ -84,7 +84,7 @@ function BrandingForm({ branding }: { branding: Branding }) {
       if (fileRef.current) fileRef.current.value = ''
       if (bgRef.current) bgRef.current.value = ''
       await Promise.all([qc.invalidateQueries({ queryKey: ['session'] }), qc.invalidateQueries({ queryKey: ['company', 'branding'] })])
-      pushToast('info', t('company.brandingSaved'))
+      pushToast('success', t('company.brandingSaved'))
     },
     onError: (error) => { setErrors(serverErrors(error, t, (p) => ['app_name', 'primary_color', 'theme', 'logo', 'background'].includes(p))) },
   })

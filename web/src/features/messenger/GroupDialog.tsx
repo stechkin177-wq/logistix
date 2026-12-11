@@ -63,7 +63,7 @@ export function GroupDialog({ conversation, onClose }: { conversation: Conversat
     try { setIcon(await compressIcon(chosen)) } catch { pushToast('error', t('messenger.imageFailed')) }
   }
   const save = () => {
-    update.mutate({ title: title.trim(), icon }, { onSuccess: () => { pushToast('info', t('messenger.groupSaved')); onClose() } })
+    update.mutate({ title: title.trim(), icon }, { onSuccess: () => { pushToast('success', t('messenger.groupSaved')); onClose() } })
   }
 
   return (
@@ -166,7 +166,7 @@ export function GroupDialog({ conversation, onClose }: { conversation: Conversat
         confirmLabel={t('messenger.leave')}
         busy={leave.isPending}
         error={leave.isError ? errorMessage(leave.error, t) : undefined}
-        onConfirm={() => { leave.mutate(undefined, { onSuccess: () => { pushToast('info', t('messenger.leftToast')); setConfirm(false); onClose() } }) }}
+        onConfirm={() => { leave.mutate(undefined, { onSuccess: () => { pushToast('success', t('messenger.leftToast')); setConfirm(false); onClose() } }) }}
         onCancel={() => { setConfirm(false); leave.reset() }}
       />
     </Dialog>

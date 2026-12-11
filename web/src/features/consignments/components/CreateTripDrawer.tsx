@@ -103,7 +103,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
       {
         onSuccess: (trip) => {
           if (form.labels.length > 0) void setSubjectLabels('trip', trip.id, form.labels)
-          pushToast('info', t('trips.created', { number: trip.number }), {
+          pushToast('success', t('trips.created', { number: trip.number }), {
             label: t('trips.openTrip'),
             to: `/trips?q=${encodeURIComponent(trip.number)}`,
           })

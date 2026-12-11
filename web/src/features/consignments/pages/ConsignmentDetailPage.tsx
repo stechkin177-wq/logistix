@@ -1,3 +1,4 @@
+import { pushToast } from '../../../shared/ui/toast'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -49,7 +50,7 @@ function Overview({ consignment, clientId }: { consignment: OrderConsignment & {
     setErrors(NO_ERRORS)
     save.mutate(
       { id: consignment.id, body: consignmentPayload(form, tz) },
-      { onError: (error) => { setErrors(serverErrors(error, t, (p) => CONSIGNMENT_KNOWN_PATH.test(p))) } },
+      { onSuccess: () => { pushToast('success', t('toasts.consignments.saved')) }, onError: (error) => { setErrors(serverErrors(error, t, (p) => CONSIGNMENT_KNOWN_PATH.test(p))) } },
     )
   }
   return (

@@ -19,44 +19,44 @@ function useInvalidateOcr() {
 }
 export function useUploadOcr() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: ({ file, name, docType }: { file: Blob; name: string; docType: OcrDocType }) => uploadOcrDocument(file, name, docType), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.uploaded' }, mutationFn: ({ file, name, docType }: { file: Blob; name: string; docType: OcrDocType }) => uploadOcrDocument(file, name, docType), onSuccess: invalidate })
 }
 export function useUpdateOcr() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateOcrDocument>[1] }) => updateOcrDocument(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.saved' }, mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateOcrDocument>[1] }) => updateOcrDocument(id, body), onSuccess: invalidate })
 }
 export function useDeleteOcr() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: deleteOcrDocument, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.deleted' }, mutationFn: deleteOcrDocument, onSuccess: invalidate })
 }
 export function useArchiveOcr() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: ({ id, archived }: { id: number; archived: boolean }) => archiveOcrDocument(id, archived), onSuccess: invalidate })
+  return useMutation({ meta: { toast: (_d, v: { archived: boolean }) => (v.archived ? 'toasts.ocr.archived' : 'toasts.ocr.unarchived') }, mutationFn: ({ id, archived }: { id: number; archived: boolean }) => archiveOcrDocument(id, archived), onSuccess: invalidate })
 }
 export function useReviewOcr() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: ({ id, reviewed }: { id: number; reviewed: boolean }) => reviewOcrDocument(id, reviewed), onSuccess: invalidate })
+  return useMutation({ meta: { toast: (_d, v: { reviewed: boolean }) => (v.reviewed ? 'toasts.ocr.reviewed' : 'toasts.ocr.unreviewed') }, mutationFn: ({ id, reviewed }: { id: number; reviewed: boolean }) => reviewOcrDocument(id, reviewed), onSuccess: invalidate })
 }
 export function useSaveOcrReview() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: ({ id, review, done }: { id: number; review: Parameters<typeof saveOcrReview>[1]; done: boolean }) => saveOcrReview(id, review, done), onSuccess: invalidate })
+  return useMutation({ meta: { toast: (_d, v: { done: boolean }) => (v.done ? 'toasts.ocr.reviewDone' : 'toasts.ocr.reviewSaved') }, mutationFn: ({ id, review, done }: { id: number; review: Parameters<typeof saveOcrReview>[1]; done: boolean }) => saveOcrReview(id, review, done), onSuccess: invalidate })
 }
 export function useSaveOcrSettings() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: saveOcrSettings, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.settingsSaved' }, mutationFn: saveOcrSettings, onSuccess: invalidate })
 }
 export const useTestOcrSettings = () => useMutation({ mutationFn: testOcrSettings })
 export function useCreateOcrDocType() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: createOcrDocType, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.typeCreated' }, mutationFn: createOcrDocType, onSuccess: invalidate })
 }
 export function useUpdateOcrDocType() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateOcrDocType>[1] }) => updateOcrDocType(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.typeSaved' }, mutationFn: ({ id, body }: { id: number; body: Parameters<typeof updateOcrDocType>[1] }) => updateOcrDocType(id, body), onSuccess: invalidate })
 }
 export function useDeleteOcrDocType() {
   const invalidate = useInvalidateOcr()
-  return useMutation({ mutationFn: deleteOcrDocType, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.ocr.typeDeleted' }, mutationFn: deleteOcrDocType, onSuccess: invalidate })
 }
 
 export const useExpenseLines = (id: number) => useQuery({ queryKey: ['ocr', 'expense-lines', id], queryFn: ({ signal }) => getExpenseLines(id, signal) })

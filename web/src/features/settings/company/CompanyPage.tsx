@@ -56,7 +56,7 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
     onSuccess: async () => {
       // пояс и язык компании приходят из сессии
       await Promise.all([qc.invalidateQueries({ queryKey: ['session'] }), qc.invalidateQueries({ queryKey: ['company'] })])
-      pushToast('info', t('company.saved'))
+      pushToast('success', t('company.saved'))
     },
     onError: (error) => { setErrors(serverErrors(error, t, (p) => ['name', 'timezone', 'language', 'accounting_start', 'require_odometer', 'login_audit_retention_days'].includes(p))) },
   })

@@ -39,7 +39,7 @@ function NameForm() {
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const save = useMutation({
     mutationFn: () => api.patch<unknown>('/profile/', { full_name: name.trim() }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: SESSION_KEY }); await qc.invalidateQueries({ queryKey: ['users'] }); pushToast('info', t('profile.saved')) },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: SESSION_KEY }); await qc.invalidateQueries({ queryKey: ['users'] }); pushToast('success', t('profile.saved')) },
     onError: (error) => { setErrors(serverErrors(error, t, (p) => p === 'full_name')) },
   })
   const profile = session?.profile

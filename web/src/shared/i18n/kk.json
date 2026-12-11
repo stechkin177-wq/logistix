@@ -226,7 +226,297 @@
     "created": "Жасалды",
     "saved": "Өзгерістер сақталды",
     "deleted": "Өшірілді",
-    "done": "Орындалды"
+    "done": "Орындалды",
+    "trashHint": "Себеттен қайтаруға болады"
+  },
+  "toasts": {
+    "finance": {
+      "rate": {
+        "created": "Бағам қосылды",
+        "saved": "Бағам сақталды"
+      },
+      "rateNbrk": "Ұлттық банк бағамдары алынды",
+      "rateDeleted": "Бағам өшірілді",
+      "invoice": {
+        "created": "Шот жасалды",
+        "saved": "Шот сақталды"
+      },
+      "invoiceDeleted": "Шот өшірілді",
+      "invoiceIssued": "Шот берілді",
+      "invoiceCancelled": "Шот бас тартылды",
+      "paymentAdded": "Төлем енгізілді",
+      "paymentDeleted": "Төлем өшірілді",
+      "tripExpenseAdded": "Рейс шығысы қосылды",
+      "incomeAdded": "Кіріс қосылды",
+      "income": {
+        "deliver": "Қызмет көрсету белгіленді",
+        "confirm": "Кіріс расталды",
+        "adjust": "Кіріс сомасы өзгертілді",
+        "void": "Кіріс жойылды"
+      },
+      "expenseAdded": "Шығыс қосылды",
+      "expenseReallocated": "Шығысты бөлу өзгертілді",
+      "expenseVoided": "Шығыс жойылды",
+      "carrierExpenseCreated": "Тасымалдаушы шығысы жасалды",
+      "settingsSaved": "Қаржы баптаулары сақталды",
+      "statusMapped": "Күй сәйкестендірілді",
+      "periodClosed": "Кезең жабылды",
+      "periodReopened": "Кезең ашылды",
+      "issueResolved": "Ескерту жабылды",
+      "templateCreated": "Қызмет үлгісі жасалды",
+      "templateSaved": "Қызмет үлгісі сақталды",
+      "templateDeleted": "Қызмет үлгісі өшірілді"
+    },
+    "parties": {
+      "clients": {
+        "created": "Клиент жасалды",
+        "saved": "Клиент сақталды",
+        "deleted": "Клиент өшірілді"
+      },
+      "carriers": {
+        "created": "Тасымалдаушы жасалды",
+        "saved": "Тасымалдаушы сақталды",
+        "deleted": "Тасымалдаушы өшірілді"
+      },
+      "contactAdded": "Байланыс қосылды",
+      "contactSaved": "Байланыс сақталды",
+      "contactDeleted": "Байланыс өшірілді",
+      "addressAdded": "Мекенжай қосылды",
+      "addressSaved": "Мекенжай сақталды",
+      "addressDeleted": "Мекенжай өшірілді",
+      "vehicleAdded": "Көлік қосылды",
+      "vehicleSaved": "Көлік сақталды",
+      "vehicleDeleted": "Көлік өшірілді"
+    },
+    "contracts": {
+      "contract": {
+        "created": "Шарт жасалды",
+        "saved": "Шарт сақталды"
+      },
+      "contractDeleted": "Шарт өшірілді",
+      "account": {
+        "created": "Банк шоты қосылды",
+        "saved": "Банк шоты сақталды"
+      },
+      "accountDeleted": "Банк шоты өшірілді"
+    },
+    "drivers": {
+      "driver": {
+        "created": "Жүргізуші жасалды",
+        "saved": "Жүргізуші сақталды"
+      },
+      "driverDeleted": "Жүргізуші өшірілді",
+      "documentAdded": "Жүргізуші құжаты қосылды",
+      "documentDeleted": "Жүргізуші құжаты өшірілді",
+      "accessGranted": "Қосымаға қол жетімділік берілді",
+      "accessRevoked": "Қосымаға қол жетімділік қайтарылды"
+    },
+    "fleet": {
+      "vehicle": {
+        "created": "Көлік қосылды",
+        "saved": "Көлік сақталды"
+      },
+      "vehicleDeleted": "Көлік өшірілді",
+      "vehicle-documents": {
+        "created": "Құжат қосылды",
+        "deleted": "Құжат өшірілді"
+      },
+      "insurances": {
+        "created": "Сақтандыру қосылды",
+        "deleted": "Сақтандыру өшірілді"
+      },
+      "service-records": {
+        "created": "Қызмет көрсету жазбасы қосылды",
+        "deleted": "Қызмет көрсету жазбасы өшірілді"
+      },
+      "mileage": {
+        "created": "Жүріс жазылды",
+        "deleted": "Жүріс жазбасы өшірілді"
+      },
+      "fuel-fills": {
+        "created": "Жанармай құю қосылды",
+        "deleted": "Жанармай құю өшірілді"
+      }
+    },
+    "maintenance": {
+      "ruleCreated": "ТК ережесі жасалды",
+      "ruleSaved": "ТК ережесі сақталды",
+      "ruleDeleted": "ТК ережесі өшірілді",
+      "ruleCompleted": "ТК орындалды деп белгіленді",
+      "repairCreated": "Жөндеу өтінімі жасалды",
+      "repairSaved": "Жөндеу өтінімі сақталды",
+      "supplierCreated": "Жеткізуші қосылды",
+      "supplierSaved": "Жеткізуші сақталды",
+      "partCreated": "Қосалқы бөлшек қосылды",
+      "partSaved": "Қосалқы бөлшек сақталды",
+      "movementAdded": "Қойма қозғалысы жазылды",
+      "breakdownSent": "Бұзылу туралы хабар жіберілді",
+      "checklistSaved": "Тексеру парағы сақталды",
+      "inspectionSent": "Тексеру жіберілді",
+      "tireCreated": "Дөңгелек қосылды",
+      "tire": {
+        "mount": "Дөңгелек орнатылды",
+        "dismount": "Дөңгелек алынды",
+        "move": "Дөңгелек ауыстырылды",
+        "note": "Дөңгелек туралы жазба сақталды",
+        "scrap": "Дөңгелек есептен шығарылды"
+      },
+      "photoDeleted": "Фото өшірілді"
+    },
+    "gps": {
+      "accountSaved": "GPS қосылымы сақталды",
+      "unitLinked": "Юнит көлікке байланған",
+      "unitUnlinked": "Юнит байланыстан босатылды",
+      "geofence": {
+        "created": "Геоаймақ жасалды",
+        "saved": "Геоаймақ сақталды"
+      },
+      "geofenceDeleted": "Геоаймақ өшірілді"
+    },
+    "labels": {
+      "assigned": "Белгілер жаңартылды",
+      "created": "Белгі жасалды",
+      "saved": "Белгі сақталды",
+      "deleted": "Белгі өшірілді"
+    },
+    "knowledge": {
+      "created": "Мақала жасалды",
+      "saved": "Мақала сақталды",
+      "deleted": "Мақала өшірілді"
+    },
+    "trips": {
+      "saved": "Рейс сақталды",
+      "statusChanged": "Рейс күйі өзгертілді",
+      "reassigned": "Рейс жүктері өзгертілді",
+      "deleted": "Рейс өшірілді"
+    },
+    "consignments": {
+      "saved": "Жүк сақталды",
+      "boxesSaved": "Жүк орындары сақталды"
+    },
+    "tracking": {
+      "eventAdded": "Жүк белгісі қосылды",
+      "transferCreated": "Жүк тапсыру жасалды",
+      "transferConfirmed": "Жүк тапсыру расталды",
+      "transferReversed": "Жүк тапсыру кері қайтарылды"
+    },
+    "mail": {
+      "accountCreated": "Пошта жәшігі қосылды",
+      "accountSaved": "Пошта жәшігі сақталды",
+      "accountDeleted": "Пошта жәшігі өшірілді",
+      "sent": "Хат жіберілді",
+      "resent": "Хат қайта жіберілді",
+      "templateCreated": "Хат үлгісі жасалды",
+      "templateSaved": "Хат үлгісі сақталды",
+      "templateDeleted": "Хат үлгісі өшірілді"
+    },
+    "ocr": {
+      "uploaded": "Құжат жүктелді",
+      "saved": "Құжат сақталды",
+      "deleted": "Құжат өшірілді",
+      "archived": "Құжат мұрағатқа жіберілді",
+      "unarchived": "Құжат мұрағаттан қайтарылды",
+      "reviewed": "Құжат тексерілді деп белгіленді",
+      "unreviewed": "Тексеру белгісі алынды",
+      "reviewDone": "Тексеру аяқталды",
+      "reviewSaved": "Тексеру сақталды",
+      "settingsSaved": "Тану баптаулары сақталды",
+      "typeCreated": "Құжат түрі жасалды",
+      "typeSaved": "Құжат түрі сақталды",
+      "typeDeleted": "Құжат түрі өшірілді"
+    },
+    "reports": {
+      "sent": "Есеп жіберілді",
+      "draftSaved": "Есеп жобасы сақталды",
+      "review": {
+        "accept": "Есеп қабылданды",
+        "reject": "Есеп пысықтауға қайтарылды"
+      },
+      "toExpenses": "Есептегі шығыстар көшірілді",
+      "formSaved": "Есеп нысаны сақталды",
+      "rateSaved": "Жүргізуші мөлшерлемесі сақталды",
+      "advanceAdded": "Аванс жазылды",
+      "advanceDeleted": "Аванс өшірілді",
+      "ratingSaved": "Рейтинг баптаулары сақталды"
+    },
+    "pocket": {
+      "tripCreated": "Рейс жасалды",
+      "expenseAdded": "Шығыс қосылды",
+      "expenseDeleted": "Шығыс өшірілді",
+      "receiptUploaded": "Чек жүктелді",
+      "serviceAdded": "Қызмет көрсету жазбасы қосылды"
+    },
+    "driver": {
+      "reportSent": "Есеп жіберілді",
+      "reportArchived": "Есеп мұрағатқа жіберілді",
+      "reportRestored": "Есеп мұрағаттан қайтарылды",
+      "tripUpdated": "Рейс күйі жаңартылды"
+    },
+    "board": {
+      "addedToCarriers": "Тасымалдаушы сіздің базаңызға қосылды",
+      "contactOpened": "Байланыс ашылды",
+      "published": "Хабарландыру жарияланды",
+      "extended": "Хабарландыру ұзартылды",
+      "withdrawn": "Хабарландыру алынды"
+    },
+    "doctypes": {
+      "type": {
+        "created": "Құжат түрі жасалды",
+        "saved": "Құжат түрі сақталды"
+      },
+      "archived": "Құжат түрі мұрағатқа жіберілді",
+      "unarchived": "Құжат түрі мұрағаттан қайтарылды"
+    },
+    "notifications": {
+      "preferencesSaved": "Хабарландыру баптаулары сақталды",
+      "ruleSaved": "Хабарландыру ережесі сақталды",
+      "telegramLink": "Telegram байланыстыру сілтемесі жасалды",
+      "telegramUnlinked": "Telegram байланысы үзілді"
+    },
+    "platform": {
+      "planCreated": "Тариф жасалды",
+      "planSaved": "Тариф сақталды",
+      "plan": {
+        "publish": "Тариф жарияланды",
+        "unpublish": "Тариф жарияланымнан алынды",
+        "archive": "Тариф мұрағатқа жіберілді",
+        "restore": "Тариф мұрағаттан қайтарылды",
+        "set-default": "Тариф әдепкі етіп тағайындалды"
+      },
+      "planDeleted": "Тариф өшірілді",
+      "planOrder": "Тарифтер реті сақталды",
+      "planChanged": "Компания тарифі өзгертілді",
+      "renewed": "Жазылым ұзартылды",
+      "botConnected": "Telegram-бот қосылды",
+      "botDisconnected": "Telegram-бот ажыратылды",
+      "signupSaved": "Тіркелу баптаулары сақталды",
+      "boardSaved": "Тақта баптаулары сақталды",
+      "cityAdded": "Қала қосылды",
+      "cityDeleted": "Қала өшірілді",
+      "seatStatus": "Өтінім күйі жаңартылды",
+      "otpOn": "Екі факторлы қорғау қосылды",
+      "otpOff": "Екі факторлы қорғау өшірілді"
+    },
+    "settings": {
+      "legalEntityDeleted": "Заңды тұлға өшірілді",
+      "imageUploaded": "Сурет жүктелді",
+      "imageDeleted": "Сурет өшірілді",
+      "departmentSaved": "Бөлім сақталды",
+      "departmentDeleted": "Бөлім өшірілді",
+      "roleSaved": "Рөл сақталды",
+      "roleDeleted": "Рөл өшірілді",
+      "numberingSaved": "Нөмірлеу сақталды",
+      "handbookSaved": "Анықтамалық мәні сақталды",
+      "handbookInitial": "Бастапқы мән тағайындалды",
+      "handbookDisabled": "Мән өшірілді",
+      "handbookEnabled": "Мән қосылды",
+      "handbookDeleted": "Анықтамалық мәні өшірілді",
+      "inviteReissued": "Шақыру қайта жіберілді"
+    },
+    "comments": {
+      "added": "Пікір қосылды",
+      "deleted": "Пікір өшірілді"
+    }
   },
   "errors": {
     "unknown": "Бірдеңе дұрыс болмады. Қайталап көріңіз",

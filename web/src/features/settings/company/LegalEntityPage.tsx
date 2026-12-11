@@ -80,7 +80,7 @@ function EntityDialog({ entity, onClose }: { entity: LegalEntity | null; onClose
       entity ? api.patch<LegalEntity>(`${BASE}${entity.id}/`, body) : api.post<LegalEntity>(BASE, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: LEGAL_ENTITY_KEY })
-      pushToast('info', t('legalEntity.saved'))
+      pushToast('success', t('legalEntity.saved'))
       onClose()
     },
     onError: (error) => { setErrors(serverErrors(error, t, (p) => p === 'is_default' || (FIELDS as readonly string[]).includes(p))) },
@@ -247,6 +247,7 @@ export function LegalEntityPage() {
   const [editor, setEditor] = useState<{ entity: LegalEntity | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<LegalEntity | null>(null)
   const remove = useMutation({
+    meta: { toast: 'toasts.settings.legalEntityDeleted' },
     mutationFn: (id: number) => api.delete(`${BASE}${id}/`),
     onSuccess: async () => {
       setToDelete(null)

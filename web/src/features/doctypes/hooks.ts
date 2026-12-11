@@ -15,6 +15,7 @@ function useInvalidate() {
 export function useSaveDocumentType() {
   const invalidate = useInvalidate()
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.doctypes.type.created' : 'toasts.doctypes.type.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: DocumentTypePayload }) => (id === null ? createDocumentType(body) : updateDocumentType(id, body)),
     onSuccess: invalidate,
   })
@@ -23,6 +24,7 @@ export function useSaveDocumentType() {
 export function useArchiveDocumentType() {
   const invalidate = useInvalidate()
   return useMutation({
+    meta: { toast: (_d, v: { archive: boolean }) => (v.archive ? 'toasts.doctypes.archived' : 'toasts.doctypes.unarchived') },
     mutationFn: ({ id, archive }: { id: number; archive: boolean }) => (archive ? archiveDocumentType(id) : unarchiveDocumentType(id)),
     onSuccess: invalidate,
   })

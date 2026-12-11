@@ -48,12 +48,13 @@ export function useExpenses(filters: LedgerFilters) {
 
 export function useCreateIncome() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: createIncome, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.incomeAdded' }, mutationFn: createIncome, onSuccess: invalidate })
 }
 
 export function useIncomeAction() {
   const invalidate = useInvalidate()
   return useMutation({
+    meta: { toast: (_d, v: { action: string }) => `toasts.finance.income.${v.action}` },
     mutationFn: ({ id, action, body }: { id: number; action: 'deliver' | 'confirm' | 'adjust' | 'void'; body: Record<string, unknown> }) =>
       incomeAction(id, action, body),
     onSuccess: invalidate,
@@ -62,17 +63,17 @@ export function useIncomeAction() {
 
 export function useCreateExpense() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: createExpense, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.expenseAdded' }, mutationFn: createExpense, onSuccess: invalidate })
 }
 
 export function useReallocateExpense() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ id, method }: { id: number; method: string }) => reallocateExpense(id, method), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.expenseReallocated' }, mutationFn: ({ id, method }: { id: number; method: string }) => reallocateExpense(id, method), onSuccess: invalidate })
 }
 
 export function useVoidExpense() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => voidExpense(id, reason), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.expenseVoided' }, mutationFn: ({ id, reason }: { id: number; reason: string }) => voidExpense(id, reason), onSuccess: invalidate })
 }
 
 export function useOrderFinance(orderId: number | null, enabled = true) {
@@ -93,7 +94,7 @@ export function useTripFinance(tripId: number | null, enabled = true) {
 
 export function useCreateCarrierExpense() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (tripId: number) => createCarrierExpense(tripId), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.carrierExpenseCreated' }, mutationFn: (tripId: number) => createCarrierExpense(tripId), onSuccess: invalidate })
 }
 
 export function useFinanceSettings() {
@@ -102,7 +103,7 @@ export function useFinanceSettings() {
 
 export function usePatchFinanceSettings() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: patchFinanceSettings, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.settingsSaved' }, mutationFn: patchFinanceSettings, onSuccess: invalidate })
 }
 
 export function useStatusMapping() {
@@ -111,7 +112,7 @@ export function useStatusMapping() {
 
 export function useMapStatus() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ value, code }: { value: number; code: string }) => mapStatus(value, code), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.statusMapped' }, mutationFn: ({ value, code }: { value: number; code: string }) => mapStatus(value, code), onSuccess: invalidate })
 }
 
 export function usePeriods() {
@@ -121,6 +122,7 @@ export function usePeriods() {
 export function useClosePeriod() {
   const invalidate = useInvalidate()
   return useMutation({
+    meta: { toast: 'toasts.finance.periodClosed' },
     mutationFn: ({ year, month, comment }: { year: number; month: number; comment: string }) => closePeriod(year, month, comment),
     onSuccess: invalidate,
   })
@@ -128,7 +130,7 @@ export function useClosePeriod() {
 
 export function useReopenPeriod() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => reopenPeriod(id, reason), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.periodReopened' }, mutationFn: ({ id, reason }: { id: number; reason: string }) => reopenPeriod(id, reason), onSuccess: invalidate })
 }
 
 export function useMigration() {
@@ -137,7 +139,7 @@ export function useMigration() {
 
 export function useResolveIssue() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => resolveIssue(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.issueResolved' }, mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => resolveIssue(id, body), onSuccess: invalidate })
 }
 
 export function useLedgerSummary(range: { date_from: string; date_to: string }) {

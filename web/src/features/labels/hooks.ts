@@ -15,6 +15,7 @@ const LIST_KEY: Record<LabelSubject, string> = { order: 'orders', trip: 'trips',
 export function useSetSubjectLabels(kind: LabelSubject, id: number) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: 'toasts.labels.assigned' },
     mutationFn: (labels: number[]) => setSubjectLabels(kind, id, labels),
     onSuccess: () => qc.invalidateQueries({ queryKey: [LIST_KEY[kind]] }),
   })
@@ -28,15 +29,15 @@ function useInvalidateLabels() {
 
 export function useCreateLabel() {
   const invalidate = useInvalidateLabels()
-  return useMutation({ mutationFn: createLabel, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.labels.created' }, mutationFn: createLabel, onSuccess: invalidate })
 }
 
 export function useUpdateLabel() {
   const invalidate = useInvalidateLabels()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: { name?: string; color?: string } }) => updateLabel(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.labels.saved' }, mutationFn: ({ id, body }: { id: number; body: { name?: string; color?: string } }) => updateLabel(id, body), onSuccess: invalidate })
 }
 
 export function useDeleteLabel() {
   const invalidate = useInvalidateLabels()
-  return useMutation({ mutationFn: deleteLabel, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.labels.deleted' }, mutationFn: deleteLabel, onSuccess: invalidate })
 }

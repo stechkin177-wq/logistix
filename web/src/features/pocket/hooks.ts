@@ -14,21 +14,21 @@ function useInvalidatePocket() {
 }
 export function useCreateQuickTrip() {
   const invalidate = useInvalidatePocket()
-  return useMutation({ mutationFn: createQuickTrip, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.pocket.tripCreated' }, mutationFn: createQuickTrip, onSuccess: invalidate })
 }
 export function useCreateExpense() {
   const invalidate = useInvalidatePocket()
-  return useMutation({ mutationFn: createExpense, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.pocket.expenseAdded' }, mutationFn: createExpense, onSuccess: invalidate })
 }
 export function useDeleteExpense() {
   const invalidate = useInvalidatePocket()
-  return useMutation({ mutationFn: deleteExpense, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.pocket.expenseDeleted' }, mutationFn: deleteExpense, onSuccess: invalidate })
 }
 export function useUploadReceipt() {
   const invalidate = useInvalidatePocket()
-  return useMutation({ mutationFn: ({ file, name }: { file: Blob; name: string }) => uploadReceipt(file, name), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.pocket.receiptUploaded' }, mutationFn: ({ file, name }: { file: Blob; name: string }) => uploadReceipt(file, name), onSuccess: invalidate })
 }
 export function useAddService() {
   const invalidate = useInvalidatePocket()
-  return useMutation({ mutationFn: addService, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.pocket.serviceAdded' }, mutationFn: addService, onSuccess: invalidate })
 }

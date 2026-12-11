@@ -32,6 +32,7 @@ function DepartmentDialog({ department, onClose, onDelete }: { department: Depar
   useFocusInvalid(ref, errors)
   const permission = department ? 'users.update' : 'users.create'
   const save = useMutation({
+    meta: { toast: 'toasts.settings.departmentSaved' },
     mutationFn: (body: { name: string; members: number[] }) =>
       department ? api.patch<Department>(`/departments/${String(department.id)}/`, body) : api.post<Department>('/departments/', body),
     onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['departments'] }), qc.invalidateQueries({ queryKey: ['users'] })]); onClose() },
@@ -90,6 +91,7 @@ export function DepartmentsPage() {
   const [editor, setEditor] = useState<{ department: Department | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Department | null>(null)
   const remove = useMutation({
+    meta: { toast: 'toasts.settings.departmentDeleted' },
     mutationFn: (id: number) => api.delete(`/departments/${String(id)}/`),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['departments'] }); await qc.invalidateQueries({ queryKey: ['users'] }); setToDelete(null) },
   })

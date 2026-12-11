@@ -19,6 +19,7 @@ export function OtpDialog({ onClose }: { onClose: () => void }) {
   const state = useQuery({ queryKey: KEY, queryFn: ({ signal }) => api.get<OtpState>('/platform/otp/', undefined, { signal }) })
   const [code, setCode] = useState('')
   const change = useMutation({
+    meta: { toast: (_d, required: boolean) => (required ? 'toasts.platform.otpOn' : 'toasts.platform.otpOff') },
     mutationFn: (required: boolean) => api.post<OtpState>('/platform/otp/', required ? { required } : { required, code: code.trim() }),
     onSuccess: (next) => { qc.setQueryData(KEY, next); setCode('') },
   })

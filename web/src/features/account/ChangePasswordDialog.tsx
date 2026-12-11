@@ -31,7 +31,7 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
     onSuccess: (tokens) => {
       // сервер отозвал прежние токены: продолжаем на новых (контекст сохраняется)
       setTokens(tokens)
-      pushToast('info', t('account.passwordChanged'))
+      pushToast('success', t('account.passwordChanged'))
       onClose()
     },
     onError: (error) => {

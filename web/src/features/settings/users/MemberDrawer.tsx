@@ -94,8 +94,8 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
       await Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), qc.invalidateQueries({ queryKey: ['roles'] })])
       if (!editing) {
         const created = result as CreateResult
-        if (created.invite) { setInvited(created.invite); pushToast('info', t('users.created')); return }
-        pushToast('info', created.login !== undefined && created.full_name === undefined ? t('users.attached', { login: created.login }) : t('users.created'))
+        if (created.invite) { setInvited(created.invite); pushToast('success', t('users.created')); return }
+        pushToast('success', created.login !== undefined && created.full_name === undefined ? t('users.attached', { login: created.login }) : t('users.created'))
       }
       onClose()
     },
@@ -109,6 +109,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   })
 
   const reissue = useMutation({
+    meta: { toast: 'toasts.settings.inviteReissued' },
     mutationFn: () => api.post<InviteParts>(`/users/${String(member?.id ?? 0)}/invite/`),
     onSuccess: (parts) => { setInvited(parts) },
     onError: (error) => { setErrors(serverErrors(error, t, () => false)) },

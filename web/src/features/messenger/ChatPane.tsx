@@ -173,7 +173,7 @@ export function ChatPane({ conversation, query, onCloseSearch, jump }: Props) {
       case 'thread': setThread(message.id); break
       case 'forward': setForwarding(message); break
       case 'pin':
-        pin.mutate(message.id, { onSuccess: (m) => { pushToast('info', m.pinned_at ? t('messenger.pinnedToast') : t('messenger.unpinnedToast')) } })
+        pin.mutate(message.id, { onSuccess: (m) => { pushToast('success', m.pinned_at ? t('messenger.pinnedToast') : t('messenger.unpinnedToast')) } })
         break
       case 'edit': setEditing(message); setReply(null); setFocusSignal((n) => n + 1); break
       case 'remove': setRemoving(message); break

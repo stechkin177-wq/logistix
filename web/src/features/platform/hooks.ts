@@ -3,6 +3,7 @@ import {
   changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
+import type { ToastMeta } from '../../shared/ui/mutationToast'
 
 export const useDashboard = (range: { date_from: string; date_to: string } | null) =>
   useQuery({ queryKey: ['platform', 'dashboard', range], queryFn: ({ signal }) => getDashboard(range, signal), staleTime: 30_000, placeholderData: keepPreviousData })
@@ -25,6 +26,7 @@ function useInvalidate() {
 export function useSavePlan() {
   const invalidate = useInvalidate()
   return useMutation({
+    meta: { toast: (_d, v: { create: boolean }) => (v.create ? 'toasts.platform.planCreated' : 'toasts.platform.planSaved') },
     mutationFn: ({ code, body, create }: { code: string; body: Record<string, unknown>; create: boolean }) =>
       create ? createPlan({ code, ...body }) : updatePlan(code, body),
     onSuccess: invalidate,
@@ -32,51 +34,51 @@ export function useSavePlan() {
 }
 export function usePlanAction() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ code, action }: { code: string; action: Parameters<typeof planAction>[1] }) => planAction(code, action), onSuccess: invalidate })
+  return useMutation({ meta: { toast: (_d, v: { action: string }) => `toasts.platform.plan.${v.action}` }, mutationFn: ({ code, action }: { code: string; action: Parameters<typeof planAction>[1] }) => planAction(code, action), onSuccess: invalidate })
 }
 export function useDeletePlan() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (code: string) => deletePlan(code), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.platform.planDeleted' }, mutationFn: (code: string) => deletePlan(code), onSuccess: invalidate })
 }
 export function useReorder() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (codes: string[]) => reorderPlans(codes), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.platform.planOrder' }, mutationFn: (codes: string[]) => reorderPlans(codes), onSuccess: invalidate })
 }
 export function useChangePlan(company: number) {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ plan, period }: { plan: string; period: 'keep' | 'restart' }) => changePlan(company, plan, period), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.platform.planChanged' }, mutationFn: ({ plan, period }: { plan: string; period: 'keep' | 'restart' }) => changePlan(company, plan, period), onSuccess: invalidate })
 }
 export function useRenew(company: number) {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (periods: number) => renew(company, periods), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.platform.renewed' }, mutationFn: (periods: number) => renew(company, periods), onSuccess: invalidate })
 }
 
 export const useTelegramBot = () => useQuery({ queryKey: ['platform', 'telegram'], queryFn: ({ signal }) => getTelegramBot(signal) })
 export function useConnectTelegramBot() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: connectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
+  return useMutation({ meta: { toast: 'toasts.platform.botConnected' }, mutationFn: connectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
 }
 export function useDisconnectTelegramBot() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: disconnectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
+  return useMutation({ meta: { toast: 'toasts.platform.botDisconnected' }, mutationFn: disconnectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
 }
 
 export const useSignupSettings = () => useQuery({ queryKey: ['platform', 'signup'], queryFn: ({ signal }) => getSignupSettings(signal) })
 export function useSaveSignupSettings() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: saveSignupSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'signup'], data) } })
+  return useMutation({ meta: { toast: 'toasts.platform.signupSaved' }, mutationFn: saveSignupSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'signup'], data) } })
 }
 
 export const useBoardSettings = () => useQuery({ queryKey: ['platform', 'board'], queryFn: ({ signal }) => getBoardSettings(signal) })
 export function useSaveBoardSettings() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: saveBoardSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'board'], data) } })
+  return useMutation({ meta: { toast: 'toasts.platform.boardSaved' }, mutationFn: saveBoardSettings, onSuccess: (data) => { qc.setQueryData(['platform', 'board'], data) } })
 }
 
 export const useBoardCities = (q: string) => useQuery({ queryKey: ['platform', 'board', 'cities', q], queryFn: ({ signal }) => listBoardCities(q, signal), placeholderData: keepPreviousData })
-function useCityMutation<T>(fn: (v: T) => Promise<unknown>) {
+function useCityMutation<T>(fn: (v: T) => Promise<unknown>, toast?: ToastMeta) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'board', 'cities'] }) })
+  return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'board', 'cities'] }) })
 }
-export const useCreateBoardCity = () => useCityMutation(createBoardCity)
-export const useDeleteBoardCity = () => useCityMutation(deleteBoardCity)
+export const useCreateBoardCity = () => useCityMutation(createBoardCity, 'toasts.platform.cityAdded')
+export const useDeleteBoardCity = () => useCityMutation(deleteBoardCity, 'toasts.platform.cityDeleted')

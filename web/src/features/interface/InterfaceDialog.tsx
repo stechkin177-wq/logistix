@@ -73,7 +73,7 @@ function MenuEditor({ onClose }: { onClose: () => void }) {
     const isDefault = JSON.stringify(pruned) === JSON.stringify(defaultNodes(items)) && hidden.size === 0 && Object.keys(icons).length === 0
     save.mutate(
       { nav: isDefault ? {} : { items: pruned, hidden: [...hidden].filter((k) => known.has(k)), icons } },
-      { onSuccess: () => { pushToast('info', t('interface.saved')); onClose() } },
+      { onSuccess: () => { pushToast('success', t('interface.saved')); onClose() } },
     )
   }
 
@@ -219,7 +219,7 @@ function TablesEditor() {
                 disabled={save.isPending || custom === 0}
                 onClick={() => {
                   const next = Object.fromEntries(Object.entries(widths).filter(([key]) => key !== id))
-                  save.mutate({ table_widths: next }, { onSuccess: () => { pushToast('info', t('interface.widthsReset')) } })
+                  save.mutate({ table_widths: next }, { onSuccess: () => { pushToast('success', t('interface.widthsReset')) } })
                 }}
               >
                 {t('interface.resetWidths')}

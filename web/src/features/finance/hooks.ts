@@ -28,6 +28,7 @@ export function useRates(filters: RateFilters) {
 export function useSaveRate() {
   const invalidate = useInvalidateFinance()
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.finance.rate.created' : 'toasts.finance.rate.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: RatePayload }) => (id === null ? createRate(body) : updateRate(id, body)),
     onSuccess: invalidate,
   })
@@ -37,6 +38,7 @@ export function useNbrkRates() {
   const invalidate = useInvalidateFinance()
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: 'toasts.finance.rateNbrk' },
     mutationFn: requestNbrkRates,
     onSuccess: async () => {
       await invalidate()
@@ -47,7 +49,7 @@ export function useNbrkRates() {
 
 export function useDeleteRate() {
   const invalidate = useInvalidateFinance()
-  return useMutation({ mutationFn: (id: number) => deleteRate(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.rateDeleted' }, mutationFn: (id: number) => deleteRate(id), onSuccess: invalidate })
 }
 
 export function useInvoices(filters: InvoiceListFilters, enabled = true) {
@@ -70,6 +72,7 @@ export function useInvoice(id: number | null) {
 export function useSaveInvoice() {
   const invalidate = useInvalidateFinance()
   return useMutation({
+    meta: { toast: (_d, v: { id: number | null }) => (v.id === null ? 'toasts.finance.invoice.created' : 'toasts.finance.invoice.saved') },
     mutationFn: ({ id, body }: { id: number | null; body: InvoicePayload }) => (id === null ? createInvoice(body) : updateInvoice(id, body)),
     onSuccess: invalidate,
   })
@@ -77,12 +80,13 @@ export function useSaveInvoice() {
 
 export function useDeleteInvoice() {
   const invalidate = useInvalidateFinance()
-  return useMutation({ mutationFn: (id: number) => deleteInvoice(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.invoiceDeleted' }, mutationFn: (id: number) => deleteInvoice(id), onSuccess: invalidate })
 }
 
 export function useIssueInvoice() {
   const invalidate = useInvalidateFinance()
   return useMutation({
+    meta: { toast: 'toasts.finance.invoiceIssued' },
     mutationFn: ({ id, overrideReason }: { id: number; overrideReason?: string }) => issueInvoice(id, overrideReason),
     onSuccess: invalidate,
   })
@@ -90,7 +94,7 @@ export function useIssueInvoice() {
 
 export function useCancelInvoice() {
   const invalidate = useInvalidateFinance()
-  return useMutation({ mutationFn: (id: number) => cancelInvoice(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.invoiceCancelled' }, mutationFn: (id: number) => cancelInvoice(id), onSuccess: invalidate })
 }
 
 export function useInvoicePayments(invoiceId: number | null) {
@@ -104,6 +108,7 @@ export function useInvoicePayments(invoiceId: number | null) {
 export function useAddPayment() {
   const invalidate = useInvalidateFinance()
   return useMutation({
+    meta: { toast: 'toasts.finance.paymentAdded' },
     mutationFn: ({ invoiceId, body }: { invoiceId: number; body: PaymentPayload }) => addPayment(invoiceId, body),
     onSuccess: invalidate,
   })
@@ -119,7 +124,7 @@ export function usePayments(filters: PaymentsFilters) {
 
 export function useDeletePayment() {
   const invalidate = useInvalidateFinance()
-  return useMutation({ mutationFn: (id: number) => deletePayment(id), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.finance.paymentDeleted', trash: true }, mutationFn: (id: number) => deletePayment(id), onSuccess: invalidate })
 }
 
 export function useOperations(filters: OperationsFilters) {
@@ -150,6 +155,7 @@ export function useTripExpense(tripId: number | null) {
 export function useCreateTripExpense() {
   const invalidate = useInvalidateFinance()
   return useMutation({
+    meta: { toast: 'toasts.finance.tripExpenseAdded' },
     mutationFn: ({ tripId, allocations }: { tripId: number; allocations: { order_id: number; amount: string }[] }) =>
       createTripExpense(tripId, allocations),
     onSuccess: invalidate,

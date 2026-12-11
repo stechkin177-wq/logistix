@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { onApiEvent } from '../api/events'
@@ -174,7 +175,8 @@ export function Toaster() {
   const total = last ? last.top + last.height : 0
   const paused = hover || focusIn || blurred
 
-  return (
+  // в body, вне контекстов наложения страницы: уведомление видно и поверх открытых окон и панелей (их z-40)
+  return createPortal(
     <div
       aria-live="polite"
       aria-atomic="false"
@@ -189,6 +191,7 @@ export function Toaster() {
       {placed.map(({ toast, top, height }) => (
         <ToastItem key={toast.id} toast={toast} offset={top} height={height} paused={paused} onHeight={onHeight} />
       ))}
-    </div>
+    </div>,
+    document.body,
   )
 }

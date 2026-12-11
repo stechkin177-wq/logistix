@@ -40,6 +40,7 @@ export function RoleDrawer({ role, base, onClose, onDelete, onCopy }: { role: Ro
   const formRef = useRef<HTMLFormElement>(null)
   useFocusInvalid(formRef, errors)
   const save = useMutation({
+    meta: { toast: 'toasts.settings.roleSaved' },
     mutationFn: (body: { name: string; permissions: string[] }) =>
       role ? api.patch<Role>(`/roles/${String(role.id)}/`, body) : api.post<Role>('/roles/', body),
     onSuccess: async () => {

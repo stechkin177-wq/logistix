@@ -17,13 +17,13 @@ function useInvalidate() {
 
 export function useCreateArticle() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: createArticle, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.knowledge.created' }, mutationFn: createArticle, onSuccess: invalidate })
 }
 export function useUpdateArticle() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Partial<ArticleForm> }) => updateArticle(id, body), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.knowledge.saved' }, mutationFn: ({ id, body }: { id: number; body: Partial<ArticleForm> }) => updateArticle(id, body), onSuccess: invalidate })
 }
 export function useDeleteArticle() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: deleteArticle, onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.knowledge.deleted' }, mutationFn: deleteArticle, onSuccess: invalidate })
 }

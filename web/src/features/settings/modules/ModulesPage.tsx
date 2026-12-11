@@ -43,7 +43,7 @@ function DisableDialog({ module, items, onClose }: { module: CompanyModuleInfo; 
     onSuccess: (data) => {
       qc.setQueryData(KEY, data)
       void qc.invalidateQueries({ queryKey: ['session'] })
-      pushToast('info', t('modules.disabledToast', { name: nameOf(module.code) }))
+      pushToast('success', t('modules.disabledToast', { name: nameOf(module.code) }))
       onClose()
     },
     onError: (e) => { setError(errorMessage(e, t)) },
@@ -158,7 +158,7 @@ function ProfileBlock({ items }: { items: CompanyModuleInfo[] }) {
       void qc.invalidateQueries({ queryKey: ['activity-profiles'] })
       setResult(data.result ?? null)
       setConfirm(false)
-      pushToast('info', t('modules.profileApplied'))
+      pushToast('success', t('modules.profileApplied'))
     },
     onError: (e) => { setError(errorMessage(e, t)) },
     onSettled: () => { busy.current = false },
@@ -227,7 +227,7 @@ export function ModulesPage() {
     onSuccess: (data, code) => {
       qc.setQueryData(KEY, data)
       void qc.invalidateQueries({ queryKey: ['session'] })
-      pushToast('info', t('modules.enabledToast', { name: nameOf(code) }))
+      pushToast('success', t('modules.enabledToast', { name: nameOf(code) }))
     },
     onError: (e) => { setError(errorMessage(e, t)) },
     onSettled: () => { busy.current = false },

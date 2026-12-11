@@ -28,7 +28,7 @@ function SeatRequestDialog({ onClose }: { onClose: () => void }) {
   const [comment, setComment] = useState('')
   const send = useMutation({
     mutationFn: () => api.post<unknown>('/billing/seat-requests/', { seats: Number(seats), comment: comment.trim() }),
-    onSuccess: () => { pushToast('info', t('users.seatRequestSent')); onClose() },
+    onSuccess: () => { pushToast('success', t('users.seatRequestSent')); onClose() },
   })
   const valid = Number.isInteger(Number(seats)) && Number(seats) >= 1
   return (
@@ -65,7 +65,7 @@ export function UsersPage() {
   const [toEnd, setToEnd] = useState<CompanyUser | null>(null)
   const endSession = useMutation({
     mutationFn: (id: number) => api.post<unknown>(`/users/${String(id)}/terminate-session/`, {}),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['users'] }); pushToast('info', t('users.sessionEnded')); setToEnd(null) },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['users'] }); pushToast('success', t('users.sessionEnded')); setToEnd(null) },
   })
   const [editor, setEditor] = useState<{ member: CompanyUser | null; nonce: number } | null>(null)
 

@@ -57,6 +57,7 @@ function ContactDialog({ owner, contact, onClose }: { owner: Owner; contact: Par
   const [local, setLocal] = useState<Record<string, string>>({})
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => { setForm((f) => ({ ...f, [k]: v })) }
   const save = useMutation({
+    meta: { toast: () => (contact ? 'toasts.parties.contactSaved' : 'toasts.parties.contactAdded') },
     mutationFn: () => {
       const body = {
         ...(contact ? {} : { [owner.kind]: owner.id }),
@@ -142,6 +143,7 @@ export function ContactsPanel({ owner }: { owner: Owner }) {
   const permission = `${owner.kind}s.update`
   const list = useQuery({ queryKey: listKey(owner), queryFn: ({ signal }) => api.get<PartyContact[]>('/contacts/', { [owner.kind]: owner.id }, { signal }) })
   const remove = useMutation({
+    meta: { toast: 'toasts.parties.contactDeleted' },
     mutationFn: (id: number) => api.delete(`/contacts/${String(id)}/`),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['contacts'] }), qc.invalidateQueries({ queryKey: [`${owner.kind}s`] })]),
   })

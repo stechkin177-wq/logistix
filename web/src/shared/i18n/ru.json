@@ -226,7 +226,297 @@
     "created": "Создано",
     "saved": "Изменения сохранены",
     "deleted": "Удалено",
-    "done": "Выполнено"
+    "done": "Выполнено",
+    "trashHint": "Можно вернуть из корзины"
+  },
+  "toasts": {
+    "finance": {
+      "rate": {
+        "created": "Курс добавлен",
+        "saved": "Курс сохранён"
+      },
+      "rateNbrk": "Курсы Нацбанка получены",
+      "rateDeleted": "Курс удалён",
+      "invoice": {
+        "created": "Счёт создан",
+        "saved": "Счёт сохранён"
+      },
+      "invoiceDeleted": "Счёт удалён",
+      "invoiceIssued": "Счёт выставлен",
+      "invoiceCancelled": "Счёт отменён",
+      "paymentAdded": "Оплата внесена",
+      "paymentDeleted": "Оплата удалена",
+      "tripExpenseAdded": "Расход по рейсу добавлен",
+      "incomeAdded": "Доход добавлен",
+      "income": {
+        "deliver": "Оказание услуги отмечено",
+        "confirm": "Доход подтверждён",
+        "adjust": "Сумма дохода изменена",
+        "void": "Доход аннулирован"
+      },
+      "expenseAdded": "Расход добавлен",
+      "expenseReallocated": "Распределение расхода изменено",
+      "expenseVoided": "Расход аннулирован",
+      "carrierExpenseCreated": "Расход перевозчика создан",
+      "settingsSaved": "Настройки финансов сохранены",
+      "statusMapped": "Статус сопоставлен",
+      "periodClosed": "Период закрыт",
+      "periodReopened": "Период открыт",
+      "issueResolved": "Замечание закрыто",
+      "templateCreated": "Шаблон услуги создан",
+      "templateSaved": "Шаблон услуги сохранён",
+      "templateDeleted": "Шаблон услуги удалён"
+    },
+    "parties": {
+      "clients": {
+        "created": "Клиент создан",
+        "saved": "Клиент сохранён",
+        "deleted": "Клиент удалён"
+      },
+      "carriers": {
+        "created": "Перевозчик создан",
+        "saved": "Перевозчик сохранён",
+        "deleted": "Перевозчик удалён"
+      },
+      "contactAdded": "Контакт добавлен",
+      "contactSaved": "Контакт сохранён",
+      "contactDeleted": "Контакт удалён",
+      "addressAdded": "Адрес добавлен",
+      "addressSaved": "Адрес сохранён",
+      "addressDeleted": "Адрес удалён",
+      "vehicleAdded": "Машина добавлена",
+      "vehicleSaved": "Машина сохранена",
+      "vehicleDeleted": "Машина удалена"
+    },
+    "contracts": {
+      "contract": {
+        "created": "Договор создан",
+        "saved": "Договор сохранён"
+      },
+      "contractDeleted": "Договор удалён",
+      "account": {
+        "created": "Банковский счёт добавлен",
+        "saved": "Банковский счёт сохранён"
+      },
+      "accountDeleted": "Банковский счёт удалён"
+    },
+    "drivers": {
+      "driver": {
+        "created": "Водитель создан",
+        "saved": "Водитель сохранён"
+      },
+      "driverDeleted": "Водитель удалён",
+      "documentAdded": "Документ водителя добавлен",
+      "documentDeleted": "Документ водителя удалён",
+      "accessGranted": "Доступ в приложение выдан",
+      "accessRevoked": "Доступ в приложение отозван"
+    },
+    "fleet": {
+      "vehicle": {
+        "created": "Техника добавлена",
+        "saved": "Техника сохранена"
+      },
+      "vehicleDeleted": "Техника удалена",
+      "vehicle-documents": {
+        "created": "Документ добавлен",
+        "deleted": "Документ удалён"
+      },
+      "insurances": {
+        "created": "Страховка добавлена",
+        "deleted": "Страховка удалена"
+      },
+      "service-records": {
+        "created": "Запись об обслуживании добавлена",
+        "deleted": "Запись об обслуживании удалена"
+      },
+      "mileage": {
+        "created": "Пробег записан",
+        "deleted": "Запись пробега удалена"
+      },
+      "fuel-fills": {
+        "created": "Заправка добавлена",
+        "deleted": "Заправка удалена"
+      }
+    },
+    "maintenance": {
+      "ruleCreated": "Правило ТО создано",
+      "ruleSaved": "Правило ТО сохранено",
+      "ruleDeleted": "Правило ТО удалено",
+      "ruleCompleted": "ТО отмечено выполненным",
+      "repairCreated": "Заявка на ремонт создана",
+      "repairSaved": "Заявка на ремонт сохранена",
+      "supplierCreated": "Поставщик добавлен",
+      "supplierSaved": "Поставщик сохранён",
+      "partCreated": "Запчасть добавлена",
+      "partSaved": "Запчасть сохранена",
+      "movementAdded": "Движение на складе записано",
+      "breakdownSent": "Сообщение о поломке отправлено",
+      "checklistSaved": "Чек-лист осмотра сохранён",
+      "inspectionSent": "Осмотр отправлен",
+      "tireCreated": "Шина добавлена",
+      "tire": {
+        "mount": "Шина установлена",
+        "dismount": "Шина снята",
+        "move": "Шина перемещена",
+        "note": "Заметка о шине сохранена",
+        "scrap": "Шина списана"
+      },
+      "photoDeleted": "Фото удалено"
+    },
+    "gps": {
+      "accountSaved": "Подключение GPS сохранено",
+      "unitLinked": "Юнит привязан к технике",
+      "unitUnlinked": "Юнит отвязан",
+      "geofence": {
+        "created": "Геозона создана",
+        "saved": "Геозона сохранена"
+      },
+      "geofenceDeleted": "Геозона удалена"
+    },
+    "labels": {
+      "assigned": "Метки обновлены",
+      "created": "Метка создана",
+      "saved": "Метка сохранена",
+      "deleted": "Метка удалена"
+    },
+    "knowledge": {
+      "created": "Статья создана",
+      "saved": "Статья сохранена",
+      "deleted": "Статья удалена"
+    },
+    "trips": {
+      "saved": "Рейс сохранён",
+      "statusChanged": "Статус рейса изменён",
+      "reassigned": "Грузы рейса изменены",
+      "deleted": "Рейс удалён"
+    },
+    "consignments": {
+      "saved": "Груз сохранён",
+      "boxesSaved": "Места груза сохранены"
+    },
+    "tracking": {
+      "eventAdded": "Отметка о грузе добавлена",
+      "transferCreated": "Передача груза создана",
+      "transferConfirmed": "Передача груза подтверждена",
+      "transferReversed": "Передача груза отменена"
+    },
+    "mail": {
+      "accountCreated": "Почтовый ящик добавлен",
+      "accountSaved": "Почтовый ящик сохранён",
+      "accountDeleted": "Почтовый ящик удалён",
+      "sent": "Письмо отправлено",
+      "resent": "Письмо отправлено повторно",
+      "templateCreated": "Шаблон письма создан",
+      "templateSaved": "Шаблон письма сохранён",
+      "templateDeleted": "Шаблон письма удалён"
+    },
+    "ocr": {
+      "uploaded": "Документ загружен",
+      "saved": "Документ сохранён",
+      "deleted": "Документ удалён",
+      "archived": "Документ в архиве",
+      "unarchived": "Документ возвращён из архива",
+      "reviewed": "Документ отмечен проверенным",
+      "unreviewed": "Отметка о проверке снята",
+      "reviewDone": "Проверка завершена",
+      "reviewSaved": "Проверка сохранена",
+      "settingsSaved": "Настройки распознавания сохранены",
+      "typeCreated": "Тип документа создан",
+      "typeSaved": "Тип документа сохранён",
+      "typeDeleted": "Тип документа удалён"
+    },
+    "reports": {
+      "sent": "Отчёт отправлен",
+      "draftSaved": "Черновик отчёта сохранён",
+      "review": {
+        "accept": "Отчёт принят",
+        "reject": "Отчёт возвращён на доработку"
+      },
+      "toExpenses": "Расходы из отчёта перенесены",
+      "formSaved": "Форма отчёта сохранена",
+      "rateSaved": "Ставка водителя сохранена",
+      "advanceAdded": "Аванс записан",
+      "advanceDeleted": "Аванс удалён",
+      "ratingSaved": "Настройки рейтинга сохранены"
+    },
+    "pocket": {
+      "tripCreated": "Рейс создан",
+      "expenseAdded": "Расход добавлен",
+      "expenseDeleted": "Расход удалён",
+      "receiptUploaded": "Чек загружен",
+      "serviceAdded": "Запись об обслуживании добавлена"
+    },
+    "driver": {
+      "reportSent": "Отчёт отправлен",
+      "reportArchived": "Отчёт в архиве",
+      "reportRestored": "Отчёт возвращён из архива",
+      "tripUpdated": "Статус рейса обновлён"
+    },
+    "board": {
+      "addedToCarriers": "Перевозчик добавлен в вашу базу",
+      "contactOpened": "Контакт открыт",
+      "published": "Объявление опубликовано",
+      "extended": "Объявление продлено",
+      "withdrawn": "Объявление снято"
+    },
+    "doctypes": {
+      "type": {
+        "created": "Тип документа создан",
+        "saved": "Тип документа сохранён"
+      },
+      "archived": "Тип документа в архиве",
+      "unarchived": "Тип документа возвращён из архива"
+    },
+    "notifications": {
+      "preferencesSaved": "Настройки уведомлений сохранены",
+      "ruleSaved": "Правило уведомлений сохранено",
+      "telegramLink": "Ссылка для привязки Telegram создана",
+      "telegramUnlinked": "Telegram отвязан"
+    },
+    "platform": {
+      "planCreated": "Тариф создан",
+      "planSaved": "Тариф сохранён",
+      "plan": {
+        "publish": "Тариф опубликован",
+        "unpublish": "Тариф снят с публикации",
+        "archive": "Тариф в архиве",
+        "restore": "Тариф возвращён из архива",
+        "set-default": "Тариф назначен по умолчанию"
+      },
+      "planDeleted": "Тариф удалён",
+      "planOrder": "Порядок тарифов сохранён",
+      "planChanged": "Тариф компании изменён",
+      "renewed": "Подписка продлена",
+      "botConnected": "Telegram-бот подключён",
+      "botDisconnected": "Telegram-бот отключён",
+      "signupSaved": "Настройки регистрации сохранены",
+      "boardSaved": "Настройки доски сохранены",
+      "cityAdded": "Город добавлен",
+      "cityDeleted": "Город удалён",
+      "seatStatus": "Статус заявки обновлён",
+      "otpOn": "Двухфакторная защита включена",
+      "otpOff": "Двухфакторная защита выключена"
+    },
+    "settings": {
+      "legalEntityDeleted": "Юрлицо удалено",
+      "imageUploaded": "Изображение загружено",
+      "imageDeleted": "Изображение удалено",
+      "departmentSaved": "Отдел сохранён",
+      "departmentDeleted": "Отдел удалён",
+      "roleSaved": "Роль сохранена",
+      "roleDeleted": "Роль удалена",
+      "numberingSaved": "Нумерация сохранена",
+      "handbookSaved": "Значение справочника сохранено",
+      "handbookInitial": "Начальное значение назначено",
+      "handbookDisabled": "Значение отключено",
+      "handbookEnabled": "Значение включено",
+      "handbookDeleted": "Значение справочника удалено",
+      "inviteReissued": "Приглашение отправлено заново"
+    },
+    "comments": {
+      "added": "Комментарий добавлен",
+      "deleted": "Комментарий удалён"
+    }
   },
   "errors": {
     "unknown": "Что-то пошло не так. Попробуйте ещё раз",

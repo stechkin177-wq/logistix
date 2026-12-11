@@ -31,7 +31,7 @@ export function AddToConsolidationDrawer({ selected, onClose, onAdded }: { selec
       { id: pick.id, ids: selected.map((c) => c.id) },
       {
         onSuccess: (trip) => {
-          pushToast('info', t('consignments.addedToTrip', { number: trip.number }), { label: t('trips.openTrip'), to: `/trips/${String(trip.id)}` })
+          pushToast('success', t('consignments.addedToTrip', { number: trip.number }), { label: t('trips.openTrip'), to: `/trips/${String(trip.id)}` })
           onAdded()
         },
         onError: (e) => { setError(errorMessage(e, t)) },

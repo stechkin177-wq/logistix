@@ -57,6 +57,7 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
     lat: address?.lat ?? '', lng: address?.lng ?? '',
   })
   const save = useMutation({
+    meta: { toast: () => (address ? 'toasts.parties.addressSaved' : 'toasts.parties.addressAdded') },
     mutationFn: () => {
       const body = { ...form, lat: form.lat.trim() || null, lng: form.lng.trim() || null, country: form.country ? Number(form.country) : null, ...(address ? {} : { [owner.kind]: owner.id }) }
       return address ? api.patch(`/addresses/${String(address.id)}/`, body) : api.post('/addresses/', body)
@@ -129,6 +130,7 @@ export function AddressesPanel({ owner }: { owner: Owner }) {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: key(owner), queryFn: ({ signal }) => api.get<PartyAddress[]>('/addresses/', { [owner.kind]: owner.id }, { signal }) })
   const remove = useMutation({
+    meta: { toast: 'toasts.parties.addressDeleted' },
     mutationFn: (id: number) => api.delete(`/addresses/${String(id)}/`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['addresses'] }),
   })

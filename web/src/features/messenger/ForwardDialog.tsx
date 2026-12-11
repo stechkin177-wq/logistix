@@ -23,7 +23,7 @@ export function ForwardDialog({ conversationId, message, onClose }: { conversati
   const toggle = (id: number) => { setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])) }
   const submit = () => {
     forward.mutate({ messageId: message.id, targets: picked }, {
-      onSuccess: ({ count }) => { pushToast('info', t('messenger.forwardedTo', { count })); onClose() },
+      onSuccess: ({ count }) => { pushToast('success', t('messenger.forwardedTo', { count })); onClose() },
     })
   }
   return (

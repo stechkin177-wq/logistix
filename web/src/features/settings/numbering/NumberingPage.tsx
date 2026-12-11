@@ -45,6 +45,7 @@ function RuleDrawer({ rule, onClose }: { rule: Rule; onClose: () => void }) {
   const ref = useRef<HTMLFormElement>(null)
   useFocusInvalid(ref, errors)
   const save = useMutation({
+    meta: { toast: 'toasts.settings.numberingSaved' },
     mutationFn: (body: { template: string; digits: number; next_value: number }) => api.patch<Rule>(`/numbering/${rule.kind}/`, body),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['numbering'] }); onClose() },
     onError: (error) => { setErrors(serverErrors(error, t, (p) => ['template', 'digits', 'next_value'].includes(p))) },

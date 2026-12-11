@@ -54,37 +54,18 @@ const orderRoutes = (labels: unknown[]): MockRoutes => [
 ]
 
 describe('Метки на карточке заказа', () => {
-  it('чипы в шапке; выбор меток в окне шлёт PUT со списком id', async () => {
-    const m = loggedIn([...orderRoutes([{ id: 1, name: 'Срочно', color: 'red' }]), ['PUT', '/api/labels/subjects/order/5/', { body: [{ id: 1, name: 'Срочно', color: 'red' }, { id: 2, name: 'VIP', color: 'blue' }] }]])
-    renderApp('/orders/5')
-    expect(await screen.findByTitle('Срочно')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Изменить метки' }))
-    const dialog = await screen.findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'VIP' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PUT')).toBe(true) })
-    expect(m.calls.find((c) => c.method === 'PUT')!.body).toEqual({ labels: [1, 2] })
-  })
-
-  it('в окне можно сразу создать метку (labels.manage) и она отмечается', async () => {
+  it('метки выбираются в форме заказа; сохранение шлёт PUT со списком id', async () => {
     const m = loggedIn([
-      ...orderRoutes([]),
-      ['POST', '/api/labels/', { status: 201, body: { id: 9, name: 'Хрупкое', color: 'blue', usage_count: 0, created_at: '2026-11-02T00:00:00Z' } }],
+      ...orderRoutes([{ id: 1, name: 'Срочно', color: 'red' }]),
+      ['PATCH', '/api/orders/5/', { body: { ...makeOrder(), labels: [] } }],
+      ['PUT', '/api/labels/subjects/order/5/', { body: [{ id: 1, name: 'Срочно', color: 'red' }, { id: 2, name: 'VIP', color: 'blue' }] }],
     ])
     renderApp('/orders/5')
-    await userEvent.click(await screen.findByRole('button', { name: 'Добавить метки' }))
-    const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText('Новая метка'), 'Хрупкое')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Создать' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/labels/')).toBe(true) })
-    expect(m.calls.find((c) => c.method === 'POST')!.body).toEqual({ name: 'Хрупкое', color: 'blue' })
-  })
-
-  it('без orders.update кнопки выбора меток нет, чипы видны', async () => {
-    loggedIn(orderRoutes([{ id: 1, name: 'Срочно', color: 'red' }]), { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'orders.update') } })
-    renderApp('/orders/5')
-    expect(await screen.findByTitle('Срочно')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Изменить метки' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('combobox', { name: /Метки/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /VIP/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PUT')).toBe(true) })
+    expect(m.calls.find((c) => c.method === 'PUT')!.body).toEqual({ labels: [1, 2] })
   })
 })
 

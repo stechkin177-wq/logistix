@@ -22,6 +22,7 @@ export function useBoxes(id: number) {
 export function useSaveBoxes(id: number) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { toast: 'toasts.consignments.boxesSaved' },
     mutationFn: (boxes: BoxInput[]) => putBoxes(id, boxes),
     // вес и объём груза пересчитываются на сервере: обновляем карточку, список грузов и заказы
     onSuccess: () => Promise.all(['consignments', 'orders'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),

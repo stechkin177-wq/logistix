@@ -54,6 +54,7 @@ function VehicleDialog({ carrierId, vehicle, onClose }: { carrierId: number; veh
   const [local, setLocal] = useState<Record<string, string>>({})
   const set = (k: keyof typeof form, v: string) => { setForm((f) => ({ ...f, [k]: v })) }
   const save = useMutation({
+    meta: { toast: () => (vehicle ? 'toasts.parties.vehicleSaved' : 'toasts.parties.vehicleAdded') },
     mutationFn: () => {
       const body = {
         ...(vehicle ? {} : { carrier: carrierId }),
@@ -112,6 +113,7 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['carrier-vehicles', carrierId], queryFn: ({ signal }) => api.get<CarrierVehicle[]>('/carrier-vehicles/', { carrier: carrierId }, { signal }) })
   const remove = useMutation({
+    meta: { toast: 'toasts.parties.vehicleDeleted' },
     mutationFn: (id: number) => api.delete(`/carrier-vehicles/${String(id)}/`),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['carrier-vehicles'] }), qc.invalidateQueries({ queryKey: ['carriers'] })]),
   })

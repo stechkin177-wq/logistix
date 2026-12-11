@@ -46,7 +46,7 @@ export function PhotoPanel({ target }: { target: PhotoTarget }) {
   const key = ['maintenance', 'photos', target]
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => getPhotos(target, signal) })
   const refresh = () => qc.invalidateQueries({ queryKey: key })
-  const remove = useMutation({ mutationFn: deletePhoto, onSuccess: refresh })
+  const remove = useMutation({ meta: { toast: 'toasts.maintenance.photoDeleted' }, mutationFn: deletePhoto, onSuccess: refresh })
   const up = usePick(async (blob, name) => { await uploadPhoto(target, blob, name); await refresh() })
   const [open, setOpen] = useState<number | null>(null)
   const rows = list.data?.results ?? []
