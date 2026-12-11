@@ -9,6 +9,9 @@ import { Button } from '../../../shared/ui/Button'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Combobox } from '../../../shared/ui/Combobox'
+import { MultiSelect } from '../../../shared/ui/MultiSelect'
+import { Link } from 'react-router'
+import { ExternalLink } from '../../../shared/ui/icons'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Select } from '../../../shared/ui/Select'
 import { TextArea, TextField } from '../../../shared/ui/TextField'
@@ -100,13 +103,13 @@ function Collapsible({ title, hint, summary, defaultOpen, forceOpen, children }:
 /** Форма заказа из четырёх блоков (создание) либо из двух (правка: грузы меняются на вкладке «Грузы»). */
 export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }: Props) {
   const { t } = useTranslation()
-  const { session } = useSession()
+  const { session, hasFeature } = useSession()
   const tz = session?.company.timezone
   const users = useUsers()
   const currency = useHandbookValues('currency')
   const transport = useHandbookValues('transport_condition')
   const delay = useHandbookValues('payment_delay_condition')
-  const labels = useLabels(mode === 'create')
+  const labels = useLabels(true)
   const legal = useLegalEntities()
   const defaultCurrency = currency.values.find((v) => v.code === 'KZT')?.id
   const [form, setForm] = useState<OrderFormState>(() =>
@@ -157,6 +160,118 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
     onSubmit(orderPayload({ ...form, currency: currencyValue }, mode, tz, { sendManagers: users.allowed }), form.labels)
   }
 
+  const isCreate = mode === 'create'
+  if (mode === 'edit') {
+    // карточка заказа (вкладка «Заказ») как в TransPRO: плоская форма без карточек, две колонки «Контакты» и «Ценник»
+    const clientLine = [
+      clientDetail.data?.bin_iin ? `${t('orders.binShort')} ${clientDetail.data.bin_iin}` : '',
+      form.contract_number ? `${t('orders.contractShort')}: ${form.contract_number}` : '',
+    ].filter(Boolean).join(' · ')
+    const section = 'text-[13px] font-medium uppercase tracking-wide text-muted'
+    return (
+      <form
+        ref={formRef}
+        noValidate
+        aria-label={t('orders.tabOverview')}
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+        className="max-w-4xl space-y-6"
+      >
+        <FormBanner message={server.banner} />
+        <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-3">
+          <TextField label={t('orders.clientRef')} value={form.client_ref} error={errors.client_ref} onChange={(e) => { set('client_ref', e.target.value) }} />
+          <DateInput label={t('orders.orderDate')} value={form.order_date} error={errors.order_date} onChange={(v) => { set('order_date', v) }} />
+          <MultiSelect
+            label={t('orders.labels')}
+            placeholder={t('orders.notSelected')}
+            options={(labels.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
+            value={form.labels}
+            onChange={(v) => { set('labels', v) }}
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
+          <section className="space-y-3" aria-label={t('orders.sectionContacts')}>
+            <h3 className={section}>{t('orders.sectionContacts')}</h3>
+            <div className="relative">
+              <Combobox
+                label={t('orders.client')}
+                required
+                value={form.client}
+                queryKey={['clients', 'search']}
+                fetchOptions={searchClients}
+                error={errors.client}
+                onChange={(client) => {
+                  setForm((f) => ({ ...f, client, contact: '', contract: '' }))
+                  setLocal((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'client')))
+                }}
+              />
+              {clientId !== null ? (
+                <Link to={`/clients/${String(clientId)}`} className="absolute right-0 top-0 inline-flex items-center gap-1 text-xs name-link">
+                  {t('orders.openCard')}<ExternalLink className="size-3" aria-hidden="true" />
+                </Link>
+              ) : null}
+              {clientLine ? <p className="mt-1 text-sm text-muted">{clientLine}</p> : null}
+            </div>
+            <ContractSelect
+              owner={form.client ? { kind: 'client', id: form.client.id } : null}
+              value={form.contract}
+              error={errors.contract}
+              currentLabel={form.contract_number}
+              label={t('orders.contractWithClient')}
+              onChange={(v, picked) => { setForm((f) => ({ ...f, contract: v, contract_number: picked ? picked.number : f.contract_number })) }}
+            />
+            {!hasFeature('counterparty_documents') ? (
+              <TextField label={t('orders.contractWithClient')} value={form.contract_number} error={errors.contract_number} onChange={(e) => { set('contract_number', e.target.value) }} />
+            ) : null}
+            <Select label={t('orders.contact')} value={form.contact} disabled={clientId === null} placeholder={t('orders.notSelected')} options={contacts.map((c) => ({ value: String(c.id), label: c.name }))} error={errors.contact} onChange={(v) => { set('contact', v) }} />
+            {users.allowed ? (
+              <>
+                <Select label={t('orders.manager')} value={form.manager} options={userOptions} error={errors.manager} onChange={(v) => { set('manager', v) }} />
+                <Select label={t('orders.forwarder')} value={form.forwarder} placeholder={t('orders.forwarderNone')} options={userOptions} error={errors.forwarder} onChange={(v) => { set('forwarder', v) }} />
+                <MultiSelect
+                  label={t('orders.extraManagersShort')}
+                  placeholder={t('orders.notSelected')}
+                  options={activeUsers.map((u) => ({ value: u.user_id, label: userLabel(u) }))}
+                  value={form.extra_managers}
+                  hint={t('orders.extraManagersHint')}
+                  error={errors.extra_managers}
+                  onChange={(v) => { set('extra_managers', v) }}
+                />
+              </>
+            ) : null}
+            {legal.data && legal.data.length > 0 ? (
+              <Select label={t('orders.legalEntity')} value={form.legal_entity} placeholder={t('orders.legalEntityDefault')} options={legal.data.map((e) => ({ value: String(e.id), label: e.name }))} error={errors.legal_entity} onChange={(v) => { set('legal_entity', v) }} />
+            ) : null}
+          </section>
+          <section className="space-y-3" aria-label={t('orders.sectionPrice')}>
+            <h3 className={section}>{t('orders.sectionPrice')}</h3>
+            <TextField label={t('orders.clientRate')} inputMode="decimal" required value={form.client_rate} error={errors.client_rate} onChange={(e) => { set('client_rate', e.target.value) }} />
+            {currency.allowed ? (
+              <Select label={t('orders.currency')} value={currencyValue} options={selectableValues(currency.all, order?.currency).map((v) => ({ value: String(v.id), label: v.code || v.name }))} error={errors.currency} onChange={(v) => { set('currency', v) }} />
+            ) : null}
+            {transport.allowed ? (
+              <Select label={t('orders.transportCondition')} value={form.transport_condition} placeholder={t('orders.notSelected')} options={selectableValues(transport.all, order?.transport_condition).map((v) => ({ value: String(v.id), label: v.name }))} error={errors.transport_condition} onChange={(v) => { set('transport_condition', v) }} />
+            ) : null}
+            <TextField label={t('orders.deliveryDays')} inputMode="numeric" value={form.delivery_days} error={errors.delivery_days} onChange={(e) => { set('delivery_days', e.target.value) }} />
+            <TextField label={t('orders.paymentDelayDays')} inputMode="numeric" value={form.payment_delay_days} error={errors.payment_delay_days} onChange={(e) => { set('payment_delay_days', e.target.value) }} />
+            {delay.allowed ? (
+              <Select label={t('orders.paymentDelayCondition')} value={form.payment_delay_condition} placeholder={t('orders.notSelected')} options={selectableValues(delay.all, order?.payment_delay_condition).map((v) => ({ value: String(v.id), label: v.name }))} error={errors.payment_delay_condition} onChange={(v) => { set('payment_delay_condition', v) }} />
+            ) : null}
+          </section>
+        </div>
+        <TextArea label={t('common.comment')} value={form.comment} error={errors.comment} onChange={(e) => { set('comment', e.target.value) }} />
+        <div className="flex justify-end gap-2 border-t border-line pt-4">
+          {onCancel ? <Button onClick={onCancel} disabled={submitting}>{t('common.cancel')}</Button> : null}
+          <WriteButton type="submit" variant="primary" permission="orders.update" disabled={submitting}>
+            {submitting ? t('common.saving') : t('common.save')}
+          </WriteButton>
+        </div>
+      </form>
+    )
+  }
+
   return (
     <form
       ref={formRef}
@@ -175,8 +290,8 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
             label={t('orders.client')}
             required
             value={form.client}
-            queryKey={['clients', mode === 'create' ? 'search-active' : 'search']}
-            fetchOptions={mode === 'create' ? searchActiveClients : searchClients}
+            queryKey={['clients', isCreate ? 'search-active' : 'search']}
+            fetchOptions={isCreate ? searchActiveClients : searchClients}
             error={errors.client}
             onChange={(client) => {
               setForm((f) => ({ ...f, client, contact: '', contract: '' }))
@@ -221,7 +336,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
         </div>
       </Block>
 
-      {mode === 'create' ? (
+      {isCreate ? (
         <>
           <Block title={t('orders.blockCargo')}>
             <p className="text-xs text-muted">{t('orders.cargoOptional')}</p>
@@ -291,7 +406,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
               </fieldset>
             </>
           ) : null}
-          {mode === 'create' && labels.data && labels.data.length > 0 ? (
+          {isCreate && labels.data && labels.data.length > 0 ? (
             <fieldset className="col-span-2 md:col-span-4">
               <legend className={`mb-1 ${LABEL_CLASS}`}>{t('orders.labels')}</legend>
               <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -306,7 +421,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
 
       <div className="flex justify-end gap-2">
         {onCancel ? <Button onClick={onCancel} disabled={submitting}>{t('common.cancel')}</Button> : null}
-        <WriteButton type="submit" variant="primary" permission={mode === 'create' ? 'orders.create' : 'orders.update'} disabled={submitting}>
+        <WriteButton type="submit" variant="primary" permission={isCreate ? 'orders.create' : 'orders.update'} disabled={submitting}>
           {submitting ? t('common.saving') : t('common.save')}
         </WriteButton>
       </div>

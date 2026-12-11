@@ -8,9 +8,11 @@ import { DateTime } from '../../../shared/ui/DateTime'
 import { Money } from '../../../shared/ui/Money'
 import { getParty } from '../../parties/api'
 import { useQuery } from '@tanstack/react-query'
-import { useCurrencies, useUpdateOrder } from '../hooks'
+import { useCurrencies, useTripsOfOrder, useUpdateOrder } from '../hooks'
 import type { Order } from '../types'
 import { OrderForm } from './OrderForm'
+import { OrderSummary } from './OrderSummary'
+import { useSetSubjectLabels } from '../../labels/hooks'
 import { pushToast } from '../../../shared/ui/toast'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -30,8 +32,11 @@ function useName(code: string, id: number | null) {
 export function OverviewTab({ order }: { order: Order }) {
   const { t } = useTranslation()
   const update = useUpdateOrder(order.id)
+  const setLabels = useSetSubjectLabels('order', order.id)
   const { hasPermission } = useSession()
   const { users } = useUsers()
+  const trips = useTripsOfOrder(order, hasPermission('trips.view')).data ?? []
+  const showMargin = hasPermission('finance.view')
   const { codeOf } = useCurrencies()
   const client = useQuery({
     queryKey: ['clients', 'detail', order.client],
@@ -52,16 +57,29 @@ export function OverviewTab({ order }: { order: Order }) {
   // без права - просмотр, поля только для чтения
   if (hasPermission('orders.update')) {
     return (
-      <OrderForm
-        mode="edit"
-        order={order}
-        submitting={update.isPending}
-        error={update.error}
-        onSubmit={(body) => { update.mutate(body, { onSuccess: () => { pushToast('success', t('orders.saved')) } }) }}
-      />
+      <div className="space-y-6">
+        <OrderSummary order={order} trips={trips} showMargin={showMargin} />
+        <OrderForm
+          mode="edit"
+          order={order}
+          submitting={update.isPending}
+          error={update.error}
+          onSubmit={(body, labels) => {
+            update.mutate(body, {
+              onSuccess: () => {
+                const before = (order.labels ?? []).map((l) => l.id).sort().join(',')
+                if (before !== [...labels].sort().join(',')) setLabels.mutate(labels)
+                pushToast('success', t('orders.saved'))
+              },
+            })
+          }}
+        />
+      </div>
     )
   }
   return (
+    <div className="space-y-6">
+    <OrderSummary order={order} trips={trips} showMargin={showMargin} />
     <Card aria-label={t('orders.tabOverview')}>
       <CardHeader title={t('orders.tabOverview')} />
       <CardBody>
@@ -85,5 +103,6 @@ export function OverviewTab({ order }: { order: Order }) {
       </dl>
       </CardBody>
     </Card>
+    </div>
   )
 }

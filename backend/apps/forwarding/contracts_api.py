@@ -217,7 +217,8 @@ class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
             "client", "carrier", "doc_type", "status", "template", "created_by"
         )
         if self.action != "list":
-            return qs
+            return qs.filter(order__isnull=True)
+        qs = qs.filter(order__isnull=True)  # документы заказа - во вкладке «Документы» заказа
         params = self.request.query_params
         for field in self.owner_fields:
             value = params.get(field)

@@ -52,8 +52,8 @@ describe('Карточка заказа', () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common])
     renderApp('/orders/5')
     expect(await screen.findByRole('heading', { name: 'ORD-2026-00005' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'ТОО Ромашка' })).toHaveAttribute('href', '/clients/7')
-    expect(await screen.findByLabelText('Номер договора')).toHaveValue('Д-1')
+    expect(await screen.findByRole('link', { name: /Открыть карточку/ })).toHaveAttribute('href', '/clients/7')
+    expect(await screen.findByLabelText('Номер договора с клиентом')).toHaveValue('Д-1')
     // с правом правки карточка сразу открыта как форма со «Сохранить» (без шага «Изменить»)
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument()
@@ -66,7 +66,7 @@ describe('Карточка заказа', () => {
     await screen.findByRole('heading', { name: 'ORD-2026-00005' })
     expect(await screen.findByText('Д-1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Номер договора')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Номер договора с клиентом')).not.toBeInTheDocument()
   })
 
   it('смена статуса: POST /status/ и обновление карточки', async () => {
@@ -95,15 +95,12 @@ describe('Карточка заказа', () => {
     expect((await screen.findAllByText(/только просмотр/)).length).toBeGreaterThan(0)
   })
 
-  it('правка: «Дополнительно» раскрыто, если в нём есть заполненные поля, и свёрнуто, если пусто', async () => {
+  it('правка: плоская форма TransPRO со сроком доставки и разделами «Контакты»/«Ценник»', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: 5 }) }], ...common])
-    const { unmount } = renderApp('/orders/5')
-    expect(await screen.findByRole('button', { name: /Дополнительно/ })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByLabelText('Срок доставки, дней')).toHaveValue('5')
-    unmount()
-    loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: null }) }], ...common])
     renderApp('/orders/5')
-    expect(await screen.findByRole('button', { name: /Дополнительно/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(await screen.findByLabelText('Срок доставки, дней')).toHaveValue('5')
+    expect(screen.getByRole('heading', { name: 'Контакты' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ценник' })).toBeInTheDocument()
   })
 
   it('правка: PATCH без status/number/consignments', async () => {
@@ -113,7 +110,7 @@ describe('Карточка заказа', () => {
       ...common,
     ])
     renderApp('/orders/5')
-    const input = await screen.findByLabelText('Номер договора')
+    const input = await screen.findByLabelText('Номер договора с клиентом')
     await userEvent.clear(input)
     await userEvent.type(input, 'Д-2')
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))

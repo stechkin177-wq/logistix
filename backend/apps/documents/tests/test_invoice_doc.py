@@ -141,15 +141,14 @@ def test_delete_goes_to_trash_and_next_open_creates_new(admin_client, company):
     assert restored.status_code == 200
 
 
-def test_other_kinds_cannot_be_edited(admin_client, company):
+def test_other_html_kinds_are_editable_too(admin_client, company):
+    """Документы заказа из любого HTML-шаблона правятся и удаляются так же, как печатная форма счёта."""
     inv = _invoice(company)
     r = admin_client.post(I, {"kind": "act", "invoice": inv.pk}, format="json")
     assert r.status_code == 201
-    assert (
-        admin_client.put(f"{I}{r.data['id']}/content/", {"title": "x"}, format="json").status_code
-        == 400
-    )
-    assert admin_client.delete(f"{I}{r.data['id']}/").status_code == 400
+    put = admin_client.put(f"{I}{r.data['id']}/content/", {"title": "x"}, format="json")
+    assert put.status_code == 200 and put.data["title"] == "x"
+    assert admin_client.delete(f"{I}{r.data['id']}/").status_code == 204
 
 
 def test_permissions(admin_client, company):

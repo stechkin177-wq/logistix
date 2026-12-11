@@ -304,6 +304,10 @@ def issue_document(
         user,
         {"kind": kind, "number": number, "template_version": doc.template_version_id},
     )
+    if doc.order_id is not None:  # документ виден во вкладке «Документы» заказа
+        from . import order_docs
+
+        order_docs.adopt(doc, user)
     return doc
 
 

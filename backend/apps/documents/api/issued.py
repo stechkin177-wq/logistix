@@ -13,7 +13,7 @@ from apps.core.pagination import StandardPagination
 from apps.finance.models import Invoice
 from apps.forwarding.orders.filters import date_param, int_param
 
-from .. import access, editing, invoice_doc, providers, services
+from .. import access, editing, invoice_doc, order_docs, providers, services
 from ..errors import DocumentError
 from ..issuing import issue_for_subject
 from ..models import KINDS, IssuedDocument
@@ -196,9 +196,10 @@ class IssuedViewSet(viewsets.GenericViewSet):
             )
             .get(pk=self.get_object().pk)
         )  # fmt: skip
-        if doc.kind != invoice_doc.KIND:
+        if not doc.template_version.is_html:
             raise DocumentError("not_editable", "Этот документ нельзя править.")
-        if "finance.view" not in self.request.membership.role.permissions:
+        need = "finance.view" if doc.kind == invoice_doc.KIND else SOURCE_PERMISSION.get(doc.kind)
+        if need and need not in self.request.membership.role.permissions:
             raise PermissionDenied("Нет доступа к источнику документа")
         return doc
 
@@ -237,7 +238,11 @@ class IssuedViewSet(viewsets.GenericViewSet):
     @action(detail=True, methods=["post"], url_path="reset")
     def reset(self, request, pk=None):
         """«Из счёта»: пересобрать текст по счёту и шаблону (правки руками заменяются)."""
-        invoice_doc.regenerate(self._invoice_doc(), request.user)
+        doc = self._invoice_doc()
+        if doc.kind == invoice_doc.KIND:
+            invoice_doc.regenerate(doc, request.user)
+        else:
+            order_docs.regenerate_for_order(doc, request.user)
         return self._content(self._invoice_doc())
 
     @action(detail=True, methods=["get"], url_path="revisions")

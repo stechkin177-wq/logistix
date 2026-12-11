@@ -357,6 +357,15 @@ class Contract(TenantModel, SoftDeleteModel):
     file_name = models.CharField(max_length=255, blank=True)
     currency = models.CharField("Валюта документа", max_length=3, blank=True)
     is_default = models.BooleanField("По умолчанию", default=False)
+    # документ заказа (вкладка «Документы» заказа): тот же документ контрагента, привязанный к заказу;
+    # в реестре договоров стороны и в выборе договора заказа не участвует
+    order = models.ForeignKey(
+        "forwarding.Order",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="documents",
+    )
 
     class Meta:
         ordering = ["-date", "-id"]
@@ -378,12 +387,12 @@ class Contract(TenantModel, SoftDeleteModel):
             ),
             models.UniqueConstraint(
                 fields=["company", "client", "number"],
-                condition=Q(deleted_at__isnull=True, client__isnull=False),
+                condition=Q(deleted_at__isnull=True, client__isnull=False) & ~Q(number=""),
                 name="contract_client_number_uniq",
             ),
             models.UniqueConstraint(
                 fields=["company", "carrier", "number"],
-                condition=Q(deleted_at__isnull=True, carrier__isnull=False),
+                condition=Q(deleted_at__isnull=True, carrier__isnull=False) & ~Q(number=""),
                 name="contract_carrier_number_uniq",
             ),
         ]
@@ -394,6 +403,17 @@ class Contract(TenantModel, SoftDeleteModel):
     def trash_subtitle(self) -> str:
         party = self.client or self.carrier
         return party.name if party is not None else ""
+
+    def delete(self, using=None, keep_parents=False):
+        """Документ заказа уходит в корзину вместе с выданным по нему документом."""
+        super().delete(using=using, keep_parents=keep_parents)
+        if self.order_id is not None and self.document_id is not None:
+            self.document.delete()
+
+    def restore(self):
+        super().restore()
+        if self.order_id is not None and self.document_id is not None:
+            type(self.document).all_objects.filter(pk=self.document_id).update(deleted_at=None)
 
     def restore_blocker(self) -> str | None:
         """Договор нельзя вернуть, пока удалён его клиент или перевозчик."""

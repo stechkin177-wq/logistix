@@ -9,8 +9,8 @@ import type { Order, TripRef } from '../types'
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium">{children}</dd>
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm text-ink">{children}</dd>
     </div>
   )
 }
@@ -25,16 +25,17 @@ export function plannedLoading(order: Order): string | null {
   return times[0] ?? null
 }
 
-/** Сводка заказа над вкладками: маршрут, состав, перевозчики, плановая погрузка, ставка и маржа. */
+/** Сводка заказа во вкладке «Заказ» как в TransPRO: 4 колонки x 2 ряда (маршрут, состав, перевозчики, погрузка / ставка, сумма по рейсам, доп. расходы, маржа). */
 export function OrderSummary({ order, trips, showMargin }: { order: Order; trips: TripRef[]; showMargin: boolean }) {
   const { t } = useTranslation()
   const { codeOf } = useCurrencies()
   const carriers = [...new Set(trips.map((x) => x.carrier_name).filter((n): n is string => n !== null && n !== ''))]
   const loading = plannedLoading(order)
   const loss = order.profit !== null && Number(order.profit) < 0
+  const currency = codeOf(order.currency) || undefined
   return (
-    <Card>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-3 lg:grid-cols-6">
+    <Card aria-label={t('orders.summaryTitle')}>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Fact label={t('orders.route')}>{order.route || '—'}</Fact>
         <Fact label={t('orders.summaryComposition')}>{t('orders.summaryCompositionValue', { cargo: order.consignments.length, trips: trips.length })}</Fact>
         <Fact label={t('orders.summaryCarriers')}>
@@ -48,12 +49,14 @@ export function OrderSummary({ order, trips, showMargin }: { order: Order; trips
             <Badge tone="warning">{t('orders.noCarrier')}</Badge>
           )}
         </Fact>
-        <Fact label={t('orders.summaryLoading')}>{loading ? <DateTime value={loading} /> : '—'}</Fact>
-        <Fact label={t('orders.clientRate')}><Money value={order.client_rate} currency={codeOf(order.currency) || undefined} /></Fact>
+        <Fact label={t('orders.summaryLoading')}>{loading ? <DateTime value={loading} /> : t('orders.summaryNotAssigned')}</Fact>
+        <Fact label={t('orders.clientRate')}><Money value={order.client_rate} currency={currency} /></Fact>
+        {showMargin ? <Fact label={t('orders.summaryTripsTotal')}>{order.cost !== null ? <Money value={order.cost} currency={currency} /> : '—'}</Fact> : null}
+        {showMargin ? <Fact label={t('orders.summaryExtraCosts')}>—</Fact> : null}
         {showMargin && order.profit !== null ? (
           <Fact label={t('orders.summaryMargin')}>
             <span className={loss ? 'text-red-600 dark:text-red-400' : undefined}>
-              <Money value={order.profit} currency={codeOf(order.currency) || undefined} />
+              <Money value={order.profit} currency={currency} />
               {order.margin_pct !== null ? ` · ${String(Math.round(Number(order.margin_pct)))} %` : ''}
             </span>
           </Fact>

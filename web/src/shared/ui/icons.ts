@@ -5,7 +5,7 @@
 export {
   Activity, Archive, Bell, BellRing, Camera, ArchiveRestore, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpFromLine, ArrowUpRight, Ban, Banknote, BookOpen, Blocks, Boxes, Building, Building2, Calendar,
   CarFront, ChartColumn, CloudOff, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleUserRound,
-  ClipboardCheck, ClipboardList, Clock, Coins, Copy, CreditCard, Download, Ellipsis, ExternalLink, Eye, EyeOff, FileCog, FileStack, FileText,
+  ClipboardCheck, ClipboardList, Clock, Coins, Copy, CreditCard, Download, Ellipsis, ExternalLink, Eye, EyeOff, FileCog, FilePenLine, FileStack, FileText,
   FlaskConical, Filter, Fuel, Gauge, Hash, History, Inbox, Info, KeyRound, Landmark, Languages, Layers, LayoutDashboard,
   LayoutGrid, Library, Link2, ListChecks, Lock, LogOut, Mail, Map, MapPin, Menu, MessageSquare, Network, Package, Palette, Paperclip,
   Moon, Pencil, Percent, Phone, Plus, Printer, Radar, ReceiptText, Repeat, Rocket, RotateCcw, Route, Rows3, Save, Scale, Search, Send,

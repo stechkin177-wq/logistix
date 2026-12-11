@@ -211,7 +211,7 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
 }
 
 /** Выпадающее меню «Ещё действия» строки: закрывается по клику снаружи и Escape. */
-function RowMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+export function RowMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -232,7 +232,7 @@ function RowMenu({ label, children }: { label: string; children: (close: () => v
   )
 }
 
-function MenuItem({ icon: Icon, danger, disabled, onClick, children }: { icon: typeof Copy; danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+export function MenuItem({ icon: Icon, danger, disabled, onClick, children }: { icon: typeof Copy; danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -248,7 +248,14 @@ function MenuItem({ icon: Icon, danger, disabled, onClick, children }: { icon: t
 }
 
 /** Просмотр документа: выданный по шаблону - готовая страница (с печатью), загруженный файл - PDF или картинка в окне. */
-function PreviewDialog({ contract, onClose }: { contract: Contract; onClose: () => void }) {
+export function PreviewDialog({ contract, onClose, loadFile = downloadContractFile, onEdit }: {
+  contract: Contract
+  onClose: () => void
+  /** Как получить прикреплённый файл (у документов заказа свой адрес). */
+  loadFile?: (id: number) => Promise<{ blob: Blob; filename: string | null }>
+  /** Есть - в окне появляется «Править» (открыть документ в редакторе). */
+  onEdit?: () => void
+}) {
   const { t } = useTranslation()
   const [content, setContent] = useState<{ kind: 'html'; html: string } | { kind: 'url'; url: string; image: boolean } | { kind: 'none' } | null>(null)
   const [error, setError] = useState('')
@@ -262,7 +269,7 @@ function PreviewDialog({ contract, onClose }: { contract: Contract; onClose: () 
           const html = await blob.text()
           if (alive) setContent({ kind: 'html', html })
         } else if (contract.has_file) {
-          const { blob } = await downloadContractFile(contract.id)
+          const { blob } = await loadFile(contract.id)
           const type = blob.type
           if (type === 'application/pdf' || type.startsWith('image/')) {
             url = URL.createObjectURL(blob)
@@ -275,7 +282,7 @@ function PreviewDialog({ contract, onClose }: { contract: Contract; onClose: () 
     }
     void run()
     return () => { alive = false; if (url) URL.revokeObjectURL(url) }
-  }, [contract, t])
+  }, [contract, t, loadFile])
   return (
     <Dialog
       open
@@ -285,6 +292,7 @@ function PreviewDialog({ contract, onClose }: { contract: Contract; onClose: () 
       footer={
         <>
           {content?.kind === 'html' ? <Button icon={Printer} onClick={() => { printHtml(content.html) }}>{t('contracts.print')}</Button> : null}
+          {onEdit ? <Button icon={Pencil} onClick={onEdit}>{t('contracts.editContent')}</Button> : null}
           <Button onClick={onClose}>{t('common.close')}</Button>
         </>
       }

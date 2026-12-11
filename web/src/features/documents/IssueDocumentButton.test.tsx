@@ -32,7 +32,7 @@ describe('Выдача документов: заказ', () => {
       ...orderRoutes, caps(true),
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ id: 4, kind: 'order_request', number: 'ЗК-7' }) }],
     ])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     expect(await screen.findByText('Документ ЗК-7 выдан')).toBeInTheDocument()
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5 })
@@ -47,7 +47,7 @@ describe('Выдача документов: заказ', () => {
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ id: 4, number: 'ЗК-7' }) }],
       ['GET', /^\/api\/documents\/issued\/4\/download\//, { body: 'x', headers: { 'Content-Disposition': 'attachment; filename="a.docx"' } }],
     ])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(await within(dialog).findByRole('button', { name: /Скачать PDF/ }))
@@ -59,7 +59,7 @@ describe('Выдача документов: заказ', () => {
 
   it('без pdf_available в диалоге только DOCX', async () => {
     loggedIn([...orderRoutes, caps(false), ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-7' }) }]])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByRole('button', { name: /Скачать DOCX/ })
@@ -68,7 +68,7 @@ describe('Выдача документов: заказ', () => {
 
   it('без documents.create кнопка отключена', async () => {
     loggedIn(orderRoutes, { session: without('documents.create') })
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     expect(await screen.findByRole('button', { name: 'Заявка клиента' })).toBeDisabled()
   })
 
@@ -105,7 +105,7 @@ describe('Выдача документов: заказ', () => {
 
   it('source_not_ready показывает причину сервера в диалоге', async () => {
     loggedIn([...orderRoutes, caps(true), ['POST', '/api/documents/issued/', { status: 400, body: { detail: 'У рейса не указан перевозчик.', code: 'source_not_ready' } }]])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('У рейса не указан перевозчик.')).toBeInTheDocument()
@@ -118,7 +118,7 @@ describe('Выдача документов: заказ', () => {
       ...orderRoutes, caps(true),
       ['POST', '/api/documents/issued/', async () => { await gate; return { status: 201, body: makeIssued({ number: 'ЗК-7' }) } }],
     ])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     const button = await screen.findByRole('button', { name: 'Заявка клиента' })
     await userEvent.dblClick(button)
     await userEvent.click(button)
@@ -140,7 +140,7 @@ describe('Выдача документов: выбор шаблона и печ
       ['GET', '/api/documents/templates/2/', { body: makeTemplateDetail({ id: 2, kind: 'order_request', seals: [makeSeal({ id: 6, name: 'Мөр' })] }) }],
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-9', format: 'html' }) }],
     ])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     const dialog = await screen.findByRole('dialog', { name: /Выдать документ/ })
     expect(within(dialog).getByRole('checkbox', { name: 'Печать' })).toBeChecked()
@@ -163,7 +163,7 @@ describe('Выдача документов: выбор шаблона и печ
       ['GET', '/api/documents/templates/2/', { body: makeTemplateDetail({ id: 2, kind: 'order_request', seals: [makeSeal({ id: 6, name: 'Мөр' })] }) }],
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-10' }) }],
     ])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     const dialog = await screen.findByRole('dialog', { name: /Выдать документ/ })
     expect(within(dialog).getByText('У шаблона нет печатей')).toBeInTheDocument()
@@ -181,7 +181,7 @@ describe('Выдача документов: выбор шаблона и печ
       ['GET', '/api/documents/templates/1/', { body: makeTemplateDetail({ id: 1, kind: 'order_request', seals: [] }) }],
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-11' }) }],
     ])
-    renderApp('/orders/5')
+    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
     await screen.findByText('Документ ЗК-11 выдан')
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5 })

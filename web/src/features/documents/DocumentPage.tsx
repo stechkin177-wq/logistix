@@ -307,7 +307,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
         <div>
           <h2 className="text-xl font-semibold">{doc.title}</h2>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
-            <span>{t('documents.kind.invoice_print')}</span>
+            <span>{t(`documents.kind.${doc.kind}`)}</span>
             <span>№ {doc.number}</span>
             <span>{t('documents.doc.created')} <DateTime value={doc.created_at} /></span>
             {doc.created_by ? <span>{doc.created_by.full_name}</span> : null}
@@ -321,8 +321,8 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
           {canSend ? <Button icon={Mail} onClick={() => { setDialog('send') }}>{t('documents.doc.send')}</Button> : null}
           <Button icon={History} onClick={() => { setDialog('history') }}>{t('documents.doc.history')}</Button>
           <Button icon={Paintbrush} onClick={() => { setDialog('styles') }}>{t('documents.doc.styles')}</Button>
-          {doc.invoice && (doc.manual_edited || doc.stale) ? (
-            <WriteButton permission="documents.create" icon={RotateCcw} onClick={() => { setDialog('reset') }}>{t('documents.doc.fromInvoice')}</WriteButton>
+          {(doc.invoice && (doc.manual_edited || doc.stale)) || (!doc.invoice && doc.order && doc.manual_edited) ? (
+            <WriteButton permission="documents.create" icon={RotateCcw} onClick={() => { setDialog('reset') }}>{doc.invoice ? t('documents.doc.fromInvoice') : t('documents.doc.regenerate')}</WriteButton>
           ) : null}
           <DeleteButton permission="documents.update" label={t('documents.doc.delete')} onClick={() => { setDialog('delete') }} />
           <WriteButton permission="documents.create" variant="primary" icon={Save} disabled={saving || !dirty} onClick={() => { void save() }}>
@@ -412,16 +412,16 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
       />
       <ConfirmDialog
         open={dialog === 'reset'}
-        title={t('documents.doc.resetTitle')}
-        message={t('documents.doc.resetMessage')}
-        confirmLabel={t('documents.doc.fromInvoice')}
+        title={doc.invoice ? t('documents.doc.resetTitle') : t('documents.doc.resetTitleOrder')}
+        message={doc.invoice ? t('documents.doc.resetMessage') : t('documents.doc.resetMessageOrder')}
+        confirmLabel={doc.invoice ? t('documents.doc.fromInvoice') : t('documents.doc.regenerate')}
         busy={busy}
         onCancel={() => { setDialog(null) }}
         onConfirm={() => {
           void run(async () => {
             apply(await resetInvoiceDoc(doc.id))
             setDialog(null)
-            pushToast('info', t('documents.doc.resetDone'))
+            pushToast('info', doc.invoice ? t('documents.doc.resetDone') : t('documents.doc.resetDoneOrder'))
           })
         }}
       />

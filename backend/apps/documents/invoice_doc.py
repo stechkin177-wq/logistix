@@ -186,6 +186,7 @@ def _materialize(doc: IssuedDocument, invoice: Invoice, user, summary: str, kind
         ]
     )
     _revision(doc, kind, summary, user)
+    sync_order_document(doc)
 
 
 @transaction.atomic
@@ -298,8 +299,31 @@ def _clean_number(value) -> str:
 
 
 def _require_editable(doc: IssuedDocument) -> None:
-    if doc.kind != KIND or not doc.template_version.is_html:
+    """Правится любой документ из HTML-шаблона (печатная форма счёта и документы заказа)."""
+    if doc.template_version is None or not doc.template_version.is_html:
         raise DocumentError("not_editable", "Этот документ нельзя править.")
+
+
+def sync_order_document(doc: IssuedDocument) -> None:
+    """Название и номер в строке документа заказа следуют за правкой документа."""
+    from apps.forwarding.models import Contract
+
+    fields = {k: v for k, v in (("title", doc.title), ("number", doc.number)) if v}
+    if fields:
+        Contract.objects.filter(document=doc).update(**fields)
+
+
+@transaction.atomic
+def rematerialize(doc: IssuedDocument, user, summary: str) -> IssuedDocument:
+    """Пересобрать текст документа из шаблона и его снимка (правки руками заменяются ревизией)."""
+    _require_editable(doc)
+    doc.custom_content = generated_content(doc)
+    doc.custom_css = ""
+    doc.manual_edited = False
+    doc.save(update_fields=["custom_content", "custom_css", "manual_edited"])
+    _revision(doc, "regenerated", summary, user)
+    audit.log("update", doc, user, {"regenerated": True})
+    return doc
 
 
 @transaction.atomic
@@ -356,6 +380,7 @@ def save(doc: IssuedDocument, user, data: dict) -> IssuedDocument:
     )
     _revision(doc, "edited", "Изменено: " + ", ".join(changed), user)
     audit.log("update", doc, user, {"edited": changed})
+    sync_order_document(doc)
     return doc
 
 
@@ -397,7 +422,11 @@ def restore_revision(doc: IssuedDocument, user, number: int) -> IssuedDocument:
 def delete(doc: IssuedDocument, user) -> None:
     """Удалить документ счёта в корзину (счёт остаётся; следующая «Печать» соберёт новый)."""
     _require_editable(doc)
+    from apps.forwarding.models import Contract
+
     doc.delete()
+    for row in Contract.objects.filter(document=doc, order__isnull=False):
+        row.delete()  # строка документа заказа уходит в корзину вместе с документом
     audit.log("delete", doc, user)
 
 

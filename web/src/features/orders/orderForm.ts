@@ -169,7 +169,7 @@ export function initialOrderState(order: Order | null, defaults: { manager?: num
     client_ref: order?.client_ref ?? '',
     order_date: order?.order_date ?? '',
     legal_entity: idText(order?.legal_entity),
-    labels: [],
+    labels: order?.labels?.map((l) => l.id) ?? [],
     contract_number: order?.contract_number ?? '',
     contract: idText(order?.contract),
     contract_initial: idText(order?.contract),
