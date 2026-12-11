@@ -1,6 +1,6 @@
 import { applyRefreshed, clearTokens, getAccess, getEpoch, getRefresh } from '../auth/tokens'
 import { ApiError, buildApiError } from './errors'
-import { emitApiEvent } from './events'
+import { emitApiEvent, emitApiWrite } from './events'
 import { safeFilename } from './filename'
 
 /** Единственное место, где вызывается fetch. */
@@ -154,9 +154,21 @@ async function failWith(response: Response): Promise<never> {
 }
 
 async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-  const response = await execute(method, path, opts)
-  if (!response.ok) return failWith(response)
-  return (await readBody(response)) as T
+  if (method === 'GET') {
+    const response = await execute(method, path, opts)
+    if (!response.ok) return failWith(response)
+    return (await readBody(response)) as T
+  }
+  try {
+    const response = await execute(method, path, opts)
+    if (!response.ok) return await failWith(response)
+    const body = (await readBody(response)) as T
+    emitApiWrite({ method, path })
+    return body
+  } catch (error) {
+    emitApiWrite({ method, path, error })
+    throw error
+  }
 }
 
 function filenameFrom(response: Response): string | null {

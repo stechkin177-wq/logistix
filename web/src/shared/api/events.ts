@@ -20,3 +20,23 @@ export function onApiEvent(event: ApiEvent, listener: Listener): () => void {
 export function emitApiEvent(event: ApiEvent): void {
   for (const listener of [...listeners[event]]) listener()
 }
+
+/** Итог запроса на изменение данных (не GET): по нему Toaster показывает уведомление, если экран своего не показал. */
+export interface ApiWrite {
+  method: string
+  path: string
+  /** Пусто - запрос удался; иначе ошибка (ApiError или сетевой сбой). */
+  error?: unknown
+}
+const writeListeners = new Set<(write: ApiWrite) => void>()
+
+export function onApiWrite(listener: (write: ApiWrite) => void): () => void {
+  writeListeners.add(listener)
+  return () => {
+    writeListeners.delete(listener)
+  }
+}
+
+export function emitApiWrite(write: ApiWrite): void {
+  for (const listener of [...writeListeners]) listener(write)
+}

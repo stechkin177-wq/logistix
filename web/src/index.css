@@ -234,8 +234,8 @@ tr:hover .name-link,
 @keyframes ui-slide-in-left { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes ui-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes ui-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
-@keyframes ui-toast-in { from { opacity: 0; transform: translateY(-1rem); } to { opacity: 1; transform: none; } }
-@keyframes ui-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(1.5rem); } }
+@keyframes ui-toast-in { from { transform: translateY(-100%); } to { transform: var(--toast-tf); } }
+@keyframes ui-toast-out { from { transform: var(--toast-tf); } to { transform: translateY(calc(var(--toast-y, 0px) - var(--toast-h, 52px))); } }
 @keyframes ui-toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 .ui-overlay[data-state='open'] { animation: ui-fade-in 200ms cubic-bezier(0, 0, 0.2, 1) both; }
@@ -249,7 +249,10 @@ tr:hover .name-link,
   .ui-dialog[data-state='closed'] { animation-name: ui-sheet-out; animation-duration: 200ms; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
 }
 .ui-drawer-left { animation: ui-slide-in-left 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.ui-toast[data-state='open'] { animation: ui-toast-in 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-toast { --toast-tf: translate(var(--toast-sx, 0px), var(--toast-y, 0px)); transform: var(--toast-tf); transition: transform 200ms cubic-bezier(0, 0, 0.2, 1); }
+.ui-toast[data-state='open'] { animation: ui-toast-in 200ms cubic-bezier(0, 0, 0.2, 1); }
 .ui-toast[data-state='closed'] { animation: ui-toast-out 200ms cubic-bezier(0, 0, 0.2, 1) both; }
+.ui-toast[data-swiping='true'] { transition: none; }
 .ui-toast-bar { transform-origin: left center; animation: ui-toast-progress var(--toast-ms, 5000ms) linear both; }
-.ui-toast:hover .ui-toast-bar, .ui-toast:focus-within .ui-toast-bar, .ui-toast[data-paused='true'] .ui-toast-bar { animation-play-state: paused; }
+.ui-toast-bar[data-paused='true'] { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .ui-toast, .ui-toast[data-state] { animation: none; transition: none; } }
