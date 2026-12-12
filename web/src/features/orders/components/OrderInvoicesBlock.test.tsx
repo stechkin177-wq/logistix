@@ -35,7 +35,7 @@ describe('Заказ: счета и оплаты', () => {
     expect(link).toHaveAttribute('href', '/finance/invoices/1')
     expect(within(block).getByText('Частично оплачен')).toBeInTheDocument()
     expect(within(block).getByText(/Выставлено/)).toBeInTheDocument()
-    expect(within(block).getByRole('link', { name: 'Выставить счёт' })).toHaveAttribute('href', '/finance/invoices/new?order=5')
+    expect(within(block).getByRole('button', { name: 'Выставить счёт' })).toBeInTheDocument()
     const call = m.calls.find((c) => c.path.startsWith('/api/finance/invoices/?'))!
     expect(new URL(call.path, 'http://x').searchParams.get('order')).toBe('5')
   })

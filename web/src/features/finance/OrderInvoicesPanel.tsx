@@ -17,6 +17,7 @@ import { useDeleteInvoice, useInvoices } from './hooks'
 import { InvoiceActions } from './InvoiceActions'
 import { daysBetween } from './invoiceMath'
 import { LightEditDrawer } from './InvoiceDetailPage'
+import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
 import { PaymentDialog } from './PaymentDialog'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceDirection, InvoiceListFilters } from './types'
@@ -100,12 +101,13 @@ export function OrderInvoicesPanel({ orderId }: { orderId: number }) {
   const list = useInvoices(orderInvoiceFilters(orderId))
   const remove = useDeleteInvoice()
   const [payFor, setPayFor] = useState<Invoice | null>(null)
+  const [formTarget, setFormTarget] = useState<InvoiceFormTarget | null>(null)
   const [editFor, setEditFor] = useState<Invoice | null>(null)
   const [toDelete, setToDelete] = useState<Invoice | null>(null)
   const all = list.data?.results ?? []
   const rows = all.filter((i) => i.direction === kind)
   const count = (k: Kind) => all.filter((i) => i.direction === k).length
-  const newUrl = kind === 'out' ? `/finance/invoices/new?order=${String(orderId)}` : `/finance/invoices/new?direction=in`
+  const newTarget: InvoiceFormTarget = { mode: 'new', direction: kind, orderId: kind === 'out' ? orderId : null, tripId: null }
 
   return (
     <section className="space-y-3" aria-label={t('finance.orderInvoices.title')}>
@@ -125,7 +127,7 @@ export function OrderInvoicesPanel({ orderId }: { orderId: number }) {
           ))}
         </div>
         {hasPermission('finance.create') ? (
-          <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { void navigate(newUrl) }}>
+          <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { setFormTarget(newTarget) }}>
             {kind === 'out' ? t('finance.orderInvoices.new') : t('finance.invoices.newIn')}
           </WriteButton>
         ) : null}
@@ -142,12 +144,13 @@ export function OrderInvoicesPanel({ orderId }: { orderId: number }) {
             key={i.id}
             invoice={i}
             today={today}
-            onEdit={() => { if (i.status === 'draft') void navigate(`/finance/invoices/${String(i.id)}/edit`); else setEditFor(i) }}
+            onEdit={() => { if (i.status === 'draft') setFormTarget({ mode: 'edit', id: i.id }); else setEditFor(i) }}
             onPayment={() => { setPayFor(i) }}
             onDelete={() => { setToDelete(i) }}
           />
         ))}
       </div>
+      <InvoiceFormDialog target={formTarget} onClose={() => { setFormTarget(null) }} onSaved={(saved, created) => { setFormTarget(null); if (created) void navigate(`/finance/invoices/${String(saved.id)}`) }} />
       {payFor ? <PaymentDialog invoice={payFor} onClose={() => { setPayFor(null) }} /> : null}
       {editFor ? <LightEditDrawer invoice={editFor} onClose={() => { setEditFor(null) }} /> : null}
       <ConfirmDialog

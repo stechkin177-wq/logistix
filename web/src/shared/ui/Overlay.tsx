@@ -27,6 +27,8 @@ export interface OverlayProps {
   /** ARIA-роль: alertdialog для подтверждений. */
   role?: 'dialog' | 'alertdialog'
   width?: string
+  /** Dialog на телефоне - во весь экран (длинные формы). */
+  fullOnMobile?: boolean
 }
 
 /**
@@ -34,7 +36,7 @@ export interface OverlayProps {
  * фокус при открытии уходит в окно, при закрытии возвращается на элемент, открывший его.
  */
 export function Overlay({
-  open, title, onClose, children, footer, variant = 'dialog', busy = false, role = 'dialog', width,
+  open, title, onClose, children, footer, variant = 'dialog', busy = false, role = 'dialog', width, fullOnMobile = false,
 }: OverlayProps) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -131,7 +133,7 @@ export function Overlay({
         className={`${isDrawer ? 'ui-drawer' : 'ui-dialog'} flex max-h-full flex-col bg-surface text-ink shadow-pop outline-none ${
           isDrawer
             ? `h-full w-full rounded-l-card ${width ?? 'max-w-xl'} max-md:rounded-none`
-            : `w-full rounded-t-card sm:rounded-card ${width ?? 'max-w-md'}`
+            : `w-full rounded-t-card sm:rounded-card ${width ?? 'max-w-md'} ${fullOnMobile ? 'max-sm:h-full max-sm:rounded-none' : ''}`
         }`}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">

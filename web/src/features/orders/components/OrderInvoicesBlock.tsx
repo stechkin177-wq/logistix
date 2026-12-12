@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
@@ -7,6 +8,7 @@ import { Banner } from '../../../shared/ui/Banner'
 import { Money } from '../../../shared/ui/Money'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { useInvoices } from '../../finance/hooks'
+import { InvoiceFormDialog } from '../../finance/InvoiceFormDialog'
 import { fromCents, toCents } from '../../finance/invoiceMath'
 import { StatusBadge, invoiceLabel } from '../../finance/StatusBadge'
 import type { InvoiceListFilters } from '../../finance/types'
@@ -18,6 +20,8 @@ const sum = (values: string[]) => fromCents(values.reduce((acc, v) => acc + (toC
 export function OrderInvoicesBlock({ order, currency }: { order: Order; currency: string }) {
   const { t } = useTranslation()
   const { hasPermission } = useSession()
+  const navigate = useNavigate()
+  const [formOpen, setFormOpen] = useState(false)
   const filters: InvoiceListFilters = {
     direction: 'out', status: '', client: null, carrier: null, order: order.id, date_from: '', date_to: '', search: '', page: 1, pageSize: 100,
   }
@@ -32,9 +36,9 @@ export function OrderInvoicesBlock({ order, currency }: { order: Order; currency
         title={t('finance.orderBlock.title')}
         actions={
           hasPermission('finance.create') ? (
-            <Link className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300" to={`/finance/invoices/new?order=${String(order.id)}`}>
+            <button type="button" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => { setFormOpen(true) }}>
               {t('finance.orderBlock.new')}
-            </Link>
+            </button>
           ) : null
         }
       />
@@ -65,6 +69,11 @@ export function OrderInvoicesBlock({ order, currency }: { order: Order; currency
           </>
         ) : null}
       </CardBody>
+      <InvoiceFormDialog
+        target={formOpen ? { mode: 'new', direction: 'out', orderId: order.id, tripId: null } : null}
+        onClose={() => { setFormOpen(false) }}
+        onSaved={(saved) => { setFormOpen(false); void navigate(`/finance/invoices/${String(saved.id)}`) }}
+      />
     </Card>
   )
 }

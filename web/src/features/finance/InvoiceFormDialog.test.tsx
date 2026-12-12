@@ -12,6 +12,7 @@ import { renderApp } from '../../test/renderApp'
 const hb = [
   ['GET', '/api/handbooks/?code=vat_rate', { body: handbookBody('vat_rate', VAT_RATES) }],
   ['GET', '/api/handbooks/?code=currency', { body: handbookBody('currency', CURRENCIES) }],
+  ['GET', /^\/api\/finance\/invoices\/\?/, { body: page([]) }],
 ] as MockRoutes
 
 const LINES = [
@@ -28,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Счёт клиенту: форма', () => {
+describe('Счёт клиенту: окно', () => {
   it('предлагает строки дохода, считает итоги при выборе строки и ставки НДС', async () => {
     loggedIn([...orderRoutes, ...hb])
     const user = userEvent.setup()
@@ -227,5 +228,41 @@ describe('Счёт перевозчика: форма', () => {
     renderApp('/finance/invoices/new?direction=in&trip=90')
     expect(await screen.findByText(/создайте расход из цены рейса/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Создать расход из цены рейса' })).toBeEnabled()
+  })
+})
+
+describe('Окно счёта: закрытие и ссылки', () => {
+  it('пустое окно закрывается без вопросов, правка поля требует подтверждения', async () => {
+    loggedIn([...orderRoutes, ...hb])
+    const user = userEvent.setup()
+    renderApp('/finance?tab=invoices&invoiceForm=new&invoiceOrder=5')
+    const dialog = await screen.findByRole('dialog', { name: 'Новый счёт клиенту' })
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Новый счёт клиенту' })).not.toBeInTheDocument() })
+
+    await user.click(await screen.findByRole('button', { name: 'Выставить счёт' }))
+    const second = await screen.findByRole('dialog', { name: 'Новый счёт клиенту' })
+    await user.click(await within(second).findByRole('button', { name: 'Добавить строку вручную' }))
+    await user.click(within(second).getByRole('button', { name: 'Отмена' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Закрыть без сохранения?' })
+    await user.click(within(confirm).getByRole('button', { name: 'Отмена' }))
+    expect(screen.getByRole('dialog', { name: 'Новый счёт клиенту' })).toBeInTheDocument() // осталось в окне
+    await user.click(within(second).getByRole('button', { name: 'Отмена' }))
+    await user.click(await screen.findByRole('button', { name: 'Закрыть без сохранения' }))
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Новый счёт клиенту' })).not.toBeInTheDocument() })
+  })
+
+  it('кнопка «Править» в карточке черновика открывает окно поверх карточки', async () => {
+    const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null }] })
+    loggedIn([
+      ['GET', '/api/finance/invoices/4/', { body: draft }],
+      ['GET', /^\/api\/finance\/invoices\/4\/payments\//, { body: page([]) }],
+      ...orderRoutes, ...hb,
+    ])
+    const user = userEvent.setup()
+    renderApp('/finance/invoices/4')
+    await user.click(await screen.findByRole('button', { name: 'Изменить' }))
+    const dialog = await screen.findByRole('dialog', { name: /Правка черновика/ })
+    expect(await within(dialog).findByLabelText('Включить строку Начальная ставка')).toBeInTheDocument()
   })
 })

@@ -15,6 +15,8 @@ import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useInvoices } from './hooks'
+import { InvoiceFormDialog } from './InvoiceFormDialog'
+import { useInvoiceFormParam } from './invoiceFormParam'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceListFilters } from './types'
 import { Plus } from '../../shared/ui/icons'
@@ -43,6 +45,7 @@ export const INVOICES_SCHEMA = {
 export function InvoicesTab() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const invoiceForm = useInvoiceFormParam()
   const { hasModule } = useSession()
   const forwarding = hasModule('forwarding') // «Полученные» и «Счёт перевозчика» - только у экспедитора
   const [urlState, setState] = useUrlState(INVOICES_SCHEMA, { pageKey: 'page' })
@@ -93,11 +96,11 @@ export function InvoicesTab() {
         actions={
           <>
             {forwarding ? (
-              <WriteButton icon={Plus} permission="finance.create" onClick={() => { void navigate('/finance/invoices/new?direction=in') }}>
+              <WriteButton icon={Plus} permission="finance.create" onClick={() => { invoiceForm.open({ mode: 'new', direction: 'in', orderId: null, tripId: null }) }}>
                 {t('finance.invoices.newIn')}
               </WriteButton>
             ) : null}
-            <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { void navigate('/finance/invoices/new') }}>
+            <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { invoiceForm.open({ mode: 'new', direction: 'out', orderId: null, tripId: null }) }}>
               {t('finance.invoices.new')}
             </WriteButton>
           </>
@@ -153,6 +156,11 @@ export function InvoicesTab() {
           {t('finance.invoices.pageTotal')}: <Money value={sum((i) => i.totals.gross)} currency={totalCode} /> · {t('finance.invoices.notReceived')}: <Money value={sum((i) => i.balance)} currency={totalCode} />
         </p>
       ) : null}
+      <InvoiceFormDialog
+        target={invoiceForm.target}
+        onClose={invoiceForm.close}
+        onSaved={(saved, created) => { invoiceForm.close(); if (created) void navigate(`/finance/invoices/${String(saved.id)}`) }}
+      />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
     </div>
   )

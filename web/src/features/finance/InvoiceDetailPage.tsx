@@ -21,6 +21,8 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { IssueDocumentButton } from '../documents/IssueDocumentButton'
 import { InvoiceActions } from './InvoiceActions'
+import { InvoiceFormDialog } from './InvoiceFormDialog'
+import { useInvoiceFormParam } from './invoiceFormParam'
 import { useUsers, userLabel } from '../../shared/users/useUsers'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Select } from '../../shared/ui/Select'
@@ -159,6 +161,7 @@ function PaymentsBlock({ invoice }: { invoice: Invoice }) {
 export function InvoiceDetailPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const invoiceForm = useInvoiceFormParam()
   const { hasPermission } = useSession()
   const params = useParams()
   const id = /^\d{1,12}$/.test(params.id ?? '') ? Number(params.id) : null
@@ -224,14 +227,14 @@ export function InvoiceDetailPage() {
           <>
           {isDraft ? (
             <>
-              <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={() => { void navigate(`/finance/invoices/${String(invoice.id)}/edit`) }} />
+              <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={() => { invoiceForm.open({ mode: 'edit', id: invoice.id }) }} />
               <WriteButton variant="primary" permission="finance.update" disabled={issue.isPending} onClick={() => { runIssue() }}>{t('finance.invoices.issue')}</WriteButton>
               <DeleteButton permission="finance.delete" label={t('finance.invoices.deleteDraft')} onClick={() => { setDialog('delete') }} />
             </>
           ) : null}
           {isIssued ? (
             <>
-              <InvoiceActions invoice={invoice} onEdit={() => { void navigate(`/finance/invoices/${String(invoice.id)}/edit`) }} onPayment={() => { setDialog('payment') }} />
+              <InvoiceActions invoice={invoice} onEdit={() => { invoiceForm.open({ mode: 'edit', id: invoice.id }) }} onPayment={() => { setDialog('payment') }} />
               {invoice.direction === 'out' ? <IssueDocumentButton kind="act" source={{ invoice: invoice.id }} label={t('documents.kind.act')} /> : null}
               {hasPermission('finance.cancel_invoice') ? (
                 <WriteButton permission="finance.cancel_invoice" onClick={() => { setDialog('cancel') }}>{t('finance.invoices.cancelInvoice')}</WriteButton>
@@ -285,6 +288,7 @@ export function InvoiceDetailPage() {
 
       {invoice.status !== 'draft' ? <PaymentsBlock invoice={invoice} /> : null}
 
+      <InvoiceFormDialog target={invoiceForm.target} onClose={invoiceForm.close} onSaved={(saved, created) => { invoiceForm.close(); if (created) void navigate(`/finance/invoices/${String(saved.id)}`) }} />
       {dialog === 'payment' ? <PaymentDialog invoice={invoice} onClose={() => { setDialog(null) }} /> : null}
       {dialog === 'edit' ? <LightEditDrawer invoice={invoice} onClose={() => { setDialog(null) }} /> : null}
       {dialog === 'override' ? (
