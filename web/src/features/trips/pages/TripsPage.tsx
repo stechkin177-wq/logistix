@@ -140,16 +140,13 @@ export function TripsPage() {
         mobileRow={(trip) => (
           <TripStatusControl
             trip={trip}
-            layout={({ next, select }) => (
+            layout={({ select }) => (
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <Link to={`/trips/${String(trip.id)}`} className="min-w-0 truncate font-medium text-brand-700 dark:text-brand-300">{trip.number}</Link>
                   {select}
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-xs text-muted">{[trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') || '—'}</p>
-                  {next}
-                </div>
+                <p className="min-w-0 truncate text-xs text-muted">{[trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') || '—'}</p>
               </div>
             )}
           />
