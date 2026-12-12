@@ -554,3 +554,13 @@ def test_no_dependence_on_names_all_statuses_renamed(admin_client, company):
         assert order_status(company, order).name == expected
     admin_client.post(trip_url(trip["id"], "status/"), {"status": completed_id}, format="json")
     assert order_status(company, order).name == "Gamma"
+
+
+def test_history_note_auto_and_manual(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    set_order(admin_client, company, order, "in_transit")
+    r = admin_client.get(f"{ORDERS}{order.pk}/")
+    notes = [h["note"] for h in r.data["history"]]
+    assert notes == ["", f"автоматически: рейс {trip['number']}", ""]

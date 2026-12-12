@@ -98,6 +98,7 @@ class OrderStatusHistory(TenantModel):
     user = models.ForeignKey(
         "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    note = models.CharField(max_length=255, blank=True, default="")  # «автоматически: рейс X»
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

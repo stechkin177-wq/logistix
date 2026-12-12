@@ -14,7 +14,12 @@ from ..consignments.models import Consignment, ConsignmentPoint
 from ..consignments.serializers import NestedConsignmentSerializer
 from ..consignments.services import first_load, last_unload
 from ..fields import ActiveHandbookField, CompanyUserField, CurrentTolerantField
-from ..finance_lines.services import attach_totals, forget_totals, sync_base_line
+from ..finance_lines.services import (
+    attach_totals,
+    forget_totals,
+    order_cost_split,
+    sync_base_line,
+)
 from ..models import Client, Contact, Contract, Order, OrderStatusHistory, TripConsignment
 from .services import carried_with_carrier, change_status, create_order, ensure_client_active
 
@@ -90,6 +95,7 @@ class HistorySerializer(serializers.ModelSerializer):
             "to_status",
             "to_status_name",
             "user",
+            "note",
             "created_at",
         ]
 
@@ -135,6 +141,30 @@ class OrderSerializer(serializers.ModelSerializer):
     )
     history = serializers.SerializerMethodField()
     labels = serializers.SerializerMethodField()
+    trips_cost = serializers.SerializerMethodField()
+    extra_cost = serializers.SerializerMethodField()
+    trips_cost_partial = serializers.SerializerMethodField()
+
+    def _cost_split(self, obj):
+        """Цены рейсов и доп. расходы для сводки: карточка заказа, право на финансы."""
+        if not (self.context.get("with_finance") and self.context.get("with_history")):
+            return None
+        cache = self.context.setdefault("_cost_split", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = order_cost_split(obj)
+        return cache[obj.pk]
+
+    def get_trips_cost(self, obj):
+        data = self._cost_split(obj)
+        return None if data is None else str(data["trips_cost"])
+
+    def get_extra_cost(self, obj):
+        data = self._cost_split(obj)
+        return None if data is None else str(data["extra_cost"])
+
+    def get_trips_cost_partial(self, obj):
+        data = self._cost_split(obj)
+        return None if data is None else data["trips_partial"]
 
     def get_labels(self, obj):
         return serialize_labels(self, obj, "forwarding.order")
@@ -176,6 +206,9 @@ class OrderSerializer(serializers.ModelSerializer):
             "cost",
             "profit",
             "margin_pct",
+            "trips_cost",
+            "extra_cost",
+            "trips_cost_partial",
             "consignments",
             "history",
             "created_by",

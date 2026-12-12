@@ -108,6 +108,7 @@ export interface OrderHistoryEntry {
   to_status: number
   to_status_name: string
   user: number | null
+  note?: string
   created_at: string
 }
 
@@ -149,6 +150,10 @@ export interface Order {
   cost: string | null
   profit: string | null
   margin_pct: string | null
+  /** Сводка заказа (карточка, право на финансы): цены рейсов в валюте заказа, доп. расходы, неполная ли сумма рейсов. */
+  trips_cost?: string | null
+  extra_cost?: string | null
+  trips_cost_partial?: boolean | null
   consignments: OrderConsignment[]
   history?: OrderHistoryEntry[]
   created_by: number | null

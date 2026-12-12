@@ -18,6 +18,7 @@ export function HistoryTab({ order }: { order: Order }) {
     { key: 'from', header: t('orders.historyFrom'), cell: (h) => h.from_status_name ?? '—' },
     { key: 'to', header: t('orders.historyTo'), cell: (h) => h.to_status_name },
     { key: 'who', header: t('orders.historyWho'), cell: (h) => who(h.user) },
+    { key: 'note', header: t('orders.historyNote'), cell: (h) => h.note || '—' },
   ]
   return (
     <DataTable

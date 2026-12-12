@@ -201,7 +201,11 @@ def change_status(
     locked.completed_at = timezone.now() if status.code == COMPLETED_CODE else None
     locked.save(update_fields=["status", "completed_at", "updated_at"])
     OrderStatusHistory(
-        order=locked, from_status_id=old_status_id, to_status=status, user=user
+        order=locked,
+        from_status_id=old_status_id,
+        to_status=status,
+        user=user,
+        note=note or "",
     ).save()
     changes = audit.diff(before, audit.snapshot(locked))
     if note:  # автосмена: «автоматически: рейс X» (в аудите; строка истории статусов без текста)
