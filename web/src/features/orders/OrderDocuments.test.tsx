@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { page } from '../../test/fixtures'
@@ -67,5 +67,29 @@ describe('Вкладка «Документы» заказа', () => {
     expect(await screen.findByLabelText(/^Шаблон/, { selector: 'button, input, [role=combobox]' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: 'Прикреплённый файл' }))
     expect(screen.getByLabelText('Файл')).toBeInTheDocument()
+  })
+
+  it('правка текста открывается окном поверх заказа, а не страницей; «Закрыть» возвращает к вкладке', async () => {
+    const editable: OrderDocument = { ...doc, document: 4, editable: true, has_file: false, file_name: '', document_kind: 'order_request', template_name: 'Заявка клиента' }
+    const content = {
+      id: 4, kind: 'order_request', number: 'З-1', title: 'Заявка по заказу', body_html: '<p>Текст заявки</p>', header_html: '', footer_html: '', css: '',
+      page: { size: 'A4', landscape: false, margins: { top: 20, right: 15, bottom: 20, left: 15 } }, manual_edited: false, stale: false,
+      edited_at: null, edited_by: null, order: { id: 5, number: 'ORD-1' }, invoice: null, client: null, created_at: '2026-05-01T10:00:00Z',
+      created_by: null, template_name: 'Заявка клиента',
+    }
+    loggedIn([
+      ['GET', /^\/api\/order-documents\//, { body: page([editable]) }],
+      ['GET', '/api/documents/issued/4/content/', { body: content }],
+      ['POST', '/api/documents/issued/4/preview/', { body: { html: '<p>x</p>' } }],
+      ['GET', '/api/documents/capabilities/', { body: { pdf_available: false } }],
+      ...common,
+    ])
+    renderApp('/orders/5?tab=documents')
+    await userEvent.click(await screen.findByRole('button', { name: 'Заявка по заказу' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Заявка по заказу' })
+    expect(within(dialog).getByRole('button', { name: 'Сохранить' })).toBeInTheDocument()
+    expect(screen.getByRole('table', { hidden: true })).toBeInTheDocument() // таблица документов заказа осталась под окном
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Закрыть' })[0] as HTMLElement)
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Заявка по заказу' })).not.toBeInTheDocument() })
   })
 })

@@ -227,6 +227,7 @@ def issue_document(
     language: str | None = None,
     template_id: int | None = None,
     seal_ids: list[int] | None = None,
+    currency: str = "",
 ) -> IssuedDocument:
     """Выдать документ: шаблон, номер, снимок данных и запись журнала в одной транзакции."""
     if kind not in KINDS or kind not in SOURCES:
@@ -277,6 +278,7 @@ def issue_document(
         number=number,
         issue_date=issue_date,
         language=language_used,
+        currency=currency,
     )
     if invoice is not None and getattr(invoice, "no_stamps", False) and "company" in snapshot:
         for key in ("stamp_image", "signature_image"):  # «без печатей и подписей»; логотип остаётся

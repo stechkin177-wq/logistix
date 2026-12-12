@@ -62,6 +62,20 @@ def account_for_currency(owner, currency: str):
     return found or accounts.filter(is_default=True).first()
 
 
+def account_in_currency(owner, currency: str):
+    """Счёт владельца именно в этой валюте (основной для валюты, иначе любой); нет - None.
+
+    В отличие от account_for_currency не подменяет счётом по умолчанию в другой валюте: для
+    документа с выбранной валютой реквизиты чужой валюты подставлять нельзя."""
+    if owner is None or not currency:
+        return None
+    accounts = accounts_of(owner).filter(currency=currency.upper())
+    return (
+        accounts.filter(is_currency_default=True).first()
+        or accounts.order_by("-is_default", "id").first()
+    )
+
+
 @transaction.atomic
 def save_account(
     account: BankAccount, *, make_default: bool = False, make_currency_default: bool = False

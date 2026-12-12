@@ -176,6 +176,26 @@ function StylesDialog({ css, onClose, onApply }: { css: string; onClose: () => v
   )
 }
 
+/** Окно-редактор текста документа поверх страницы (как у TransPRO): открывается из строки документа заказа. */
+export function DocumentEditorDialog({ id, title, onClose }: { id: number; title?: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const query = useQuery({
+    queryKey: ['documents', 'invoice-doc', id],
+    queryFn: ({ signal }) => getInvoiceDoc(id, signal),
+    refetchOnWindowFocus: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
+  if (query.isPending || query.isError) {
+    return (
+      <Dialog open title={title ?? t('documents.doc.title')} onClose={onClose} width="max-w-6xl" footer={<Button onClick={onClose}>{t('common.close')}</Button>}>
+        {query.isPending ? <Spinner label={t('common.loading')} /> : <Banner kind="error">{errorMessage(query.error, t)}</Banner>}
+      </Dialog>
+    )
+  }
+  return <DocumentEditor key={query.data.id} initial={query.data} onClose={onClose} />
+}
+
 export function DocumentPage() {
   const { t } = useTranslation()
   const { id } = useParams()
@@ -198,7 +218,8 @@ export function DocumentPage() {
   return <DocumentEditor key={query.data.id} initial={query.data} />
 }
 
-function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
+function DocumentEditor({ initial, onClose }: { initial: InvoiceDocContent; onClose?: () => void }) {
+  const modal = onClose !== undefined
   const { t } = useTranslation()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -216,7 +237,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
   const [error, setError] = useState('')
   const [titleError, setTitleError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [dialog, setDialog] = useState<'history' | 'styles' | 'send' | 'delete' | 'reset' | null>(null)
+  const [dialog, setDialog] = useState<'history' | 'styles' | 'send' | 'delete' | 'reset' | 'close' | null>(null)
   const [busy, setBusy] = useState(false)
   const seq = useRef(0)
 
@@ -228,6 +249,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
     setRevision((r) => r + 1)
     qc.setQueryData(['documents', 'invoice-doc', d.id], d)
     void qc.invalidateQueries({ queryKey: ['documents', 'issued'] })
+    void qc.invalidateQueries({ queryKey: ['order-documents'] })
   }, [qc])
 
   // предпросмотр справа и вкладка «Просмотр»: текущее (несохранённое) состояние, с задержкой после правки
@@ -296,16 +318,21 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
   const canSend = mail.allowed
   const unsentNote = dirty ? t('documents.doc.unsavedNote') : ''
 
-  return (
+  const requestClose = () => { if (dirty) setDialog('close'); else onClose?.() }
+  const stateBadge = dirty ? <Badge tone="warning">{t('documents.editor.unsaved')}</Badge> : doc.manual_edited ? <Badge tone="info">{t('documents.doc.manual')}</Badge> : null
+
+  const content = (
     <div className="space-y-4">
-      <PageHeader
-        title={t('documents.doc.title')}
-        back={{ to: doc.order ? `/orders/${String(doc.order.id)}` : '/documents', label: doc.order ? doc.order.number : t('nav.documents') }}
-        meta={dirty ? <Badge tone="warning">{t('documents.editor.unsaved')}</Badge> : doc.manual_edited ? <Badge tone="info">{t('documents.doc.manual')}</Badge> : null}
-      />
+      {modal ? null : (
+        <PageHeader
+          title={t('documents.doc.title')}
+          back={{ to: doc.order ? `/orders/${String(doc.order.id)}` : '/documents', label: doc.order ? doc.order.number : t('nav.documents') }}
+          meta={stateBadge}
+        />
+      )}
       <section className="space-y-3">
         <div>
-          <h2 className="text-xl font-semibold">{doc.title}</h2>
+          {modal ? null : <h2 className="text-xl font-semibold">{doc.title}</h2>}
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
             <span>{t(`documents.kind.${doc.kind}`)}</span>
             <span>№ {doc.number}</span>
@@ -316,6 +343,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {modal ? stateBadge : null}
           <Button icon={Printer} disabled={saving || busy} onClick={() => { void print() }}>{t('documents.doc.print')}</Button>
           <Button icon={Link2} onClick={copyLink}>{t('documents.doc.link')}</Button>
           {canSend ? <Button icon={Mail} onClick={() => { setDialog('send') }}>{t('documents.doc.send')}</Button> : null}
@@ -324,7 +352,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
           {(doc.invoice && (doc.manual_edited || doc.stale)) || (!doc.invoice && doc.order && doc.manual_edited) ? (
             <WriteButton permission="documents.create" icon={RotateCcw} onClick={() => { setDialog('reset') }}>{doc.invoice ? t('documents.doc.fromInvoice') : t('documents.doc.regenerate')}</WriteButton>
           ) : null}
-          <DeleteButton permission="documents.update" label={t('documents.doc.delete')} onClick={() => { setDialog('delete') }} />
+          <DeleteButton permission="documents.delete" label={t('documents.doc.delete')} onClick={() => { setDialog('delete') }} />
           <WriteButton permission="documents.create" variant="primary" icon={Save} disabled={saving || !dirty} onClick={() => { void save() }}>
             {saving ? t('documents.editor.saving') : t('common.save')}
           </WriteButton>
@@ -348,7 +376,7 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
         ]}
       />
       {tab === 'edit' ? (
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className={modal ? 'grid gap-4' : 'grid gap-4 xl:grid-cols-2'}>
           <div className="min-w-0 space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField label={t('documents.doc.name')} required maxLength={255} value={title} error={titleError} onChange={(e) => { setTitle(e.target.value) }} />
@@ -368,10 +396,10 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
               </details>
             ) : null}
           </div>
-          <section aria-label={t('documents.doc.previewTitle')} className="min-w-0 space-y-2">
+          {modal ? null : <section aria-label={t('documents.doc.previewTitle')} className="min-w-0 space-y-2">
             <h3 className="text-sm text-muted">{t('documents.doc.previewTitle')}</h3>
             <PagePreview title={t('documents.editor.previewFrame')} html={preview} size={doc.page.size} landscape={doc.page.landscape} />
-          </section>
+          </section>}
         </div>
       ) : (
         <PagePreview title={t('documents.editor.previewFrame')} html={preview} size={doc.page.size} landscape={doc.page.landscape} maxHeight={1200} />
@@ -406,7 +434,10 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
             await deleteInvoiceDoc(doc.id)
             setDialog(null)
             void qc.invalidateQueries({ queryKey: ['documents', 'issued'] })
-            void navigate(doc.order ? `/orders/${String(doc.order.id)}` : '/documents')
+            void qc.invalidateQueries({ queryKey: ['order-documents'] })
+            void qc.invalidateQueries({ queryKey: ['trash'] })
+            if (onClose) onClose()
+            else void navigate(doc.order ? `/orders/${String(doc.order.id)}` : '/documents')
           })
         }}
       />
@@ -434,6 +465,20 @@ function DocumentEditor({ initial }: { initial: InvoiceDocContent }) {
         onCancel={() => { blocker.reset?.() }}
         onConfirm={() => { blocker.proceed?.() }}
       />
+      <ConfirmDialog
+        open={dialog === 'close'}
+        title={t('documents.editor.leaveTitle')}
+        message={t('documents.editor.leaveMessage')}
+        confirmLabel={t('documents.editor.leave')}
+        danger
+        onCancel={() => { setDialog(null) }}
+        onConfirm={() => { setDialog(null); onClose?.() }}
+      />
     </div>
   )
+  return modal ? (
+    <Dialog open title={doc.title || t('documents.doc.title')} onClose={requestClose} busy={saving} width="max-w-6xl" footer={<Button onClick={requestClose} disabled={saving}>{t('common.close')}</Button>}>
+      {content}
+    </Dialog>
+  ) : content
 }

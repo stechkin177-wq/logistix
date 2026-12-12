@@ -13,7 +13,7 @@ from django.db import IntegrityError, transaction
 from django.http import FileResponse
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -29,7 +29,6 @@ from apps.documents.errors import DocumentError
 from apps.documents.models import DocumentTemplate
 
 from .contracts_api import FILE_SUFFIXES, KIND_BY_TYPE_CODE, MAX_FILE_BYTES, ContractSerializer
-from .fields import ActiveHandbookField
 from .models import Contract
 from .orders.models import Order
 
@@ -37,6 +36,7 @@ PERMISSIONS = {
     "list": "documents.view",
     "retrieve": "documents.view",
     "file": "documents.view",
+    "currency_check": "documents.view",
     "create": "documents.create",
     "partial_update": "documents.update",
     "regenerate": "documents.update",
@@ -68,7 +68,14 @@ class OrderDocumentSerializer(ContractSerializer):
     trip = serializers.SerializerMethodField()
 
     class Meta(ContractSerializer.Meta):
-        fields = [*ContractSerializer.Meta.fields, "order", "document_kind", "editable", "regenerable", "trip"]
+        fields = [
+            *ContractSerializer.Meta.fields,
+            "order",
+            "document_kind",
+            "editable",
+            "regenerable",
+            "trip",
+        ]
         read_only_fields = [*ContractSerializer.Meta.read_only_fields, "order"]
 
     def _doc(self, obj):
@@ -125,7 +132,11 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
         out: dict = {}
         for name in ("number", "title", "comment"):
             if name in data:
-                out[name] = str(data.get(name) or "").strip() if name != "comment" else str(data.get(name) or "")
+                out[name] = (
+                    str(data.get(name) or "").strip()
+                    if name != "comment"
+                    else str(data.get(name) or "")
+                )
         if "date" in data:
             raw = data.get("date")
             try:
@@ -139,7 +150,9 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
             except ValueError:
                 raise ValidationError({"valid_until": "Дата в формате ГГГГ-ММ-ДД"}) from None
         if "currency" in data:
-            out["currency"] = ContractSerializer().validate_currency(str(data.get("currency") or ""))
+            out["currency"] = ContractSerializer().validate_currency(
+                str(data.get("currency") or "")
+            )
         if "is_default" in data:
             out["is_default"] = _truthy(data.get("is_default"))
         for name, code in (("status", "document_status"), ("doc_type", "party_document_kind")):
@@ -149,10 +162,14 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
                     out[name] = None
                 else:
                     value = HandbookValue.objects.filter(
-                        handbook__code=code, pk=int(raw) if str(raw).isdigit() else 0, is_active=True
+                        handbook__code=code,
+                        pk=int(raw) if str(raw).isdigit() else 0,
+                        is_active=True,
                     ).first()
                     if value is None and not (
-                        instance is not None and getattr(instance, f"{name}_id") == (int(raw) if str(raw).isdigit() else None)
+                        instance is not None
+                        and getattr(instance, f"{name}_id")
+                        == (int(raw) if str(raw).isdigit() else None)
                     ):
                         raise ValidationError({name: "Недопустимое значение справочника"})
                     out[name] = value or getattr(instance, name)
@@ -182,7 +199,9 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
         try:
             contract.save()
         except IntegrityError:
-            raise ValidationError({"number": "Документ с таким номером у клиента уже есть"}) from None
+            raise ValidationError(
+                {"number": "Документ с таким номером у клиента уже есть"}
+            ) from None
         if make_default is not None:
             if make_default:
                 ContractSerializer._clear_other_defaults(contract)
@@ -198,7 +217,10 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
         if "number" in attrs and attrs["number"] != doc.number:
             doc.number = attrs["number"]
             changed.append("number")
-            doc.snapshot = {**doc.snapshot, "doc": {**(doc.snapshot or {}).get("doc", {}), "number": attrs["number"]}}
+            doc.snapshot = {
+                **doc.snapshot,
+                "doc": {**(doc.snapshot or {}).get("doc", {}), "number": attrs["number"]},
+            }
             changed.append("snapshot")
         if "date" in attrs and attrs["date"] != doc.issue_date:
             from apps.documents.context import _date
@@ -221,7 +243,9 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
             try:
                 doc.save(update_fields=sorted(set(changed)))
             except IntegrityError:
-                raise ValidationError({"number": "Документ такого вида с этим номером уже есть"}) from None
+                raise ValidationError(
+                    {"number": "Документ такого вида с этим номером уже есть"}
+                ) from None
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -248,7 +272,9 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
                 raise ValidationError({"template": "Выберите шаблон"})
             trip = int(data["trip"]) if str(data.get("trip") or "").isdigit() else None
             try:
-                doc = order_docs.issue_for_order(order, template, user, trip_id=trip)
+                doc = order_docs.issue_for_order(
+                    order, template, user, trip_id=trip, currency=attrs.get("currency", "")
+                )
             except DocumentError as error:
                 raise ValidationError({"detail": str(error.detail)}) from None
             contract = order_docs.adopt(doc, user)
@@ -285,20 +311,67 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
         attrs = self._clean(request.data, contract)
         attrs.pop("doc_type", None) if contract.document_id else None
         number = attrs.get("number")
-        if number and Contract.objects.filter(client=contract.client, number=number).exclude(pk=contract.pk).exists():
+        if (
+            number
+            and Contract.objects.filter(client=contract.client, number=number)
+            .exclude(pk=contract.pk)
+            .exists()
+        ):
             raise ValidationError({"number": "Документ с таким номером у клиента уже есть"})
+        old_currency = contract.currency
         self._apply(contract, dict(attrs))
         self._sync_issued(contract, attrs)
         trip = request.data.get("trip") if hasattr(request.data, "get") else None
-        if contract.document_id and trip not in (None,) and contract.document.template_version.is_html:
-            want = int(trip) if str(trip).isdigit() else None
-            if want != contract.document.trip_id and contract.document.kind in ("carrier_order", "cmr"):
+        doc = contract.document if contract.document_id else None
+        if doc is not None and doc.template_version.is_html and doc.kind in order_docs.ORDER_KINDS:
+            want = doc.trip_id
+            if trip is not None:
+                want = int(trip) if str(trip).isdigit() else None
+            trip_changed = want != doc.trip_id and doc.kind in ("carrier_order", "cmr")
+            # «Смена валюты (рейсов) пересоберёт документ заново по шаблону» (как у TransPRO)
+            currency_changed = "currency" in attrs and attrs["currency"] != old_currency
+            if trip_changed or currency_changed:
                 try:
-                    order_docs.regenerate_for_order(contract.document, request.user, trip_id=want)
+                    order_docs.regenerate_for_order(
+                        doc, request.user, trip_id=want, currency=contract.currency
+                    )
                 except DocumentError as error:
                     raise ValidationError({"detail": str(error.detail)}) from None
         contract.refresh_from_db()
         return Response(self.get_serializer(contract).data)
+
+    @action(detail=False, methods=["get"], url_path="currency-check")
+    def currency_check(self, request):
+        """Есть ли счёт в валюте документа у нашего юрлица, клиента и перевозчика рейса.
+
+        ?order=<id>&currency=USD[&trip=<id>] - окно «Новый документ» показывает предупреждение, если
+        счёта в этой валюте нет (документ тогда создаётся без банковских реквизитов этой валюты), и
+        если нет курса для пересчёта сумм заказа (суммы остаются в валюте заказа)."""
+        from apps.documents.context import _target
+
+        from .requisites import account_in_currency
+
+        order = _visible_order(request, request.query_params.get("order"))
+        currency = request.query_params.get("currency", "").strip().upper()
+        if not currency:
+            return Response({"currency": "", "missing": [], "rate_missing": False})
+        entity = order.legal_entity
+        owners = [("company", entity), ("client", order.client)]
+        raw_trip = request.query_params.get("trip", "")
+        if raw_trip.isdigit():
+            trip = next((t for t in order_docs._order_trips(order) if t.pk == int(raw_trip)), None)
+            if trip is not None and trip.carrier_id:
+                owners.append(("carrier", trip.carrier))
+        missing = [
+            {"role": role, "name": owner.name}
+            for role, owner in owners
+            if owner is not None and account_in_currency(owner, currency) is None
+        ]
+        shown, _factor = _target(order.currency, currency, date.today())
+        rate_missing = (
+            bool(order.currency_id) and order.currency.code != currency and shown != currency
+        )
+        return Response({"currency": currency, "missing": missing, "rate_missing": rate_missing})
 
     @action(detail=True, methods=["post"], url_path="regenerate")
     def regenerate(self, request, pk=None):

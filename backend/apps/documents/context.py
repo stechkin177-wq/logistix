@@ -85,7 +85,41 @@ def _vat_percent(handbook_value) -> str:
     return code if code.isdigit() else "0"
 
 
-def _company(order=None, invoice=None, trip=None) -> dict:
+def _target(source, doc_currency: str, on: date | None) -> tuple[str, Decimal]:
+    """(код валюты суммы в документе, множитель).
+
+    Валюта документа не выбрана, совпадает с валютой источника или курса нет - сумма остаётся в
+    валюте источника (множитель 1): курс не придумываем."""
+    code = _code(source)
+    if not doc_currency or source is None or doc_currency == code or on is None:
+        return code, Decimal(1)
+    from apps.core.handbooks.models import HandbookValue
+    from apps.core.models import Company
+    from apps.core.tenancy import get_current_company_id
+    from apps.finance.errors import FinanceError
+    from apps.finance.fx import resolve_rate
+
+    target = HandbookValue.objects.filter(handbook__code="currency", code=doc_currency).first()
+    if target is None:
+        return code, Decimal(1)
+    company = Company.objects.get(pk=get_current_company_id())
+    try:
+        rate, _source, _date_of_rate = resolve_rate(company, source, target, on)
+        if rate < 1:  # курс квантуется до 6 знаков: малый курс считаем через обратный (точнее)
+            inverse, _source, _date_of_rate = resolve_rate(company, target, source, on)
+            if inverse > 0:
+                return doc_currency, Decimal(1) / inverse
+    except FinanceError:
+        return code, Decimal(1)
+    return doc_currency, rate
+
+
+def _scaled(value, factor: Decimal):
+    amount = _dec(value)
+    return None if amount is None else amount * factor
+
+
+def _company(order=None, invoice=None, trip=None, currency: str = "") -> dict:
     entity = invoice.legal_entity if invoice is not None else None  # исполнитель счёта
     if order is None and invoice is not None:
         order = invoice.order
@@ -111,6 +145,12 @@ def _company(order=None, invoice=None, trip=None) -> dict:
         "okpo", "ogrn",
     )  # fmt: skip
     values = {f: _str(getattr(entity, f, "")) for f in fields}
+    if currency:  # валюта документа выбрана явно: реквизиты - только счёта юрлица в этой валюте
+        from apps.forwarding.requisites import account_in_currency
+
+        account = account_in_currency(entity, currency)
+        values["bank"] = _str(account and account.bank)
+        values["iban"] = _str(account and account.iban)
     if not values["signer_genitive"]:  # не заполнено - «Должность ФИО» без склонения
         values["signer_genitive"] = f"{values['signer_position']} {values['signer_name']}".strip()
     return {
@@ -134,7 +174,7 @@ _MAIN_CODE_LABELS = {
 }
 
 
-def _party(party, currency: str = "") -> dict:
+def _party(party, currency: str = "", strict: bool = False) -> dict:
     """Блок клиента или перевозчика. Банковские реквизиты - из счёта, основного для валюты
     документа (иначе из счёта по умолчанию); подписант - контакт с признаком «Подписант»."""
     contacts = list(party.contacts.order_by("-is_primary", "id")) if party is not None else []
@@ -142,9 +182,11 @@ def _party(party, currency: str = "") -> dict:
     signer = next((c for c in contacts if c.is_signer), None)
     account = None
     if party is not None:
-        from apps.forwarding.requisites import account_for_currency
+        from apps.forwarding.requisites import account_for_currency, account_in_currency
 
-        account = account_for_currency(party, currency)
+        # strict: валюта документа выбрана явно - счёта в ней нет, значит банковских реквизитов нет
+        find = account_in_currency if strict else account_for_currency
+        account = find(party, currency)
     main_code = getattr(party, "main_code", "bin_iin") if party is not None else "bin_iin"
     return {
         "name": _str(party and party.name),
@@ -162,8 +204,8 @@ def _party(party, currency: str = "") -> dict:
         "main_code_label": _MAIN_CODE_LABELS.get(main_code, ""),
         "type": _str(party and party.type and party.type.name),
         "address": _str(party and party.address),
-        "bank": _str(account.bank if account else party and party.bank),
-        "iban": _str(account.iban if account else party and party.iban),
+        "bank": _str(account.bank if account else (None if strict else party and party.bank)),
+        "iban": _str(account.iban if account else (None if strict else party and party.iban)),
         "bic": _str(account and account.bic),
         "swift": _str(account and account.swift),
         "corr_account": _str(account and account.corr_account),
@@ -284,7 +326,7 @@ def _consignment(consignment, language: str = "ru") -> dict:
     }
 
 
-def _order(order, language: str) -> dict:
+def _order(order, language: str, doc_currency: str = "", on: date | None = None) -> dict:
     if order is None:
         return {
             "number": "",
@@ -302,7 +344,8 @@ def _order(order, language: str) -> dict:
             "consignments": [],
             "stops": [],
         }
-    currency = _code(order.currency)
+    currency, factor = _target(order.currency, doc_currency, on)
+    rate = _scaled(order.client_rate, factor)
     consignments = list(order.consignments.prefetch_related("points").order_by("id"))
     return {
         "number": order.number,
@@ -311,8 +354,8 @@ def _order(order, language: str) -> dict:
         # дата договора - из реестра договоров; у прежних заказов (договор текстом) пусто
         "contract_date": _date(order.contract.date) if order.contract_id else "",
         "client_ref": order.client_ref,
-        "rate": _money(order.client_rate),
-        "rate_words": _words(order.client_rate, currency, language),
+        "rate": _money(rate),
+        "rate_words": _words(rate, currency, language),
         "currency": currency,
         "transport_condition": _str(order.transport_condition and order.transport_condition.name),
         "payment_delay_days": _str(order.payment_delay_days),
@@ -323,8 +366,9 @@ def _order(order, language: str) -> dict:
     }
 
 
-def _trip(trip, language: str) -> dict:
-    currency = _code(trip.currency)
+def _trip(trip, language: str, doc_currency: str = "", on: date | None = None) -> dict:
+    currency, factor = _target(trip.currency, doc_currency, on)
+    price = _scaled(trip.carrier_price, factor)
     consignments = list(
         trip.consignments.filter(order__deleted_at__isnull=True)
         .select_related("order__client")
@@ -351,10 +395,10 @@ def _trip(trip, language: str) -> dict:
     return {
         "number": trip.number,
         # price/price_words устарели (используйте carrier_price); оставлены для старых шаблонов
-        "price": _money(trip.carrier_price),
-        "price_words": _words(trip.carrier_price, currency, language),
-        "carrier_price": _money(trip.carrier_price),
-        "carrier_price_words": _words(trip.carrier_price, currency, language),
+        "price": _money(price),
+        "price_words": _words(price, currency, language),
+        "carrier_price": _money(price),
+        "carrier_price_words": _words(price, currency, language),
         "currency": currency,
         "vehicle_plate": trip.vehicle_plate,
         "trailer_plate": trip.trailer.plate if trip.trailer_id else "",
@@ -410,8 +454,14 @@ def build_context(
     number: str,
     issue_date: date,
     language: str,
+    currency: str = "",
 ) -> dict:
-    """Контекст подстановки для вида документа; вызывается в контексте компании (RLS)."""
+    """Контекст подстановки для вида документа; вызывается в контексте компании (RLS).
+
+    currency - «валюта документа» (код); пусто - валюта заказа/рейса/счёта и счёт по умолчанию.
+    Задана: банковские реквизиты юрлица и контрагентов - только счёта в этой валюте (нет счёта -
+    пусто), суммы заказа и рейса пересчитываются по курсу компании (нет курса - остаются как есть).
+    """
     if kind not in KINDS:
         raise ValueError(f"Неизвестный вид документа: {kind}")
     blocks = _KIND_BLOCKS[kind]
@@ -423,27 +473,31 @@ def build_context(
             "date": _date(issue_date),
             "date_long": date_long(issue_date, language),
         },
-        "company": _company(order=order, invoice=invoice, trip=trip),
+        "company": _company(order=order, invoice=invoice, trip=trip, currency=currency),
     }
     if "client" in blocks:
         owner = client or (order.client if order is not None else None)
         if invoice is not None and invoice.client_id:
             owner = invoice.client
-        if invoice is not None:
-            currency = _code(invoice.currency)
+        if currency:
+            ctx["client"] = _party(owner, currency, strict=True)
         else:
-            currency = _code(order.currency) if order is not None else ""
-        ctx["client"] = _party(owner, currency)
+            if invoice is not None:
+                own = _code(invoice.currency)
+            else:
+                own = _code(order.currency) if order is not None else ""
+            ctx["client"] = _party(owner, own)
     if "carrier" in blocks:
         ctx["carrier"] = _party(
             trip.carrier if trip is not None else None,
-            _code(trip.currency) if trip is not None else "",
+            currency or (_code(trip.currency) if trip is not None else ""),
+            strict=bool(currency),
         )
     if "order" in blocks:
-        ctx["order"] = _order(order, language)
+        ctx["order"] = _order(order, language, currency, issue_date)
     if "trip" in blocks:
         ctx["trip"] = (
-            _trip(trip, language)
+            _trip(trip, language, currency, issue_date)
             if trip is not None
             else {
                 **{

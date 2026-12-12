@@ -59,36 +59,48 @@ def _pick_invoice(order: Order) -> Invoice:
     return invoice
 
 
-def _issue(kind: str, order: Order, trip, user, template_id: int):
+def _issue(kind: str, order: Order, trip, user, template_id: int, currency: str = ""):
     """Выдать документ нужного вида по исходным записям заказа; (документ, рейс документа)."""
     if kind not in ORDER_KINDS:
         raise DocumentError("kind_invalid", "Из этого шаблона документ по заказу не создаётся.")
     if kind == "contract":
         return services.issue_document(
-            kind, user=user, client=order.client, template_id=template_id
+            kind, user=user, client=order.client, template_id=template_id, currency=currency
         )
     if kind == "order_request":
-        return services.issue_document(kind, user=user, order=order, template_id=template_id)
+        return services.issue_document(
+            kind, user=user, order=order, template_id=template_id, currency=currency
+        )
     if kind in ("carrier_order", "cmr"):
         return services.issue_document(
-            kind, user=user, trip=_pick_trip(order, trip, required=True), template_id=template_id
+            kind,
+            user=user,
+            trip=_pick_trip(order, trip, required=True),
+            template_id=template_id,
+            currency=currency,
         )
     if kind in ("act", "invoice_print"):
         return services.issue_document(
-            kind, user=user, invoice=_pick_invoice(order), template_id=template_id
+            kind,
+            user=user,
+            invoice=_pick_invoice(order),
+            template_id=template_id,
+            currency=currency,
         )
     # письмо: адресат - клиент заказа, тему и текст пишут в редакторе документа
     letter = {"recipient": order.client.name, "subject": order.number, "body": "—"}
     return services.issue_document(
-        kind, user=user, order=order, letter=letter, template_id=template_id
+        kind, user=user, order=order, letter=letter, template_id=template_id, currency=currency
     )
 
 
 @transaction.atomic
-def issue_for_order(order: Order, template, user, *, trip_id: int | None = None) -> IssuedDocument:
+def issue_for_order(
+    order: Order, template, user, *, trip_id: int | None = None, currency: str = ""
+) -> IssuedDocument:
     """Выдать документ заказа по шаблону; в журнале привязан к заказу и клиенту заказа."""
     access_kind = template.kind
-    doc = _issue(access_kind, order, trip_id, user, template.pk)
+    doc = _issue(access_kind, order, trip_id, user, template.pk, currency)
     changed = []
     if doc.order_id != order.pk:
         doc.order = order
@@ -102,7 +114,9 @@ def issue_for_order(order: Order, template, user, *, trip_id: int | None = None)
 
 
 @transaction.atomic
-def regenerate_for_order(doc: IssuedDocument, user, *, trip_id: int | None = None) -> IssuedDocument:
+def regenerate_for_order(
+    doc: IssuedDocument, user, *, trip_id: int | None = None, currency: str | None = None
+) -> IssuedDocument:
     """Пересоздать документ заказа по шаблону с текущими данными: свежий снимок, правки убираются.
 
     Номер и дата документа остаются прежними; прежний текст сохраняется ревизией в истории.
@@ -112,6 +126,13 @@ def regenerate_for_order(doc: IssuedDocument, user, *, trip_id: int | None = Non
 
     if doc.order_id is None:
         raise DocumentError("not_editable", "Этот документ нельзя пересоздать.")
+    if currency is None:  # валюта документа - из строки документа заказа
+        from apps.forwarding.models import Contract
+
+        currency = (
+            Contract.all_objects.filter(document=doc).values_list("currency", flat=True).first()
+            or ""
+        )
     order = Order.objects.select_related("client").get(pk=doc.order_id)
     trip = None
     if doc.kind in ("carrier_order", "cmr"):
@@ -131,6 +152,7 @@ def regenerate_for_order(doc: IssuedDocument, user, *, trip_id: int | None = Non
         number=doc.number,
         issue_date=doc.issue_date,
         language=doc.language,
+        currency=currency,
     )
     doc.snapshot = snapshot
     doc.trip = trip

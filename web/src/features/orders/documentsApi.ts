@@ -55,6 +55,21 @@ export const deleteOrderDocument = (id: number) => api.delete(`${BASE}${String(i
 export const regenerateOrderDocument = (id: number) => api.post<OrderDocument>(`${BASE}${String(id)}/regenerate/`, {})
 export const downloadOrderDocumentFile = (id: number) => api.download(`${BASE}${String(id)}/file/`)
 
+/** Проверка валюты документа: у кого из сторон нет счёта в этой валюте и нет ли курса для пересчёта сумм. */
+export interface CurrencyCheck {
+  currency: string
+  missing: { role: 'company' | 'client' | 'carrier'; name: string }[]
+  rate_missing: boolean
+}
+
+export const useCurrencyCheck = (order: number, currency: string, trip: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['order-documents', 'currency-check', order, currency, trip],
+    queryFn: ({ signal }) => api.get<CurrencyCheck>(`${BASE}currency-check/`, { order, currency, ...(trip ? { trip } : {}) }, { signal }),
+    enabled: enabled && currency !== '',
+    staleTime: 30_000,
+  })
+
 const key = (order: number) => ['order-documents', order]
 
 export function useOrderDocuments(order: number, enabled = true) {

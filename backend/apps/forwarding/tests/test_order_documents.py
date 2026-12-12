@@ -71,7 +71,9 @@ def test_default_status_is_draft_and_default_flag_replaces_previous(admin_client
     b = _create(admin_client, order, _template(company), is_default=True)
     assert b.status_code == 201, b.data
     assert b.data["is_default"] is True
-    ids = {x["id"]: x["is_default"] for x in admin_client.get(URL, {"order": order.pk}).data["results"]}
+    ids = {
+        x["id"]: x["is_default"] for x in admin_client.get(URL, {"order": order.pk}).data["results"]
+    }
     assert ids[a.data["id"]] is False and ids[b.data["id"]] is True
 
 
@@ -90,12 +92,18 @@ def test_file_required_and_type_checked(admin_client, company):
     order = _order(company)
     assert admin_client.post(URL, {"order": order.pk, "source": "file"}).status_code == 400
     bad = SimpleUploadedFile("x.exe", b"MZ")
-    assert admin_client.post(URL, {"order": order.pk, "source": "file", "file": bad}).status_code == 400
+    assert (
+        admin_client.post(URL, {"order": order.pk, "source": "file", "file": bad}).status_code
+        == 400
+    )
 
 
 def test_template_required_and_unknown_source(admin_client, company):
     order = _order(company)
-    assert admin_client.post(URL, {"order": order.pk, "source": "template"}, format="json").status_code == 400
+    assert (
+        admin_client.post(URL, {"order": order.pk, "source": "template"}, format="json").status_code
+        == 400
+    )
     assert admin_client.post(URL, {"order": order.pk}, format="json").status_code == 400
 
 
@@ -109,8 +117,12 @@ def test_blank_numbers_do_not_collide(admin_client, company):
     order = _order(company)
     f1 = SimpleUploadedFile("a.pdf", b"1")
     f2 = SimpleUploadedFile("b.pdf", b"2")
-    assert admin_client.post(URL, {"order": order.pk, "source": "file", "file": f1}).status_code == 201
-    assert admin_client.post(URL, {"order": order.pk, "source": "file", "file": f2}).status_code == 201
+    assert (
+        admin_client.post(URL, {"order": order.pk, "source": "file", "file": f1}).status_code == 201
+    )
+    assert (
+        admin_client.post(URL, {"order": order.pk, "source": "file", "file": f2}).status_code == 201
+    )
 
 
 def test_duplicate_number_for_client_rejected(admin_client, company):
@@ -126,7 +138,9 @@ def test_update_attributes_syncs_issued_document(admin_client, company):
     order = _order(company)
     created = _create(admin_client, order, _template(company)).data
     r = admin_client.patch(
-        f"{URL}{created['id']}/", {"title": "Новое имя", "comment": "c", "date": "2026-04-01"}, format="json"
+        f"{URL}{created['id']}/",
+        {"title": "Новое имя", "comment": "c", "date": "2026-04-01"},
+        format="json",
     )
     assert r.status_code == 200, r.data
     assert r.data["title"] == "Новое имя" and r.data["date"] == "2026-04-01"
@@ -156,7 +170,9 @@ def test_edit_title_in_editor_updates_row(admin_client, company):
     created = _create(admin_client, order, _template(company)).data
     did = created["document"]
     r = admin_client.put(
-        f"/api/documents/issued/{did}/content/", {"title": "Из редактора", "number": "R-5"}, format="json"
+        f"/api/documents/issued/{did}/content/",
+        {"title": "Из редактора", "number": "R-5"},
+        format="json",
     )
     assert r.status_code == 200, r.data
     row = admin_client.get(URL, {"order": order.pk}).data["results"][0]
@@ -190,14 +206,107 @@ def test_legacy_issue_gets_row_and_is_hidden_from_party_contracts(admin_client, 
 
 def test_permissions_by_documents_rights(company):
     order = _order(company)
-    _, manager = client_with_role(company, "Менеджер")  # documents.view + create, без update/delete
+    _, manager = client_with_role(company, "Менеджер")  # view + create + update, без delete
     t = _template(company)
     ok = _create(manager, order, t)
     assert ok.status_code == 201, ok.data
     assert manager.get(URL, {"order": order.pk}).status_code == 200
-    assert manager.patch(f"{URL}{ok.data['id']}/", {"comment": "x"}, format="json").status_code == 403
+    assert (
+        manager.patch(f"{URL}{ok.data['id']}/", {"comment": "x"}, format="json").status_code == 200
+    )
+    assert manager.post(f"{URL}{ok.data['id']}/regenerate/").status_code == 200
     assert manager.delete(f"{URL}{ok.data['id']}/").status_code == 403
-    assert manager.post(f"{URL}{ok.data['id']}/regenerate/").status_code == 403
+    _, viewer = client_with_role(company, "Наблюдатель")  # только documents.view
+    assert (
+        viewer.patch(f"{URL}{ok.data['id']}/", {"comment": "x"}, format="json").status_code == 403
+    )
+    assert viewer.post(f"{URL}{ok.data['id']}/regenerate/").status_code == 403
     _, mechanic = client_with_role(company, "Механик")  # без documents.*
     assert mechanic.get(URL, {"order": order.pk}).status_code == 403
     assert _create(mechanic, order, t).status_code == 403
+
+
+# --- валюта документа ---------------------------------------------------------------------------
+
+
+def _accounts(company, order):
+    from apps.forwarding.models import BankAccount
+    from apps.forwarding.requisites import save_account
+
+    with tenant_context(company.id):
+        entity = order.legal_entity
+        save_account(BankAccount(legal_entity=entity, bank="KZT-банк", iban="KZ1", currency="KZT"))
+        save_account(BankAccount(legal_entity=entity, bank="USD-банк", iban="US1", currency="USD"))
+
+
+def _snapshot(company, doc_id):
+    with tenant_context(company.id):
+        return IssuedDocument.objects.get(pk=doc_id).snapshot
+
+
+def test_document_currency_picks_company_account_in_that_currency(admin_client, company):
+    order = _order(company)
+    _accounts(company, order)
+    t = _template(company, "contract")
+    usd = _create(admin_client, order, t, currency="USD")
+    assert usd.status_code == 201, usd.data
+    snap = _snapshot(company, usd.data["document"])
+    assert (snap["company"]["bank"], snap["company"]["iban"]) == ("USD-банк", "US1")
+    plain = _create(admin_client, order, t)  # валюта не выбрана - счёт по умолчанию, как раньше
+    assert _snapshot(company, plain.data["document"])["company"]["bank"] == "KZT-банк"
+    eur = _create(admin_client, order, t, currency="EUR")  # счёта в EUR нет - без реквизитов
+    snap = _snapshot(company, eur.data["document"])
+    assert snap["company"]["bank"] == "" and snap["company"]["iban"] == ""
+    assert snap["client"]["bank"] == "" and snap["client"]["iban"] == ""
+
+
+def test_changing_currency_rebuilds_document(admin_client, company):
+    order = _order(company)
+    _accounts(company, order)
+    r = _create(admin_client, order, _template(company, "contract"))
+    assert _snapshot(company, r.data["document"])["company"]["bank"] == "KZT-банк"
+    upd = admin_client.patch(f"{URL}{r.data['id']}/", {"currency": "USD"}, format="json")
+    assert upd.status_code == 200, upd.data
+    assert _snapshot(company, r.data["document"])["company"]["bank"] == "USD-банк"
+    # ручная правка не затрагивается, если валюта не менялась
+    same = admin_client.patch(
+        f"{URL}{r.data['id']}/", {"currency": "USD", "comment": "x"}, format="json"
+    )
+    assert same.status_code == 200
+    regen = admin_client.post(f"{URL}{r.data['id']}/regenerate/")  # валюта строки сохраняется
+    assert regen.status_code == 200
+    assert _snapshot(company, r.data["document"])["company"]["bank"] == "USD-банк"
+
+
+def test_currency_check_lists_parties_without_account(admin_client, company):
+    order = _order(company)
+    _accounts(company, order)
+    ok = admin_client.get(f"{URL}currency-check/", {"order": order.pk, "currency": "USD"})
+    assert ok.status_code == 200
+    # у нашего юрлица счёт в USD есть, у клиента нет
+    assert [m["role"] for m in ok.data["missing"]] == ["client"]
+    eur = admin_client.get(f"{URL}currency-check/", {"order": order.pk, "currency": "EUR"})
+    assert [m["role"] for m in eur.data["missing"]] == ["company", "client"]
+    empty = admin_client.get(f"{URL}currency-check/", {"order": order.pk, "currency": ""})
+    assert empty.data["missing"] == []
+
+
+def test_document_currency_converts_order_amounts_by_rate(admin_client, company):
+    from apps.finance.tests.p2_helpers import rate
+
+    order = make_order(company, client_rate="450000.00", consignments=[cargo()])
+    t = _template(company)  # order_request: блок order.rate / order.currency
+    plain = _create(admin_client, order, t)
+    assert _snapshot(company, plain.data["document"])["order"]["currency"] == "KZT"
+    # курса USD нет: суммы остаются в валюте заказа (ничего не придумываем)
+    no_rate = _create(admin_client, order, t, currency="USD")
+    snap = _snapshot(company, no_rate.data["document"])["order"]
+    assert snap["currency"] == "KZT" and snap["rate"] == "450 000,00"
+    check = admin_client.get(f"{URL}currency-check/", {"order": order.pk, "currency": "USD"})
+    assert check.data["rate_missing"] is True
+    rate(company, "USD", 450)  # 1 USD = 450 KZT
+    usd = _create(admin_client, order, t, currency="USD")
+    snap = _snapshot(company, usd.data["document"])["order"]
+    assert snap["currency"] == "USD" and snap["rate"] == "1 000,00"
+    check = admin_client.get(f"{URL}currency-check/", {"order": order.pk, "currency": "USD"})
+    assert check.data["rate_missing"] is False

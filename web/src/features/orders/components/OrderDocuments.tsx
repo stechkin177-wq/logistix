@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
 import { safeFilename } from '../../../shared/api/filename'
 import { saveBlob } from '../../../shared/api/saveBlob'
@@ -26,6 +25,7 @@ import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { MenuItem, PreviewDialog, RowMenu } from '../../contracts/ContractsPanel'
 import { listTemplates } from '../../documents/api'
+import { DocumentEditorDialog } from '../../documents/DocumentPage'
 import { downloadIssuedPdf } from '../../documents/IssuedDialog'
 import { useCapabilities } from '../../documents/hooks'
 import type { DocumentKind, IssuedDocument } from '../../documents/types'
@@ -33,10 +33,10 @@ import { ComposeMailDialog } from '../../mail/ComposeMailDialog'
 import { useDocumentSends, useMailStatus } from '../../mail/hooks'
 import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 import {
-  downloadOrderDocumentFile, useDeleteOrderDocument, useOrderDocuments, useRegenerateOrderDocument, useSaveOrderDocument,
+  downloadOrderDocumentFile, useCurrencyCheck, useDeleteOrderDocument, useOrderDocuments, useRegenerateOrderDocument, useSaveOrderDocument,
   type OrderDocument,
 } from '../documentsApi'
-import { useTripsOfOrder } from '../hooks'
+import { useCurrencies, useTripsOfOrder } from '../hooks'
 import type { Order } from '../types'
 
 /** Виды шаблонов, из которых документ собирается по данным заказа (остальные нужны другим разделам). */
@@ -108,6 +108,8 @@ function DocumentDialog({ order, doc, onClose }: { order: Order; doc: OrderDocum
   const statuses = useHandbookValues('document_status')
   const currencies = useHandbookValues('currency')
   const trips = useTripsOfOrder(order, hasPermission('trips.view'))
+  const { codeOf } = useCurrencies()
+  const codeOfOrder = codeOf(order.currency)
   const templates = useQuery({
     queryKey: ['documents', 'templates', 'order-docs'],
     queryFn: ({ signal }) => listTemplates(signal),
@@ -134,6 +136,18 @@ function DocumentDialog({ order, doc, onClose }: { order: Order; doc: OrderDocum
     const value = fields?.[name]
     return Array.isArray(value) ? value[0] : value
   }
+  const currencyCheck = useCurrencyCheck(order.id, form.currency, form.trip, fromTemplate)
+  const currencyWarnings = (() => {
+    const data = currencyCheck.data
+    if (!data || data.currency !== form.currency) return []
+    const out: string[] = []
+    if (data.missing.length > 0) {
+      const who = data.missing.map((m) => t(`orders.docs.party${m.role === 'company' ? 'Company' : m.role === 'client' ? 'Client' : 'Carrier'}`, { name: m.name })).join(', ')
+      out.push(t('orders.docs.currencyNoAccount', { currency: form.currency, who }))
+    }
+    if (data.rate_missing) out.push(t('orders.docs.currencyNoRate', { from: codeOfOrder, to: form.currency }))
+    return out
+  })()
   const knownFields = ['number', 'template', 'file', 'valid_until', 'currency']
 
   const submit = () => {
@@ -229,7 +243,12 @@ function DocumentDialog({ order, doc, onClose }: { order: Order; doc: OrderDocum
           />
         ) : null}
         {fromTemplate && currencyCodes.length > 0 ? (
-          <Select label={t('contracts.currency')} value={form.currency} placeholder={t('contracts.currencyAny')} hint={t('contracts.currencyHint')} options={currencyCodes.map((c) => ({ value: c, label: c }))} error={serverField('currency')} onChange={(v) => { set('currency', v) }} />
+          <Select label={t('contracts.currency')} value={form.currency} placeholder={t('contracts.currencyAny')} hint={editing && doc.document !== null ? t('orders.docs.currencyChangeHint') : t('contracts.currencyHint')} options={currencyCodes.map((c) => ({ value: c, label: c }))} error={serverField('currency')} onChange={(v) => { set('currency', v) }} />
+        ) : null}
+        {fromTemplate && currencyWarnings.length > 0 ? (
+          <Banner kind="warning">
+            {currencyWarnings.map((text) => <p key={text}>{text}</p>)}
+          </Banner>
         ) : null}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <TextField label={t('contracts.number')} value={form.number} error={serverField('number')} onChange={(e) => { set('number', e.target.value) }} />
@@ -272,7 +291,6 @@ function DocumentDialog({ order, doc, onClose }: { order: Order; doc: OrderDocum
 export function OrderDocuments({ order }: { order: Order }) {
   const { t } = useTranslation()
   const { date } = useFormat()
-  const navigate = useNavigate()
   const { hasPermission } = useSession()
   const mail = useMailStatus()
   const caps = useCapabilities()
@@ -286,7 +304,8 @@ export function OrderDocuments({ order }: { order: Order }) {
   const [preview, setPreview] = useState<OrderDocument | null>(null)
   const [toMail, setToMail] = useState<OrderDocument | null>(null)
   const [actionError, setActionError] = useState('')
-  const openEditor = useCallback((id: number) => { void navigate(`/documents/${String(id)}`) }, [navigate])
+  const [editing, setEditing] = useState<number | null>(null)
+  const openEditor = (id: number) => { setEditing(id) }
   const canCreate = hasPermission('documents.create')
 
   const title = (d: OrderDocument) => d.title || d.template_name || d.file_name || '—'
@@ -356,7 +375,7 @@ export function OrderDocuments({ order }: { order: Order }) {
                     </td>
                     <td className="whitespace-nowrap px-2 py-3 md:max-w-28 md:whitespace-normal text-muted" title={d.template_name ?? undefined}>{d.template_name ?? (d.has_file ? d.file_name : '—')}</td>
                     <td className="px-2 py-3">
-                      {d.editable ? <Link to={`/documents/${String(d.document)}`} className="font-medium name-link">{title(d)}</Link> : <span className="font-medium">{title(d)}</span>}
+                      {d.editable ? <button type="button" className="text-left font-medium name-link" onClick={() => { openEditor(d.document ?? 0) }}>{title(d)}</button> : <span className="font-medium">{title(d)}</span>}
                       {d.is_default ? <span className="mt-1 block"><Badge tone="info">{t('contracts.defaultBadge')}</Badge></span> : null}
                       {d.status_name ? <span className="mt-1 block text-xs text-muted">{d.status_name}</span> : null}
                     </td>
@@ -407,9 +426,10 @@ export function OrderDocuments({ order }: { order: Order }) {
           contract={preview}
           loadFile={downloadOrderDocumentFile}
           onClose={() => { setPreview(null) }}
-          onEdit={preview.editable && hasPermission('documents.create') ? () => { openEditor(preview.document ?? 0) } : undefined}
+          onEdit={preview.editable && hasPermission('documents.create') ? () => { const id = preview.document ?? 0; setPreview(null); openEditor(id) } : undefined}
         />
       ) : null}
+      {editing !== null ? <DocumentEditorDialog id={editing} onClose={() => { setEditing(null) }} /> : null}
       {toMail && toMail.document !== null ? (
         <ComposeMailDialog
           context={{ document: toMail.document, order: order.id, client: order.client }}
