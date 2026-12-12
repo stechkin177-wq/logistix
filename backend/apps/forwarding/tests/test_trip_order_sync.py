@@ -291,3 +291,266 @@ def test_consignment_search_by_waybill(admin_client, company):
         Consignment.objects.filter(pk=ids[0]).update(waybill="CMR-77-ZZ")
     r = admin_client.get(f"{CONSIGNMENTS}?q=CMR-77")
     assert [c["id"] for c in r.data["results"]] == [ids[0]]
+
+
+# --- полная модель автосмены (уровни рейсов; всё по системным кодам) ---
+
+
+def set_order(api, company, order, code):
+    r = api.post(
+        f"{ORDERS}{order.pk}/status/",
+        {"status": hv(company, "order_status", code=code).pk},
+        format="json",
+    )
+    assert r.status_code == 200, r.content
+
+
+def codes(company, order):
+    with tenant_context(company.id):
+        return list(
+            OrderStatusHistory.objects.filter(order=order)
+            .order_by("id")
+            .values_list("to_status__code", flat=True)
+        )
+
+
+def audit_reasons(company, order):
+    from apps.core.audit.models import AuditLog
+
+    with tenant_context(company.id):
+        return [
+            row.changes.get("reason")
+            for row in AuditLog.objects.filter(object_id=str(order.pk)).order_by("id")
+            if isinstance(row.changes, dict) and row.changes.get("reason")
+        ]
+
+
+def test_unloading_does_not_set_in_transit(admin_client, company):
+    """«Выгрузка» не ставит «В пути»; заказ, уже бывший в пути, остаётся в пути."""
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "Выгрузка")
+    assert order_status(company, order).code == "in_progress"
+    go(admin_client, company, trip["id"], "В пути")
+    assert order_status(company, order).code == "in_transit"
+    go(admin_client, company, trip["id"], "Выгрузка")
+    assert order_status(company, order).code == "in_transit"  # не понижается
+
+
+def test_pending_departure_status_keeps_in_progress_without_carrier(admin_client, company):
+    order, ids = make_cargos(company)
+    trip = new_trip(admin_client, ids)
+    go(admin_client, company, trip["id"], "Ожидает выезда")
+    assert order_status(company, order).code == "in_progress"
+
+
+def test_unassigning_carrier_does_not_roll_back(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    r = admin_client.patch(trip_url(trip["id"]), {"carrier": None}, format="json")
+    assert r.status_code == 200, r.content
+    assert order_status(company, order).code == "in_progress"
+
+
+def test_manual_rollback_is_respected_until_new_signal(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "В пути")
+    assert order_status(company, order).code == "in_transit"
+    set_order(admin_client, company, order, "in_progress")  # ручной откат
+    # события без роста уровня (переход в «Выгрузку», правка поля, повторный перевозчик)
+    go(admin_client, company, trip["id"], "Выгрузка")
+    admin_client.patch(trip_url(trip["id"]), {"note": "x"}, format="json")
+    assert order_status(company, order).code == "in_progress"
+    # новый повод: рейс снова «В пути» (уровень вырос 1 -> 2)
+    go(admin_client, company, trip["id"], "В пути")
+    assert order_status(company, order).code == "in_transit"
+
+
+def test_manual_rollback_not_overridden_by_second_trip_same_level(admin_client, company):
+    order, ids = make_cargos(company, 2)
+    carrier = make_carrier(company)
+    t1 = new_trip(admin_client, ids[:1], carrier=carrier.pk)
+    go(admin_client, company, t1["id"], "В пути")
+    set_order(admin_client, company, order, "in_progress")
+    new_trip(admin_client, ids[1:], carrier=carrier.pk)  # второй рейс: уровень не вырос
+    assert order_status(company, order).code == "in_progress"
+
+
+def test_cancelled_trip_does_not_move_order(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "Отменён")
+    assert order_status(company, order).code == "in_progress"  # назад не откатываем
+    order2, ids2 = make_cargos(company)
+    t2 = new_trip(admin_client, ids2, carrier=carrier.pk)
+    go(admin_client, company, t2["id"], "В пути")
+    go(admin_client, company, t2["id"], "Отменён")
+    assert order_status(company, order2).code == "in_transit"
+
+
+def test_cancelled_trip_alone_does_not_start_order(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids)
+    go(admin_client, company, trip["id"], "Отменён")
+    admin_client.patch(trip_url(trip["id"]), {"carrier": carrier.pk}, format="json")
+    assert order_status(company, order).name == "Новый"
+
+
+def test_cancelling_unfinished_trip_completes_order_when_rest_done(admin_client, company):
+    order, ids = make_cargos(company, 2)
+    carrier = make_carrier(company)
+    t1 = new_trip(admin_client, ids[:1], carrier=carrier.pk)
+    t2 = new_trip(admin_client, ids[1:], carrier=carrier.pk)
+    go(admin_client, company, t1["id"], "Завершён")
+    assert order_status(company, order).code == "in_progress"
+    go(admin_client, company, t2["id"], "Отменён")
+    # груз второго рейса остался свободным -> не завершён
+    assert order_status(company, order).code == "in_progress"
+    t3 = new_trip(admin_client, ids[1:], carrier=carrier.pk)
+    go(admin_client, company, t3["id"], "Завершён")
+    assert order_status(company, order).code == "completed"
+
+
+def test_deleting_completed_trip_keeps_completed_order(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    t1 = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, t1["id"], "Завершён")
+    assert order_status(company, order).code == "completed"
+    # удаление не откатывает завершённый заказ
+    assert admin_client.delete(trip_url(t1["id"])).status_code == 204
+    assert order_status(company, order).code == "completed"
+
+
+def test_deleting_second_trip_completes_order(admin_client, company):
+    order, ids = make_cargos(company, 2)
+    carrier = make_carrier(company)
+    t1 = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, t1["id"], "Завершён")
+    assert order_status(company, order).code == "completed"
+    order2, ids2 = make_cargos(company, 1)
+    # заказ с двумя рейсами: один завершён, второй (с тем же грузом) удалён
+    c = make_carrier(company, name="Второй")
+    a = new_trip(admin_client, ids2, carrier=c.pk)
+    b = new_trip(admin_client, ids2, carrier=c.pk)
+    go(admin_client, company, a["id"], "Завершён")
+    assert order_status(company, order2).code != "completed"
+    assert admin_client.delete(trip_url(b["id"])).status_code == 204
+    assert order_status(company, order2).code == "completed"
+
+
+def test_removing_cargo_from_trip_does_not_roll_back(admin_client, company):
+    order, ids = make_cargos(company, 2)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "В пути")
+    r = admin_client.post(reassign_url(trip["id"]), {"consignment_ids": ids[:1]}, format="json")
+    assert r.status_code == 200
+    assert order_status(company, order).code == "in_transit"
+    r = admin_client.post(reassign_url(trip["id"]), {"consignment_ids": []}, format="json")
+    assert order_status(company, order).code == "in_transit"
+
+
+def test_adding_cargo_of_other_order_to_trip_moves_that_order(admin_client, company):
+    o1, ids1 = make_cargos(company)
+    o2, ids2 = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids1, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "В пути")
+    assert order_status(company, o2).name == "Новый"
+    r = admin_client.post(trip_url(trip["id"], "add-consignments/"), {"consignment_ids": ids2})
+    assert r.status_code == 200, r.content
+    assert order_status(company, o2).code == "in_transit"
+    assert order_status(company, o1).code == "in_transit"
+
+
+def test_free_cargo_blocks_completion_and_deleting_it_completes(admin_client, company):
+    order, ids = make_cargos(company, 2)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids[:1], carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "Завершён")
+    assert order_status(company, order).code == "in_progress"
+    assert admin_client.delete(f"{CONSIGNMENTS}{ids[1]}/").status_code == 204
+    assert order_status(company, order).code == "completed"
+
+
+def test_consolidated_trip_completes_all_orders(admin_client, company):
+    o1, ids1 = make_cargos(company)
+    o2, ids2 = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids1 + ids2, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "В пути")
+    assert order_status(company, o1).code == order_status(company, o2).code == "in_transit"
+    go(admin_client, company, trip["id"], "Завершён")
+    assert order_status(company, o1).code == order_status(company, o2).code == "completed"
+
+
+def test_consolidated_one_order_has_second_unfinished_trip(admin_client, company):
+    o1, ids1 = make_cargos(company, 2)
+    o2, ids2 = make_cargos(company)
+    carrier = make_carrier(company)
+    shared = new_trip(admin_client, ids1[:1] + ids2, carrier=carrier.pk)
+    other = new_trip(admin_client, ids1[1:], carrier=carrier.pk)
+    go(admin_client, company, shared["id"], "Завершён")
+    assert order_status(company, o2).code == "completed"
+    assert order_status(company, o1).code == "in_progress"  # второй рейс заказа 1 не завершён
+    go(admin_client, company, other["id"], "Завершён")
+    assert order_status(company, o1).code == "completed"
+
+
+def test_cancelled_order_is_never_touched(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    set_order(admin_client, company, order, "cancelled")
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    go(admin_client, company, trip["id"], "В пути")
+    go(admin_client, company, trip["id"], "Завершён")
+    assert order_status(company, order).code == "cancelled"
+
+
+def test_history_and_audit_have_auto_note(admin_client, company):
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids, carrier=carrier.pk)
+    assert codes(company, order) == [codes(company, order)[0], "in_progress"]
+    assert audit_reasons(company, order) == [f"автоматически: рейс {trip['number']}"]
+
+
+def test_no_dependence_on_names_all_statuses_renamed(admin_client, company):
+    """Переименование статусов заказа и рейса поведение не меняет (только коды)."""
+    order, ids = make_cargos(company)
+    carrier = make_carrier(company)
+    trip = new_trip(admin_client, ids)
+    in_progress_id = trip_status_id(company, "В пути")
+    unloading_id = trip_status_id(company, "Выгрузка")
+    completed_id = trip_status_id(company, "Завершён")
+    with tenant_context(company.id):
+        for code, name in (
+            ("in_progress", "Alpha"),
+            ("in_transit", "Beta"),
+            ("completed", "Gamma"),
+        ):
+            HandbookValue.objects.filter(handbook__code="order_status", code=code).update(name=name)
+        for code, name in (
+            ("IN_PROGRESS", "T1"),
+            ("UNLOADING", "T2"),
+            ("COMPLETED", "T3"),
+            ("ASSIGNED", "T4"),
+        ):
+            HandbookValue.objects.filter(handbook__code="trip_status", code=code).update(name=name)
+    admin_client.patch(trip_url(trip["id"]), {"carrier": carrier.pk}, format="json")
+    assert order_status(company, order).name == "Alpha"
+    for status_id_, expected in ((unloading_id, "Alpha"), (in_progress_id, "Beta")):
+        r = admin_client.post(
+            trip_url(trip["id"], "status/"), {"status": status_id_}, format="json"
+        )
+        assert r.status_code == 200
+        assert order_status(company, order).name == expected
+    admin_client.post(trip_url(trip["id"], "status/"), {"status": completed_id}, format="json")
+    assert order_status(company, order).name == "Gamma"

@@ -33,8 +33,10 @@ from .services import (
     REVERT_PERMISSION,
     ConcurrentChange,
     is_concurrency_failure,
+    order_levels,
     refresh_tracking,
     sync_order_statuses,
+    trip_order_ids,
 )
 
 
@@ -148,7 +150,12 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         with transaction.atomic():
             hooks.before_trip_delete(instance)
             consignment_ids = list(instance.links.values_list("consignment_id", flat=True))
+            levels_before = order_levels(trip_order_ids(instance))
             super().perform_destroy(instance)
+            # удалён рейс: оставшиеся рейсы заказа могли дать «Завершён» (назад не откатываем)
+            sync_order_statuses(
+                instance, self.request.user, ip=client_ip(self.request), before=levels_before
+            )
             refresh_tracking(consignment_ids)  # покрытие маршрута и местонахождение грузов
             hooks.after_trip_deleted(
                 instance, self.request.user, perms=self.request.membership.role.permissions
@@ -158,15 +165,16 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         from apps.finance import hooks  # корректировка расхода перевозчика (только engine=new)
 
         old_price = serializer.instance.carrier_price
-        old_carrier_id = serializer.instance.carrier_id
+        levels_before = order_levels(trip_order_ids(serializer.instance))
         if "currency" in serializer.validated_data:
             hooks.trip_currency_blocker(
                 serializer.instance, serializer.validated_data["currency"].pk
             )
         super().perform_update(serializer)
-        if serializer.instance.carrier_id not in (None, old_carrier_id):
-            # рейсу назначили перевозчика: заказы рейса -> «В работе»
-            sync_order_statuses(serializer.instance, self.request.user, ip=client_ip(self.request))
+        # перевозчика назначили/сняли, сменили «свою машину»: пересчёт уровня заказов рейса
+        sync_order_statuses(
+            serializer.instance, self.request.user, ip=client_ip(self.request), before=levels_before
+        )
 
         data = request_data = self.request.data
         reason = data.get("adjust_reason") if hasattr(request_data, "get") else None

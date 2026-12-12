@@ -308,41 +308,102 @@ def refresh_tracking(consignment_ids) -> None:
         recompute_location(consignment)
 
 
-IN_TRANSIT_TRIP_CODES = ("IN_PROGRESS", "UNLOADING")  # рейс выехал и ещё не завершён
+# --- автосмена статуса заказа от рейсов (всегда включена, без настроек) ---
+# Всё по СИСТЕМНЫМ кодам (рейса: ASSIGNED/IN_PROGRESS/UNLOADING/COMPLETED/CANCELLED; заказа:
+# in_progress/in_transit/completed), названия значений справочников нигде не читаются.
+# Уровень заказа считается по действующим рейсам: 0 - нет, 1 - «В работе» (рейс назначен:
+# перевозчик/своя машина/статус «Ожидает выезда» и дальше), 2 - «В пути» (рейс в статусе
+# «В пути»; «Выгрузка» уровень НЕ повышает), 3 - «Завершён» (все рейсы завершены, свободных
+# грузов нет). Статус заказа меняется только когда уровень ВЫРОС от события (до -> после) и
+# только вперёд: ручной откат статуса пользователем не перебивается, пока рейсы не дали нового
+# повода; «Отменён» и «Завершён» не трогаются.
+ASSIGNED_TRIP_CODES = ("ASSIGNED", "IN_PROGRESS", "UNLOADING", COMPLETED_CODE)
+IN_TRANSIT_TRIP_CODES = ("IN_PROGRESS",)
+LEVEL_CODES = {1: IN_PROGRESS_CODE, 2: IN_TRANSIT_CODE, 3: COMPLETED_ORDER_CODE}
 
 
-def sync_order_statuses(trip: Trip, user, *, ip: str | None = None) -> None:
-    """Автосмена статуса заказов рейса (всегда, без настроек; только вперёд, «Отменён» и
-    конечные статусы не трогаются, статусы ищутся по системному коду справочника):
-    рейс с перевозчиком -> «В работе»; рейс «В пути» -> «В пути»; все действующие рейсы заказа
-    завершены (и свободных грузов в заказе не осталось) -> «Завершён»."""
-    code = trip.status.code
-    order_ids = sorted(
-        set(
-            Consignment.objects.filter(
-                trip_links__trip=trip, order__deleted_at__isnull=True
-            ).values_list("order_id", flat=True)
+def order_level(order_id: int) -> int:
+    """Уровень заказа по его действующим рейсам (см. выше); 0 - рейсов нет."""
+    live = list(
+        Trip.objects.filter(
+            links__consignment__order_id=order_id, links__consignment__deleted_at__isnull=True
         )
+        .exclude(status__code="CANCELLED")
+        .select_related("status")
+        .distinct()
     )
-    for order in Order.objects.filter(pk__in=order_ids).order_by("pk"):
-        if trip.carrier_id is not None and code != "CANCELLED":
-            advance_order_status(order, IN_PROGRESS_CODE, user, ip=ip)
-        if code in IN_TRANSIT_TRIP_CODES:
-            advance_order_status(order, IN_TRANSIT_CODE, user, ip=ip)
-        if _all_trips_completed(order):
-            advance_order_status(order, COMPLETED_ORDER_CODE, user, ip=ip)
+    if not live:
+        return 0
+    if _all_trips_completed(order_id):
+        return 3
+    if any(t.status.code in IN_TRANSIT_TRIP_CODES for t in live):
+        return 2
+    if any(
+        t.carrier_id is not None or t.own_transport or t.status.code in ASSIGNED_TRIP_CODES
+        for t in live
+    ):
+        return 1
+    return 0
 
 
-def _all_trips_completed(order: Order) -> bool:
+def trip_order_ids(trip: Trip) -> set[int]:
+    return set(
+        Consignment.objects.filter(
+            trip_links__trip=trip, order__deleted_at__isnull=True
+        ).values_list("order_id", flat=True)
+    )
+
+
+def order_levels(order_ids) -> dict[int, int]:
+    """Снимок уровней заказов ДО изменения рейса (передаётся в sync_order_statuses)."""
+    return {oid: order_level(oid) for oid in sorted(set(order_ids))}
+
+
+def sync_order_statuses(
+    trip: Trip, user, *, ip: str | None = None, before: dict[int, int] | None = None
+) -> None:
+    """Автосмена статуса заказов рейса после события (создание/смена/состав/перевозчик/
+    удаление рейса). before - order_levels(...) до события; для заказа, чей уровень вырос,
+    ставится статус по коду уровня (только вперёд, в историю и аудит - «автоматически: рейс X»).
+    Без before (устаревший вызов) считается, что до события уровень был 0."""
+    before = before or {}
+    note = f"автоматически: рейс {trip.number}"
+    for order in Order.objects.filter(pk__in=sorted({*before, *trip_order_ids(trip)})).order_by(
+        "pk"
+    ):
+        if order.deleted_at is not None:
+            continue
+        level = order_level(order.pk)
+        if level > before.get(order.pk, 0):
+            advance_order_status(order, LEVEL_CODES[level], user, ip=ip, note=note)
+
+
+def _all_trips_completed(order_id: int) -> bool:
     """У заказа есть рейсы, все они (кроме отменённых) завершены, а каждый действующий груз
     заказа едет хотя бы в одном из них."""
-    live = Trip.objects.filter(links__consignment__order=order).exclude(status__code="CANCELLED")
+    live = Trip.objects.filter(
+        links__consignment__order_id=order_id, links__consignment__deleted_at__isnull=True
+    ).exclude(status__code="CANCELLED")
     if not live.exists() or live.exclude(status__code=COMPLETED_CODE).exists():
         return False
     carried = TripConsignment.objects.filter(
         consignment=OuterRef("pk"), trip__in=live, trip__deleted_at__isnull=True
     )
-    return not Consignment.objects.filter(order=order).filter(~Exists(carried)).exists()
+    return not Consignment.objects.filter(order_id=order_id).filter(~Exists(carried)).exists()
+
+
+def sync_orders_after_consignment_removed(order_id: int, user, *, ip: str | None = None) -> None:
+    """Удалён свободный груз: заказ «Завершён», если остальные грузы уже в завершённых рейсах."""
+    if order_level(order_id) == 3:
+        order = Order.objects.filter(pk=order_id).first()
+        if order is not None:
+            advance_order_status(
+                order,
+                COMPLETED_ORDER_CODE,
+                user,
+                ip=ip,
+                note="автоматически: удалён свободный груз",
+            )
 
 
 @transaction.atomic
@@ -385,6 +446,7 @@ def create_trip(
     if fields.get("currency") is None:
         fields["currency"] = _default_currency()
     orders = {c.order_id: c.order for c in consignments}
+    levels_before = order_levels(orders)
     consolidated = len(orders) > 1
     if consolidated:
         number = next_number("consolidated_trip")
@@ -422,7 +484,7 @@ def create_trip(
     from apps.finance import hooks  # новый рейс меняет условия признания (только engine=new)
 
     hooks.after_trip_changed(trip, user)
-    sync_order_statuses(trip, user, ip=ip)
+    sync_order_statuses(trip, user, ip=ip, before=levels_before)
     return trip
 
 
@@ -459,6 +521,7 @@ def reassign(
     consignments = _load_consignments(all_ids) if all_ids else []
     new_ids = [c.pk for c in consignments]
     old_order_ids = set(locked.consignments.values_list("order_id", flat=True))
+    levels_before = order_levels({*old_order_ids, *(c.order_id for c in consignments)})
     current = list(
         TripConsignment.objects.filter(trip=locked).select_related("from_stop", "to_stop")
     )
@@ -538,7 +601,7 @@ def reassign(
     from apps.finance import hooks  # пересчёт признания по прежним и новым заказам
 
     hooks.after_trip_changed(locked, user, extra_order_ids=old_order_ids)
-    sync_order_statuses(locked, user, ip=ip)
+    sync_order_statuses(locked, user, ip=ip, before=levels_before)
     return locked
 
 
@@ -598,6 +661,7 @@ def change_trip_status(
                 {"reason": ErrorDetail("Укажите причину выхода из статуса «Завершён»", "required")}
             )
     before = audit.snapshot(locked)
+    levels_before = order_levels(trip_order_ids(locked))
     locked.status = status
     update_fields = ["status", "updated_at"]
     if leaving:
@@ -622,5 +686,5 @@ def change_trip_status(
     from apps.notifications import services as notifications  # водителю: статус его рейса изменён
 
     notifications.trip_status_changed(locked, user)
-    sync_order_statuses(locked, user, ip=ip)
+    sync_order_statuses(locked, user, ip=ip, before=levels_before)
     return locked

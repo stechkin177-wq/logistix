@@ -113,7 +113,13 @@ class ConsignmentViewSet(
 
     def perform_destroy(self, instance):
         ensure_consignment_not_in_trip(instance)  # груз в рейсе не удаляется
+        order_id = instance.order_id
         super().perform_destroy(instance)
+        from ..trips.services import sync_orders_after_consignment_removed
+
+        sync_orders_after_consignment_removed(
+            order_id, self.request.user, ip=client_ip(self.request)
+        )
 
     @action(
         detail=False,

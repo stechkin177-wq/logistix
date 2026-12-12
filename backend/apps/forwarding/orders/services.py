@@ -177,7 +177,9 @@ def create_order(data: dict, user, *, ip: str | None = None) -> Order:
 
 
 @transaction.atomic
-def change_status(order: Order, status: HandbookValue, user, *, ip: str | None = None) -> Order:
+def change_status(
+    order: Order, status: HandbookValue, user, *, ip: str | None = None, note: str | None = None
+) -> Order:
     """Переводит заказ в статус order_status; возвращает обновлённый заказ.
 
     Переходы свободные (любой -> любой), запрещён только тот же статус (ValidationError).
@@ -201,7 +203,10 @@ def change_status(order: Order, status: HandbookValue, user, *, ip: str | None =
     OrderStatusHistory(
         order=locked, from_status_id=old_status_id, to_status=status, user=user
     ).save()
-    audit.log("update", locked, user, audit.diff(before, audit.snapshot(locked)), ip=ip)
+    changes = audit.diff(before, audit.snapshot(locked))
+    if note:  # автосмена: «автоматически: рейс X» (в аудите; строка истории статусов без текста)
+        changes["reason"] = note
+    audit.log("update", locked, user, changes, ip=ip)
     return locked
 
 
@@ -211,7 +216,9 @@ IN_PROGRESS_CODE = "in_progress"  # системный код статуса з�
 IN_TRANSIT_CODE = "in_transit"  # системный код статуса заказа «В пути»
 
 
-def advance_order_status(order: Order, code: str, user, *, ip: str | None = None) -> bool:
+def advance_order_status(
+    order: Order, code: str, user, *, ip: str | None = None, note: str | None = None
+) -> bool:
     """Переводит заказ в статус order_status с системным кодом ``code``, только если он «позже»
     текущего (по порядку справочника). Не откатывает назад, не трогает заказ в конечном
     статусе («Завершён», «Отменён»). Нет активного значения с таким кодом - тихо ничего.
@@ -227,5 +234,5 @@ def advance_order_status(order: Order, code: str, user, *, ip: str | None = None
     current = locked.status
     if current.is_final or target.pk == current.pk or target.order <= current.order:
         return False
-    change_status(locked, target, user, ip=ip)
+    change_status(locked, target, user, ip=ip, note=note)
     return True
