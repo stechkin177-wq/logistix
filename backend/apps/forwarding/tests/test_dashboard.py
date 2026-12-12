@@ -144,7 +144,8 @@ def test_list_and_detail_have_totals_without_n_plus_one(
     for o in r.data["results"]:
         assert o["revenue"] == f"{o['client_rate']}" and o["cost"] == "500.00"
         assert D(o["profit"]) == D(o["revenue"]) - 500
-    with django_assert_max_num_queries(LIST_QUERY_BOUND):
+    # карточка заказа: + сводка расходов (рейсы и доп. расходы), число запросов от размера списка не зависит
+    with django_assert_max_num_queries(LIST_QUERY_BOUND + 3):
         assert admin_client.get(f"{ORDERS}{r.data['results'][0]['id']}/").status_code == 200
 
 

@@ -15,6 +15,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
+const positive = (value: string | null | undefined) => value !== null && value !== undefined && Number(value) > 0
+
 /** Самая ранняя плановая погрузка среди грузов заказа (по точкам погрузки). */
 export function plannedLoading(order: Order): string | null {
   const times = order.consignments
@@ -51,8 +53,13 @@ export function OrderSummary({ order, trips, showMargin }: { order: Order; trips
         </Fact>
         <Fact label={t('orders.summaryLoading')}>{loading ? <DateTime value={loading} /> : t('orders.summaryNotAssigned')}</Fact>
         <Fact label={t('orders.clientRate')}><Money value={order.client_rate} currency={currency} /></Fact>
-        {showMargin ? <Fact label={t('orders.summaryTripsTotal')}>{order.cost !== null ? <Money value={order.cost} currency={currency} /> : '—'}</Fact> : null}
-        {showMargin ? <Fact label={t('orders.summaryExtraCosts')}>—</Fact> : null}
+        {showMargin ? (
+          <Fact label={t('orders.summaryTripsTotal')}>
+            {positive(order.trips_cost) ? <Money value={order.trips_cost ?? '0'} currency={currency} /> : '—'}
+            {order.trips_cost_partial ? <span className="ml-1 cursor-help text-amber-600" title={t('orders.summaryTripsPartial')}>*</span> : null}
+          </Fact>
+        ) : null}
+        {showMargin ? <Fact label={t('orders.summaryExtraCosts')}>{positive(order.extra_cost) ? <Money value={order.extra_cost ?? '0'} currency={currency} /> : '—'}</Fact> : null}
         {showMargin && order.profit !== null ? (
           <Fact label={t('orders.summaryMargin')}>
             <span className={loss ? 'text-red-600 dark:text-red-400' : undefined}>

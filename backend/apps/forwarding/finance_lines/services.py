@@ -132,3 +132,88 @@ def sync_base_line(order) -> OrderService:
         line.income, line.expense = order.client_rate, ZERO
         line.save(update_fields=["income", "expense", "updated_at"])
     return line
+
+
+def order_cost_split(order) -> dict:
+    """Расходы заказа для сводки: {'trips_cost', 'extra_cost', 'trips_partial'}.
+
+    trips_cost - «Сумма по рейсам»: цены перевозчиков по рейсам заказа (Trip.carrier_price) в валюте
+    заказа. Рейс с несколькими заказами делится: новый учёт - по долям расхода перевозчику, иначе
+    поровну. Рейс в другой валюте пересчитывается по курсу компании на сегодня; нет курса - рейс
+    не входит в сумму, trips_partial = True (сумму нельзя назвать полной).
+    extra_cost - «Доп. расходы»: расходы заказа, не относящиеся к оплате перевозчикам рейсов: новый
+    учёт - доли расходов вида «прочий»; прежний/теневой - расходные строки заказа без рейса
+    (кроме базовой «Начальной ставки»). Прибыль заказа этой функцией не меняется.
+    """
+    from apps.forwarding.models import Order, Trip
+
+    new_engine = _new_engine(order.company_id)
+    trips = list(
+        Trip.objects.filter(consignments__order=order).distinct().select_related("currency")
+    )
+    trips_cost, partial = ZERO, False
+    for trip in trips:
+        price = trip.carrier_price or ZERO
+        if new_engine:
+            from apps.finance.models import ExpenseAllocation
+
+            shares = ExpenseAllocation.objects.filter(
+                expense__trip=trip, expense__kind="carrier_transport", expense__status="active"
+            )
+            if shares.exists():
+                # расход перевозчику заведён: доля этого заказа (в валюте расхода = валюте рейса)
+                price = shares.filter(order=order).aggregate(t=Sum("amount"))["t"] or ZERO
+            else:
+                price = _equal_share(trip, price, Order)
+        else:
+            price = _equal_share(trip, price, Order)
+        converted = _to_order_currency(price, trip.currency, order)
+        if converted is None:
+            partial = True
+            continue
+        trips_cost += converted
+    if new_engine:
+        from apps.finance.models import ExpenseAllocation
+
+        extra = ExpenseAllocation.objects.filter(
+            order=order, expense__status="active", expense__kind="other"
+        ).aggregate(t=Sum("amount"))["t"]
+    else:
+        extra = OrderService.objects.filter(
+            order=order, is_base=False, trip__isnull=True
+        ).aggregate(t=Sum("expense"))["t"]
+    return {"trips_cost": trips_cost, "extra_cost": extra or ZERO, "trips_partial": partial}
+
+
+def _equal_share(trip, price: Decimal, order_model) -> Decimal:
+    k = (
+        order_model.objects.filter(consignments__trip_links__trip=trip, deleted_at__isnull=True)
+        .distinct()
+        .count()
+    )
+    return (price / k).quantize(ZERO) if k > 1 else price
+
+
+def _to_order_currency(amount: Decimal, trip_currency, order) -> Decimal | None:
+    """Сумма в валюте заказа; None - валюты разные, а курса нет."""
+    if not amount or trip_currency is None or order.currency_id in (None, trip_currency.pk):
+        return amount
+    from datetime import date
+
+    from apps.finance.errors import FinanceError
+    from apps.finance.fx import resolve_rate
+    from apps.finance.money import quantize_money
+
+    try:
+        rate, _source, _on = resolve_rate(
+            order.company, trip_currency, order.currency, date.today()
+        )
+        if rate < 1:  # курс квантуется до 6 знаков: малый курс считаем через обратный (точнее)
+            inverse, _source, _on = resolve_rate(
+                order.company, order.currency, trip_currency, date.today()
+            )
+            if inverse > 0:
+                return quantize_money(amount / inverse)
+    except FinanceError:
+        return None
+    return quantize_money(amount * rate)

@@ -31,6 +31,24 @@ describe('Карточка заказа: шапка как в TransPRO', () => {
   })
 })
 
+describe('Сводка заказа: расходы', () => {
+  it('«Сумма по рейсам» и «Доп. расходы» берутся с сервера, а не из общего расхода заказа', async () => {
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ trips_cost: '90000.00', extra_cost: '10000.00', trips_cost_partial: false }) }], ...common])
+    renderApp('/orders/5')
+    const summary = await screen.findByLabelText('Сводка по заказу')
+    const cell = (label: string) => within(summary).getByText(label).parentElement as HTMLElement
+    expect(cell('Сумма по рейсам').textContent).toMatch(/90\s?000/)
+    expect(cell('Доп. расходы').textContent).toMatch(/10\s?000/)
+  })
+
+  it('нет доп. расходов - прочерк', async () => {
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ trips_cost: '0.00', extra_cost: '0.00' }) }], ...common])
+    renderApp('/orders/5')
+    const summary = await screen.findByLabelText('Сводка по заказу')
+    expect((within(summary).getByText('Доп. расходы').parentElement as HTMLElement).textContent).toContain('—')
+  })
+})
+
 describe('Карточка заказа', () => {
   it('шапка: номер, статус, клиент; обзор с полями', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common])
