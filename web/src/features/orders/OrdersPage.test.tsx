@@ -98,7 +98,7 @@ describe('Заказы: список', () => {
     loggedIn([ordersRoute([]), ...common])
     renderApp('/orders')
     expect(await screen.findByText('Заказов пока нет')).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: 'Новый заказ' }).length).toBeGreaterThan(1)
+    expect(screen.getAllByRole('button', { name: 'Новый заказ' }).length).toBeGreaterThan(1)
   })
 
   it('смена статуса в строке: POST /status/ и обновление списка', async () => {

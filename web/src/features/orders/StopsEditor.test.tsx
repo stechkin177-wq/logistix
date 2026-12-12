@@ -10,6 +10,10 @@ import {
 } from './orderForm'
 import type { OrderStop } from './types'
 
+/** Окно «Новый заказ» поверх списка: все запросы элементов - только внутри него (фильтры списка тоже содержат «Клиент»). */
+const dlg = () => within(screen.getByRole('dialog', { name: 'Новый заказ' }))
+const openDialog = () => screen.findByRole('dialog', { name: 'Новый заказ' })
+
 const t = (key: string) => key
 
 function stop(seq: number, kind: OrderStop['kind'], city: string, over: Partial<OrderStop> = {}): OrderStop {
@@ -84,15 +88,16 @@ describe('Новый заказ: несколько остановок', () => {
   it('кнопка «Несколько остановок» превращает маршрут в список; новая остановка встаёт перед выгрузкой; в теле stops', async () => {
     const m = loggedIn([...base, ['POST', '/api/orders/', { status: 201, body: makeOrder() }], ['GET', '/api/orders/5/', { body: makeOrder() }]])
     const { router } = renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
-    await userEvent.click(screen.getByRole('combobox', { name: /Клиент/ }))
-    await userEvent.click(await screen.findByRole('option', { name: 'ТОО Ромашка' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
-    const cargo = screen.getByRole('region', { name: 'Груз' })
+    await openDialog()
+    await dlg().findByRole('region', { name: 'Клиент, договор и исполнитель' })
+    await userEvent.click(dlg().getByRole('combobox', { name: /Клиент/ }))
+    await userEvent.click(await dlg().findByRole('option', { name: 'ТОО Ромашка' }))
+    await userEvent.click(dlg().getByRole('button', { name: 'Добавить груз' }))
+    const cargo = dlg().getByRole('region', { name: 'Груз' })
     await userEvent.type(within(cargo).getByLabelText(/Название груза/), 'Станки')
     await userEvent.type(within(cargo).getByLabelText(/Вес, кг/), '1200')
     await userEvent.type(within(cargo).getByLabelText(/Объём/), '8.5')
-    const route = within(screen.getByRole('region', { name: 'Маршрут' }))
+    const route = within(dlg().getByRole('region', { name: 'Маршрут' }))
     await userEvent.click(route.getByRole('button', { name: 'Несколько остановок' }))
     await userEvent.click(route.getByRole('button', { name: 'Добавить остановку' }))
     const first = within(route.getByRole('region', { name: 'Остановка 1' }))
@@ -108,7 +113,7 @@ describe('Новый заказ: несколько остановок', () => {
       await userEvent.type(section.getByLabelText(/Город/), city)
     }
     await userEvent.type(second.getByLabelText('Вес, кг'), '400')
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await userEvent.click(dlg().getByRole('button', { name: 'Создать' }))
     await waitFor(() => { expect(router.state.location.pathname).toBe('/orders/5') })
     const body = m.calls.find((c) => c.method === 'POST')!.body as { consignments: { stops: { kind: string; city: string; weight_kg: string | null }[] }[] }
     expect(body.consignments[0]).not.toHaveProperty('points')
@@ -123,15 +128,16 @@ describe('Новый заказ: несколько остановок', () => {
       ['POST', '/api/orders/', { status: 400, body: { consignments: [{ stops: [{}, { city: ['Укажите город (сервер)'] }, {}] }] } }],
     ])
     renderApp('/orders/new')
-    await screen.findByRole('region', { name: 'Клиент, договор и исполнитель' })
-    await userEvent.click(screen.getByRole('combobox', { name: /Клиент/ }))
-    await userEvent.click(await screen.findByRole('option', { name: 'ТОО Ромашка' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Добавить груз' }))
-    const cargo = screen.getByRole('region', { name: 'Груз' })
+    await openDialog()
+    await dlg().findByRole('region', { name: 'Клиент, договор и исполнитель' })
+    await userEvent.click(dlg().getByRole('combobox', { name: /Клиент/ }))
+    await userEvent.click(await dlg().findByRole('option', { name: 'ТОО Ромашка' }))
+    await userEvent.click(dlg().getByRole('button', { name: 'Добавить груз' }))
+    const cargo = dlg().getByRole('region', { name: 'Груз' })
     await userEvent.type(within(cargo).getByLabelText(/Название груза/), 'Станки')
     await userEvent.type(within(cargo).getByLabelText(/Вес, кг/), '10')
     await userEvent.type(within(cargo).getByLabelText(/Объём/), '1')
-    const route = within(screen.getByRole('region', { name: 'Маршрут' }))
+    const route = within(dlg().getByRole('region', { name: 'Маршрут' }))
     await userEvent.click(route.getByRole('button', { name: 'Несколько остановок' }))
     expect(route.getByRole('button', { name: 'Убрать остановку 1' })).toBeDisabled()
     await userEvent.click(route.getByRole('button', { name: 'Добавить остановку' }))
@@ -140,8 +146,8 @@ describe('Новый заказ: несколько остановок', () => {
     expect(within(route.getByRole('region', { name: 'Остановка 3' })).getByLabelText(/Город/)).toHaveValue('Караганда')
     expect(route.getByRole('button', { name: 'Опустить остановку 3' })).toBeDisabled()
     // маршрут теперь заканчивается транзитом: проверка до отправки
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(await screen.findByText('Маршрут должен начинаться с погрузки и заканчиваться выгрузкой')).toBeInTheDocument()
+    await userEvent.click(dlg().getByRole('button', { name: 'Создать' }))
+    expect(await dlg().findByText('Маршрут должен начинаться с погрузки и заканчиваться выгрузкой')).toBeInTheDocument()
   })
 })
 

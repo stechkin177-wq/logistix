@@ -15,7 +15,6 @@ import { DriversPage } from '../features/drivers/DriversPage'
 import { VehiclesPage } from '../features/fleet/VehiclesPage'
 import { ClientsPage } from '../features/clients/ClientsPage'
 import { OrderDetailPage } from '../features/orders/pages/OrderDetailPage'
-import { OrderFormPage } from '../features/orders/pages/OrderFormPage'
 import { OrdersPage } from '../features/orders/pages/OrdersPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { SetupPasswordPage } from '../features/auth/SetupPasswordPage'
@@ -149,7 +148,7 @@ export function createRoutes(): RouteObject[] {
   const ordersItem = flattenNav(NAV).find((item) => item.key === 'orders')
   const orderPages: RouteObject[] = ordersItem
     ? [
-        { path: '/orders/new', element: <RequireAccess item={ordersItem}><OrderFormPage /></RequireAccess> },
+        { path: '/orders/new', element: <RequireAccess item={ordersItem}><Navigate to="/orders?new=1" replace /></RequireAccess> },
         { path: '/orders/:id', element: <RequireAccess item={ordersItem}><OrderDetailPage /></RequireAccess> },
       ]
     : []

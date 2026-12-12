@@ -7,7 +7,7 @@ import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Building2, CircleCheck, Package, Plus, TrendingUp, Truck, TriangleAlert } from '../../shared/ui/icons'
+import { Building2, CircleCheck, Package, TrendingUp, Truck, TriangleAlert } from '../../shared/ui/icons'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Stat } from '../../shared/ui/Stat'
@@ -19,7 +19,7 @@ import { periodQuery, usePeriod } from './profitPeriod'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { LayoutDashboard } from '../../shared/ui/icons'
 import { SetupPrompt } from '../welcome/SetupPrompt'
-import { LinkButton } from '../../shared/ui/LinkButton'
+import { NewOrderLink } from '../orders/components/NewOrderLink'
 
 function StatusBars({ data }: { data: DashboardSummary }) {
   const { t } = useTranslation()
@@ -167,7 +167,7 @@ export function DashboardPage() {
           {empty ? (
             <EmptyState title={t('dashboard.emptyTitle')} hint={t('dashboard.emptyHint')}>
               {canCreate ? (
-                <LinkButton to="/orders/new" icon={Plus}>{t('orders.new')}</LinkButton>
+                <NewOrderLink />
               ) : null}
             </EmptyState>
           ) : null}

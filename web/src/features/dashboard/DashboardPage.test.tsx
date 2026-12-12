@@ -115,6 +115,15 @@ describe('Дашборд', () => {
     expect(screen.queryByText('NaN')).not.toBeInTheDocument()
   })
 
+  it('пустое состояние: «Новый заказ» ведёт в список заказов с открытым окном, а не на отдельную страницу', async () => {
+    loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, active_orders: 0, completed_orders: 0, clients: 0, carriers: 0, unassigned_orders: 0, orders_by_status: STATUSES, month_profit: '0.00', month_margin_pct: null, currency: 'KZT', excluded_orders: 0 } }]])
+    const { router } = renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }))
+    expect(router.state.location.pathname).toBe('/orders')
+    expect(router.state.location.search).toBe('?new=1')
+    expect(await screen.findByRole('dialog', { name: 'Новый заказ' })).toBeInTheDocument()
+  })
+
   it('период выбирается значком-фильтром: уходит в финансовую сводку и запоминается', async () => {
     window.localStorage.removeItem('logistix.dashboard.profitPeriod')
     const m = loggedIn([

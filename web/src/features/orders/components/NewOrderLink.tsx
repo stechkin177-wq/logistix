@@ -1,22 +1,29 @@
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useCanWrite } from '../../../shared/auth/useCanWrite'
 import { useSession } from '../../../shared/auth/useSession'
+import { Button } from '../../../shared/ui/Button'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { Plus } from '../../../shared/ui/icons'
 
-/** «Новый заказ»: ссылка при праве записи; в режиме только чтения - отключённая кнопка с пояснением; без права - ничего. */
+/** Параметр адреса списка заказов, открывающий окно «Новый заказ». */
+export const NEW_ORDER_PARAM = 'new'
+
+/** «Новый заказ»: кнопка открывает окно поверх списка заказов (с любой страницы); без права записи - отключена с пояснением или скрыта. */
 export function NewOrderLink() {
   const { t } = useTranslation()
   const canWrite = useCanWrite('orders.create')
   const { hasPermission } = useSession()
+  const navigate = useNavigate()
+  const location = useLocation()
   if (canWrite) {
-    return (
-      <Link to="/orders/new" className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-control bg-brand-600 px-3.5 text-sm font-medium text-brand-fg shadow-sm transition-colors hover:bg-brand-solid-hover">
-        <Plus className="size-4 shrink-0" aria-hidden="true" />
-        {t('orders.new')}
-      </Link>
-    )
+    const open = () => {
+      // на странице заказов сохраняем фильтры списка, с других страниц - чистый список
+      const params = new URLSearchParams(location.pathname === '/orders' ? location.search : '')
+      params.set(NEW_ORDER_PARAM, '1')
+      void navigate({ pathname: '/orders', search: `?${params.toString()}` })
+    }
+    return <Button variant="primary" icon={Plus} onClick={open}>{t('orders.new')}</Button>
   }
   return hasPermission('orders.create') ? (
     <WriteButton variant="primary" icon={Plus} permission="orders.create">{t('orders.new')}</WriteButton>

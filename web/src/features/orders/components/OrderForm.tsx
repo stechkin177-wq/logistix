@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../../shared/auth/useSession'
 import { serverErrors, type FormErrors } from '../../../shared/forms/serverErrors'
@@ -44,6 +44,9 @@ interface Props {
   onSubmit: (body: Record<string, unknown>, labels: number[]) => void
   /** Без onCancel кнопки «Отмена» нет (карточка заказа всегда в режиме правки). */
   onCancel?: () => void
+  /** Кнопки действий вынесены наружу (в подвал окна): id формы для `form=` и сообщение «есть несохранённые данные». */
+  formId?: string
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 /** Поля блока «Дополнительно»: по ним проверяется, есть ли в блоке ошибка. */
@@ -101,7 +104,7 @@ function Collapsible({ title, hint, summary, defaultOpen, forceOpen, children }:
 }
 
 /** Форма заказа из четырёх блоков (создание) либо из двух (правка: грузы меняются на вкладке «Грузы»). */
-export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }: Props) {
+export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, formId, onDirtyChange }: Props) {
   const { t } = useTranslation()
   const { session, hasFeature } = useSession()
   const tz = session?.company.timezone
@@ -115,6 +118,9 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
   const [form, setForm] = useState<OrderFormState>(() =>
     initialOrderState(order, { manager: session?.user.id, currency: undefined }),
   )
+  const [initialJson] = useState(() => JSON.stringify(form))
+  const dirty = JSON.stringify(form) !== initialJson
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const [local, setLocal] = useState<Record<string, string>>({})
   const formRef = useRef<HTMLFormElement>(null)
   const server: FormErrors = serverErrors(error, t, (path) => ORDER_KNOWN_PATH.test(path))
@@ -275,6 +281,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
   return (
     <form
       ref={formRef}
+      id={formId}
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
@@ -419,12 +426,12 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel }
         </div>
       </Collapsible>
 
-      <div className="flex justify-end gap-2">
+      {formId ? null : <div className="flex justify-end gap-2">
         {onCancel ? <Button onClick={onCancel} disabled={submitting}>{t('common.cancel')}</Button> : null}
         <WriteButton type="submit" variant="primary" permission={isCreate ? 'orders.create' : 'orders.update'} disabled={submitting}>
           {submitting ? t('common.saving') : t('common.save')}
         </WriteButton>
-      </div>
+      </div>}
     </form>
   )
 }

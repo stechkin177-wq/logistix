@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
+import { useSession } from '../../../shared/auth/useSession'
 import { ApiError, errorMessage } from '../../../shared/api/errors'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { Banner } from '../../../shared/ui/Banner'
@@ -8,7 +10,8 @@ import { PAGE_SIZES } from '../../../shared/ui/Pagination'
 import { safeFilename } from '../../../shared/api/filename'
 import { saveBlob } from '../../../shared/api/saveBlob'
 import { exportOrders } from '../api'
-import { NewOrderLink } from '../components/NewOrderLink'
+import { NEW_ORDER_PARAM, NewOrderLink } from '../components/NewOrderLink'
+import { NewOrderDialog } from '../components/NewOrderDialog'
 import { EMPTY_FILTERS, OrderFilters, hasFilters } from '../components/OrderFilters'
 import { OrdersBoard } from '../components/OrdersBoard'
 import { OrdersTable } from '../components/OrdersTable'
@@ -42,6 +45,12 @@ export const ORDERS_SCHEMA = {
 export function OrdersPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(ORDERS_SCHEMA, { pageKey: 'page' })
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { hasPermission } = useSession()
+  const newOrderOpen = searchParams.get(NEW_ORDER_PARAM) === '1' && hasPermission('orders.create')
+  const closeNewOrder = () => {
+    setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete(NEW_ORDER_PARAM); return next }, { replace: true })
+  }
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
 
@@ -105,6 +114,7 @@ export function OrdersPage() {
           onReset={() => { setState(EMPTY_FILTERS) }}
         />
       )}
+      {newOrderOpen ? <NewOrderDialog onClose={closeNewOrder} /> : null}
     </div>
   )
 }
