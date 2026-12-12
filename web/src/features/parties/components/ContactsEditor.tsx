@@ -64,6 +64,7 @@ export function ContactsEditor({ rows, onChange, errors, disabled }: Props) {
           />
           <TextField
             label={t('parties.contactPhone')}
+            required
             type="tel"
             value={row.phone}
             error={errors[`contacts.${index}.phone`]}

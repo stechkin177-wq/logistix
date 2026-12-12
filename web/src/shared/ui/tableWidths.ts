@@ -37,12 +37,9 @@ export const TABLE_COLUMNS: Record<(typeof RESIZABLE_TABLES)[number], TableColum
     { key: 'route', labelKey: 'orders.route' },
     { key: 'carrier', labelKey: 'orders.carrier' },
     { key: 'status', labelKey: 'common.status' },
-    { key: 'manager', labelKey: 'orders.manager' },
     { key: 'loading', labelKey: 'orders.loading' },
     { key: 'rate', labelKey: 'orders.rate' },
-    { key: 'cost', labelKey: 'orders.cost' },
     { key: 'profit', labelKey: 'orders.profit' },
-    { key: 'created', labelKey: 'parties.created' },
   ],
   consignments: [
     { key: 'name', labelKey: 'consignments.cargo', locked: true },

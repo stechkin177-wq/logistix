@@ -1,3 +1,4 @@
+import { NotSet } from '../../../shared/ui/NotSet'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -82,15 +83,15 @@ export function UsersPage() {
           <span className="font-medium">{userLabel(u)}</span>
         ),
     },
-    { key: 'login', header: t('users.login'), cell: (u) => u.email ?? u.phone ?? '—' },
-    { key: 'position', header: t('users.position'), cell: (u) => u.position_name ?? '—' },
-    { key: 'role', header: t('users.role'), cell: (u) => u.role_name ?? '—' },
+    { key: 'login', header: t('users.login'), cell: (u) => u.email ?? u.phone },
+    { key: 'position', header: t('users.position'), cell: (u) => u.position_name ?? <NotSet /> },
+    { key: 'role', header: t('users.role'), cell: (u) => u.role_name ?? <NotSet /> },
     {
       key: 'department',
       header: t('users.departments'),
       cell: (u) => {
         const ids = u.departments?.length ? u.departments : u.department != null ? [u.department] : []
-        return ids.map((id) => departments.find((d) => d.id === id)?.name).filter(Boolean).join(', ') || '—'
+        return ids.map((id) => departments.find((d) => d.id === id)?.name).filter(Boolean).join(', ')
       },
     },
     { key: 'last_login', header: t('users.lastLogin'), cell: (u) => (u.last_login ? <DateTime value={u.last_login} /> : t('users.neverLoggedIn')) },

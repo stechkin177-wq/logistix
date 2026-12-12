@@ -36,6 +36,7 @@ describe('Карточка контрагента: контакты, транс�
     await userEvent.click(screen.getByRole('button', { name: 'Добавить контакт' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^ФИО(?! для)/ }), 'Пётр Петров')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Телефон/ }), '+77001112233')
     // дополнительные способы связи добавляются кнопками «+ Ссылка» и т. п.
     await userEvent.click(within(dialog).getByRole('button', { name: 'Ссылка' }))
     await userEvent.type(within(dialog).getByLabelText('Ссылка'), 'https://wa.me/1')
@@ -53,7 +54,7 @@ describe('Карточка контрагента: контакты, транс�
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить контакт' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
-    expect(await within(dialog).findByText('Обязательное поле')).toBeInTheDocument()
+    expect((await within(dialog).findAllByText('Обязательное поле')).length).toBeGreaterThanOrEqual(2) // ФИО и телефон
     expect(m.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 

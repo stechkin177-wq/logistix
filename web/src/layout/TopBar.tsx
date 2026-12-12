@@ -23,7 +23,7 @@ export function currentSection(pathname: string, items: NavItem[]): NavItem | un
  * Верхняя полоса: слева выделенное название текущего раздела (не прокручивается вместе со страницей),
  * справа - переключатель языка и аккаунт с кнопкой «Выйти».
  */
-export function TopBar() {
+export function TopBar({ actionsRef }: { actionsRef?: (el: HTMLDivElement | null) => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const { pathname } = useLocation()
@@ -53,6 +53,8 @@ export function TopBar() {
           )}
         </p>
       ) : null}
+      {/* кнопки текущей страницы (PageHeader переносит их сюда), на телефоне они в прокручиваемой части */}
+      <div ref={actionsRef} className="hidden min-w-0 flex-1 flex-wrap items-center justify-end gap-2 md:flex md:empty:hidden" />
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <NotificationBell />
         <LanguageSwitch />

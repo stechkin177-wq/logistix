@@ -70,8 +70,8 @@ function ContactDialog({ owner, contact, onClose }: { owner: Owner; contact: Par
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['contacts'] }), qc.invalidateQueries({ queryKey: [`${owner.kind}s`] })]).then(onClose),
   })
   const submit = () => {
-    if (!form.name.trim()) {
-      setLocal({ name: t('errors.requiredField') })
+    if (!form.name.trim() || !form.phone.trim()) {
+      setLocal({ ...(form.name.trim() ? {} : { name: t('errors.requiredField') }), ...(form.phone.trim() ? {} : { phone: t('errors.requiredField') }) })
       return
     }
     setLocal({})
@@ -120,7 +120,7 @@ function ContactDialog({ owner, contact, onClose }: { owner: Owner; contact: Par
           </div>
           <div className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t('parties.contactsPanel.info')}</h3>
-            <TextField label={t('parties.contactPhone')} type="tel" placeholder="+7 700 000 00 00" value={form.phone} error={fieldError(save.error, 'phone')} onChange={(e) => { set('phone', e.target.value) }} />
+            <TextField label={t('parties.contactPhone')} required type="tel" placeholder="+7 700 000 00 00" value={form.phone} error={local.phone ?? fieldError(save.error, 'phone')} onChange={(e) => { set('phone', e.target.value) }} />
             <TextField label={t('parties.contactEmail')} type="email" value={form.email} error={fieldError(save.error, 'email')} onChange={(e) => { set('email', e.target.value) }} />
             {form.channels.map((c, i) => (
               <div key={c.key} className="flex items-end gap-1">

@@ -60,8 +60,8 @@ export function VehiclesPage() {
       ),
     },
     { key: 'kind', header: t('fleet.kind'), cell: (v) => t(`fleet.kinds.${v.kind}`) },
-    { key: 'model', header: t('fleet.model'), cell: (v) => [v.make, v.model].filter(Boolean).join(' ') || '—' },
-    { key: 'year', header: t('fleet.year'), sortKey: 'year', align: 'right', cell: (v) => v.year ?? '—' },
+    { key: 'model', header: t('fleet.model'), cell: (v) => [v.make, v.model].filter(Boolean).join(' ') },
+    { key: 'year', header: t('fleet.year'), sortKey: 'year', align: 'right', cell: (v) => v.year },
     {
       key: 'status',
       header: t('common.status'),

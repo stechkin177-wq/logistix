@@ -51,9 +51,9 @@ export function DriversPage() {
         </button>
       ),
     },
-    { key: 'phone', header: t('drivers.phone'), cell: (d) => d.phone || '—' },
-    { key: 'license', header: t('drivers.license'), cell: (d) => [d.license_number, d.license_categories].filter(Boolean).join(' · ') || '—' },
-    { key: 'expires', header: t('drivers.licenseExpires'), sortKey: 'license_expires', cell: (d) => d.license_expires ?? '—' },
+    { key: 'phone', header: t('drivers.phone'), cell: (d) => d.phone },
+    { key: 'license', header: t('drivers.license'), cell: (d) => [d.license_number, d.license_categories].filter(Boolean).join(' · ') },
+    { key: 'expires', header: t('drivers.licenseExpires'), sortKey: 'license_expires', cell: (d) => d.license_expires },
     {
       key: 'status',
       header: t('common.status'),

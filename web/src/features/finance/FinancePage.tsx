@@ -2,8 +2,6 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Tabs } from '../../shared/ui/Tabs'
-import { PeriodPicker } from '../dashboard/PeriodPicker'
-import { FinanceSummaryCards } from './FinanceSummaryCards'
 import { DebtsTab } from './DebtsTab'
 import { ExpensesTab } from './ExpensesTab'
 import { IncomesTab } from './IncomesTab'
@@ -14,15 +12,14 @@ import { PaymentsTab } from './PaymentsTab'
 import { RatesTab } from './RatesTab'
 import { ReconcileTab } from './ReconcileTab'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { ChartColumn, ClipboardCheck, ClipboardList, Coins, CreditCard, ReceiptText, Scale, TrendingDown, TrendingUp, Wallet, type LucideIcon } from '../../shared/ui/icons'
+import { ClipboardCheck, ClipboardList, Coins, CreditCard, ReceiptText, Scale, TrendingDown, TrendingUp, Wallet, type LucideIcon } from '../../shared/ui/icons'
 
-const TAB_KEYS = ['analytics', 'invoices', 'payments', 'operations', 'debts', 'reconcile', 'rates', 'incomes', 'expenses'] as const
+const TAB_KEYS = ['invoices', 'payments', 'operations', 'debts', 'reconcile', 'rates', 'incomes', 'expenses'] as const
 /** Доходы и расходы показываются только при engine = new. */
 const NEW_ONLY: TabKey[] = ['incomes', 'expenses']
 type TabKey = (typeof TAB_KEYS)[number]
 
 const PANELS: Record<TabKey, () => ReactNode> = {
-  analytics: () => <FinanceSummaryCards withFx />,
   invoices: () => <InvoicesTab />,
   payments: () => <PaymentsTab />,
   operations: () => <OperationsTab />,
@@ -34,10 +31,10 @@ const PANELS: Record<TabKey, () => ReactNode> = {
 }
 
 const TAB_ICONS: Record<TabKey, LucideIcon> = {
-  analytics: ChartColumn, invoices: ReceiptText, payments: CreditCard, operations: ClipboardList, debts: Scale, reconcile: ClipboardCheck, rates: Coins, incomes: TrendingUp, expenses: TrendingDown,
+  invoices: ReceiptText, payments: CreditCard, operations: ClipboardList, debts: Scale, reconcile: ClipboardCheck, rates: Coins, incomes: TrendingUp, expenses: TrendingDown,
 }
 
-const SCHEMA = { tab: codecs.oneOf(TAB_KEYS, 'analytics') }
+const SCHEMA = { tab: codecs.oneOf(TAB_KEYS, 'invoices') }
 
 /** Финансы: вкладки раздела; выбранная вкладка хранится в адресе (?tab=). */
 export function FinancePage() {
@@ -45,10 +42,10 @@ export function FinancePage() {
   const [state, setState] = useUrlState(SCHEMA)
   const { engine } = useFinanceEngine()
   const visible = TAB_KEYS.filter((key) => engine === 'new' || !NEW_ONLY.includes(key))
-  const active: TabKey = visible.includes(state.tab) ? state.tab : 'analytics'
+  const active: TabKey = visible.includes(state.tab) ? state.tab : 'invoices'
   return (
     <div className="space-y-3">
-      <PageHeader icon={Wallet} title={t('nav.finance')} hint="finance" actions={active === 'analytics' ? <PeriodPicker /> : undefined} />
+      <PageHeader icon={Wallet} title={t('nav.finance')} hint="finance" />
       <Tabs
         label={t('finance.tabsLabel')}
         active={active}

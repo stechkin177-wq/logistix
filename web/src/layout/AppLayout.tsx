@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { HeaderSlotContext, HintSlotContext } from '../shared/ui/headerBleed'
+import { BarSlotContext, HeaderSlotContext, HintSlotContext } from '../shared/ui/headerBleed'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { MessengerWatcher } from '../features/messenger/MessengerWatcher'
@@ -11,9 +11,11 @@ import { ReadonlyBanner } from './ReadonlyBanner'
 import { Sidebar } from './Sidebar'
 import { TableWidthsProvider } from './TableWidthsProvider'
 import { TopBar } from './TopBar'
+import { useTrackHistory } from '../shared/hooks/navHistory'
 
 export function AppLayout() {
   const { t } = useTranslation()
+  useTrackHistory()
   const { session } = useSession()
   const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -31,6 +33,7 @@ export function AppLayout() {
     return () => { observer.disconnect() }
   }, [])
   const [hintSlot, setHintSlot] = useState<HTMLElement | null>(null)
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
 
   return (
     <TableWidthsProvider>
@@ -60,7 +63,7 @@ export function AppLayout() {
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
+        <TopBar actionsRef={setBarSlot} />
         {/* шапка страницы живёт здесь, вне прокрутки: основной экран начинается строго под ней */}
         <div style={{ paddingRight: scrollbar }} className="shrink-0 touch-none empty:hidden">
           <div ref={setSlot} className="mx-auto flex w-full max-w-[1500px] flex-col px-3 pt-2 empty:hidden md:px-5 md:pt-2" />
@@ -75,7 +78,9 @@ export function AppLayout() {
             {/* key: при смене компании страницы монтируются заново и не держат чужие данные */}
             <HeaderSlotContext.Provider value={slot}>
               <HintSlotContext.Provider value={hintSlot}>
-                <Outlet key={session?.company.id} />
+                <BarSlotContext.Provider value={barSlot}>
+                  <Outlet key={session?.company.id} />
+                </BarSlotContext.Provider>
               </HintSlotContext.Provider>
             </HeaderSlotContext.Provider>
           </div>

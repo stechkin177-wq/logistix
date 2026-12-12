@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
 import { usePageFallback } from '../../../shared/hooks/usePageFallback'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
@@ -47,6 +47,7 @@ const num = (value: string): string => {
 /** Грузы: очередь распределения по рейсам, выбор строк, «Объединить в консолидацию» (новый рейс, не меньше двух грузов) и «Добавить в консолидацию» (к существующему рейсу, достаточно одного груза). */
 export function ConsignmentsPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const list = useConsignmentList(state)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
@@ -157,6 +158,7 @@ export function ConsignmentsPage() {
         </FilterItem>
       </FilterBar>
       <DataTable tableId="consignments"
+        onRowClick={(c) => { void navigate(`/consignments/${String(c.id)}`) }}
         caption={t('nav.consignments')}
         columns={columns}
         rows={rows}

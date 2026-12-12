@@ -180,7 +180,7 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
         </>
       ) : null}
       {vat.allowed ? <Select label={t('trips.vatRate')} value={form.vat_rate} disabled={disabled} placeholder={t('common.none')} options={options(vat.all, form.vat_rate)} error={errors.vat_rate} onChange={(v) => { onChange('vat_rate', v) }} /> : null}
-      {users.allowed ? <Select label={t('trips.forwarder')} value={form.forwarder} disabled={disabled} placeholder={t('common.none')} options={users.users.filter((u) => u.is_active || String(u.user_id) === form.forwarder).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} error={errors.forwarder} onChange={(v) => { onChange('forwarder', v) }} /> : null}
+      {users.allowed ? <Select label={t('trips.forwarder')} value={form.forwarder} disabled={disabled} placeholder={t('common.notAssigned')} options={users.users.filter((u) => u.is_active || String(u.user_id) === form.forwarder).map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} error={errors.forwarder} onChange={(v) => { onChange('forwarder', v) }} /> : null}
       <TextArea fieldClassName="sm:col-span-2" label={t('trips.note')} value={form.note} disabled={disabled} error={errors.note} onChange={(e) => { onChange('note', e.target.value) }} />
       {withLabels && labels.data && labels.data.length > 0 ? (
         <fieldset className="sm:col-span-2">

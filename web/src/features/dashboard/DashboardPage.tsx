@@ -32,7 +32,7 @@ function StatusBars({ data }: { data: DashboardSummary }) {
       <ul className="space-y-1.5">
         {data.orders_by_status.map((row) => (
           <li key={row.status_id}>
-            <Link to={`/orders?status=${row.status_id}`} className="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-2 text-sm name-link-host sm:grid-cols-[10rem_1fr_3rem]">
+            <Link to={`/orders?status=${row.status_id}`} className="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-2 text-sm name-link-host">
               <span className="name-link truncate">{row.status}</span>
               <span className="h-2 rounded bg-slate-100 dark:bg-slate-800" aria-hidden="true">
                 <span
@@ -68,7 +68,7 @@ function TopCarriers({ data, rows }: { data: DashboardSummary; rows: TopCarrierR
         <ul className="space-y-1.5">
           {rows.map((row) => (
             <li key={row.carrier_id}>
-              <Link to={`/trips?carrier=${String(row.carrier_id)}`} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-2 text-sm name-link-host sm:grid-cols-[12rem_1fr_9rem]">
+              <Link to={`/trips?carrier=${String(row.carrier_id)}`} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-2 text-sm name-link-host">
                 <span className="name-link truncate">{row.name}</span>
                 <span className="h-2 rounded bg-slate-100 dark:bg-slate-800" aria-hidden="true">
                   <span className="block h-2 rounded bg-brand-500" style={{ width: max > 0 ? `${String((weight(row) / max) * 100)}%` : '0%' }} />
@@ -171,8 +171,11 @@ export function DashboardPage() {
               ) : null}
             </EmptyState>
           ) : null}
-          <StatusBars data={data} />
-          {data.top_carriers !== undefined && (data.top_carriers.length > 0 || !empty) ? <TopCarriers data={data} rows={data.top_carriers} /> : null}
+          {/* статусы и топ перевозчиков - рядом на широком экране, чтобы не прокручивать вниз */}
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+            <StatusBars data={data} />
+            {data.top_carriers !== undefined && (data.top_carriers.length > 0 || !empty) ? <TopCarriers data={data} rows={data.top_carriers} /> : null}
+          </div>
         </>
       ) : null}
     </div>

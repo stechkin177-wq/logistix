@@ -75,8 +75,8 @@ describe('Панель платформы', () => {
     const nav = await screen.findByRole('navigation', { name: 'Центр управления' })
     expect(within(nav).queryByText('Дашборд')).not.toBeInTheDocument()  // главная открывается по умолчанию и по нажатию на «Logistix»
     expect(screen.getAllByRole('link', { name: /Logistix/ })[0]).toHaveAttribute('href', '/platform/dashboard')
-    expect(within(nav).getByText('Управление')).toBeInTheDocument()
-    expect(within(nav).queryByText('Тарифы')).not.toBeInTheDocument()
+    // разделы управления - прямо в левой панели
+    for (const name of ['Подписки', 'Тарифы', 'История изменений', 'Telegram', 'Регистрация', 'Доска', 'Запросы мест']) expect(within(nav).getByText(name)).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Основное меню' })).not.toBeInTheDocument()
     // имя и роль в блоке аккаунта идут отдельными строками
     expect(await screen.findByText('Владелец')).toBeInTheDocument()
@@ -254,11 +254,8 @@ describe('Панель платформы', () => {
     ])
     renderApp('/platform/companies')
     expect(await screen.findByText('123456789012')).toBeInTheDocument()
-    // три вкладки раздела, как в «Финансах»
-    const tabs = screen.getByRole('tablist', { name: 'Разделы управления' })
-    expect(within(tabs).getByRole('tab', { name: 'Подписки' })).toBeInTheDocument()
-    expect(within(tabs).getByRole('tab', { name: 'Тарифы' })).toBeInTheDocument()
-    expect(within(tabs).getByRole('tab', { name: 'История изменений' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Разделы управления' })).not.toBeInTheDocument()  // вкладки переехали в левую панель
+    expect(within(screen.getByRole('navigation', { name: 'Центр управления' })).getByRole('link', { name: 'Тарифы' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'ИИН/БИН' })).toBeInTheDocument()
     const search = screen.getByPlaceholderText('Название компании или ИИН/БИН')
     await userEvent.type(search, '1234')

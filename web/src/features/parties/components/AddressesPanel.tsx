@@ -56,10 +56,14 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
     phone: address?.phone ?? '', fax: address?.fax ?? '', email: address?.email ?? '', website: address?.website ?? '',
     lat: address?.lat ?? '', lng: address?.lng ?? '',
   })
+  // новая запись: страна по умолчанию - Казахстан, пока пользователь сам не выбрал (или не очистил) страну
+  const [countryPicked, setCountryPicked] = useState(address !== null)
+  const kzId = countries.all.find((v) => v.is_active && /^(казахстан|kazakhstan|қазақстан)$/i.test(v.name.trim()))?.id
+  const country = countryPicked || kzId === undefined ? form.country : String(kzId)
   const save = useMutation({
     meta: { toast: () => (address ? 'toasts.parties.addressSaved' : 'toasts.parties.addressAdded') },
     mutationFn: () => {
-      const body = { ...form, lat: form.lat.trim() || null, lng: form.lng.trim() || null, country: form.country ? Number(form.country) : null, ...(address ? {} : { [owner.kind]: owner.id }) }
+      const body = { ...form, lat: form.lat.trim() || null, lng: form.lng.trim() || null, country: country ? Number(country) : null, ...(address ? {} : { [owner.kind]: owner.id }) }
       return address ? api.patch(`/addresses/${String(address.id)}/`, body) : api.post('/addresses/', body)
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['addresses'] }).then(onClose),
@@ -87,7 +91,7 @@ function AddressDialog({ owner, address, onClose }: { owner: Owner; address: Par
       <div className="grid grid-cols-2 gap-3">
         {save.isError ? <div className="col-span-2"><Banner kind="error">{errorMessage(save.error, t)}</Banner></div> : null}
         <Select fieldClassName="col-span-2" label={t('parties.addresses.kind')} required value={form.kind} options={KINDS.map((k) => ({ value: k, label: t(`parties.addresses.kinds.${k}`) }))} onChange={(v) => { set('kind', v) }} />
-        <Select label={t('orders.country')} value={form.country} placeholder={t('common.none')} options={selectableValues(countries.all, form.country ? Number(form.country) : null).map((v) => ({ value: String(v.id), label: v.name }))} onChange={(v) => { set('country', v) }} />
+        <Select label={t('orders.country')} value={country} placeholder={t('common.none')} options={selectableValues(countries.all, country ? Number(country) : null).map((v) => ({ value: String(v.id), label: v.name }))} onChange={(v) => { setCountryPicked(true); set('country', v) }} />
         <TextField label={t('orders.city')} required value={form.city} onChange={(e) => { set('city', e.target.value) }} />
         <TextField fieldClassName="col-span-2" label={t('orders.street')} value={form.street} onChange={(e) => { set('street', e.target.value) }} />
         {optional.isShown('phone') ? <TextField label={t('parties.addresses.phone')} type="tel" value={form.phone} onChange={(e) => { set('phone', e.target.value) }} /> : null}

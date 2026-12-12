@@ -67,7 +67,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       ),
     },
     { key: 'client', header: t('orders.client'), cell: (o) => o.client_name },
-    { key: 'route', header: t('orders.route'), cell: (o) => o.route || '—' },
+    { key: 'route', header: t('orders.route'), cell: (o) => o.route },
     {
       key: 'carrier',
       hideOnMobile: true,
@@ -84,7 +84,6 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       header: t('common.status'),
       cell: (o) => <StatusControl orderId={o.id} number={o.number} statusId={o.status} statusName={o.status_name} bgColor={o.status_bg_color} textColor={o.status_text_color} />,
     },
-    { key: 'manager', hideOnMobile: true, header: t('orders.manager'), cell: (o) => o.manager_name || '—' },
     { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} /> },
     {
       key: 'rate',
@@ -95,16 +94,14 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
     },
     ...(showFinance
       ? ([
-          { key: 'cost', header: t('orders.cost'), align: 'right', cell: (o: Order) => <Money value={o.cost} /> },
           { key: 'profit', header: t('orders.profit'), align: 'right', cell: (o: Order) => <Money value={o.profit} /> },
         ] satisfies Column<Order>[])
       : []),
-    { key: 'created', hideOnMobile: true, header: t('parties.created'), sortKey: 'created_at', cell: (o) => <DateTime value={o.created_at} dateOnly /> },
   ]
 
   return (
     <>
-      <DataTable tableId="orders"
+      <DataTable tableId="orders" fit
         onRowClick={(o) => { void navigate(`/orders/${String(o.id)}`) }}
         mobileRow={(o) => (
           <div className="space-y-0.5">

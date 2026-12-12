@@ -25,31 +25,13 @@ describe('Финансы: оболочка', () => {
     expect(await screen.findByRole('tab', { name: 'Курсы' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('на первом экране - сводка: прибыль месяца, долги клиентов, просрочка, долг перевозчикам', async () => {
-    loggedIn([
-      ['GET', '/api/finance/summary/', { body: { currency: 'KZT', client_debt_kzt: '1500000.00', overdue_kzt: '200000.00', payable_kzt: '900000.00', month_profit_kzt: '350000.00', month_margin_pct: '12.50', fx_difference_kzt: '0.00', unconverted: 0 } }],
-      ratesRoute(), ...common,
-    ])
-    renderApp('/finance')
-    const summary = await screen.findByRole('region', { name: 'Сводка' })
-    expect(within(summary).getByText(/350\s000,00/)).toBeInTheDocument()
-    expect(within(summary).getByText(/12,50 %/)).toBeInTheDocument()
-    expect(within(summary).getByRole('link', { name: /Долг клиентов/ })).toHaveAttribute('href', '/finance?tab=debts')
-    expect(screen.getByRole('tab', { name: 'Курсы' })).toBeInTheDocument() // вкладки на месте под сводкой
-  })
-
-  it('«Аналитика» - первая вкладка; деньги показываются только в ней, в остальных вкладках сводки нет', async () => {
-    loggedIn([
-      ['GET', '/api/finance/summary/', { body: { currency: 'KZT', client_debt_kzt: '1.00', overdue_kzt: '2.00', payable_kzt: '3.00', month_profit_kzt: '4.00', month_margin_pct: '5.00', fx_difference_kzt: '0.00', unconverted: 0 } }],
-      ratesRoute(), ...common,
-    ])
+  it('первая вкладка - «Счета»; вкладки «Аналитика» нет, сводки денег в разделе нет', async () => {
+    loggedIn([ratesRoute(), ...common])
     renderApp('/finance')
     const tabs = await screen.findAllByRole('tab')
-    expect(tabs[0]).toHaveAccessibleName('Аналитика')
-    expect(tabs[1]).toHaveAccessibleName('Счета')
-    expect(await screen.findByRole('region', { name: 'Сводка' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Курсы' }))
-    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Сводка' })).not.toBeInTheDocument() })
+    expect(tabs[0]).toHaveAccessibleName('Счета')
+    expect(screen.queryByRole('tab', { name: 'Аналитика' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Сводка' })).not.toBeInTheDocument()
   })
 
   it('без права finance.view страница недоступна', async () => {

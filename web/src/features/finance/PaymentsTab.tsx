@@ -63,13 +63,13 @@ export function PaymentsTab() {
     {
       key: 'order',
       header: t('finance.payments.order'),
-      cell: (p) => (p.invoice.order ? <Link className="name-link" to={`/orders/${String(p.invoice.order.id)}`} onClick={(e) => { e.stopPropagation() }}>{p.invoice.order.number}</Link> : '—'),
+      cell: (p) => (p.invoice.order ? <Link className="name-link" to={`/orders/${String(p.invoice.order.id)}`} onClick={(e) => { e.stopPropagation() }}>{p.invoice.order.number}</Link> : null),
     },
-    { key: 'party', header: t('finance.payments.party'), cell: (p) => p.invoice.party?.name ?? '—' },
+    { key: 'party', header: t('finance.payments.party'), cell: (p) => p.invoice.party?.name },
     { key: 'amount', header: t('finance.payments.amount'), align: 'right', cell: (p) => <Money value={p.amount} currency={p.invoice.currency} /> },
     { key: 'method', header: t('finance.payments.method'), cell: (p) => t(`finance.payments.methods.${p.method}`) },
     { key: 'balance', header: t('finance.payments.balance'), align: 'right', cell: (p) => <Money value={p.invoice.balance} currency={p.invoice.currency} /> },
-    { key: 'ref', header: t('finance.payments.ref'), cell: (p) => p.payment_ref || '—' },
+    { key: 'ref', header: t('finance.payments.ref'), cell: (p) => p.payment_ref },
     base
       ? {
           key: 'fx',

@@ -1,10 +1,15 @@
 import { useContext, useEffect, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { stepsBack } from '../hooks/navHistory'
 import { useTranslation } from 'react-i18next'
 import { useBranding } from '../branding/useBranding'
 import { createPortal } from 'react-dom'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { HeaderSlotContext, HintSlotContext } from './headerBleed'
+import { BarSlotContext, HeaderSlotContext, HintSlotContext } from './headerBleed'
+import { useSession } from '../auth/useSession'
+import { currentSection } from '../../layout/TopBar'
+import { visibleNav } from '../../layout/nav'
+import { useLocation } from 'react-router'
 import { PageHint } from './PageHint'
 import { ArrowLeft, type LucideIcon } from './icons'
 
@@ -28,8 +33,13 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   const { app_name: appName } = useBranding()
   const slot = useContext(HeaderSlotContext)
   const hintSlot = useContext(HintSlotContext)
+  const barSlot = useContext(BarSlotContext)
+  const { session } = useSession()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
   // телефон: неподвижная шапка - одна тонкая строка (назад, название, статус); кнопки и подзаголовок уходят в прокручиваемую часть
-  const compact = useIsMobile() && Boolean(slot) && Boolean(hintSlot)
+  const isMobile = useIsMobile()
+  const compact = isMobile && Boolean(slot) && Boolean(hintSlot)
   // заголовок вкладки браузера повторяет название раздела: вкладки и история различимы
   const text = typeof title === 'string' ? title : null
   useEffect(() => {
@@ -37,12 +47,22 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
     document.title = `${text} · ${appName}`
     return () => { document.title = appName }
   }, [text, appName])
+  // название страницы уже стоит в верхней полосе: повторять его второй строкой не нужно, кнопки уходят в ту же полосу
+  const section = slot && session ? currentSection(pathname, visibleNav(session)) : undefined
+  const duplicate = Boolean(section && text !== null && text === t(section.labelKey) && !back && !meta && !subtitle)
   const header = (
     <header className={`${slot ? 'order-1 ' : ''}flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${slot ? 'rounded-card border border-line bg-surface shadow-card ' + (compact ? 'px-2.5 py-1.5' : 'px-3 py-2 md:px-4') : 'pb-2 pt-3'}`}>
       <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-x-3 gap-y-1">
         {back ? (
           <Link
             to={back.to}
+            // «назад» возвращает туда, откуда пришли (например, из заказа - в «Операции» финансов), а не всегда в список
+            onClick={(e) => {
+              const steps = stepsBack(pathname)
+              if (steps === null || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+              e.preventDefault()
+              void navigate(-steps)
+            }}
             aria-label={`${t('common.back')}: ${back.label}`}
             title={back.label}
             className={`inline-flex shrink-0 items-center justify-center rounded-control border border-line bg-surface text-muted hover:text-ink ${compact ? 'size-8' : 'size-9'}`}
@@ -66,6 +86,13 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   )
   const hintNode = hint ? <PageHint hint={hint} /> : null
   if (slot === undefined) return <>{header}{hintNode}</>
+  if (duplicate) {
+    // единственный h1 остаётся для чтения с экрана и вкладки браузера
+    const sr = <h1 className="sr-only">{title}</h1>
+    const bar = !isMobile && barSlot && actions ? createPortal(actions, barSlot) : null
+    const below = isMobile && actions && hintSlot ? createPortal(<div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>, hintSlot) : null
+    return <>{sr}{bar}{below}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
+  }
   const moved = compact && (actions || subtitle) ? (
     <div className="space-y-2">
       {subtitle ? <p className="text-xs text-muted">{subtitle}</p> : null}

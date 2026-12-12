@@ -238,7 +238,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
                 <Select label={t('orders.forwarder')} value={form.forwarder} placeholder={t('orders.forwarderNone')} options={userOptions} error={errors.forwarder} onChange={(v) => { set('forwarder', v) }} />
                 <MultiSelect
                   label={t('orders.extraManagersShort')}
-                  placeholder={t('orders.notSelected')}
+                  placeholder={t('common.notAssigned')}
                   options={activeUsers.map((u) => ({ value: u.user_id, label: userLabel(u) }))}
                   value={form.extra_managers}
                   hint={t('orders.extraManagersHint')}
@@ -394,7 +394,7 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
           ) : null}
           {users.allowed ? (
             <>
-              <Select label={t('orders.forwarder')} value={form.forwarder} placeholder={t('common.none')} options={userOptions} error={errors.forwarder} onChange={(v) => { set('forwarder', v) }} />
+              <Select label={t('orders.forwarder')} value={form.forwarder} placeholder={t('common.notAssigned')} options={userOptions} error={errors.forwarder} onChange={(v) => { set('forwarder', v) }} />
               <fieldset className="col-span-2 md:col-span-3">
                 <legend className={`mb-1 ${LABEL_CLASS}`}>{t('orders.extraManagers')}</legend>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">

@@ -28,10 +28,10 @@ describe('Банковские счета в карточке', () => {
     renderApp('/clients/7?tab=requisites')
     expect(await screen.findByText('Halyk')).toBeInTheDocument()
     expect(screen.getByText('по умолчанию')).toBeInTheDocument()
-    expect(screen.queryByLabelText('IBAN')).not.toBeInTheDocument() // поля банка из формы карточки убраны
+    expect(screen.queryByLabelText('Счёт / IBAN')).not.toBeInTheDocument() // поля банка из формы карточки убраны
     await userEvent.click(screen.getByRole('button', { name: 'Добавить счёт' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText('IBAN'), 'KZ2')
+    await userEvent.type(within(dialog).getByLabelText('Счёт / IBAN'), 'KZ2')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/bank-accounts/')).toBe(true) })
     expect(m.calls.find((c) => c.method === 'POST')!.body).toMatchObject({ client: 7, iban: 'KZ2' })
@@ -56,7 +56,7 @@ describe('Банковские счета в карточке', () => {
     renderApp('/clients/7?tab=requisites')
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить счёт' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText('IBAN'), 'KZ1')
+    await userEvent.type(within(dialog).getByLabelText('Счёт / IBAN'), 'KZ1')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await within(dialog).findByText('Такой счёт у владельца уже есть')).toBeInTheDocument()
   })

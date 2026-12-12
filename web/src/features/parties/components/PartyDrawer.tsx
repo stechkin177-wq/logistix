@@ -5,7 +5,7 @@ import { FormBanner } from '../../../shared/ui/FormBanner'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import type { Party, PartyKind } from '../types'
 import { ContactsEditor } from './ContactsEditor'
-import { PartyMainFields, PartyRequisitesFields } from './PartyFields'
+import { PartyMainFields, PartyNotesField, PartyRequisitesFields } from './PartyFields'
 import { usePartyForm } from './usePartyForm'
 
 interface Props {
@@ -55,6 +55,7 @@ export function PartyDrawer({ kind, party, open, onClose, onSaved }: Props) {
         <PartyMainFields kind={kind} api={api} />
         <PartyRequisitesFields api={api} />
         <ContactsEditor disabled={!api.canSave} rows={api.form.contacts} errors={api.errors.fields} onChange={(rows) => { api.set('contacts', rows) }} />
+        <PartyNotesField api={api} />
       </form>
     </Dialog>
   )

@@ -82,15 +82,19 @@ const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/
 const RATING_RE = /^[0-5](\.\d)?$/
 export const PARTY_FIELD_PATHS = /^(name|bin_iin|type|status|notes|address|bank|iban|credit_limit|rating|full_name|working_name|activity|notify_language|managers|inn|rnn|vat_number|vat_payer_code|okpo|kpp|ogrn|main_code|payment_delay_days|payment_delay_condition|payment_terms|invoice_email|work_allowed|geography|permits|contacts(\.\d+\.(name|position|phone|email))?)$/
 
-export function validateParty(kind: PartyKind, form: PartyFormState, t: (key: string) => string): Record<string, string> {
+export function validateParty(kind: PartyKind, form: PartyFormState, t: (key: string) => string, requireIds = false): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!form.name.trim()) errors.name = t('errors.requiredField')
+  // новый клиент или перевозчик: БИН/ИИН и тип обязательны
+  if (requireIds && !form.bin_iin.trim()) errors.bin_iin = t('errors.requiredField')
+  if (requireIds && !form.type) errors.type = t('errors.requiredField')
   if (!MONEY_RE.test(form.credit_limit.trim())) errors.credit_limit = t('errors.invalidNumber')
   if (form.payment_delay_days.trim() && !/^\d{1,4}$/.test(form.payment_delay_days.trim())) errors.payment_delay_days = t('errors.invalidNumber')
   if (form.invoice_email.trim() && !/^\S+@\S+\.\S+$/.test(form.invoice_email.trim())) errors.invoice_email = t('parties.invalidEmail')
   if (kind === 'carriers' && form.rating.trim() && !RATING_RE.test(form.rating.trim())) errors.rating = t('parties.ratingRange')
   form.contacts.forEach((c, i) => {
     if (!c.name.trim()) errors[`contacts.${i}.name`] = t('errors.requiredField')
+    if (!c.phone.trim()) errors[`contacts.${i}.phone`] = t('errors.requiredField')
   })
   return errors
 }
@@ -180,7 +184,7 @@ export function usePartyForm(
   }
 
   const submit = () => {
-    const local = validateParty(kind, form, t)
+    const local = validateParty(kind, form, t, !editing && typeOptions.length > 0)
     if (Object.keys(local).length > 0) {
       setErrors({ fields: local, banner: undefined })
       return

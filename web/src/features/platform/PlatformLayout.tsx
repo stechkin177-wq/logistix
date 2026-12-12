@@ -9,7 +9,7 @@ import { HeaderSlotContext, HintSlotContext } from '../../shared/ui/headerBleed'
 import { LanguageSwitch } from '../../shared/ui/LanguageSwitch'
 import { ThemeToggle } from '../../shared/ui/ThemeToggle'
 import { initials } from '../../layout/ProfileMenu'
-import { ChevronDown, KeyRound, LogOut, Settings, ShieldCheck } from '../../shared/ui/icons'
+import { ChevronDown, CreditCard, History, Landmark, KeyRound, LogOut, Radar, Send, ShieldCheck, UserPlus, Users } from '../../shared/ui/icons'
 import { Toaster } from '../../shared/ui/Toaster'
 import { WorkspaceSwitcher } from '../../layout/WorkspaceSwitcher'
 import { ChangePasswordDialog } from '../account/ChangePasswordDialog'
@@ -17,8 +17,16 @@ import { OtpDialog } from './OtpDialog'
 
 /** Дашборд и «Управление» (подписки, тарифы, история - вкладки внутри раздела). */
 const HOME = '/platform/dashboard'
-const MANAGE = { to: '/platform/companies', labelKey: 'platformShell.manage', icon: Settings, match: ['/platform/companies', '/platform/plans', '/platform/history', '/platform/telegram'] }
-const LINKS = [MANAGE]  // главная (дашборд) открывается по умолчанию и по нажатию на «Logistix»
+/** Разделы управления - прямо в левой панели (раньше были вкладками внутри «Управления»). */
+const LINKS = [
+  { to: '/platform/companies', labelKey: 'platform.manage.tabs.companies', icon: Landmark, match: ['/platform/companies'] },
+  { to: '/platform/plans', labelKey: 'platform.manage.tabs.plans', icon: CreditCard, match: ['/platform/plans'] },
+  { to: '/platform/history', labelKey: 'platform.manage.tabs.history', icon: History, match: ['/platform/history'] },
+  { to: '/platform/telegram', labelKey: 'platform.manage.tabs.telegram', icon: Send, match: ['/platform/telegram'] },
+  { to: '/platform/signup', labelKey: 'platform.manage.tabs.signup', icon: UserPlus, match: ['/platform/signup'] },
+  { to: '/platform/board', labelKey: 'platform.manage.tabs.board', icon: Radar, match: ['/platform/board'] },
+  { to: '/platform/seats', labelKey: 'platform.manage.tabs.seats', icon: Users, match: ['/platform/seats'] },
+]  // главная (дашборд) открывается по умолчанию и по нажатию на «Logistix»
 const matches = (link: (typeof LINKS)[number], pathname: string) => link.match.some((m) => pathname.startsWith(m))
 
 /** Оболочка Центра управления платформы: не зависит от тарифов и модулей компаний. */
@@ -65,7 +73,7 @@ export function PlatformLayout() {
 
   const panel = () => (
     <aside className="flex h-full w-60 shrink-0 flex-col rounded-card border border-line bg-surface shadow-card">
-      <Link to={HOME} aria-label={`${branding.app_name}: ${t('platformShell.title')}`} className="flex min-h-14 items-center gap-2.5 rounded-card px-4 py-2 transition-colors hover:bg-surface-2">
+      <Link to={HOME} aria-label={`${branding.app_name}: ${t('platformShell.title')}`} className="mb-2 flex min-h-14 items-center gap-2.5 rounded-t-card border-b border-line bg-surface-2/60 px-4 py-2 transition-colors hover:bg-surface-2">
         {branding.logo_url ? (
           <img src={branding.logo_url} alt="" className="size-7 rounded-md object-contain" />
         ) : (
@@ -134,7 +142,7 @@ export function PlatformLayout() {
                 aria-expanded={menuOpen}
                 aria-label={t('nav.profile')}
                 onClick={() => { setMenuOpen(!menuOpen) }}
-                className="flex h-9 items-center gap-2 rounded-control border border-line bg-surface p-0.5 text-left shadow-card hover:bg-surface-2 md:pr-2"
+                className="flex h-9 items-center gap-2 rounded-control p-0.5 text-left transition-colors hover:bg-surface-2 md:pr-2"
               >
                 <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-100">
                   {initials(session?.user.full_name || session?.user.email || '')}

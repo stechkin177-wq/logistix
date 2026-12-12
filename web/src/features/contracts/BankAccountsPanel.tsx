@@ -13,6 +13,7 @@ import { EmptyState } from '../../shared/ui/EmptyState'
 import { Landmark, Plus } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Select } from '../../shared/ui/Select'
+import { AddChips, useOptionalFields } from '../parties/components/AddChips'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useAccounts, useDeleteAccount, useSaveAccount } from './hooks'
@@ -42,11 +43,16 @@ function AccountDialog({ owner, account, onClose }: { owner: AccountOwner; accou
   const currencies = useHandbookValues('currency')
   const [form, setForm] = useState<FormState>({
     bank: account?.bank ?? '', bank_ref: account?.bank_ref != null ? String(account.bank_ref) : '', bic: account?.bic ?? '', swift: account?.swift ?? '',
-    iban: account?.iban ?? '', kbe: account?.kbe ?? '', currency: account?.currency ?? '', transit_account: account?.transit_account ?? '',
+    iban: account?.iban ?? '', kbe: account?.kbe ?? '', currency: account ? account.currency : 'KZT', transit_account: account?.transit_account ?? '',
     corr_account: account?.corr_account ?? '', correspondent_bank: account?.correspondent_bank ?? '', note: account?.note ?? '',
     is_default: account?.is_default ?? false, is_currency_default: account?.is_currency_default ?? false,
   })
   const [local, setLocal] = useState('')
+  // реквизиты для международных расчётов скрыты: показываются кнопкой «+», а у заполненных счетов - сразу
+  const optional = useOptionalFields(([
+    ['transit_account', account?.transit_account], ['bic', account?.bic], ['kbe', account?.kbe], ['correspondent_bank', account?.correspondent_bank],
+    ['corr_account', account?.corr_account], ['swift', account?.swift],
+  ] as const).filter(([, v]) => (v ?? '') !== '').map(([k]) => k))
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => { setForm((f) => ({ ...f, [key]: value })) }
   const permission = accountPermission(owner)
   const fieldError = (name: string): string | undefined => {
@@ -103,17 +109,24 @@ function AccountDialog({ owner, account, onClose }: { owner: AccountOwner; accou
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField label={t('parties.iban')} value={form.iban} error={fieldError('iban')} hint={t('parties.ibanHint')} onChange={(e) => { set('iban', e.target.value) }} />
           {currencyCodes.length > 0 ? (
-            <Select label={t('accounts.currency')} value={form.currency} placeholder={t('common.none')} options={currencyCodes.map((c) => ({ value: c, label: c }))} error={fieldError('currency')} onChange={(v) => { set('currency', v) }} />
+            <Select label={t('accounts.currency')} value={form.currency} placeholder={t('common.notSelected')} options={currencyCodes.map((c) => ({ value: c, label: c }))} error={fieldError('currency')} onChange={(v) => { set('currency', v) }} />
           ) : (
             <TextField label={t('accounts.currency')} value={form.currency} maxLength={3} placeholder="KZT" error={fieldError('currency')} onChange={(e) => { set('currency', e.target.value) }} />
           )}
-          <TextField label={t('accounts.transit')} value={form.transit_account} onChange={(e) => { set('transit_account', e.target.value) }} />
-          <TextField label={t('accounts.bicOnly')} value={form.bic} maxLength={16} onChange={(e) => { set('bic', e.target.value) }} />
-          <TextField label={t('accounts.swift')} value={form.swift} maxLength={16} onChange={(e) => { set('swift', e.target.value) }} />
-          <TextField label={t('accounts.corrAccount')} value={form.corr_account} onChange={(e) => { set('corr_account', e.target.value) }} />
-          <TextField label={t('accounts.correspondentBank')} value={form.correspondent_bank} fieldClassName="sm:col-span-2" onChange={(e) => { set('correspondent_bank', e.target.value) }} />
-          <TextField label={t('accounts.kbe')} value={form.kbe} maxLength={4} onChange={(e) => { set('kbe', e.target.value) }} />
+          {optional.isShown('transit_account') ? <TextField label={t('accounts.transit')} value={form.transit_account} onChange={(e) => { set('transit_account', e.target.value) }} /> : null}
+          {optional.isShown('bic') ? <TextField label={t('accounts.bicOnly')} value={form.bic} maxLength={16} onChange={(e) => { set('bic', e.target.value) }} /> : null}
+          {optional.isShown('swift') ? <TextField label={t('accounts.swift')} value={form.swift} maxLength={16} onChange={(e) => { set('swift', e.target.value) }} /> : null}
+          {optional.isShown('corr_account') ? <TextField label={t('accounts.corrAccount')} value={form.corr_account} onChange={(e) => { set('corr_account', e.target.value) }} /> : null}
+          {optional.isShown('correspondent_bank') ? <TextField label={t('accounts.correspondentBank')} value={form.correspondent_bank} fieldClassName="sm:col-span-2" onChange={(e) => { set('correspondent_bank', e.target.value) }} /> : null}
+          {optional.isShown('kbe') ? <TextField label={t('accounts.kbe')} value={form.kbe} maxLength={4} onChange={(e) => { set('kbe', e.target.value) }} /> : null}
         </div>
+        <AddChips
+          items={[
+            { key: 'transit_account', label: t('accounts.transit') }, { key: 'bic', label: t('accounts.bicOnly') }, { key: 'kbe', label: t('accounts.kbe') },
+            { key: 'correspondent_bank', label: t('accounts.correspondentBank') }, { key: 'corr_account', label: t('accounts.corrAccount') }, { key: 'swift', label: t('accounts.swift') },
+          ].filter((c) => !optional.isShown(c.key))}
+          onAdd={optional.open}
+        />
         <TextField label={t('accounts.note')} value={form.note} onChange={(e) => { set('note', e.target.value) }} />
         <div>
           <Checkbox label={t('accounts.currencyDefault')} checked={form.is_currency_default} disabled={account?.is_currency_default === true || !form.currency} onChange={(e) => { set('is_currency_default', e.target.checked) }} />

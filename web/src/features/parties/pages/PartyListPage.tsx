@@ -1,3 +1,4 @@
+import { NotSet } from '../../../shared/ui/NotSet'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -82,8 +83,8 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
         </span>
       ),
     },
-    { key: 'bin', header: t('parties.binIin'), cell: (p) => p.bin_iin || '—' },
-    { key: 'type', header: t('parties.type'), cell: (p) => p.type_name ?? '—' },
+    { key: 'bin', header: t('parties.binIin'), cell: (p) => p.bin_iin },
+    { key: 'type', header: t('parties.type'), cell: (p) => p.type_name ?? <NotSet /> },
     {
       key: 'status',
       header: t('common.status'),
@@ -104,7 +105,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           },
         ] satisfies Column<Party>[])
       : ([
-          { key: 'rating', header: t('parties.rating'), sortKey: 'rating', align: 'right', cell: (p: Party) => (p as Carrier).rating ?? '—' },
+          { key: 'rating', header: t('parties.rating'), sortKey: 'rating', align: 'right', cell: (p: Party) => (p as Carrier).rating },
         ] satisfies Column<Party>[])),
     { key: 'created', header: t('parties.created'), sortKey: 'created_at', cell: (p) => <DateTime value={p.created_at} dateOnly /> },
   ]

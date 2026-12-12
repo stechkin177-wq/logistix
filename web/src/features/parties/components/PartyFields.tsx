@@ -12,7 +12,7 @@ import { AddChips, useOptionalFields } from './AddChips'
 import type { PartyFormApi } from './usePartyForm'
 import { FIELD_CLASS, LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 
-type Api = Pick<PartyFormApi, 'form' | 'set' | 'errors' | 'typeOptions'>
+type Api = Pick<PartyFormApi, 'form' | 'set' | 'errors' | 'typeOptions' | 'editing'>
 
 /** Основные поля: название, БИН/ИИН, тип, статус, кредитный лимит или рейтинг, примечание. */
 export function PartyMainFields({ kind, api }: { kind: PartyKind; api: Api }) {
@@ -23,8 +23,8 @@ export function PartyMainFields({ kind, api }: { kind: PartyKind; api: Api }) {
     <div className="space-y-3">
       <TextField label={t('parties.name')} required value={form.name} error={f.name} onChange={(e) => { set('name', e.target.value) }} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <TextField label={t('parties.binIin')} inputMode="numeric" value={form.bin_iin} error={f.bin_iin} hint={t('parties.binHint')} onChange={(e) => { set('bin_iin', e.target.value) }} />
-        <Select label={t('parties.type')} value={form.type} placeholder={t('common.none')} options={typeOptions} error={f.type} onChange={(v) => { set('type', v) }} />
+        <TextField label={t('parties.binIin')} required={!api.editing} inputMode="numeric" value={form.bin_iin} error={f.bin_iin} hint={t('parties.binHint')} onChange={(e) => { set('bin_iin', e.target.value) }} />
+        <Select label={t('parties.type')} required={!api.editing && typeOptions.length > 0} value={form.type} placeholder={t('common.none')} options={typeOptions} error={f.type} onChange={(v) => { set('type', v) }} />
         <Select
           label={t('common.status')}
           value={form.status}
@@ -41,9 +41,14 @@ export function PartyMainFields({ kind, api }: { kind: PartyKind; api: Api }) {
           <TextField label={t('parties.rating')} inputMode="decimal" value={form.rating} error={f.rating} hint={t('parties.ratingHint')} onChange={(e) => { set('rating', e.target.value) }} />
         )}
       </div>
-      <TextArea label={t('parties.notes')} value={form.notes} error={f.notes} onChange={(e) => { set('notes', e.target.value) }} />
     </div>
   )
+}
+
+/** Примечание: в окне создания стоит в самом низу, после реквизитов и контактов. */
+export function PartyNotesField({ api }: { api: Api }) {
+  const { t } = useTranslation()
+  return <TextArea label={t('parties.notes')} value={api.form.notes} error={api.errors.fields.notes} onChange={(e) => { api.set('notes', e.target.value) }} />
 }
 
 /** Только адрес (банковские счета в карточке ведутся отдельным блоком). */
@@ -162,6 +167,7 @@ export function PartyCardFields({ kind, party, api, footer }: { kind: PartyKind;
             <MultiSelect
               fieldClassName="md:col-span-2"
               label={t('parties.managers')}
+              placeholder={t('common.notAssigned')}
               options={activeUsers.map((u) => ({ value: u.user_id, label: userLabel(u) }))}
               value={form.managers}
               error={f.managers}

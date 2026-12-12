@@ -50,7 +50,7 @@ export function MultiSelect({ label, options, value, onChange, placeholder, erro
             className={`${FIELD_CLASS} flex items-center justify-between gap-2 pr-3 text-left`}
           >
             <span className={`truncate ${chosen.length === 0 ? 'text-slate-400 dark:text-slate-500' : ''}`}>
-              {chosen.length === 0 ? (placeholder ?? t('common.none')) : chosen.map((o) => o.label).join(', ')}
+              {chosen.length === 0 ? (placeholder ?? t('common.notSelected')) : chosen.map((o) => o.label).join(', ')}
             </span>
             <ChevronDown className={`size-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
@@ -68,11 +68,9 @@ export function MultiSelect({ label, options, value, onChange, placeholder, erro
                 const on = value.includes(o.value)
                 return (
                   <li key={o.value} role="option" aria-selected={on}>
-                    <button type="button" onClick={() => { toggle(o.value) }} className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-2">
-                      <span className={`inline-flex size-4 shrink-0 items-center justify-center rounded border ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
-                        {on ? <Check className="size-3" aria-hidden="true" /> : null}
-                      </span>
+                    <button type="button" onClick={() => { toggle(o.value) }} className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-surface-2 ${on ? 'font-medium' : ''}`}>
                       <span className="truncate">{o.label}</span>
+                      {on ? <Check className="size-5 shrink-0 text-brand-600 dark:text-brand-400" strokeWidth={2.5} aria-hidden="true" /> : null}
                     </button>
                   </li>
                 )
