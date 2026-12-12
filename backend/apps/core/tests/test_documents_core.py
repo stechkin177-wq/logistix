@@ -34,7 +34,7 @@ def test_documents_section_in_catalog():
 def test_roles_documents_rights():
     manager = SYSTEM_ROLES["Менеджер"]
     assert "documents.view" in manager and "documents.create" in manager
-    assert "documents.update" not in manager
+    assert "documents.update" in manager and "documents.delete" not in manager
     observer = SYSTEM_ROLES["Наблюдатель"]
     assert "documents.view" in observer and "documents.create" not in observer
     assert not [p for p in SYSTEM_ROLES["Механик"] if p.startswith("documents.")]
@@ -98,3 +98,22 @@ def test_backfill_adds_rights_and_rules_for_existing_company(company):
         for kind in NEW_KINDS:
             assert NumberingRule.objects.filter(kind=kind).count() == 1
         assert Company.objects.count() >= 1
+
+
+def test_manager_documents_update_migration_idempotent(company):
+    mod = importlib.import_module("apps.core.migrations.0055_manager_documents_update")
+    from django.apps import apps as django_apps
+
+    with tenant_context(company.id):
+        mgr = Role.objects.get(name="Менеджер")
+        mgr.permissions = [p for p in mgr.permissions if p != "documents.update"]
+        mgr.save()
+        custom = Role.objects.create(name="Менеджер2", permissions=["orders.view"], is_system=False)
+    mod.run_backfill(django_apps)
+    mod.run_backfill(django_apps)
+    with tenant_context(company.id):
+        mgr.refresh_from_db()
+        custom.refresh_from_db()
+        assert mgr.permissions.count("documents.update") == 1
+        assert "documents.delete" not in mgr.permissions
+        assert custom.permissions == ["orders.view"]

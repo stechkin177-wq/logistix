@@ -246,12 +246,14 @@ def test_permissions_matrix(admin_client, company):
     pk = tid(company)
     body = {"body_html": "<p>x</p>"}
 
-    # Менеджер: читает и выдаёт, но не меняет шаблоны
+    # Менеджер: читает, выдаёт и (documents.update) правит документы и шаблоны, но не удаляет;
+    # Наблюдатель правки шаблонов не получает
     assert manager.get(T).status_code == 200
     assert manager.post(I, {"kind": "act", **s["act"]}, format="json").status_code == 201
-    assert manager.patch(f"{T}{pk}/", body, format="json").status_code == 403
-    assert manager.post(f"{T}{pk}/reset/").status_code == 403
-    assert manager.patch(f"{T}{pk}/", {"name": "x"}, format="json").status_code == 403
+    assert viewer.patch(f"{T}{pk}/", body, format="json").status_code == 403
+    assert viewer.post(f"{T}{pk}/reset/").status_code == 403
+    assert viewer.patch(f"{T}{pk}/", {"name": "x"}, format="json").status_code == 403
+    assert manager.patch(f"{T}{pk}/", {"name": "x"}, format="json").status_code == 200
     # создание шаблона - право documents.create (по контракту), оно у менеджера есть
     assert manager.post(T, {"kind": "act", "name": "x"}, format="json").status_code == 201
     assert viewer_cannot_create(viewer)

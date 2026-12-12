@@ -128,7 +128,7 @@ SYSTEM_ROLES: dict[str, list[str]] = {
     + _codes(["finance", "trash", "handbooks", "drivers", "fleet"], ["view"])
     + GPS_PERMISSIONS[:1]
     + _codes(["ocr"], _VCU)
-    + _codes(["documents"], ["view", "create"])
+    + _codes(["documents"], _VCU)
     + _codes(["knowledge"], ["view"])
     + MESSENGER_PERMISSIONS,
     "Бухгалтер": _codes(["finance"], ACTIONS)

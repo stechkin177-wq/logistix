@@ -42,8 +42,8 @@ PERMISSIONS = {
     "download": "documents.view",
     "revisions": "documents.view",
     "preview": "documents.view",
-    # правка печатной формы счёта - тому, кто её выдаёт; удаление - по праву на изменение документов
-    "destroy": "documents.update",
+    # правка печатной формы счёта - тому, кто её выдаёт; удаление - только по праву documents.delete
+    "destroy": "documents.delete",
 }
 RELATED = ("client", "order", "trip", "invoice", "created_by")
 VERSION = ("template_version", "template_version__template")
