@@ -9,7 +9,7 @@ import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Select } from '../../../shared/ui/Select'
 import { TextField } from '../../../shared/ui/TextField'
@@ -43,7 +43,7 @@ function InvitePanel({ invite, onClose }: { invite: InviteParts; onClose: () => 
   const { t } = useTranslation()
   const url = inviteUrl(invite)
   return (
-    <Drawer open title={t('users.inviteTitle')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('users.inviteDone')}</Button>}>
+    <Dialog fullOnMobile width="max-w-xl" open title={t('users.inviteTitle')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('users.inviteDone')}</Button>}>
       <div className="space-y-3">
         <Banner kind="info">{t('users.inviteHint', { hours: invite.expires_in_hours })}</Banner>
         <TextField label={t('users.inviteLink')} readOnly value={url} onFocus={(e) => { e.currentTarget.select() }} />
@@ -54,7 +54,7 @@ function InvitePanel({ invite, onClose }: { invite: InviteParts; onClose: () => 
           {t('users.inviteCopy')}
         </Button>
       </div>
-    </Drawer>
+    </Dialog>
   )
 }
 
@@ -157,7 +157,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   const f = errors.fields
   if (invited) return <InvitePanel invite={invited} onClose={onClose} />
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={member ? t('users.editNamed', { name: userLabel(member) }) : t('users.new')}
       onClose={onClose}
@@ -246,6 +246,6 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         {editing ? <Checkbox label={t('users.activeLabel')} checked={active} onChange={(e) => { setActive(e.target.checked) }} /> : null}
         {f.is_active ? <p role="alert" className="text-xs text-red-600">{f.is_active}</p> : null}
       </form>
-    </Drawer>
+    </Dialog>
   )
 }

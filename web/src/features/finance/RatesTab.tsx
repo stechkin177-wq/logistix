@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateInput } from '../../shared/ui/DateInput'
 import { DateTime } from '../../shared/ui/DateTime'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
@@ -59,7 +59,7 @@ function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void 
   }
   const f = errors.fields
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={rate ? t('finance.rates.edit') : t('finance.rates.ownTitle')}
       onClose={onClose}
@@ -89,7 +89,7 @@ function RateDrawer({ rate, onClose }: { rate: Rate | null; onClose: () => void 
         <TextField label={t('finance.rates.perUnit')} required inputMode="decimal" value={form.rate} error={f.rate} hint={t('finance.rates.perUnitHint')} onChange={(e) => { setForm((x) => ({ ...x, rate: e.target.value })) }} />
         <TextField label={t('finance.rates.note')} value={form.note} maxLength={255} error={f.note} placeholder={t('finance.rates.notePlaceholder')} onChange={(e) => { setForm((x) => ({ ...x, note: e.target.value })) }} />
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
 import { DateInput } from '../../../shared/ui/DateInput'
 import { DateTime } from '../../../shared/ui/DateTime'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Money } from '../../../shared/ui/Money'
@@ -177,7 +177,7 @@ function LineDrawer({ order, line, onClose }: { order: Order; line: OrderLine | 
     )
   }
   return (
-    <Drawer
+    <Dialog fullOnMobile
       open
       width="max-w-3xl"
       title={line ? t('orders.editLine') : t('orders.addLine')}
@@ -223,7 +223,7 @@ function LineDrawer({ order, line, onClose }: { order: Order; line: OrderLine | 
           />
         ) : null}
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

@@ -6,7 +6,7 @@ import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Select } from '../../shared/ui/Select'
 import { Tabs } from '../../shared/ui/Tabs'
@@ -96,7 +96,7 @@ export function VehicleDrawer({ vehicle, onClose, onDelete }: { vehicle: Vehicle
     title: vehicle === null && key !== 'main' ? t('fleet.tabNeedsSave') : undefined,
   }))
   return (
-    <Drawer open title={vehicle ? vehicle.plate : t('fleet.new')} onClose={onClose} width="max-w-2xl">
+    <Dialog fullOnMobile open title={vehicle ? vehicle.plate : t('fleet.new')} onClose={onClose} width="max-w-2xl">
       {vehicle ? <VehicleWarnings vehicle={vehicle} onOpen={setTab} /> : null}
       {vehicle === null ? <p className="mb-2 text-xs text-muted">{t('fleet.tabNeedsSaveHint')}</p> : null}
       <Tabs label={t('fleet.tabsLabel')} tabs={tabs} active={tab} onChange={(k) => { setTab(k as TabKey) }} />
@@ -104,7 +104,7 @@ export function VehicleDrawer({ vehicle, onClose, onDelete }: { vehicle: Vehicle
         {tab === 'main' ? <MainTab vehicle={vehicle} onClose={onClose} onDelete={onDelete} /> : null}
         {vehicle && tab !== 'main' ? <VehicleTab tab={tab} vehicle={vehicle} /> : null}
       </div>
-    </Drawer>
+    </Dialog>
   )
 }
 

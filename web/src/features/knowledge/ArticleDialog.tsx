@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { Button } from '../../shared/ui/Button'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { useCreateArticle, useUpdateArticle } from './hooks'
@@ -41,7 +41,7 @@ export function ArticleDialog({ article, categories, onClose, onSaved }: {
     else create.mutate(form, options)
   }
   return (
-    <Drawer
+    <Dialog fullOnMobile
       open
       width="max-w-3xl"
       title={article ? t('knowledge.editTitle') : t('knowledge.newTitle')}
@@ -77,6 +77,6 @@ export function ArticleDialog({ article, categories, onClose, onSaved }: {
           onChange={(e) => { setBody(e.target.value) }}
         />
       </form>
-    </Drawer>
+    </Dialog>
   )
 }

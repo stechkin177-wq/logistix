@@ -20,8 +20,6 @@ export interface OverlayProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
-  /** Drawer - панель справа, Dialog - по центру. */
-  variant?: 'dialog' | 'drawer'
   /** Нельзя закрыть Escape/кликом по фону (идёт сохранение). */
   busy?: boolean
   /** ARIA-роль: alertdialog для подтверждений. */
@@ -36,7 +34,7 @@ export interface OverlayProps {
  * фокус при открытии уходит в окно, при закрытии возвращается на элемент, открывший его.
  */
 export function Overlay({
-  open, title, onClose, children, footer, variant = 'dialog', busy = false, role = 'dialog', width, fullOnMobile = false,
+  open, title, onClose, children, footer, busy = false, role = 'dialog', width, fullOnMobile = false,
 }: OverlayProps) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -112,12 +110,11 @@ export function Overlay({
     }
   }
 
-  const isDrawer = variant === 'drawer'
   return createPortal(
     <div
       ref={backdrop}
       data-state={state}
-      className={`ui-overlay fixed inset-0 z-40 flex bg-slate-200/60 backdrop-blur-[2px] dark:bg-black/55 ${open ? '' : 'pointer-events-none'} ${isDrawer ? 'justify-end' : 'items-end justify-center sm:items-center sm:p-3'}`}
+      className={`ui-overlay fixed inset-0 z-40 flex bg-slate-200/60 backdrop-blur-[2px] dark:bg-black/55 ${open ? '' : 'pointer-events-none'} items-end justify-center sm:items-center sm:p-3`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose()
       }}
@@ -130,11 +127,7 @@ export function Overlay({
         tabIndex={-1}
         onKeyDown={onKeyDown}
         data-state={state}
-        className={`${isDrawer ? 'ui-drawer' : 'ui-dialog'} flex max-h-full flex-col bg-surface text-ink shadow-pop outline-none ${
-          isDrawer
-            ? `h-full w-full rounded-l-card ${width ?? 'max-w-xl'} max-md:rounded-none`
-            : `w-full rounded-t-card sm:rounded-card ${width ?? 'max-w-md'} ${fullOnMobile ? 'max-sm:h-full max-sm:rounded-none' : ''}`
-        }`}
+        className={`ui-dialog flex max-h-full w-full flex-col rounded-t-card bg-surface text-ink shadow-pop outline-none sm:rounded-card ${width ?? 'max-w-md'} ${fullOnMobile ? 'max-sm:h-full max-sm:rounded-none' : ''}`}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 id={titleId} className="text-base font-semibold">

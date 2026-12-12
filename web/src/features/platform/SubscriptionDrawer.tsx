@@ -6,7 +6,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { DateTime } from '../../shared/ui/DateTime'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
@@ -30,7 +30,7 @@ export function SubscriptionDrawer({ company, onClose }: { company: PlatformComp
   const options = (plans.data ?? []).filter((x) => x.status !== 'archived' && x.code !== sub.data?.plan)
 
   return (
-    <Drawer open title={company.name} onClose={onClose} busy={change.isPending || renew.isPending} width="max-w-2xl">
+    <Dialog fullOnMobile open title={company.name} onClose={onClose} busy={change.isPending || renew.isPending} width="max-w-2xl">
       {error ? <Banner kind="error">{error}</Banner> : null}
       {!sub.data && !sub.isError ? <Spinner label={t('table.loading')} /> : null}
       {sub.isError ? <Banner kind="error">{errorMessage(sub.error, t)}</Banner> : null}
@@ -118,6 +118,6 @@ export function SubscriptionDrawer({ company, onClose }: { company: PlatformComp
           </section>
         </div>
       ) : null}
-    </Drawer>
+    </Dialog>
   )
 }

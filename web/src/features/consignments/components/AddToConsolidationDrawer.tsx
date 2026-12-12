@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../../shared/api/errors'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { pushToast } from '../../../shared/ui/toast'
@@ -40,7 +40,7 @@ export function AddToConsolidationDrawer({ selected, onClose, onAdded }: { selec
   }
 
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={t('consignments.addToConsolidation')}
       onClose={onClose}
@@ -78,6 +78,6 @@ export function AddToConsolidationDrawer({ selected, onClose, onAdded }: { selec
           </ul>
         </section>
       </div>
-    </Drawer>
+    </Dialog>
   )
 }

@@ -5,7 +5,7 @@ import { useSession } from '../../shared/auth/useSession'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Tabs } from '../../shared/ui/Tabs'
@@ -56,7 +56,7 @@ function TypeDrawer({ subject, type, onClose }: { subject: DocSubject; type: Doc
   }
 
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={type ? type.name : t('doctypes.new')}
       onClose={onClose}
@@ -100,7 +100,7 @@ function TypeDrawer({ subject, type, onClose }: { subject: DocSubject; type: Doc
         <Checkbox label={t('doctypes.remind')} checked={remind} onChange={(e) => { setRemind(e.target.checked) }} />
         {remind ? <TextField label={t('doctypes.remindDays')} hint={t('doctypes.remindDaysHint')} value={days} onChange={(e) => { setDays(e.target.value) }} /> : null}
       </div>
-    </Drawer>
+    </Dialog>
   )
 }
 

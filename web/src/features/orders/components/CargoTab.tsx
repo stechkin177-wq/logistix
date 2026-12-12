@@ -10,7 +10,7 @@ import { Badge } from '../../../shared/ui/Badge'
 import { Button } from '../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DateTime } from '../../../shared/ui/DateTime'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { WriteButton } from '../../../shared/ui/WriteButton'
@@ -60,7 +60,7 @@ function ConsignmentDrawer({ order, consignment, onClose }: { order: Order; cons
   }
 
   return (
-    <Drawer
+    <Dialog fullOnMobile
       open
       width="max-w-4xl"
       title={consignment ? t('orders.editCargo') : t('orders.addCargo')}
@@ -79,7 +79,7 @@ function ConsignmentDrawer({ order, consignment, onClose }: { order: Order; cons
         <FormBanner message={errors.banner} />
         <ConsignmentFields value={form} onChange={setForm} prefix="" errors={errors.fields} />
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

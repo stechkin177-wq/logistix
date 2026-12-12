@@ -45,7 +45,7 @@ function schemaFor(kind: PartyKind) {
 }
 const SCHEMAS = { clients: schemaFor('clients'), carriers: schemaFor('carriers') }
 
-/** Список клиентов или перевозчиков: поиск, фильтры, сортировка, страницы, правка в Drawer, мягкое удаление. */
+/** Список клиентов или перевозчиков: поиск, фильтры, сортировка, страницы, правка в окне, мягкое удаление. */
 export function PartyListPage({ kind }: { kind: PartyKind }) {
   const { t } = useTranslation()
   const navigate = useNavigate()

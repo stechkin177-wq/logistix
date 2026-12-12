@@ -15,7 +15,7 @@ import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Spinner } from '../../../shared/ui/Spinner'
@@ -117,7 +117,7 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
   }
   const f = errors.fields
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={value ? t('handbooks.editValue') : t('handbooks.newValue', { name: handbook.name })}
       onClose={onClose}
@@ -167,7 +167,7 @@ function ValueDrawer({ handbook, value, onClose }: { handbook: HandbookDetail; v
         {f.is_active ? <p role="alert" className="text-xs text-red-600">{f.is_active}</p> : null}
         {f.handbook ? <p role="alert" className="text-xs text-red-600">{f.handbook}</p> : null}
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

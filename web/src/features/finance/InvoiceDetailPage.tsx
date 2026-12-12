@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateInput } from '../../shared/ui/DateInput'
 import { DateTime } from '../../shared/ui/DateTime'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Money } from '../../shared/ui/Money'
@@ -59,7 +59,7 @@ export function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClos
     )
   }
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={t('finance.invoices.editIssuedTitle')}
       onClose={onClose}
@@ -101,7 +101,7 @@ export function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClos
         <TextField label={t('finance.invoices.note')} value={form.comment} error={errors.fields.comment} onChange={(e) => { setForm((x) => ({ ...x, comment: e.target.value })) }} />
         {isOut ? <Checkbox label={t('finance.invoices.noStamps')} checked={form.no_stamps} onChange={(e) => { setForm((x) => ({ ...x, no_stamps: e.target.checked })) }} /> : null}
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

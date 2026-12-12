@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { Button } from '../../shared/ui/Button'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
@@ -46,7 +46,7 @@ export function LetterDrawer({ onClose, onIssued }: { onClose: () => void; onIss
   const f = errors.fields
   const set = (field: Field, value: string) => { setForm((s) => ({ ...s, [field]: value })) }
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={t('documents.letter.title')}
       onClose={onClose}
@@ -74,6 +74,6 @@ export function LetterDrawer({ onClose, onIssued }: { onClose: () => void; onIss
           onChange={(e) => { set('body', e.target.value) }}
         />
       </form>
-    </Drawer>
+    </Dialog>
   )
 }

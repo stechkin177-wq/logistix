@@ -9,7 +9,7 @@ import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
@@ -66,7 +66,7 @@ function RuleDrawer({ rule, onClose }: { rule: Rule; onClose: () => void }) {
   }
   const f = errors.fields
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={t('numbering.editNamed', { name: rule.name })}
       onClose={onClose}
@@ -95,7 +95,7 @@ function RuleDrawer({ rule, onClose }: { rule: Rule; onClose: () => void }) {
         <p className="text-xs text-muted">{t('numbering.continueHint')}</p>
         {lowering ? <Banner kind="warning">{t('numbering.lowerWarning')}</Banner> : null}
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

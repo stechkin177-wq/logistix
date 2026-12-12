@@ -8,7 +8,7 @@ import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Library, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
@@ -39,7 +39,7 @@ function ArticleView({ id, categories, onClose, onDeleted }: { id: number; categ
   const [confirm, setConfirm] = useState(false)
   const article = query.data
   return (
-    <Drawer open width="max-w-3xl" title={article?.title ?? t('knowledge.article')} onClose={onClose}>
+    <Dialog fullOnMobile open width="max-w-3xl" title={article?.title ?? t('knowledge.article')} onClose={onClose}>
       {query.isPending ? <Spinner label={t('common.loading')} /> : null}
       {query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : null}
       {article ? (
@@ -69,7 +69,7 @@ function ArticleView({ id, categories, onClose, onDeleted }: { id: number; categ
         onConfirm={() => { remove.mutate(id, { onSuccess: () => { setConfirm(false); onDeleted() } }) }}
         onCancel={() => { setConfirm(false); remove.reset() }}
       />
-    </Drawer>
+    </Dialog>
   )
 }
 

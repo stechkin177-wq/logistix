@@ -9,7 +9,7 @@ import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
 import { Toggle } from '../../../shared/ui/Toggle'
@@ -69,7 +69,7 @@ export function RoleDrawer({ role, base, onClose, onDelete, onCopy }: { role: Ro
   }
 
   return (
-    <Drawer
+    <Dialog fullOnMobile
       open
       width="max-w-2xl"
       title={role ? (readOnlyRole ? t('roles.viewTitle', { name: role.name }) : t('roles.edit')) : base ? t('roles.newFrom', { name: base.name }) : t('roles.new')}
@@ -151,6 +151,6 @@ export function RoleDrawer({ role, base, onClose, onDelete, onCopy }: { role: Ro
           })}
         </fieldset>
       </form>
-    </Drawer>
+    </Dialog>
   )
 }

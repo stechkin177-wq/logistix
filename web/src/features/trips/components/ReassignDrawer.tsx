@@ -5,7 +5,7 @@ import { useConsignmentListSearch } from './useCargoSearch'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { useReassignTrip } from '../hooks'
@@ -44,7 +44,7 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
     .map((c) => ({ id: c.id, name: c.name, order: c.order, order_number: c.order_number }))
 
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={t('trips.reassignTitle', { number: trip.number })}
       onClose={onClose}
@@ -89,6 +89,6 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
           </ul>
         </section>
       </div>
-    </Drawer>
+    </Dialog>
   )
 }

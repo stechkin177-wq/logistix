@@ -6,7 +6,7 @@ import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/ser
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
 import { Button } from '../../shared/ui/Button'
 import { DateInput } from '../../shared/ui/DateInput'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Select } from '../../shared/ui/Select'
 import { TextArea, TextField } from '../../shared/ui/TextField'
@@ -80,7 +80,7 @@ export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | n
 
   const f = errors.fields
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={editing ? t('drivers.edit') : t('drivers.new')}
       onClose={onClose}
@@ -128,7 +128,7 @@ export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | n
           <DocumentsBlock driver={driver} />
         </>
       ) : null}
-    </Drawer>
+    </Dialog>
   )
 }
 

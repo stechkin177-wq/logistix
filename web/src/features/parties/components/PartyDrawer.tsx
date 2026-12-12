@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/ui/Button'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import type { Party, PartyKind } from '../types'
@@ -26,7 +26,7 @@ export function PartyDrawer({ kind, party, open, onClose, onSaved }: Props) {
   const permission = `${kind}.${api.editing ? 'update' : 'create'}`
   const title = api.editing ? t(`parties.${kind}.edit`) : t(`parties.${kind}.new`)
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open={open}
       title={title}
       onClose={onClose}
@@ -56,6 +56,6 @@ export function PartyDrawer({ kind, party, open, onClose, onSaved }: Props) {
         <PartyRequisitesFields api={api} />
         <ContactsEditor disabled={!api.canSave} rows={api.form.contacts} errors={api.errors.fields} onChange={(rows) => { api.set('contacts', rows) }} />
       </form>
-    </Drawer>
+    </Dialog>
   )
 }

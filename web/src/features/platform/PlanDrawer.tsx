@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Select } from '../../shared/ui/Select'
 import { Tabs } from '../../shared/ui/Tabs'
@@ -83,7 +83,7 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
   }
 
   return (
-    <Drawer
+    <Dialog fullOnMobile
       open
       title={creating ? t('platform.plans.new') : `${plan.name} (${plan.code})`}
       onClose={onClose}
@@ -186,6 +186,6 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
           </>
         ) : null}
       </div>
-    </Drawer>
+    </Dialog>
   )
 }

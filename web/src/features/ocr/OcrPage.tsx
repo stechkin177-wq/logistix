@@ -10,7 +10,7 @@ import { Card, CardHeader } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateTime } from '../../shared/ui/DateTime'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
 import { PageHeader } from '../../shared/ui/PageHeader'
@@ -107,7 +107,7 @@ function DocumentDrawer({ doc, types, onClose }: { doc: OcrDocument; types: OcrD
     update.mutate({ id: doc.id, body: { doc_type: docType, fields } }, { onSuccess: onClose })
   }
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={doc.original_name || t('ocr.document')}
       onClose={onClose}
@@ -165,7 +165,7 @@ function DocumentDrawer({ doc, types, onClose }: { doc: OcrDocument; types: OcrD
         onCancel={() => { setConfirm(false); remove.reset() }}
         onConfirm={() => { remove.mutate(doc.id, { onSuccess: onClose }) }}
       />
-    </Drawer>
+    </Dialog>
   )
 }
 

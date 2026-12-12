@@ -9,7 +9,7 @@ import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Select } from '../../../shared/ui/Select'
 import { TextField } from '../../../shared/ui/TextField'
 import { Button } from '../../../shared/ui/Button'
-import { Drawer } from '../../../shared/ui/Drawer'
+import { Dialog } from '../../../shared/ui/Dialog'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
@@ -115,7 +115,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
   }
 
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={t('consignments.createTrip')}
       onClose={onClose}
@@ -174,7 +174,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
           </ul>
         </section>
       </form>
-    </Drawer>
+    </Dialog>
   )
 }
 

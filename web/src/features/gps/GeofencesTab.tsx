@@ -7,7 +7,7 @@ import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
-import { Drawer } from '../../shared/ui/Drawer'
+import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
 import { FormBanner } from '../../shared/ui/FormBanner'
@@ -69,7 +69,7 @@ function GeofenceDrawer({ geofence, onClose }: { geofence: Geofence | null; onCl
     save.mutate({ id: geofence?.id ?? null, body }, { onSuccess: onClose, onError: (e) => { setError(errorMessage(e, t)) } })
   }
   return (
-    <Drawer
+    <Dialog fullOnMobile width="max-w-xl"
       open
       title={geofence ? geofence.name : t('gps.geoNew')}
       onClose={onClose}
@@ -101,7 +101,7 @@ function GeofenceDrawer({ geofence, onClose }: { geofence: Geofence | null; onCl
         ) : null}
         <Checkbox label={t('gps.geoActive')} checked={form.is_active} onChange={(e) => { setForm({ ...form, is_active: e.target.checked }) }} />
       </div>
-    </Drawer>
+    </Dialog>
   )
 }
 
