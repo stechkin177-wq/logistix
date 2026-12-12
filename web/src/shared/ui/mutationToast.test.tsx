@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import { MutationObserver, QueryClient } from '@tanstack/react-query'
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,13 +9,15 @@ import { makeMutationCache } from './mutationToast'
 import { Toaster } from './Toaster'
 import { dismissToast } from './toast'
 
-function setup() {
+function setup(qc: QueryClient) {
   return render(
-    <I18nextProvider i18n={i18n}>
-      <MemoryRouter>
-        <Toaster />
-      </MemoryRouter>
-    </I18nextProvider>,
+    <QueryClientProvider client={qc}>
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <Toaster />
+        </MemoryRouter>
+      </I18nextProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -29,12 +31,12 @@ describe('уведомления по meta.toast мутации', () => {
   })
 
   it('успех: конкретный зелёный текст, запасное «Создано» не добавляется', async () => {
-    setup()
     const qc = client()
+    setup(qc)
     await act(async () => {
       emitApiWrite({ method: 'POST', path: '/clients/' })
       await new MutationObserver(qc, { mutationFn: () => Promise.resolve({ id: 1 }), meta: { toast: 'toasts.parties.clients.created' } }).mutate()
-      vi.advanceTimersByTime(200)
+      vi.advanceTimersByTime(300)
     })
     const items = screen.getAllByRole('status')
     expect(items).toHaveLength(1)
@@ -43,8 +45,8 @@ describe('уведомления по meta.toast мутации', () => {
   })
 
   it('удаление в корзину: описание «Можно вернуть из корзины»; функция выбирает текст по аргументам', async () => {
-    setup()
     const qc = client()
+    setup(qc)
     await act(async () => {
       await new MutationObserver(qc, {
         mutationFn: (id: number) => Promise.resolve(id),
@@ -56,8 +58,8 @@ describe('уведомления по meta.toast мутации', () => {
   })
 
   it('мутация без meta.toast ничего не показывает сама', async () => {
-    setup()
     const qc = client()
+    setup(qc)
     await act(async () => { await new MutationObserver(qc, { mutationFn: () => Promise.resolve(1) }).mutate() })
     expect(screen.queryAllByRole('status')).toHaveLength(0)
   })

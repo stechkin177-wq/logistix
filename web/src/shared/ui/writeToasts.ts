@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ApiError, errorMessage } from '../api/errors'
 import { onApiWrite, type ApiWrite } from '../api/events'
@@ -7,6 +8,9 @@ import { pushedCount, pushToast } from './toast'
 /** Запросы, о которых пользователю сообщать не нужно: служебные, фоновые и сообщения мессенджера. */
 const SILENT = [/^\/auth\//, /^\/messenger\//, /\/read(-all)?\/$/, /\/preview\/$/, /\/render\/$/, /^\/profile\/interface\//, /^\/gps\/sync\//, /^\/company\/setup\/dismiss\//, /\/test\/$/]
 const WAIT_MS = 150
+/** Мутация может ждать обновления списков до показа своего уведомления - ждём её завершения, но не дольше. */
+const MUTATION_WAIT_MS = 4000
+const SETTLE_MS = 80
 
 /** Что сказать об удавшейся записи, если экран не показал своего уведомления. */
 export function writeKind(write: ApiWrite): 'created' | 'saved' | 'deleted' | 'done' {
@@ -25,13 +29,15 @@ export function writeKind(write: ApiWrite): 'created' | 'saved' | 'deleted' | 'd
  */
 export function useWriteToasts(): void {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   useEffect(() => {
     let last = ''
     let lastAt = 0
     return onApiWrite((write) => {
       if (SILENT.some((rule) => rule.test(write.path.split('?')[0] ?? ''))) return
       const before = pushedCount()
-      setTimeout(() => {
+      const started = Date.now()
+      const decide = (): void => {
         if (pushedCount() !== before) return
         let message: string
         let kind: 'success' | 'error' = 'success'
@@ -49,7 +55,16 @@ export function useWriteToasts(): void {
         last = message
         lastAt = now
         pushToast(kind, message)
-      }, WAIT_MS)
+      }
+      // пока идёт мутация экрана (например, обновление списков после удаления), её уведомление ещё может появиться
+      const wait = (delay: number): void => {
+        setTimeout(() => {
+          if (queryClient.isMutating() > 0 && Date.now() - started < MUTATION_WAIT_MS) wait(100)
+          else if (delay !== SETTLE_MS) wait(SETTLE_MS)
+          else decide()
+        }, delay)
+      }
+      wait(WAIT_MS)
     })
-  }, [t])
+  }, [t, queryClient])
 }

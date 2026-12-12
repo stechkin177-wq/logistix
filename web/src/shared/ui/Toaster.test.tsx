@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router'
@@ -8,13 +9,17 @@ import i18n from '../i18n'
 import { Toaster } from './Toaster'
 import { dismissToast, pushToast, TOAST_MAX, TOAST_MS, useToasts } from './toast'
 
+const queryClient = new QueryClient()
+
 function setup() {
   return render(
-    <I18nextProvider i18n={i18n}>
-      <MemoryRouter>
-        <Toaster />
-      </MemoryRouter>
-    </I18nextProvider>,
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <Toaster />
+        </MemoryRouter>
+      </I18nextProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -117,19 +122,34 @@ describe('Toaster', () => {
     expect(screen.getByRole('link', { name: 'Открыть' })).toHaveAttribute('href', '/trips/1')
   })
 
+  it('если мутация ещё обновляет списки, запасное «Удалено» не показывается рядом с уведомлением экрана', () => {
+    setup()
+    let release: () => void = () => undefined
+    const pending = new Promise<void>((resolve) => { release = resolve })
+    const mutation = queryClient.getMutationCache().build(queryClient, { mutationFn: () => pending })
+    void mutation.execute(undefined)
+    act(() => { emitApiWrite({ method: 'DELETE', path: '/order-documents/5/' }) })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(texts()).toHaveLength(0)
+    act(() => { pushToast('success', 'Документ удалён') })
+    act(() => { release() })
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(texts()).toEqual(['Документ удалён'])
+  })
+
   it('запасное уведомление: после удачной записи без своего тоста показывается «Создано/Изменения сохранены/Удалено»', () => {
     setup()
     act(() => { emitApiWrite({ method: 'POST', path: '/clients/' }) })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(screen.getByText('Создано')).toBeInTheDocument()
     act(() => { emitApiWrite({ method: 'PATCH', path: '/clients/3/' }) })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(screen.getByText('Изменения сохранены')).toBeInTheDocument()
     act(() => { emitApiWrite({ method: 'DELETE', path: '/clients/3/' }) })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(screen.getByText('Удалено')).toBeInTheDocument()
     act(() => { emitApiWrite({ method: 'POST', path: '/trips/3/status/' }) })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(screen.getByText('Выполнено')).toBeInTheDocument()
   })
 
@@ -137,14 +157,14 @@ describe('Toaster', () => {
     setup()
     act(() => { emitApiWrite({ method: 'PATCH', path: '/clients/3/' }) })
     act(() => { pushToast('success', 'Клиент сохранён') })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(texts()).toEqual(['Клиент сохранён'])
     act(() => { emitApiWrite({ method: 'POST', path: '/messenger/conversations/1/messages/' }) })
     act(() => { emitApiWrite({ method: 'POST', path: '/clients/', error: new ApiError(400, 'validation_error', 'x') }) })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(texts()).toEqual(['Клиент сохранён'])
     act(() => { emitApiWrite({ method: 'POST', path: '/clients/', error: new ApiError(500, 'http_500', '') }) })
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(300) })
     expect(screen.getAllByRole('alert')).toHaveLength(1)
   })
 })
