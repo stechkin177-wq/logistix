@@ -98,6 +98,9 @@ class IssuedViewSet(viewsets.GenericViewSet):
         for name in ("client", "order", "trip", "invoice"):
             if (value := int_param(params, name)) is not None:
                 qs = qs.filter(**{f"{name}_id": value})
+        if params.get("without_order_docs") == "1":
+            # карточка контрагента: документы вкладки «Документы» заказа живут только в заказе
+            qs = qs.exclude(contracts__order__isnull=False)
         if subject_type := params.get("subject_type"):
             qs = qs.filter(subject_type=subject_type)
         if (value := int_param(params, "subject_id")) is not None:

@@ -310,3 +310,17 @@ def test_document_currency_converts_order_amounts_by_rate(admin_client, company)
     assert snap["currency"] == "USD" and snap["rate"] == "1 000,00"
     check = admin_client.get(f"{URL}currency-check/", {"order": order.pk, "currency": "USD"})
     assert check.data["rate_missing"] is False
+
+
+def test_issued_list_can_hide_order_documents_for_party_card(admin_client, company):
+    order = _order(company)
+    r = _create(admin_client, order, _template(company))
+    assert r.status_code == 201, r.data
+    client_id = order.client_id
+    shown = admin_client.get("/api/documents/issued/", {"client": client_id})
+    assert shown.status_code == 200 and shown.data["count"] == 1
+    params = {"client": client_id, "without_order_docs": "1"}
+    hidden = admin_client.get("/api/documents/issued/", params)
+    assert hidden.status_code == 200 and hidden.data["count"] == 0
+    # в самом заказе документ по-прежнему виден
+    assert admin_client.get(URL, {"order": order.pk}).data["count"] == 1

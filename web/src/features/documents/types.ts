@@ -121,6 +121,8 @@ export interface IssuedFilters {
   trip?: number
   client?: number
   invoice?: number
+  /** Не показывать документы вкладки «Документы» заказа (карточка контрагента). */
+  without_order_docs?: boolean
   kind: DocumentKind | ''
   date_from: string
   date_to: string

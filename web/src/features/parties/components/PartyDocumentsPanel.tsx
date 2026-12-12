@@ -16,7 +16,7 @@ export function PartyDocumentsPanel({ owner, party }: { owner: PartyOwner; party
       <ContractsPanel owner={owner} />
       {owner.kind === 'client' ? (
         <EntityDocuments
-          source={{ client: party.id }}
+          source={{ client: party.id, without_order_docs: true }}
           hint={t('parties.documentsHint')}
           actions={<IssueDocumentButton kind="contract" source={{ client: party.id }} label={t('documents.kind.contract')} />}
         />

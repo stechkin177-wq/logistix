@@ -14,7 +14,7 @@ import { useIssued } from './hooks'
 import { DownloadButtons } from './IssuedDialog'
 import type { IssuedFilters } from './types'
 
-type Source = Pick<IssuedFilters, 'order' | 'trip' | 'client'>
+type Source = Pick<IssuedFilters, 'order' | 'trip' | 'client' | 'without_order_docs'>
 
 /** Документы, выданные по записи (заказ, рейс, клиент): список со скачиванием и кнопки выдачи нового. */
 export function EntityDocuments({ source, actions, hint }: { source: Source; actions?: ReactNode; hint?: string }) {

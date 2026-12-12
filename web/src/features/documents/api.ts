@@ -64,6 +64,7 @@ export const listIssued = (f: IssuedFilters, signal?: AbortSignal) =>
       trip: f.trip,
       client: f.client,
       invoice: f.invoice,
+      without_order_docs: f.without_order_docs ? '1' : undefined,
       kind: f.kind || undefined,
       date_from: f.date_from || undefined,
       date_to: f.date_to || undefined,
