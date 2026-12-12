@@ -6,6 +6,7 @@ import { makeInvoice } from '../../test/finance'
 import { loggedIn, type MockRoutes } from '../../test/harness'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
+import { makeIssued } from '../../test/documents'
 import type { Payment } from './types'
 
 const PAYMENT: Payment = {
@@ -45,6 +46,26 @@ describe('Счёт: карточка', () => {
     expect(screen.getAllByText(/1\s?160,00/).length).toBeGreaterThan(0)
     expect(screen.queryByText('Оплачено')).not.toBeInTheDocument()
     expect(screen.queryByText('Остаток')).not.toBeInTheDocument()
+  })
+
+  it('«Печать» открывает окно-редактор документа поверх счёта, а не уходит на /documents/:id', async () => {
+    const content = {
+      ...makeIssued({ id: 4, kind: 'invoice_print', number: 'СЧ-2026-00001' }), title: 'Счёт на оплату', body_html: '<p>Итого</p>', header_html: '', footer_html: '', css: '',
+      page: { size: 'A4', landscape: false, margins: { top: 20, right: 15, bottom: 20, left: 15 } }, manual_edited: false, stale: false, edited_at: null, edited_by: null,
+    }
+    loggedIn([
+      invoiceRoute(), paymentsRoute(),
+      ['POST', '/api/documents/issued/for-invoice/', { body: { id: 4, manual_edited: false, stale: false } }],
+      ['GET', '/api/documents/issued/4/content/', { body: content }],
+      ['POST', '/api/documents/issued/4/preview/', { body: { html: '<p>x</p>' } }],
+      ['GET', '/api/documents/capabilities/', { body: { pdf_available: false } }],
+    ], { session: { modules: ['logistics', 'finance', 'documents'] } })
+    const { router } = renderApp('/finance/invoices/1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Печать' }))
+    // окно сначала показывает загрузку, затем подменяется редактором - диалог берём заново
+    expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/finance/invoices/1')
   })
 
   it('«Отправить» без почтовых ящиков показывает пустое состояние', async () => {

@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
 import { Banner } from '../../shared/ui/Banner'
@@ -10,6 +9,7 @@ import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Spinner } from '../../shared/ui/Spinner'
 import { WriteButton } from '../../shared/ui/WriteButton'
+import { DocumentEditorDialog } from '../documents/DocumentPage'
 import { useCapabilities } from '../documents/hooks'
 import { downloadIssuedPdf } from '../documents/IssuedDialog'
 import { ComposeMailDialog } from '../mail/ComposeMailDialog'
@@ -72,10 +72,10 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
   const { hasPermission, hasModule } = useSession()
   const caps = useCapabilities()
   const mail = useMailStatus()
-  const navigate = useNavigate()
   const [busy, setBusy] = useState<'print' | 'download' | null>(null)
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
   const issued = invoice.status === 'issued'
   const printable = invoice.direction === 'out' && issued && hasModule('documents') && hasPermission('documents.create')
 
@@ -84,9 +84,9 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
     setBusy(kind)
     try {
       const { doc, manualEdited, stale } = await ensureInvoiceDocument(invoice)
-      // «Печать» открывает страницу документа с редактором; «Скачать» - файл, но текст, правленый руками
-      // и разошедшийся со счётом, сначала показывается на странице документа с предупреждением
-      if (kind === 'print' || (manualEdited && stale)) void navigate(`/documents/${String(doc.id)}`)
+      // «Печать» открывает окно-редактор документа поверх страницы; «Скачать» - файл, но текст, правленый руками
+      // и разошедшийся со счётом, сначала показывается в окне-редакторе с предупреждением
+      if (kind === 'print' || (manualEdited && stale)) setEditing(doc.id)
       else await downloadIssuedPdf(doc, caps.data?.pdf_available === true)
     } catch (e) {
       setError(errorMessage(e, t))
@@ -105,6 +105,7 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
       ) : null}
       {invoice.status !== 'cancelled' ? <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={onEdit} /> : null}
       {error ? <span role="alert" className="basis-full text-xs text-red-600 dark:text-red-400">{error}</span> : null}
+      {editing !== null ? <DocumentEditorDialog id={editing} onClose={() => { setEditing(null) }} /> : null}
       {sending ? <SendInvoiceDialog invoice={invoice} onClose={() => { setSending(false) }} /> : null}
     </>
   )
