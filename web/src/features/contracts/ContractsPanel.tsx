@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
+import { FloatingPanel } from '../../shared/ui/FloatingPanel'
 import { FileText, Plus } from '../../shared/ui/icons'
 import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { Select } from '../../shared/ui/Select'
@@ -210,24 +211,17 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
   )
 }
 
-/** Выпадающее меню «Ещё действия» строки: закрывается по клику снаружи и Escape. */
+/** Выпадающее меню «Ещё действия» строки: плавающая панель поверх страницы (таблица её не обрезает), закрывается по клику снаружи и Escape. */
 export function RowMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => { if (root.current && !root.current.contains(event.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    return () => { document.removeEventListener('mousedown', onDown) }
-  }, [open])
+  const close = () => { setOpen(false) }
   return (
-    <span ref={root} className="relative inline-flex" onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}>
+    <span ref={root} className="relative inline-flex">
       <IconButton size="sm" icon={Ellipsis} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }} />
-      {open ? (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-52 rounded-control border border-line bg-surface p-1 text-sm shadow-lg">
-          {children(() => { setOpen(false) })}
-        </div>
-      ) : null}
+      <FloatingPanel open={open} anchor={root} onClose={close} align="end" role="menu" className="min-w-52 rounded-control border border-line bg-surface p-1 text-sm shadow-lg">
+        {children(close)}
+      </FloatingPanel>
     </span>
   )
 }

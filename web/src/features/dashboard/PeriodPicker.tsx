@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../shared/ui/Button'
 import { DateInput } from '../../shared/ui/DateInput'
+import { FloatingPanel } from '../../shared/ui/FloatingPanel'
 import { Filter } from '../../shared/ui/icons'
 import { DEFAULT_PERIOD, usePeriod, type ProfitPreset } from './profitPeriod'
 
@@ -21,15 +22,6 @@ export function PeriodPicker() {
   const [customOpen, setCustomOpen] = useState(period.preset === 'custom')
   const root = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => { if (root.current && !root.current.contains(event.target as Node)) setOpen(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open])
-
   const customValid = from !== '' && to !== '' && from <= to
   return (
     <div ref={root} className="relative">
@@ -45,8 +37,7 @@ export function PeriodPicker() {
         <Filter className="size-4" aria-hidden="true" />
         <span className="max-sm:sr-only">{period.preset === 'custom' && period.from && period.to ? `${period.from.split('-').reverse().join('.')} – ${period.to.split('-').reverse().join('.')}` : t(`dashboard.periodPreset.${period.preset}`)}</span>
       </button>
-      {open ? (
-        <div role="dialog" aria-label={t('dashboard.periodTitle')} className="absolute right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-card border border-line bg-surface p-3 shadow-pop">
+      <FloatingPanel open={open} anchor={root} onClose={() => { setOpen(false) }} align="end" role="dialog" aria-label={t('dashboard.periodTitle')} className="w-72 space-y-3 rounded-card border border-line bg-surface p-3 shadow-pop">
           <p className="text-sm font-semibold">{t('dashboard.periodTitle')}</p>
           <div className="space-y-0.5">
             {PRESETS.map((preset) => (
@@ -80,8 +71,7 @@ export function PeriodPicker() {
               {t('dashboard.periodReset')}
             </button>
           ) : null}
-        </div>
-      ) : null}
+      </FloatingPanel>
     </div>
   )
 }

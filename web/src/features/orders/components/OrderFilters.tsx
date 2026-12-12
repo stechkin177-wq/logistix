@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Combobox } from '../../../shared/ui/Combobox'
 import { DateInput } from '../../../shared/ui/DateInput'
 import { FilterBar, FilterItem } from '../../../shared/ui/FilterBar'
+import { FloatingPanel } from '../../../shared/ui/FloatingPanel'
 import { TextField } from '../../../shared/ui/TextField'
 import { searchCarriers } from '../../carriers/api'
 import { Select } from '../../../shared/ui/Select'
@@ -37,19 +38,6 @@ function StatusFilter({ statuses, value, onChange }: { statuses: StatusItem[]; v
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent | TouchEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('touchstart', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('touchstart', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
   const groups = useMemo(() => {
     const visible = statuses.filter((s) => s.isActive || value.includes(s.id)).sort((a, b) => a.order - b.order || a.id - b.id)
     return [
@@ -70,8 +58,8 @@ function StatusFilter({ statuses, value, onChange }: { statuses: StatusItem[]; v
         <span className="truncate">{t('orders.statusFilter')}{value.length ? ` (${String(value.length)})` : ''}</span>
         <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
       </button>
-      {open ? (
-        <fieldset className="absolute left-0 z-30 mt-1 max-h-72 w-60 overflow-auto rounded-control border border-line bg-surface p-1.5 shadow-pop">
+      <FloatingPanel open={open} anchor={box} onClose={() => { setOpen(false) }} maxHeight={288} className="w-60 rounded-control border border-line bg-surface p-1.5 shadow-pop">
+        <fieldset>
           <legend className="sr-only">{t('orders.statusFilter')}</legend>
           {groups.map((g) => (
             <div key={g.key} className="pb-1">
@@ -85,7 +73,7 @@ function StatusFilter({ statuses, value, onChange }: { statuses: StatusItem[]; v
             <button type="button" className="mt-1 w-full rounded px-1.5 py-1 text-left text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => { onChange([]) }}>{t('common.reset')}</button>
           ) : null}
         </fieldset>
-      ) : null}
+      </FloatingPanel>
     </div>
   )
 }

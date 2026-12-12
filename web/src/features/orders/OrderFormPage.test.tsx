@@ -27,7 +27,7 @@ const base = [
 async function pickClient() {
   const input = dlg().getByRole('combobox', { name: /Клиент/ })
   await userEvent.click(input)
-  await userEvent.click(await dlg().findByRole('option', { name: 'ТОО Ромашка' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'ТОО Ромашка' }))
 }
 
 async function addValidCargo() {

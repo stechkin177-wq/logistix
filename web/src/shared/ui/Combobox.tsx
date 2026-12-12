@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FIELD_CLASS } from './fieldStyles'
+import { FloatingPanel } from './FloatingPanel'
 import { X } from './icons'
 import { FormField } from './FormField'
 
@@ -50,6 +51,7 @@ export function Combobox({
   const [open, setOpen] = useState(false)
   const [text, setText] = useState<string | null>(null) // null - показываем выбранное
   const [active, setActive] = useState(0)
+  const field = useRef<HTMLDivElement>(null)
   const search = useDebounced(text ?? '', debounceMs)
 
   const query = useQuery({
@@ -89,7 +91,7 @@ export function Combobox({
     <FormField label={label} error={error} required={required} hideLabel={hideLabel} className={`relative ${fieldClassName ?? ''}`}>
       {(aria) => (
         <>
-          <div className="relative">
+          <div ref={field} className="relative">
             <input
               {...aria}
               role="combobox"
@@ -129,13 +131,19 @@ export function Combobox({
               </button>
             ) : null}
           </div>
-          {open ? (
-            <ul
-              id={listId}
-              role="listbox"
-              aria-label={label}
-              className="thin-scroll absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-control border border-line bg-surface text-sm shadow-pop"
-            >
+          <FloatingPanel
+            open={open}
+            anchor={field}
+            onClose={() => { setOpen(false) }}
+            matchWidth
+            maxHeight={240}
+            closeOnOutside={false}
+            closeOnEscape={false}
+            className="thin-scroll rounded-control border border-line bg-surface text-sm shadow-pop"
+            // фокус остаётся в поле (в т.ч. при перетаскивании полосы прокрутки): список закрывает только blur поля
+            onMouseDown={(event) => { event.preventDefault() }}
+          >
+            <ul id={listId} role="listbox" aria-label={label}>
               {query.isPending ? (
                 <li className="px-3 py-2 text-muted">{t('combobox.loading')}</li>
               ) : query.isError ? (
@@ -163,7 +171,7 @@ export function Combobox({
                 ))
               )}
             </ul>
-          ) : null}
+          </FloatingPanel>
         </>
       )}
     </FormField>

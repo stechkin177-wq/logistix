@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FIELD_CLASS } from './fieldStyles'
 import { FormField } from './FormField'
+import { FloatingPanel } from './FloatingPanel'
 import { Check, ChevronDown } from './icons'
 
 export interface MultiOption {
@@ -31,20 +32,12 @@ export function MultiSelect({ label, options, value, onChange, placeholder, erro
   const listId = useId()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => { document.removeEventListener('mousedown', onDown) }
-  }, [open])
   const chosen = options.filter((o) => value.includes(o.value))
   const toggle = (id: number) => { onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]) }
   return (
     <FormField label={label} error={error} hint={hint} className={fieldClassName}>
       {(aria) => (
-        <div ref={root} className="relative" onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false) } }}>
+        <div ref={root} className="relative">
           <button
             {...aria}
             type="button"
@@ -61,14 +54,15 @@ export function MultiSelect({ label, options, value, onChange, placeholder, erro
             </span>
             <ChevronDown className={`size-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
-          {open ? (
-            <ul
-              id={listId}
-              role="listbox"
-              aria-multiselectable="true"
-              aria-label={label}
-              className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-control border border-line bg-surface py-1 text-sm shadow-lg"
-            >
+          <FloatingPanel
+            open={open}
+            anchor={root}
+            onClose={() => { setOpen(false) }}
+            matchWidth
+            maxHeight={240}
+            className="rounded-control border border-line bg-surface py-1 text-sm shadow-lg"
+          >
+            <ul id={listId} role="listbox" aria-multiselectable="true" aria-label={label}>
               {options.length === 0 ? <li className="px-3 py-2 text-muted">{t('common.noResults')}</li> : null}
               {options.map((o) => {
                 const on = value.includes(o.value)
@@ -84,7 +78,7 @@ export function MultiSelect({ label, options, value, onChange, placeholder, erro
                 )
               })}
             </ul>
-          ) : null}
+          </FloatingPanel>
         </div>
       )}
     </FormField>

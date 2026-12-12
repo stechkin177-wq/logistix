@@ -1,25 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, type LucideIcon } from './icons'
+import { FloatingPanel } from './FloatingPanel'
 import { IconButton } from './IconButton'
 
-/** Меню «⋯» с дополнительными действиями (в шапке карточки): закрывается кликом снаружи, Escape и после выбора пункта. */
+/** Меню «⋯» с дополнительными действиями: плавающая панель поверх страницы, закрывается кликом снаружи, Escape и после выбора пункта. */
 export function ActionMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => { if (root.current && !root.current.contains(event.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    return () => { document.removeEventListener('mousedown', onDown) }
-  }, [open])
+  const close = () => { setOpen(false) }
   return (
-    <span ref={root} className="relative inline-flex" onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}>
+    <span ref={root} className="relative inline-flex">
       <IconButton icon={Ellipsis} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }} />
-      {open ? (
-        <div role="menu" aria-label={label} className="absolute right-0 top-full z-30 mt-1 min-w-48 rounded-control border border-line bg-surface p-1 text-sm shadow-lg">
-          {children(() => { setOpen(false) })}
-        </div>
-      ) : null}
+      <FloatingPanel open={open} anchor={root} onClose={close} align="end" role="menu" aria-label={label} className="min-w-48 rounded-control border border-line bg-surface p-1 text-sm shadow-lg">
+        {children(close)}
+      </FloatingPanel>
     </span>
   )
 }
