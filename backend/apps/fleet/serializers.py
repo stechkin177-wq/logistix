@@ -120,6 +120,19 @@ class VehicleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Объём не может быть отрицательным")
         return value
 
+    def validate(self, attrs):
+        """Холодильная установка (моточасы в рейсе) = тип кузова «Рефрижератор» (код refrigerator).
+        Пустой тип кузова признак не трогает (старые данные)."""
+        attrs = super().validate(attrs)
+        body_type = (attrs.get("body_type") or "").strip()
+        if "body_type" in attrs and body_type:
+            from apps.core.handbooks.models import HandbookValue
+
+            attrs["has_refrigerator"] = HandbookValue.objects.filter(
+                handbook__code="body_type", code="refrigerator", name__iexact=body_type
+            ).exists()
+        return attrs
+
 
 # --- эксплуатационный учёт (2.4) -------------------------------------------------------------
 

@@ -184,3 +184,22 @@ def test_children_hidden_for_deleted_vehicle(fco):
     api.post(DOCS, {"vehicle": v.pk, "kind": "other"}, format="json")
     api.delete(f"{URL}{v.pk}/")
     assert api.get(DOCS).json()["count"] == 0
+
+
+def test_body_type_refrigerator_sets_flag(fco):
+    """Тип кузова «Рефрижератор» включает холодильную установку (моточасы)."""
+    company, _, api = fco
+    from apps.core.handbooks.services import seed_handbooks
+
+    seed_handbooks(company)
+    r = api.post(URL, {"plate": "111REF01", "kind": "trailer", "body_type": "Рефрижератор"}, format="json")
+    assert r.status_code == 201, r.content
+    assert r.json()["has_refrigerator"] is True
+    vid = r.json()["id"]
+    # смена типа кузова снимает признак; пустой тип кузова признак не трогает
+    r = api.patch(f"{URL}{vid}/", {"body_type": "Тент"}, format="json")
+    assert r.json()["has_refrigerator"] is False
+    r = api.patch(f"{URL}{vid}/", {"body_type": "рефрижератор"}, format="json")
+    assert r.json()["has_refrigerator"] is True
+    r = api.patch(f"{URL}{vid}/", {"notes": "x"}, format="json")
+    assert r.json()["has_refrigerator"] is True

@@ -19,10 +19,11 @@ import { ChildTab, type FieldDef } from './ChildTab'
 import { useFuelStats, useMileageCheck, useReminders, useSaveVehicle } from './hooks'
 import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle, type VehicleKind, type VehicleStatus } from './types'
 import { DeleteButton } from '../../shared/ui/IconButton'
+import { AddChips, useOptionalFields } from '../parties/components/AddChips'
 
 type TabKey = 'main' | 'documents' | 'insurance' | 'service' | 'fuel' | 'history'
 const TAB_KEYS: TabKey[] = ['main', 'documents', 'insurance', 'service', 'fuel', 'history']
-const KNOWN = /^(kind|plate|vin|make|model|year|body_type|capacity_kg|volume_m3|status|gps_check|initial_odometer_km|has_refrigerator|notes)$/
+const KNOWN = /^(kind|plate|vin|make|model|year|body_type|capacity_kg|volume_m3|status|gps_check|initial_odometer_km|notes)$/
 
 interface FormState {
   kind: VehicleKind
@@ -36,7 +37,6 @@ interface FormState {
   volume_m3: string
   status: VehicleStatus
   gps_check: boolean
-  has_refrigerator: boolean
   initial_odometer_km: string
   notes: string
 }
@@ -53,7 +53,6 @@ const initial = (v: Vehicle | null): FormState => ({
   volume_m3: v?.volume_m3 ?? '',
   status: v?.status ?? 'active',
   gps_check: v?.gps_check ?? false,
-  has_refrigerator: v?.has_refrigerator ?? false,
   initial_odometer_km: v?.initial_odometer_km != null ? String(v.initial_odometer_km) : '',
   notes: v?.notes ?? '',
 })
@@ -118,6 +117,12 @@ function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onCl
   const permission = vehicle ? 'fleet.update' : 'fleet.create'
   const canSave = useCanWrite(permission)
   useFocusInvalid(formRef, errors)
+  // всё, кроме типа и госномера, добавляется кнопками «+»; заполненное показывается сразу
+  const optional = useOptionalFields(([
+    ['make', form.make], ['model', form.model], ['year', form.year], ['vin', form.vin], ['body_type', form.kind === 'other' ? '' : form.body_type],
+    ['capacity_kg', form.capacity_kg], ['volume_m3', form.volume_m3], ['status', form.status === 'active' ? '' : form.status],
+    ['initial_odometer_km', form.initial_odometer_km], ['gps_check', form.gps_check ? '1' : ''], ['notes', form.notes],
+  ] as const).filter(([, v]) => v !== '').map(([k]) => k))
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => { setForm((f) => ({ ...f, [key]: value })) }
 
   const submit = () => {
@@ -149,23 +154,30 @@ function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onCl
       <div className="grid grid-cols-2 gap-3">
         <Select label={t('fleet.kind')} value={form.kind} options={VEHICLE_KINDS.filter((k) => SELECTABLE_KINDS.includes(k) || k === vehicle?.kind).map((k) => ({ value: k, label: t(`fleet.kinds.${k}`) }))} onChange={(v) => { set('kind', v as VehicleKind) }} />
         <TextField label={t('fleet.plate')} required value={form.plate} error={f.plate} onChange={(e) => { set('plate', e.target.value) }} />
-        <TextField label={t('fleet.make')} value={form.make} error={f.make} onChange={(e) => { set('make', e.target.value) }} />
-        <TextField label={t('fleet.model')} value={form.model} error={f.model} onChange={(e) => { set('model', e.target.value) }} />
-        <TextField label={t('fleet.year')} inputMode="numeric" value={form.year} error={f.year} onChange={(e) => { set('year', e.target.value) }} />
-        <TextField label={t('fleet.vin')} value={form.vin} error={f.vin} onChange={(e) => { set('vin', e.target.value) }} />
         {form.kind === 'other' ? (
-          <TextField label={t('fleet.otherName')} required maxLength={64} value={form.body_type} error={f.body_type} onChange={(e) => { set('body_type', e.target.value) }} />
-        ) : (
-          <BodyTypeSelect label={t('fleet.bodyType')} value={form.body_type} error={f.body_type} onChange={(v) => { set('body_type', v) }} />
-        )}
-        <TextField label={t('fleet.capacityKg')} inputMode="numeric" value={form.capacity_kg} error={f.capacity_kg} onChange={(e) => { set('capacity_kg', e.target.value) }} />
-        <TextField label={t('fleet.volumeM3')} inputMode="decimal" value={form.volume_m3} error={f.volume_m3} onChange={(e) => { set('volume_m3', e.target.value) }} />
-        <Select label={t('common.status')} value={form.status} options={VEHICLE_STATUSES.map((s) => ({ value: s, label: t(`fleet.status.${s}`) }))} onChange={(v) => { set('status', v as VehicleStatus) }} />
-        <TextField label={t('fleet.initialKm')} hint={t('fleet.initialKmHint')} inputMode="numeric" value={form.initial_odometer_km} error={f.initial_odometer_km} onChange={(e) => { set('initial_odometer_km', e.target.value) }} />
-        <Checkbox label={t('fleet.gpsCheck')} checked={form.gps_check} onChange={(e) => { set('gps_check', e.target.checked) }} />
-        <Checkbox label={t('fleet.hasRefrigerator')} title={t('fleet.hasRefrigeratorHint')} checked={form.has_refrigerator} onChange={(e) => { set('has_refrigerator', e.target.checked) }} />
-        <TextArea fieldClassName="col-span-2" label={t('common.comment')} value={form.notes} error={f.notes} onChange={(e) => { set('notes', e.target.value) }} />
+          <TextField fieldClassName="col-span-2" label={t('fleet.otherName')} required maxLength={64} value={form.body_type} error={f.body_type} onChange={(e) => { set('body_type', e.target.value) }} />
+        ) : null}
+        {optional.isShown('make') ? <TextField label={t('fleet.make')} value={form.make} error={f.make} onChange={(e) => { set('make', e.target.value) }} /> : null}
+        {optional.isShown('model') ? <TextField label={t('fleet.model')} value={form.model} error={f.model} onChange={(e) => { set('model', e.target.value) }} /> : null}
+        {optional.isShown('year') ? <TextField label={t('fleet.year')} inputMode="numeric" value={form.year} error={f.year} onChange={(e) => { set('year', e.target.value) }} /> : null}
+        {optional.isShown('vin') ? <TextField label={t('fleet.vin')} value={form.vin} error={f.vin} onChange={(e) => { set('vin', e.target.value) }} /> : null}
+        {optional.isShown('body_type') && form.kind !== 'other' ? <BodyTypeSelect label={t('fleet.bodyType')} hint={t('fleet.bodyTypeReeferHint')} value={form.body_type} error={f.body_type} onChange={(v) => { set('body_type', v) }} /> : null}
+        {optional.isShown('capacity_kg') ? <TextField label={t('fleet.capacityKg')} inputMode="numeric" value={form.capacity_kg} error={f.capacity_kg} onChange={(e) => { set('capacity_kg', e.target.value) }} /> : null}
+        {optional.isShown('volume_m3') ? <TextField label={t('fleet.volumeM3')} inputMode="decimal" value={form.volume_m3} error={f.volume_m3} onChange={(e) => { set('volume_m3', e.target.value) }} /> : null}
+        {optional.isShown('status') ? <Select label={t('common.status')} value={form.status} options={VEHICLE_STATUSES.map((s) => ({ value: s, label: t(`fleet.status.${s}`) }))} onChange={(v) => { set('status', v as VehicleStatus) }} /> : null}
+        {optional.isShown('initial_odometer_km') ? <TextField label={t('fleet.initialKm')} hint={t('fleet.initialKmHint')} inputMode="numeric" value={form.initial_odometer_km} error={f.initial_odometer_km} onChange={(e) => { set('initial_odometer_km', e.target.value) }} /> : null}
+        {optional.isShown('gps_check') ? <Checkbox label={t('fleet.gpsCheck')} checked={form.gps_check} onChange={(e) => { set('gps_check', e.target.checked) }} /> : null}
+        {optional.isShown('notes') ? <TextArea fieldClassName="col-span-2" label={t('common.comment')} value={form.notes} error={f.notes} onChange={(e) => { set('notes', e.target.value) }} /> : null}
       </div>
+      <AddChips
+        items={[
+          { key: 'make', label: t('fleet.make') }, { key: 'model', label: t('fleet.model') }, { key: 'year', label: t('fleet.year') }, { key: 'vin', label: t('fleet.vin') },
+          ...(form.kind === 'other' ? [] : [{ key: 'body_type', label: t('fleet.bodyType') }]),
+          { key: 'capacity_kg', label: t('fleet.capacityKg') }, { key: 'volume_m3', label: t('fleet.volumeM3') }, { key: 'status', label: t('common.status') },
+          { key: 'initial_odometer_km', label: t('fleet.initialKm') }, { key: 'gps_check', label: t('fleet.gpsCheck') }, { key: 'notes', label: t('common.comment') },
+        ].filter((c) => !optional.isShown(c.key))}
+        onAdd={optional.open}
+      />
       {vehicle?.gps_check ? <MileageCheckBlock id={vehicle.id} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {vehicle ? <IssueDocumentButton kind="letter" module="fleet" source={{ subject_type: 'fleet.vehicle', subject_id: vehicle.id }} label={t('fleet.issueCertificate')} /> : <span />}

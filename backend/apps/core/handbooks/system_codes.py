@@ -26,6 +26,8 @@ SYSTEM_CODES: dict[str, frozenset[str]] = {
     # виды и статусы документов контрагента: код читает карточка контрагента и документы
     "party_document_kind": frozenset({"contract", "supplement"}),
     "document_status": frozenset({"draft"}),
+    # тип кузова «Рефрижератор»: по нему автопарк находит технику с холодильной установкой
+    "body_type": frozenset({"refrigerator"}),
     # категории расходов финансовой архитектуры: код читает учёт расходов и отчёты
     "expense_category": frozenset(
         {
