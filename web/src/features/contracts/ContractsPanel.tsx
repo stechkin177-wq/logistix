@@ -19,6 +19,7 @@ import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FloatingPanel } from '../../shared/ui/FloatingPanel'
 import { FileText, Plus } from '../../shared/ui/icons'
+import { DocumentEditorDialog } from '../documents/DocumentPage'
 import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
@@ -32,7 +33,7 @@ import type { IssuedDocument } from '../documents/types'
 import { downloadContractFile, issueContractDocument, removeContractFile, uploadContractFile } from './api'
 import { useContracts, useDeleteContract, useSaveContract } from './hooks'
 import type { Contract, PartyOwner } from './types'
-import { Copy, Download, Ellipsis, Eye, Pencil, Printer, RefreshCw, Trash2 } from '../../shared/ui/icons'
+import { Copy, Download, Ellipsis, Eye, FilePenLine, Pencil, Printer, RefreshCw, Trash2 } from '../../shared/ui/icons'
 import { IconButton, WriteIconButton } from '../../shared/ui/IconButton'
 import { pushToast } from '../../shared/ui/toast'
 
@@ -84,7 +85,7 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
           status: contract.status != null ? String(contract.status) : '', title: contract.title, is_default: contract.is_default,
           valid_until: contract.valid_until ?? '', comment: contract.comment,
         }
-      : empty(),
+      : { ...empty(), origin: owner.kind === 'client' ? 'template' : 'file' },  // у перевозчика документ по шаблону не формируется - только файл
   )
   const [limited, setLimited] = useState(Boolean(contract?.valid_until))
   const [local, setLocal] = useState<Record<string, string>>({})
@@ -157,7 +158,7 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
         {save.isError && !serverField('number') && !serverField('valid_until') && !serverField('currency') ? <Banner kind="error">{errorMessage(save.error, t)}</Banner> : null}
         {uploadError ? <Banner kind="error">{uploadError}</Banner> : null}
         <div className="space-y-3">
-          <div>
+          {owner.kind === 'client' ? <div>
             <span className="mb-1 block text-[13px] font-medium text-slate-800 dark:text-slate-100">{t('contracts.source')}</span>
             <SegmentedControl
               label={t('contracts.source')}
@@ -165,7 +166,7 @@ function ContractDialog({ owner, contract, onClose }: { owner: PartyOwner; contr
               options={[{ value: 'template', label: t('contracts.sourceTemplate') }, { value: 'file', label: t('contracts.sourceFile') }]}
               onChange={(v) => { set('origin', v === 'file' ? 'file' : 'template') }}
             />
-          </div>
+          </div> : null}
           {form.origin === 'template' ? (
             <Select
               label={t('contracts.template')}
@@ -317,6 +318,9 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
   const [toDelete, setToDelete] = useState<Contract | null>(null)
   const [preview, setPreview] = useState<Contract | null>(null)
   const [actionError, setActionError] = useState('')
+  const [editing, setEditing] = useState<number | null>(null)
+  const { hasPermission } = useSession()
+  const canEditContent = hasPermission('documents.create')
   const permission = owner.kind === 'client' ? 'clients.update' : 'carriers.update'
   const rows = list.data?.results ?? []
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['contracts'] }), qc.invalidateQueries({ queryKey: ['clients'] }), qc.invalidateQueries({ queryKey: ['carriers'] })])
@@ -407,6 +411,7 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
                       <span className="flex items-center justify-end gap-0.5">
                         {c.has_file || c.document !== null ? <IconButton size="sm" icon={Download} label={t('contracts.download')} onClick={() => { void download(c) }} /> : null}
                         {c.has_file || c.document !== null ? <IconButton size="sm" icon={Eye} label={t('contracts.preview')} onClick={() => { setPreview(c) }} /> : null}
+                        {c.editable && canEditContent ? <IconButton size="sm" icon={FilePenLine} label={t('orders.docs.editContent')} onClick={() => { setEditing(c.document ?? 0) }} /> : null}
                         {owner.kind === 'client' && c.template ? (
                           <WriteIconButton size="sm" permission={permission} icon={RefreshCw} label={c.document ? t('contracts.regenerate') : t('contracts.issue')} disabled={issue.isPending} onClick={() => { setActionError(''); issue.mutate(c.id) }} />
                         ) : null}
@@ -429,7 +434,8 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
         </>
       ) : null}
       {editor ? <ContractDialog key={editor.nonce} owner={owner} contract={editor.contract} onClose={() => { setEditor(null) }} /> : null}
-      {preview ? <PreviewDialog contract={preview} onClose={() => { setPreview(null) }} /> : null}
+      {preview ? <PreviewDialog contract={preview} onClose={() => { setPreview(null) }} onEdit={preview.editable && canEditContent ? () => { const id = preview.document ?? 0; setPreview(null); setEditing(id) } : undefined} /> : null}
+      {editing !== null ? <DocumentEditorDialog id={editing} onClose={() => { setEditing(null); void refresh() }} /> : null}
       <ConfirmDialog
         open={toDelete !== null}
         danger

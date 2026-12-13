@@ -9,6 +9,7 @@ import { Checkbox } from '../../shared/ui/Checkbox'
 import { Dialog } from '../../shared/ui/Dialog'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Select } from '../../shared/ui/Select'
+import { BodyTypeSelect } from '../../shared/handbooks/BodyTypeSelect'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
@@ -155,7 +156,7 @@ function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onCl
         {form.kind === 'other' ? (
           <TextField label={t('fleet.otherName')} required maxLength={64} value={form.body_type} error={f.body_type} onChange={(e) => { set('body_type', e.target.value) }} />
         ) : (
-          <TextField label={t('fleet.bodyType')} value={form.body_type} error={f.body_type} onChange={(e) => { set('body_type', e.target.value) }} />
+          <BodyTypeSelect label={t('fleet.bodyType')} value={form.body_type} error={f.body_type} onChange={(v) => { set('body_type', v) }} />
         )}
         <TextField label={t('fleet.capacityKg')} inputMode="numeric" value={form.capacity_kg} error={f.capacity_kg} onChange={(e) => { set('capacity_kg', e.target.value) }} />
         <TextField label={t('fleet.volumeM3')} inputMode="decimal" value={form.volume_m3} error={f.volume_m3} onChange={(e) => { set('volume_m3', e.target.value) }} />

@@ -62,7 +62,6 @@ def _visible_order(request, pk) -> Order:
 
 class OrderDocumentSerializer(ContractSerializer):
     document_kind = serializers.SerializerMethodField()
-    editable = serializers.SerializerMethodField()
     regenerable = serializers.SerializerMethodField()
     order = serializers.PrimaryKeyRelatedField(read_only=True)
     trip = serializers.SerializerMethodField()
@@ -72,7 +71,6 @@ class OrderDocumentSerializer(ContractSerializer):
             *ContractSerializer.Meta.fields,
             "order",
             "document_kind",
-            "editable",
             "regenerable",
             "trip",
         ]
@@ -84,10 +82,6 @@ class OrderDocumentSerializer(ContractSerializer):
     def get_document_kind(self, obj):
         doc = self._doc(obj)
         return doc.kind if doc else None
-
-    def get_editable(self, obj):
-        doc = self._doc(obj)
-        return bool(doc and doc.template_version.is_html)
 
     def get_regenerable(self, obj):
         doc = self._doc(obj)

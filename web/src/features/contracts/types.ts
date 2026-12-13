@@ -21,6 +21,8 @@ export interface Contract {
   is_default: boolean
   file_name: string
   has_file: boolean
+  /** Документ выдан из HTML-шаблона: содержимое можно править в редакторе. */
+  editable?: boolean
   source: 'manual' | 'imported'
   document: number | null
   is_expired: boolean

@@ -1,7 +1,8 @@
-import { useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './Button'
 import { SlidersHorizontal } from './icons'
+import { registerFilterActionsSlot } from './filterActionsSlot'
 
 /** Строка фильтров: поля переносятся на узких экранах; «Сбросить» очищает всё. */
 export function FilterBar({
@@ -17,6 +18,7 @@ export function FilterBar({
   const { t } = useTranslation()
   // на телефоне поля фильтров свёрнуты под кнопку: список виден сразу, без прокрутки через все поля
   const [open, setOpen] = useState(false)
+  const slotRef = useRef<HTMLElement | null>(null)
   return (
     <form
       role="search"
@@ -37,7 +39,14 @@ export function FilterBar({
           </Button>
         ) : null}
       </div>
-      {actions ? <div className="ml-auto flex flex-wrap items-end gap-2 max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1">{actions}</div> : null}
+      <div
+        ref={(el) => {
+          if (el) { slotRef.current = el; registerFilterActionsSlot(el) } else { registerFilterActionsSlot(null, slotRef.current); slotRef.current = null }
+        }}
+        className="ml-auto flex flex-wrap items-end justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1"
+      >
+        {actions}
+      </div>
     </form>
   )
 }

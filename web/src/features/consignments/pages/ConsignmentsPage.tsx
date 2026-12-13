@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
@@ -24,7 +24,8 @@ import { exportConsignments } from '../api'
 import { useConsignmentList } from '../hooks'
 import type { Consignment } from '../types'
 import { PageHeader } from '../../../shared/ui/PageHeader'
-import { Boxes, Plus } from '../../../shared/ui/icons'
+import { Boxes, Plus, X } from '../../../shared/ui/icons'
+import { SelectCheck } from '../../../shared/ui/SelectCheck'
 import { LinkButton } from '../../../shared/ui/LinkButton'
 
 const SCHEMA = {
@@ -60,13 +61,26 @@ export function ConsignmentsPage() {
   const filtered = state.q !== '' || state.client !== null || state.withoutTrip || state.consolidated
   const allOnPage = (rows ?? []).length > 0 && (rows ?? []).every((c) => selected.has(c.id))
 
-  const toggle = (c: Consignment) => {
+  const lastPicked = useRef<number | null>(null)
+  const someOnPage = (rows ?? []).some((c) => selected.has(c.id)) && !allOnPage
+  /** Клик по флажку; с Shift выбирается весь промежуток от прошлого выбранного груза (как в почте). */
+  const toggle = (c: Consignment, range = false) => {
     setSelected((prev) => {
       const next = new Map(prev)
-      if (next.has(c.id)) next.delete(c.id)
+      const list = rows ?? []
+      const from = lastPicked.current === null ? -1 : list.findIndex((r) => r.id === lastPicked.current)
+      const to = list.findIndex((r) => r.id === c.id)
+      if (range && from >= 0 && to >= 0) {
+        const on = !prev.has(c.id)
+        for (const r of list.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+          if (on) next.set(r.id, r)
+          else next.delete(r.id)
+        }
+      } else if (next.has(c.id)) next.delete(c.id)
       else next.set(c.id, c)
       return next
     })
+    lastPicked.current = c.id
   }
   const togglePage = () => {
     setSelected((prev) => {
@@ -83,10 +97,11 @@ export function ConsignmentsPage() {
   const columns: Column<Consignment>[] = [
     {
       key: 'select',
-      header: <Checkbox className="min-h-0!" label={t('consignments.selectPage')} hideLabel checked={allOnPage} disabled={(rows ?? []).length === 0} onChange={togglePage} />,
+      header: <SelectCheck label={t('consignments.selectPage')} checked={allOnPage} indeterminate={someOnPage} disabled={(rows ?? []).length === 0} onChange={togglePage} />,
+      className: 'w-12',
       headerLabel: t('consignments.selectPage'),
       mobileLabel: t('consignments.selectShort'),
-      cell: (c) => <Checkbox label={t('consignments.selectNamed', { name: c.name })} hideLabel checked={selected.has(c.id)} onChange={() => { toggle(c) }} />,
+      cell: (c) => <SelectCheck reveal active={selected.size > 0} label={t('consignments.selectNamed', { name: c.name })} checked={selected.has(c.id)} onChange={(e) => { toggle(c, (e.nativeEvent as MouseEvent).shiftKey) }} />,
     },
     {
       key: 'name',
@@ -129,19 +144,7 @@ export function ConsignmentsPage() {
         actions={
           <>
             <div className="flex items-center gap-2">
-              {selected.size > 0 ? (
-                <>
-                  <span className="text-xs" aria-live="polite">{t('consignments.selectedCount', { count: selected.size })}</span>
-                  <Button variant="ghost" onClick={() => { setSelected(new Map()) }}>{t('consignments.clearSelection')}</Button>
-                </>
-              ) : null}
               <ExcelButton download={() => exportConsignments(state)} fallbackName="consignments.xlsx" />
-              <WriteButton permission="trips.update" icon={Plus} disabled={selected.size === 0} onClick={() => { setAdding(true) }}>
-                {t('consignments.addToConsolidation')}
-              </WriteButton>
-              <WriteButton permission="trips.create" variant="primary" icon={Plus} disabled={selected.size < 2} title={selected.size === 1 ? t('consignments.mergeNeedsTwo') : undefined} onClick={() => { setCreating(true) }}>
-                {t('consignments.mergeToConsolidation')}
-              </WriteButton>
             </div>
           </>
         }
@@ -158,6 +161,7 @@ export function ConsignmentsPage() {
         </FilterItem>
       </FilterBar>
       <DataTable tableId="consignments"
+        rowClassName={(c) => (selected.has(c.id) ? 'bg-brand-50/70 dark:bg-white/5' : '')}
         onRowClick={(c) => { void navigate(`/consignments/${String(c.id)}`) }}
         caption={t('nav.consignments')}
         columns={columns}
@@ -178,6 +182,24 @@ export function ConsignmentsPage() {
           )
         }
       />
+      {/* панель действий над выбранными грузами: появляется при выборе (как в Gmail и Linear), не занимая места в шапке */}
+      {selected.size > 0 ? (
+        <div role="region" aria-label={t('consignments.selectedCount', { count: selected.size })} className="fixed inset-x-3 bottom-20 z-30 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-card border border-line bg-surface px-3 py-2 shadow-pop md:bottom-6">
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium" aria-live="polite">
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-semibold tabular-nums text-white">{selected.size}</span>
+            {t('consignments.selectedShort')}
+          </span>
+          <WriteButton permission="trips.update" icon={Plus} onClick={() => { setAdding(true) }}>
+            {t('consignments.addToConsolidation')}
+          </WriteButton>
+          <WriteButton permission="trips.create" variant="primary" icon={Plus} disabled={selected.size < 2} title={selected.size === 1 ? t('consignments.mergeNeedsTwo') : undefined} onClick={() => { setCreating(true) }}>
+            {t('consignments.mergeToConsolidation')}
+          </WriteButton>
+          <button type="button" aria-label={t('consignments.clearSelection')} title={t('consignments.clearSelection')} onClick={() => { setSelected(new Map()) }} className="inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-ink">
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
       {adding ? (
         <AddToConsolidationDrawer

@@ -64,6 +64,7 @@ class ContractSerializer(serializers.ModelSerializer):
     trips = serializers.SerializerMethodField()
     trips_count = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
+    editable = serializers.SerializerMethodField()
 
     class Meta:
         model = Contract
@@ -71,7 +72,7 @@ class ContractSerializer(serializers.ModelSerializer):
             "id", "client", "carrier", "party_name", "kind", "doc_type", "doc_type_name", "status",
             "status_name", "template", "template_name", "number", "date", "valid_until", "title",
             "comment", "currency", "is_default", "file_name", "has_file", "source", "document",
-            "is_expired", "in_use", "trips", "trips_count", "created_by_name", "created_at",
+            "is_expired", "in_use", "trips", "trips_count", "created_by_name", "created_at", "editable",
         ]  # fmt: skip
         read_only_fields = ["id", "source", "document", "created_at", "file_name"]
         validators: list = []  # уникальность номера проверяет validate() с понятным текстом
@@ -109,6 +110,11 @@ class ContractSerializer(serializers.ModelSerializer):
 
     def get_party_name(self, obj):
         return (obj.client or obj.carrier).name
+
+    def get_editable(self, obj):
+        """Содержимое можно править в редакторе, если документ выдан из HTML-шаблона."""
+        doc = obj.document if obj.document_id else None
+        return bool(doc and doc.template_version.is_html)
 
     def get_is_expired(self, obj):
         return obj.valid_until is not None and obj.valid_until < date.today()
@@ -214,7 +220,8 @@ class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Contract.objects.select_related(
-            "client", "carrier", "doc_type", "status", "template", "created_by"
+            "client", "carrier", "doc_type", "status", "template", "created_by",
+            "document__template_version",
         )
         if self.action != "list":
             return qs.filter(order__isnull=True)

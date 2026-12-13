@@ -247,7 +247,7 @@ describe('Выдача документов: рейс и клиент', () => {
     expect(within(dialog).queryByRole('button', { name: 'Договор-заявка перевозчику' })).not.toBeInTheDocument()
   })
 
-  it('в карточке клиента при правке есть «Договор», при создании нет', async () => {
+  it('во вкладке «Документы» клиента нет отдельной панели с кнопкой «Договор» (договоры - в таблице документов карточки)', async () => {
     const client = {
       id: 7, name: 'ТОО Ромашка', bin_iin: '', type: null, type_name: '', status: 'active', credit_limit: '0', orders_count: 0, notes: '',
       contacts: [], created_at: '2026-10-01T05:00:00Z',
@@ -265,8 +265,8 @@ describe('Выдача документов: рейс и клиент', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'ТОО Ромашка' }))
     const card = await screen.findByRole('main').then(() => document.body)
     await userEvent.click(await within(card).findByRole('tab', { name: /Документы/ }))
-    await userEvent.click(await within(card).findByRole('button', { name: 'Договор' }))
-    await screen.findByText('Документ Д-1 выдан')
-    expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'contract', client: 7 })
+    expect(await within(card).findByRole('button', { name: 'Добавить документ' })).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Договор' })).not.toBeInTheDocument()
+    expect(m.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 })

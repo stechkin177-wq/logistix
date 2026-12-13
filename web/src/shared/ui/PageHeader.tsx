@@ -11,6 +11,7 @@ import { currentSection } from '../../layout/TopBar'
 import { visibleNav } from '../../layout/nav'
 import { useLocation } from 'react-router'
 import { PageHint } from './PageHint'
+import { useFilterActionsSlot } from './filterActionsSlot'
 import { ArrowLeft, type LucideIcon } from './icons'
 
 interface Props {
@@ -37,6 +38,7 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   const { session } = useSession()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const filterSlot = useFilterActionsSlot()
   // телефон: неподвижная шапка - одна тонкая строка (назад, название, статус); кнопки и подзаголовок уходят в прокручиваемую часть
   const isMobile = useIsMobile()
   const compact = isMobile && Boolean(slot) && Boolean(hintSlot)
@@ -89,9 +91,11 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   if (duplicate) {
     // единственный h1 остаётся для чтения с экрана и вкладки браузера
     const sr = <h1 className="sr-only">{title}</h1>
-    const bar = !isMobile && barSlot && actions ? createPortal(actions, barSlot) : null
-    const below = isMobile && actions && hintSlot ? createPortal(<div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>, hintSlot) : null
-    return <>{sr}{bar}{below}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
+    // кнопки стоят в строке фильтров справа от поиска; нет строки фильтров - в верхней полосе (телефон: над содержимым)
+    const inFilters = actions && filterSlot ? createPortal(actions, filterSlot) : null
+    const bar = !filterSlot && !isMobile && barSlot && actions ? createPortal(actions, barSlot) : null
+    const below = !filterSlot && isMobile && actions && hintSlot ? createPortal(<div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>, hintSlot) : null
+    return <>{sr}{inFilters}{bar}{below}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
   }
   const moved = compact && (actions || subtitle) ? (
     <div className="space-y-2">

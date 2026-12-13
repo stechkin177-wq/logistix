@@ -47,11 +47,13 @@ interface Props<T> {
   mobileRow?: (row: T) => ReactNode
   /** Код списка: ширину колонок можно тянуть за границу в заголовке, она запоминается у сотрудника. */
   tableId?: string
+  /** Доп. классы строки (например, подсветка выбранных). */
+  rowClassName?: (row: T) => string
 }
 
 /** Плотная таблица: горизонтальный скролл, состояния loading/error/empty, сортировка через ordering API. */
 export function DataTable<T>({
-  columns: allColumns, rows, rowKey, loading, error, onRetry, empty, ordering, onOrderingChange, caption, bare = false, fit = false, onRowClick, mobileRow, tableId,
+  columns: allColumns, rows, rowKey, loading, error, onRetry, empty, ordering, onOrderingChange, caption, bare = false, fit = false, onRowClick, mobileRow, tableId, rowClassName,
 }: Props<T>) {
   const isMobile = useIsMobile()
   const widthsApi = useTableWidthsApi()
@@ -208,7 +210,7 @@ export function DataTable<T>({
               {rows.map((row) => (
                 <tr
                   key={rowKey(row)}
-                  className={`border-t border-line transition-colors hover:bg-surface-2 max-md:block max-md:px-3 max-md:py-1.5 ${onRowClick ? 'cursor-pointer' : ''}`}
+                  className={`group/row border-t border-line transition-colors hover:bg-surface-2 max-md:block max-md:px-3 max-md:py-1.5 ${onRowClick ? 'cursor-pointer' : ''} ${rowClassName?.(row) ?? ''}`}
                   onClick={onRowClick ? (event) => {
                     // клики по ссылкам, кнопкам и полям внутри строки работают как обычно
                     if ((event.target as HTMLElement).closest('a, button, input, select, textarea, label, summary, [role=button]')) return

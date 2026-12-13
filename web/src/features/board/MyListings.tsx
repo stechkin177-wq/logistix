@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { BodyTypeSelect } from '../../shared/handbooks/BodyTypeSelect'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { useFormat } from '../../shared/format/useFormat'
@@ -60,7 +61,7 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
         {hint ? <Banner kind="info">{hint}</Banner> : null}
         <CityField label={t('board.fields.city')} required value={form.city} onChange={(v) => { set({ city: v }) }} />
         <TextField label={t('board.fields.region')} value={form.region} maxLength={120} onChange={(e) => { set({ region: e.target.value }) }} />
-        <TextField label={t('board.fields.bodyType')} hint={t('board.fields.bodyTypeHint')} value={form.body_type} maxLength={64} onChange={(e) => { set({ body_type: e.target.value }) }} />
+        <BodyTypeSelect label={t('board.fields.bodyType')} hint={t('board.fields.bodyTypeHint')} value={form.body_type} onChange={(v) => { set({ body_type: v }) }} />
         <div className="grid grid-cols-2 gap-2">
           <TextField label={t('board.fields.capacity')} inputMode="decimal" value={form.capacity_t} onChange={(e) => { set({ capacity_t: e.target.value }) }} />
           <TextField label={t('board.fields.volume')} inputMode="decimal" value={form.volume_m3} onChange={(e) => { set({ volume_m3: e.target.value }) }} />

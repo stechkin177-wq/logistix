@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BodyTypeSelect } from '../../shared/handbooks/BodyTypeSelect'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
@@ -63,7 +64,7 @@ function Showcase() {
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <CityField label={t('board.fields.city')} hideLabel placeholder={t('board.fields.city')} value={filters.city ?? ''} onChange={(v) => { set({ city: v, ...(v.trim() === '' ? { radius_km: '' } : {}) }) }} />
         <Select label={t('board.filters.radius')} hideLabel value={filters.radius_km ?? ''} placeholder={t('board.filters.radiusAny')} options={[50, 100, 200, 300, 500, 1000].map((km) => ({ value: String(km), label: t('board.filters.radiusKm', { km }) }))} onChange={(v) => { set({ radius_km: v }) }} />
-        <TextField label={t('board.fields.bodyType')} placeholder={t('board.fields.bodyType')} hideLabel value={filters.body_type ?? ''} onChange={(e) => { set({ body_type: e.target.value }) }} />
+        <BodyTypeSelect label={t('board.fields.bodyType')} placeholder={t('board.fields.bodyType')} hideLabel value={filters.body_type ?? ''} onChange={(v) => { set({ body_type: v }) }} />
         <TextField label={t('board.filters.minCapacity')} placeholder={t('board.filters.minCapacity')} hideLabel inputMode="numeric" value={filters.min_capacity_kg ?? ''} onChange={(e) => { set({ min_capacity_kg: e.target.value.replace(/\D/g, '') }) }} />
         <DateInput label={t('board.filters.date')} placeholder={t('board.filters.date')} hideLabel value={filters.date ?? ''} onChange={(v) => { set({ date: v }) }} />
       </div>
