@@ -150,7 +150,7 @@ export function AddressesPanel({ owner }: { owner: Owner }) {
       {list.data && list.data.length === 0 ? <div className="rounded-card border border-line bg-surface"><EmptyState icon={MapPin} title={t('parties.addresses.empty')} hint={t('parties.addresses.emptyHint')} /></div> : null}
       {list.data && list.data.length > 0 ? (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full text-left text-sm">
+          <table className="stack-table w-full text-left text-sm">
             <thead className="border-b border-line text-sm text-ink">
               <tr>
                 <th className="px-4 py-3 font-medium">{t('parties.addresses.type')}</th>
@@ -162,16 +162,16 @@ export function AddressesPanel({ owner }: { owner: Owner }) {
             <tbody className="divide-y divide-line">
               {list.data.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-4 py-3 align-top"><Badge tone="info">{t(`parties.addresses.kinds.${a.kind}`)}</Badge></td>
-                  <td className="px-4 py-3">
+                  <td data-label={t('parties.addresses.type')} className="px-4 py-3 align-top"><Badge tone="info">{t(`parties.addresses.kinds.${a.kind}`)}</Badge></td>
+                  <td data-label={t('parties.address')} className="px-4 py-3">
                     {[a.postal_code, a.country_name, a.city, a.street].filter(Boolean).join(', ')}
                     {a.place ? <span className="block text-xs text-muted">{a.place}</span> : null}
                     {[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].some(Boolean) ? (
                       <span className="block text-xs text-muted">{[a.phone, a.fax && `${t('parties.addresses.fax')} ${a.fax}`, a.email, a.website].filter(Boolean).join(' · ')}</span>
                     ) : null}
                   </td>
-                  <td className="px-4 py-3 tabular-nums text-muted">{a.lat && a.lng ? `${a.lat}, ${a.lng}` : '—'}</td>
-                  <td className="px-4 py-3">
+                  <td data-label={t('parties.addresses.coords')} className="px-4 py-3 tabular-nums text-muted">{a.lat && a.lng ? `${a.lat}, ${a.lng}` : '—'}</td>
+                  <td data-actions className="px-4 py-3">
                     <span className="flex justify-end gap-1">
                       <EditButton size="sm" permission={permission} onClick={() => { setEditing(a) }} />
                       <DeleteButton size="sm" permission={permission} disabled={remove.isPending} onClick={() => { remove.mutate(a.id) }} />

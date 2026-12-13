@@ -56,7 +56,7 @@ export function Tabs({
       ref={setNode}
       role="tablist"
       aria-label={label}
-      className={`thin-scroll scroll-shadow-x relative flex gap-1 overflow-x-auto overscroll-x-contain max-md:touch-none max-md:overflow-x-hidden [--scroll-bg:var(--ui-canvas)] ${pills ? 'rounded-card border border-line bg-surface p-1 shadow-card max-md:p-0.5' : 'shadow-[inset_0_-1px_0_var(--ui-line)]'}`}
+      className={`thin-scroll scroll-shadow-x relative flex gap-1 overflow-x-auto overscroll-x-contain max-md:touch-pan-x max-md:[scrollbar-width:none] [--scroll-bg:var(--ui-canvas)] ${pills ? 'rounded-card border border-line bg-surface p-1 shadow-card max-md:p-0.5' : 'shadow-[inset_0_-1px_0_var(--ui-line)]'}`}
     >
       {bar ? (
         <span
@@ -88,10 +88,10 @@ export function Tabs({
             }}
             className={
               pills
-                ? `relative z-10 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 py-1.5 text-[13px] transition-colors max-md:min-w-0 max-md:shrink max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:px-0.5 max-md:py-1 max-md:text-[11px] disabled:cursor-not-allowed disabled:opacity-50 ${
+                ? `relative z-10 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 py-1.5 text-[13px] transition-colors max-md:min-w-max max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:px-0.5 max-md:py-1 max-md:text-[11px] disabled:cursor-not-allowed disabled:opacity-50 ${
                     active === tab.key ? 'font-medium text-brand-700 dark:text-brand-100' : 'text-muted hover:bg-surface-2 hover:text-ink'
                   }`
-                : `relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm transition-colors max-md:min-w-0 max-md:flex-1 max-md:justify-center max-md:px-1 max-md:text-xs disabled:cursor-not-allowed disabled:opacity-50 ${
+                : `relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm transition-colors max-md:min-w-max max-md:flex-1 max-md:justify-center max-md:px-2.5 max-md:text-xs disabled:cursor-not-allowed disabled:opacity-50 ${
                     active === tab.key
                       ? 'font-medium text-brand-700 dark:text-brand-300'
                       : 'text-muted hover:text-ink'
@@ -99,7 +99,7 @@ export function Tabs({
             }
           >
             {Icon ? <Icon className={pills ? 'size-3.5 shrink-0' : 'size-4'} aria-hidden="true" /> : null}
-            <span className="max-md:max-w-full max-md:truncate">{tab.label}</span>
+            <span>{tab.label}</span>
             {tab.count !== undefined && tab.count > 0 ? (
               <span className="rounded-md border border-line px-1.5 text-[11px] leading-4 text-muted">{tab.count}</span>
             ) : null}

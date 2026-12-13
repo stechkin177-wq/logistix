@@ -160,7 +160,7 @@ export function BankAccountsPanel({ owner }: { owner: AccountOwner }) {
       {list.data && rows.length === 0 ? <EmptyState icon={Landmark} title={t('accounts.empty')} hint={t('accounts.emptyHint')} /> : null}
       {rows.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="stack-table w-full text-left text-sm">
             <thead className="border-b border-line text-xs uppercase text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">{t('parties.bank')}</th>
@@ -175,24 +175,24 @@ export function BankAccountsPanel({ owner }: { owner: AccountOwner }) {
             <tbody className="divide-y divide-line">
               {rows.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-4 py-2">
+                  <td data-label={t('parties.bank')} className="px-4 py-2">
                     <span className="font-medium">{a.bank}</span>
                     {a.is_default ? <span className="ml-2"><Badge tone="success">{t('accounts.default')}</Badge></span> : null}
                     {a.correspondent_bank ? <span className="block text-xs text-muted">{t('accounts.correspondentBank')}: {a.correspondent_bank}</span> : null}
                   </td>
-                  <td className="px-4 py-2 tabular-nums">
+                  <td data-label={t('accounts.ibanColumn')} className="px-4 py-2 tabular-nums">
                     {a.iban}
                     {a.transit_account ? <span className="block text-xs text-muted">{t('accounts.transit')}: {a.transit_account}</span> : null}
                     {a.corr_account ? <span className="block text-xs text-muted">{t('accounts.corrAccount')}: {a.corr_account}</span> : null}
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label={t('accounts.currencyColumn')} className="px-4 py-2">
                     {a.currency}
                     {a.is_currency_default ? <span className="ml-2"><Badge tone="info">{t('accounts.currencyMain')}</Badge></span> : null}
                   </td>
-                  <td className="px-4 py-2">{a.bic}</td>
-                  <td className="px-4 py-2">{a.swift}</td>
-                  <td className="px-4 py-2 text-xs text-muted">{[a.kbe && `${t('accounts.kbe')}: ${a.kbe}`, a.note].filter(Boolean).join(' · ')}</td>
-                  <td className="px-4 py-2">
+                  <td data-label={t('accounts.bicOnly')} className="px-4 py-2">{a.bic}</td>
+                  <td data-label={t('accounts.swift')} className="px-4 py-2">{a.swift}</td>
+                  <td data-label={t('accounts.note')} className="px-4 py-2 text-xs text-muted">{[a.kbe && `${t('accounts.kbe')}: ${a.kbe}`, a.note].filter(Boolean).join(' · ')}</td>
+                  <td data-actions className="px-4 py-2">
                     <span className="flex justify-end gap-1">
                       <EditButton permission={permission} label={t('accounts.editNamed', { iban: a.iban || a.bank })} onClick={() => { setEditor({ account: a, nonce: Date.now() }) }} />
                       <DeleteButton permission={permission} label={t('accounts.deleteNamed', { iban: a.iban || a.bank })} onClick={() => { setToDelete(a) }} />

@@ -131,7 +131,7 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
       {list.data && rows.length === 0 ? <div className="rounded-card border border-line bg-surface"><EmptyState icon={Truck} title={t('parties.vehicles.empty')} hint={t('parties.vehicles.emptyHint')} /></div> : null}
       {rows.length > 0 ? (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full text-left text-sm">
+          <table className="stack-table w-full text-left text-sm">
             <thead className="border-b border-line text-sm text-ink">
               <tr>
                 <th className="px-4 py-3 font-medium">{t('parties.vehicles.number')}</th>
@@ -145,8 +145,8 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
             <tbody className="divide-y divide-line">
               {rows.map((v) => (
                 <tr key={v.id}>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px]">{v.plate}</td>
-                  <td className="px-4 py-3">
+                  <td data-label={t('parties.vehicles.number')} className="whitespace-nowrap px-4 py-3 font-mono text-[13px]">{v.plate}</td>
+                  <td data-label={t('parties.vehicles.kind')} className="px-4 py-3">
                     {v.vehicle_type_name || v.transport_group_name ? (
                       <span className="inline-flex flex-wrap gap-1">
                         {[v.vehicle_type_name, v.transport_group_name].filter(Boolean).map((x) => (
@@ -155,10 +155,10 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
                       </span>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-muted">{[v.capacity_t ? `${num(v.capacity_t)} ${t('parties.vehicles.tonsShort')}` : '', v.volume_m3 ? `${num(v.volume_m3)} ${t('parties.vehicles.m3Short')}` : ''].filter(Boolean).join(' · ')}</td>
-                  <td className="px-4 py-3 text-muted">{v.driver_name}</td>
-                  <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">{v.driver_phone}</td>
-                  <td className="px-4 py-3">
+                  <td data-label={t('parties.vehicles.load')} className="whitespace-nowrap px-4 py-3 text-muted">{[v.capacity_t ? `${num(v.capacity_t)} ${t('parties.vehicles.tonsShort')}` : '', v.volume_m3 ? `${num(v.volume_m3)} ${t('parties.vehicles.m3Short')}` : ''].filter(Boolean).join(' · ')}</td>
+                  <td data-label={t('parties.vehicles.driver')} className="px-4 py-3 text-muted">{v.driver_name}</td>
+                  <td data-label={t('parties.contactPhone')} className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">{v.driver_phone}</td>
+                  <td data-actions className="px-4 py-3">
                     <span className="flex justify-end gap-1">
                       <EditButton size="sm" permission={PERMISSION} label={t('parties.vehicles.editNamed', { plate: v.plate })} onClick={() => { setEditing(v) }} />
                       <DeleteButton size="sm" permission={PERMISSION} label={t('parties.vehicles.deleteNamed', { plate: v.plate })} onClick={() => { setToDelete(v) }} />

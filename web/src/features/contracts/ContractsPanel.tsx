@@ -364,7 +364,7 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
         <>
           <h3 className="text-sm font-semibold">{t('contracts.inCard')} <span className="font-normal text-muted">· {list.data?.count ?? rows.length}</span></h3>
           <div className="overflow-x-auto rounded-card border border-line bg-surface">
-            <table className="w-full text-left text-sm">
+            <table className="stack-table w-full text-left text-sm">
               <thead className="border-b border-line text-xs uppercase text-muted">
                 <tr>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">{t('contracts.date')}</th>
@@ -382,14 +382,14 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
               <tbody className="divide-y divide-line">
                 {rows.map((c) => (
                   <tr key={c.id}>
-                    <td className="whitespace-nowrap px-3 py-3">{date(c.date)}</td>
-                    <td className="whitespace-nowrap px-3 py-3 font-mono text-[13px]">{c.number}</td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td data-label={t('contracts.date')} className="whitespace-nowrap px-3 py-3">{date(c.date)}</td>
+                    <td data-label={t('contracts.number')} className="whitespace-nowrap px-3 py-3 font-mono text-[13px]">{c.number}</td>
+                    <td data-label={t('contracts.kind')} className="whitespace-nowrap px-3 py-3">
                       {c.doc_type_name ?? t(`contracts.kinds.${c.kind}`)}
                       {c.currency ? <span className="block text-xs text-muted">{c.currency}</span> : null}
                     </td>
-                    <td className="max-w-44 truncate px-3 py-3 text-muted" title={c.template_name ?? undefined}>{c.template_name ?? (c.has_file ? c.file_name : null)}</td>
-                    <td className="px-3 py-3">
+                    <td data-label={t('contracts.template')} className="max-w-44 truncate px-3 py-3 text-muted" title={c.template_name ?? undefined}>{c.template_name ?? (c.has_file ? c.file_name : null)}</td>
+                    <td data-label={t('contracts.titleColumn')} className="px-3 py-3">
                       <span className="font-medium">{c.title || c.template_name || c.file_name}</span>
                       {c.is_default ? <span className="mt-1 block"><Badge tone="info">{t('contracts.defaultBadge')}</Badge></span> : null}
                       {c.trips.length > 0 ? (
@@ -399,15 +399,15 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
                         </span>
                       ) : null}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">{c.status_name ?? <NotSet />}</td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td data-label={t('contracts.status')} className="whitespace-nowrap px-3 py-3">{c.status_name ?? <NotSet />}</td>
+                    <td data-label={t('contracts.valid')} className="whitespace-nowrap px-3 py-3">
                       {c.valid_until ? date(c.valid_until) : t('contracts.perpetual')}
                       {c.is_expired ? <span className="ml-2"><Badge tone="warning">{t('contracts.expired')}</Badge></span> : null}
                       {c.source === 'imported' ? <span className="ml-2"><Badge>{t('contracts.imported')}</Badge></span> : null}
                     </td>
-                    <td className="max-w-48 px-3 py-3 text-xs text-muted">{c.comment}</td>
-                    <td className="whitespace-nowrap px-3 py-3 text-muted">{c.created_by_name}</td>
-                    <td className="px-3 py-3">
+                    <td data-label={t('common.comment')} className="max-w-48 px-3 py-3 text-xs text-muted">{c.comment}</td>
+                    <td data-label={t('contracts.createdBy')} className="whitespace-nowrap px-3 py-3 text-muted">{c.created_by_name}</td>
+                    <td data-actions className="px-3 py-3">
                       <span className="flex items-center justify-end gap-0.5">
                         {c.has_file || c.document !== null ? <IconButton size="sm" icon={Download} label={t('contracts.download')} onClick={() => { void download(c) }} /> : null}
                         {c.has_file || c.document !== null ? <IconButton size="sm" icon={Eye} label={t('contracts.preview')} onClick={() => { setPreview(c) }} /> : null}

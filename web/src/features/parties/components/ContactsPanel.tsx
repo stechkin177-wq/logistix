@@ -161,7 +161,7 @@ export function ContactsPanel({ owner }: { owner: Owner }) {
       {list.data && rows.length === 0 ? <div className="rounded-card border border-line bg-surface"><EmptyState icon={Phone} title={t('parties.noContacts')} hint={t('parties.contactsPanel.emptyHint')} /></div> : null}
       {rows.length > 0 ? (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full text-left text-sm">
+          <table className="stack-table w-full text-left text-sm">
             <thead className="border-b border-line text-sm text-ink">
               <tr>
                 <th className="px-4 py-3 font-medium">{t('parties.contactsPanel.contact')}</th>
@@ -175,7 +175,7 @@ export function ContactsPanel({ owner }: { owner: Owner }) {
             <tbody className="divide-y divide-line">
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-4 py-3">
+                  <td data-label={t('parties.contactsPanel.contact')} className="px-4 py-3">
                     <span className="font-medium">{c.name}</span>
                     <span className="ml-2 inline-flex gap-1 align-middle">
                       {c.is_primary ? <Badge tone="info">{t('parties.contactsPanel.primaryBadge')}</Badge> : null}
@@ -183,13 +183,13 @@ export function ContactsPanel({ owner }: { owner: Owner }) {
                     </span>
                     {c.document_name ? <span className="block text-xs text-muted">{t('parties.contactsPanel.forDocs')}: {c.document_name}</span> : null}
                   </td>
-                  <td className="px-4 py-3 text-muted">{c.position}</td>
-                  <td className="px-4 py-3 tabular-nums text-muted">{c.phone}</td>
-                  <td className="px-4 py-3 text-muted">{c.email}</td>
-                  <td className="px-4 py-3 text-xs">
+                  <td data-label={t('parties.contactPosition')} className="px-4 py-3 text-muted">{c.position}</td>
+                  <td data-label={t('parties.contactPhone')} className="px-4 py-3 tabular-nums text-muted">{c.phone}</td>
+                  <td data-label={t('parties.contactEmail')} className="px-4 py-3 text-muted">{c.email}</td>
+                  <td data-label={t('parties.contactsPanel.other')} className="px-4 py-3 text-xs">
                     {c.channels.length === 0 ? null : c.channels.map((ch) => <span key={ch.id} className="block"><span className="text-muted">{t(`parties.contactsPanel.channels.${ch.kind}`)}:</span> {ch.value}</span>)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-actions className="px-4 py-3">
                     <span className="flex justify-end gap-1">
                       <EditButton size="sm" permission={permission} label={t('parties.contactsPanel.editNamed', { name: c.name })} onClick={() => { setEditing(c) }} />
                       <DeleteButton size="sm" permission={permission} label={t('parties.deleteNamed', { name: c.name })} onClick={() => { setToDelete(c) }} />

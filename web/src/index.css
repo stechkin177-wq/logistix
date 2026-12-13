@@ -252,3 +252,15 @@ tr:hover .name-link,
 .ui-toast-bar { transform-origin: left center; animation: ui-toast-progress var(--toast-ms, 5000ms) linear both; }
 .ui-toast-bar[data-paused='true'] { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ui-toast, .ui-toast[data-state] { animation: none; transition: none; } }
+
+/* Таблицы-карточки на телефоне: строка таблицы превращается в карточку «подпись - значение» (подписи из data-label у ячеек). */
+@media (max-width: 767px) {
+  .stack-table thead { display: none; }
+  .stack-table, .stack-table tbody, .stack-table tr { display: block; width: 100%; }
+  .stack-table tr { padding: 0.5rem 0.75rem; }
+  .stack-table td { display: block; padding: 0.25rem 0 !important; text-align: left; white-space: normal !important; max-width: none !important; }
+  .stack-table td::before { content: attr(data-label); display: block; font-size: 0.7rem; line-height: 1rem; text-transform: uppercase; letter-spacing: 0.02em; color: var(--ui-muted); }
+  .stack-table td:empty { display: none; }
+  .stack-table td[data-actions] { padding-top: 0.4rem !important; }
+  .stack-table td[data-actions]::before { content: none; }
+}
