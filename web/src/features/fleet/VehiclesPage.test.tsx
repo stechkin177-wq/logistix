@@ -28,6 +28,9 @@ describe('Техника', () => {
     renderApp('/vehicles')
     expect(await screen.findByText('Volvo FH')).toBeInTheDocument()
     const warnings = await screen.findByRole('region', { name: 'Требует внимания' })
+    // панель свёрнута по умолчанию: строки скрыты, пока её не раскроют
+    expect(within(warnings).queryByText(/ОСАГО/)).not.toBeInTheDocument()
+    await userEvent.click(within(warnings).getByRole('button', { name: /Требует внимания/ }))
     expect(within(warnings).getByText(/ОСАГО/)).toBeInTheDocument()
     expect(within(warnings).getByText(/Замена масла/)).toBeInTheDocument()
     expect(within(screen.getByRole('table')).getByText(/Просрочено: 2/)).toBeInTheDocument()

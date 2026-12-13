@@ -17,7 +17,7 @@ import { useDeleteVehicle, useReminders, useVehicleList } from './hooks'
 import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle } from './types'
 import { VehicleDrawer } from './VehicleDrawer'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { CarFront, TriangleAlert, Plus } from '../../shared/ui/icons'
+import { CarFront, ChevronDown, TriangleAlert, Plus } from '../../shared/ui/icons'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
 
 const SCHEMA = {
@@ -38,6 +38,7 @@ export function VehiclesPage() {
   const reminders = useReminders()
   const remove = useDeleteVehicle()
   const canCreate = useCanWrite('fleet.create')
+  const [warningsOpen, setWarningsOpen] = useState(false)
   const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Vehicle | null>(null)
   const filtered = state.q !== '' || state.kind !== '' || state.status !== ''
@@ -92,13 +93,19 @@ export function VehiclesPage() {
       />
       {warnings.length > 0 ? (
         <section aria-label={t('fleet.warnings')} className="overflow-hidden rounded-card border border-amber-300/70 bg-amber-50/70 shadow-card dark:border-amber-700/60 dark:bg-amber-950/40">
-          <header className="flex items-center gap-2 border-b border-amber-200/70 px-3 py-2 dark:border-amber-800/50">
+          <button
+            type="button"
+            aria-expanded={warningsOpen}
+            onClick={() => { setWarningsOpen(!warningsOpen) }}
+            className={`flex w-full items-center gap-2 px-3 py-2 text-left ${warningsOpen ? 'border-b border-amber-200/70 dark:border-amber-800/50' : ''}`}
+          >
             <TriangleAlert className="size-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <h2 className="text-sm font-semibold">{t('fleet.warnings')}</h2>
             <span className="rounded-full bg-amber-200/80 px-2 text-xs font-medium text-amber-900 dark:bg-amber-800/60 dark:text-amber-100">{warnings.length}</span>
-          </header>
-          <ul className="divide-y divide-amber-200/60 dark:divide-amber-800/40">
-            {warnings.slice(0, 8).map((r, i) => (
+            <ChevronDown className={`ml-auto size-4 text-muted transition-transform ${warningsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {warningsOpen ? <ul className="max-h-64 divide-y divide-amber-200/60 overflow-y-auto dark:divide-amber-800/40">
+            {warnings.slice(0, 50).map((r, i) => (
               <li key={`${String(r.vehicle)}-${String(i)}`}>
                 <button type="button" className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-left text-sm hover:bg-amber-100/70 dark:hover:bg-amber-900/30" onClick={() => {
                   const v = list.data?.results.find((x) => x.id === r.vehicle)
@@ -113,7 +120,7 @@ export function VehiclesPage() {
                 </button>
               </li>
             ))}
-          </ul>
+          </ul> : null}
         </section>
       ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('fleet.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', kind: '', status: '' }) }}>
