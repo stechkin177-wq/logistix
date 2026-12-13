@@ -67,7 +67,7 @@ export function DocumentsPage() {
     { key: 'kind', header: t('documents.issued.kind'), cell: (d) => t(`documents.kind.${d.kind}`) },
     { key: 'number', header: t('documents.issued.number'), cell: (d) => <span className="font-medium">{d.number}</span> },
     { key: 'source', header: t('documents.issued.source'), cell: (d) => <Sources doc={d} /> },
-    { key: 'by', header: t('documents.issued.createdBy'), cell: (d) => d.created_by?.full_name ?? '—' },
+    { key: 'by', header: t('documents.issued.createdBy'), cell: (d) => d.created_by?.full_name },
     {
       key: 'files',
       header: <span className="sr-only">{t('documents.issued.files')}</span>,

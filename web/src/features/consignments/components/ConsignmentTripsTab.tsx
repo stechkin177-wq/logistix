@@ -25,7 +25,7 @@ export function ConsignmentTripsTab({ consignmentId }: { consignmentId: number }
     },
     { key: 'status', header: t('common.status'), cell: (trip) => <StatusPill name={trip.status_name} bg={trip.status_bg_color} fg={trip.status_text_color} /> },
     { key: 'carrier', header: t('trips.carrier'), cell: (trip) => trip.carrier_name ?? <Badge tone="warning">{t('orders.noCarrier')}</Badge> },
-    { key: 'vehicle', header: t('trips.vehicleDriver'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') || '—' },
+    { key: 'vehicle', header: t('trips.vehicleDriver'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') },
   ]
   return (
     <DataTable

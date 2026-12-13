@@ -69,10 +69,10 @@ export function UnitsTab() {
             <span className="block text-xs text-muted">{u.speed_kmh ?? 0} {t('gps.kmh')} · {dateTime(u.position_at)}</span>
             {u.location_text ? <span className="block text-xs text-muted">{u.location_text}</span> : null}
           </span>
-        ) : '—',
+        ) : null,
     },
-    { key: 'odometer', header: t('gps.odometer'), align: 'right', cell: (u) => (u.odometer_km ? `${Number(u.odometer_km).toLocaleString('ru-RU')} ${t('gps.km')}` : '—') },
-    { key: 'fuel', header: t('gps.fuel'), align: 'right', cell: (u) => (u.fuel_level_l ? `${u.fuel_level_l} ${t('gps.litres')}` : '—') },
+    { key: 'odometer', header: t('gps.odometer'), align: 'right', cell: (u) => (u.odometer_km ? `${Number(u.odometer_km).toLocaleString('ru-RU')} ${t('gps.km')}` : null) },
+    { key: 'fuel', header: t('gps.fuel'), align: 'right', cell: (u) => (u.fuel_level_l ? `${u.fuel_level_l} ${t('gps.litres')}` : null) },
   ]
 
   return (

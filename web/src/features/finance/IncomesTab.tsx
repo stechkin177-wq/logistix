@@ -56,7 +56,7 @@ export function IncomesTab() {
     { key: 'kind', header: t('finance.ledger.kind'), cell: (i) => t(`finance.ledger.incomeKind.${i.kind}`) },
     { key: 'status', header: t('finance.ledger.status'), cell: (i) => <IncomeStatusBadge status={i.status} /> },
     { key: 'amount', header: t('finance.ledger.amount'), align: 'right', cell: (i) => <Money value={i.amount} currency={i.currency?.code} /> },
-    { key: 'base', header: t('finance.ledger.baseAmount'), align: 'right', cell: (i) => (i.base_amount ? <Money value={i.base_amount} /> : '—') },
+    { key: 'base', header: t('finance.ledger.baseAmount'), align: 'right', cell: (i) => (i.base_amount ? <Money value={i.base_amount} /> : null) },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,

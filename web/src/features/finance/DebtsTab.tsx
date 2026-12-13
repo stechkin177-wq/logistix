@@ -25,7 +25,7 @@ const SCHEMA = { kind: codecs.oneOf(['clients', 'carriers'] as const, 'clients')
 /** Остатки по валютам: «USD 100,00; KZT 50,00». */
 function perCurrency(map: Record<string, string> | undefined, money: (v: string) => string) {
   const entries = Object.entries(map ?? {})
-  return entries.length === 0 ? '—' : entries.map(([code, v]) => `${code} ${money(v)}`).join('; ')
+  return entries.length === 0 ? null : entries.map(([code, v]) => `${code} ${money(v)}`).join('; ')
 }
 
 export function DebtsTab() {
@@ -68,11 +68,11 @@ export function DebtsTab() {
         </Link>
       ),
   }
-  const countColumn: Column<DebtRow> = { key: 'count', header: t('finance.debts.invoicesCount'), align: 'right', cell: (d) => d.invoices_count ?? '—' }
+  const countColumn: Column<DebtRow> = { key: 'count', header: t('finance.debts.invoicesCount'), align: 'right', cell: (d) => d.invoices_count }
   const limitColumns: Column<DebtRow>[] = isClients
     ? [
         { key: 'limit', header: t('finance.debts.limit'), align: 'right' as const, cell: (d: DebtRow) => (Number(d.credit_limit ?? 0) > 0 ? <Money value={d.credit_limit} /> : t('finance.debts.noLimit')) },
-        { key: 'usage', header: t('finance.debts.usage'), align: 'right' as const, cell: (d: DebtRow) => (d.limit_usage_pct == null ? '—' : `${money(d.limit_usage_pct)} %`) },
+        { key: 'usage', header: t('finance.debts.usage'), align: 'right' as const, cell: (d: DebtRow) => (d.limit_usage_pct == null ? null : `${money(d.limit_usage_pct)} %`) },
       ]
     : []
 

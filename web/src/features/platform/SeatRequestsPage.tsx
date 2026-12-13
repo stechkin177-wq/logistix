@@ -53,9 +53,9 @@ export function SeatRequestsPage() {
   const columns: Column<SeatRequest>[] = [
     { key: 'when', header: t('platform.seats.when'), cell: (r) => <DateTime value={r.created_at} /> },
     { key: 'company', header: t('platform.seats.company'), cell: (r) => <span className="font-medium">{r.company_name}</span> },
-    { key: 'who', header: t('platform.seats.who'), cell: (r) => r.requested_by_name || '—' },
+    { key: 'who', header: t('platform.seats.who'), cell: (r) => r.requested_by_name },
     { key: 'seats', header: t('platform.seats.count'), align: 'right', cell: (r) => r.seats },
-    { key: 'comment', header: t('platform.seats.comment'), cell: (r) => r.comment || '—' },
+    { key: 'comment', header: t('platform.seats.comment'), cell: (r) => r.comment },
     { key: 'status', header: t('common.status'), cell: (r) => <Badge tone={TONE[r.status]}>{t(`platform.seats.status.${r.status}`)}</Badge> },
     {
       key: 'actions',

@@ -111,7 +111,7 @@ export function RatesTab() {
     { key: 'currency', header: t('finance.rates.currency'), cell: (r) => r.currency.code },
     { key: 'rate', header: t('finance.rates.perUnit'), align: 'right', cell: (r) => <span className="tabular-nums">{Number(r.rate).toLocaleString('ru-RU', { maximumFractionDigits: 6 })}</span> },
     { key: 'source', header: t('finance.rates.source'), cell: (r) => <Badge tone={r.is_own ? 'info' : 'neutral'}>{r.is_own ? t('finance.rates.sourceOwn') : t('finance.rates.sourceOfficial')}</Badge> },
-    { key: 'note', header: t('finance.rates.note'), cell: (r) => r.note || '—' },
+    { key: 'note', header: t('finance.rates.note'), cell: (r) => r.note },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,

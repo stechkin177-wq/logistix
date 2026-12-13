@@ -72,13 +72,13 @@ export function LoginAuditPage() {
         )
       },
     },
-    { key: 'ip', header: t('audit.ip'), cell: (e) => <span className="tabular-nums">{e.ip ?? '—'}</span> },
+    { key: 'ip', header: t('audit.ip'), cell: (e) => <span className="tabular-nums">{e.ip}</span> },
     {
       key: 'device',
       header: t('audit.browser'),
       cell: (e) => {
         const agent = typeof e.changes.user_agent === 'string' ? e.changes.user_agent : ''
-        return <span className="block max-w-xs truncate" title={agent}>{agent ? browserLabel(agent) : '—'}</span>
+        return <span className="block max-w-xs truncate" title={agent}>{agent ? browserLabel(agent) : null}</span>
       },
     },
   ]

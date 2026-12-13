@@ -9,16 +9,16 @@ export function HistoryTab({ order }: { order: Order }) {
   const { t } = useTranslation()
   const { users } = useUsers()
   const who = (id: number | null) => {
-    if (id === null) return '—'
+    if (id === null) return null
     const user = users.find((u) => u.user_id === id)
-    return user ? userLabel(user) : '—'
+    return user ? userLabel(user) : null
   }
   const columns: Column<OrderHistoryEntry>[] = [
     { key: 'when', header: t('orders.historyWhen'), cell: (h) => <DateTime value={h.created_at} /> },
-    { key: 'from', header: t('orders.historyFrom'), cell: (h) => h.from_status_name ?? '—' },
+    { key: 'from', header: t('orders.historyFrom'), cell: (h) => h.from_status_name },
     { key: 'to', header: t('orders.historyTo'), cell: (h) => h.to_status_name },
     { key: 'who', header: t('orders.historyWho'), cell: (h) => who(h.user) },
-    { key: 'note', header: t('orders.historyNote'), cell: (h) => h.note || '—' },
+    { key: 'note', header: t('orders.historyNote'), cell: (h) => h.note },
   ]
   return (
     <DataTable

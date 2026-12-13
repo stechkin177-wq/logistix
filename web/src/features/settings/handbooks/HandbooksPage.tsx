@@ -209,7 +209,7 @@ function ValuesPanel({ code }: { code: string }) {
         </button>
       ),
     },
-    { key: 'code', header: t('handbooks.code'), cell: (v) => v.code || '—' },
+    { key: 'code', header: t('handbooks.code'), cell: (v) => v.code },
     {
       key: 'usage',
       header: t('handbooks.usage'),

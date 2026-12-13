@@ -51,7 +51,7 @@ export function TripsTab({ order }: { order: Order }) {
     },
     { key: 'status', header: t('common.status'), cell: (trip) => <TripStatusControl trip={trip} layout={({ select }) => select} /> },
     { key: 'carrier', header: t('orders.carrier'), cell: (trip) => trip.carrier_name ?? <Badge tone="warning">{t('orders.noCarrier')}</Badge> },
-    { key: 'vehicle', header: t('orders.vehicle'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') || '—' },
+    { key: 'vehicle', header: t('orders.vehicle'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') },
     { key: 'consolidated', header: t('orders.consolidated'), cell: (trip) => (trip.is_consolidated ? t('common.yes') : t('common.no')) },
     {
       key: 'actions',

@@ -368,12 +368,12 @@ export function OrderDocuments({ order }: { order: Order }) {
                 return (
                   <tr key={d.id}>
                     <td className="whitespace-nowrap px-2 py-3">{date(d.date)}</td>
-                    <td className="whitespace-nowrap px-2 py-3 font-mono text-[13px]">{d.number || '—'}</td>
+                    <td className="whitespace-nowrap px-2 py-3 font-mono text-[13px]">{d.number}</td>
                     <td className="whitespace-nowrap px-2 py-3">
                       <span className="inline-flex items-center gap-1.5 text-muted">{kind(d)}</span>
                       {d.currency ? <span className="block text-xs text-muted">{d.currency}</span> : null}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3 text-muted" title={d.template_name ?? undefined}>{d.template_name ?? (d.has_file ? d.file_name : '—')}</td>
+                    <td className="whitespace-nowrap px-2 py-3 text-muted" title={d.template_name ?? undefined}>{d.template_name ?? (d.has_file ? d.file_name : null)}</td>
                     <td className="min-w-40 px-2 py-3">
                       {d.editable ? <button type="button" className="text-left font-medium name-link" onClick={() => { openEditor(d.document ?? 0) }}>{title(d)}</button> : <span className="font-medium">{title(d)}</span>}
                       {d.is_default ? <span className="mt-1 block"><Badge tone="info">{t('contracts.defaultBadge')}</Badge></span> : null}
@@ -383,9 +383,9 @@ export function OrderDocuments({ order }: { order: Order }) {
                       {d.valid_until ? date(d.valid_until) : t('contracts.perpetual')}
                       {d.is_expired ? <span className="ml-2"><Badge tone="warning">{t('contracts.expired')}</Badge></span> : null}
                     </td>
-                    <td className="max-w-32 px-2 py-3 text-xs text-muted">{d.comment || '—'}</td>
-                    <td className="whitespace-nowrap px-2 py-3 text-muted">{d.created_by_name ?? '—'}</td>
-                    <td className="whitespace-nowrap px-2 py-3 text-muted">{sentAt ? <DateTime value={sentAt} dateOnly /> : '—'}</td>
+                    <td className="max-w-32 px-2 py-3 text-xs text-muted">{d.comment}</td>
+                    <td className="whitespace-nowrap px-2 py-3 text-muted">{d.created_by_name}</td>
+                    <td className="whitespace-nowrap px-2 py-3 text-muted">{sentAt ? <DateTime value={sentAt} dateOnly /> : null}</td>
                     <td className="px-2 py-3">
                       <span className="flex items-center justify-end gap-0.5">
                         {canDownload ? <IconButton size="sm" icon={Download} label={t('contracts.download')} onClick={() => { void download(d) }} /> : null}

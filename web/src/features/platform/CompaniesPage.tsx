@@ -35,7 +35,7 @@ export function CompaniesPage() {
         </button>
       ),
     },
-    { key: 'bin', header: t('platform.companies.bin'), cell: (c) => c.bin || '—' },
+    { key: 'bin', header: t('platform.companies.bin'), cell: (c) => c.bin },
     { key: 'plan', header: t('platform.companies.plan'), cell: (c) => c.plan_name },
     {
       key: 'status',

@@ -1,3 +1,4 @@
+import { NotSet } from '../../../shared/ui/NotSet'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../../shared/api/errors'
@@ -253,7 +254,7 @@ export function FinanceTab({ order }: { order: Order }) {
         </span>
       ),
     },
-    { key: 'category', header: t('orders.lineCategory'), cell: (l) => l.category || '—' },
+    { key: 'category', header: t('orders.lineCategory'), cell: (l) => l.category || <NotSet /> },
     { key: 'income', header: t('orders.income'), align: 'right', cell: (l) => <Money value={l.income} currency={code} /> },
     { key: 'incomeGross', header: t('orders.incomeGross'), align: 'right', cell: (l) => <Money value={l.income_gross} currency={code} /> },
     { key: 'expense', header: t('orders.expense'), align: 'right', cell: (l) => <Money value={l.expense} currency={code} /> },

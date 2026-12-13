@@ -46,7 +46,7 @@ export function RolesPage() {
       header: t('roles.availableSections'),
       cell: (r) => {
         const names = SECTIONS.filter((s) => r.permissions.includes(`${s}.view`)).map((s) => t(`roles.sections.${s}`))
-        return names.length > 0 ? <span className="block max-w-md whitespace-normal text-xs" title={names.join(', ')}>{names.join(', ')}</span> : '—'
+        return names.length > 0 ? <span className="block max-w-md whitespace-normal text-xs" title={names.join(', ')}>{names.join(', ')}</span> : null
       },
     },
     { key: 'perms', header: t('roles.permissionsCount'), align: 'right', cell: (r) => r.permissions.length },

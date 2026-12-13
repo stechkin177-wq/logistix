@@ -114,7 +114,7 @@ export function ExpensesTab() {
     },
     { key: 'scope', header: t('finance.ledger.scope.title'), cell: (e) => t(`finance.ledger.scope.${expenseScopeOf(e)}`) },
     { key: 'category', header: t('finance.operations.category'), cell: (e) => e.category.name },
-    { key: 'trip', header: t('finance.ledger.trip'), cell: (e) => e.trip?.number ?? '—' },
+    { key: 'trip', header: t('finance.ledger.trip'), cell: (e) => e.trip?.number },
     {
       key: 'status',
       header: t('finance.ledger.status'),

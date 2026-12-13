@@ -1,3 +1,4 @@
+import { NotSet } from '../../shared/ui/NotSet'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -81,7 +82,7 @@ export function OperationsTab() {
         ) : null}
       </>
     ) },
-    { key: 'category', header: t('finance.operations.category'), cell: (o) => o.category || '—' },
+    { key: 'category', header: t('finance.operations.category'), cell: (o) => o.category || <NotSet /> },
     { key: 'income', header: t('finance.operations.income'), align: 'right', cell: (o) => <Money value={o.income} currency={o.currency} /> },
     { key: 'expense', header: t('finance.operations.expense'), align: 'right', cell: (o) => <Money value={o.expense} currency={o.currency} /> },
   ]

@@ -116,7 +116,7 @@ export function DepartmentsPage() {
       mobileLabel: '',
       cell: (d) => {
         const people = membersOf(d)
-        if (people.length === 0) return '—'
+        if (people.length === 0) return null
         return (
           <span className="flex flex-wrap gap-1">
             {people.map((u) => (

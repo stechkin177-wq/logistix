@@ -153,11 +153,11 @@ export function VehiclesPanel({ carrierId }: { carrierId: number }) {
                           <span key={x} className="rounded border border-line bg-surface-2 px-1.5 text-[11px] leading-5 uppercase text-muted">{x}</span>
                         ))}
                       </span>
-                    ) : '—'}
+                    ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-muted">{[v.capacity_t ? `${num(v.capacity_t)} ${t('parties.vehicles.tonsShort')}` : '', v.volume_m3 ? `${num(v.volume_m3)} ${t('parties.vehicles.m3Short')}` : ''].filter(Boolean).join(' · ') || '—'}</td>
-                  <td className="px-4 py-3 text-muted">{v.driver_name || '—'}</td>
-                  <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">{v.driver_phone || '—'}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted">{[v.capacity_t ? `${num(v.capacity_t)} ${t('parties.vehicles.tonsShort')}` : '', v.volume_m3 ? `${num(v.volume_m3)} ${t('parties.vehicles.m3Short')}` : ''].filter(Boolean).join(' · ')}</td>
+                  <td className="px-4 py-3 text-muted">{v.driver_name}</td>
+                  <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">{v.driver_phone}</td>
                   <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">
                       <EditButton size="sm" permission={PERMISSION} label={t('parties.vehicles.editNamed', { plate: v.plate })} onClick={() => { setEditing(v) }} />

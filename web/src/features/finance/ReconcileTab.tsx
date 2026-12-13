@@ -59,7 +59,7 @@ export function ReconcileTab() {
   const columns: Column<ReconcileRow>[] = [
     { key: 'order', className: 'whitespace-nowrap', header: t('finance.reconcile.order'), cell: (r) => <Link className="name-link" to={`/orders/${String(r.order.id)}?tab=invoices`}>{r.order.number}</Link> },
     { key: 'client', header: t('finance.reconcile.client'), cell: (r) => r.client.name },
-    { key: 'date', className: 'whitespace-nowrap', header: t('finance.reconcile.date'), cell: (r) => (r.date ? <DateTime value={r.date} dateOnly /> : '—') },
+    { key: 'date', className: 'whitespace-nowrap', header: t('finance.reconcile.date'), cell: (r) => (r.date ? <DateTime value={r.date} dateOnly /> : null) },
     { key: 'income', header: t('finance.reconcile.income'), align: 'right', cell: (r) => <Money value={r.income} currency={r.currency} /> },
     { key: 'invoiced', header: t('finance.reconcile.invoiced'), align: 'right', cell: (r) => <Money value={r.invoiced} currency={r.currency} /> },
     { key: 'incomeDiff', header: t('finance.reconcile.diff'), align: 'right', cell: (r) => diffCell(r.income_diff, r.income_ok, r.currency) },
@@ -74,7 +74,7 @@ export function ReconcileTab() {
       key: 'profit',
       header: t('finance.reconcile.profit'),
       align: 'right',
-      cell: (r) => (r.profit == null ? '—' : (
+      cell: (r) => (r.profit == null ? null : (
         <span className="whitespace-nowrap tabular-nums">
           <Money value={r.profit} currency={r.currency} />
           {r.margin_pct != null ? <span className="ml-1 text-xs text-muted">{Number(r.margin_pct)} %</span> : null}

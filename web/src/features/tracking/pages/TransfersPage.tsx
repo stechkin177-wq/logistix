@@ -43,8 +43,8 @@ export function TransfersPage({ embedded = false }: { embedded?: boolean } = {})
     { key: 'cargo', header: t('tracking.cargo'), cell: (x) => <><span className="font-medium">{x.consignment_name}</span>{' '}<Link to={`/orders/${String(x.order)}`} className="text-xs name-link">{x.order_number}</Link></> },
     { key: 'kind', header: t('tracking.kind'), cell: (x) => t(`tracking.kinds.${x.transfer_kind}`) },
     { key: 'stop', header: t('tracking.stop'), cell: (x) => x.to_stop_city },
-    { key: 'trips', header: t('tracking.trips'), cell: (x) => [x.from_trip_number, x.to_trip_number].map((n) => n ?? '—').join(' → ') },
-    { key: 'carrier', header: t('tracking.carriers'), cell: (x) => `${x.from_carrier_name ?? '—'} → ${x.to_carrier_name ?? '—'}${x.carrier_changed ? ` (${t('tracking.carrierChanged')})` : ''}` },
+    { key: 'trips', header: t('tracking.trips'), cell: (x) => [x.from_trip_number, x.to_trip_number].map((n) => n ?? '').join(' → ') },
+    { key: 'carrier', header: t('tracking.carriers'), cell: (x) => `${x.from_carrier_name ?? ''} → ${x.to_carrier_name ?? ''}${x.carrier_changed ? ` (${t('tracking.carrierChanged')})` : ''}` },
     { key: 'at', header: t('tracking.transferredAt'), cell: (x) => <DateTime value={x.transferred_at} /> },
     { key: 'status', header: t('tracking.status'), cell: (x) => <TransferStatusBadge transfer={x} /> },
     {

@@ -183,11 +183,11 @@ export function ContactsPanel({ owner }: { owner: Owner }) {
                     </span>
                     {c.document_name ? <span className="block text-xs text-muted">{t('parties.contactsPanel.forDocs')}: {c.document_name}</span> : null}
                   </td>
-                  <td className="px-4 py-3 text-muted">{c.position || '—'}</td>
-                  <td className="px-4 py-3 tabular-nums text-muted">{c.phone || '—'}</td>
-                  <td className="px-4 py-3 text-muted">{c.email || '—'}</td>
+                  <td className="px-4 py-3 text-muted">{c.position}</td>
+                  <td className="px-4 py-3 tabular-nums text-muted">{c.phone}</td>
+                  <td className="px-4 py-3 text-muted">{c.email}</td>
                   <td className="px-4 py-3 text-xs">
-                    {c.channels.length === 0 ? '—' : c.channels.map((ch) => <span key={ch.id} className="block"><span className="text-muted">{t(`parties.contactsPanel.channels.${ch.kind}`)}:</span> {ch.value}</span>)}
+                    {c.channels.length === 0 ? null : c.channels.map((ch) => <span key={ch.id} className="block"><span className="text-muted">{t(`parties.contactsPanel.channels.${ch.kind}`)}:</span> {ch.value}</span>)}
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">

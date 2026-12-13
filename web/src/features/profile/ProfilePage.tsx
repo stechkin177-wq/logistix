@@ -91,8 +91,8 @@ function MyLogins() {
         </span>
       ),
     },
-    { key: 'ip', header: t('audit.ip'), cell: (e) => <span className="tabular-nums">{e.ip ?? '—'}</span> },
-    { key: 'browser', header: t('audit.device'), cell: (e) => browserLabel(e.user_agent) || '—' },
+    { key: 'ip', header: t('audit.ip'), cell: (e) => <span className="tabular-nums">{e.ip}</span> },
+    { key: 'browser', header: t('audit.device'), cell: (e) => browserLabel(e.user_agent) },
   ]
   return (
     <Card aria-label={t('profile.logins')}>

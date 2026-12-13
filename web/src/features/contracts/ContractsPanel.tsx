@@ -1,3 +1,4 @@
+import { NotSet } from '../../shared/ui/NotSet'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -383,9 +384,9 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
                       {c.doc_type_name ?? t(`contracts.kinds.${c.kind}`)}
                       {c.currency ? <span className="block text-xs text-muted">{c.currency}</span> : null}
                     </td>
-                    <td className="max-w-44 truncate px-3 py-3 text-muted" title={c.template_name ?? undefined}>{c.template_name ?? (c.has_file ? c.file_name : '—')}</td>
+                    <td className="max-w-44 truncate px-3 py-3 text-muted" title={c.template_name ?? undefined}>{c.template_name ?? (c.has_file ? c.file_name : null)}</td>
                     <td className="px-3 py-3">
-                      <span className="font-medium">{c.title || c.template_name || c.file_name || '—'}</span>
+                      <span className="font-medium">{c.title || c.template_name || c.file_name}</span>
                       {c.is_default ? <span className="mt-1 block"><Badge tone="info">{t('contracts.defaultBadge')}</Badge></span> : null}
                       {c.trips.length > 0 ? (
                         <span className="mt-1 block text-xs">
@@ -394,14 +395,14 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
                         </span>
                       ) : null}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">{c.status_name ?? '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{c.status_name ?? <NotSet />}</td>
                     <td className="whitespace-nowrap px-3 py-3">
                       {c.valid_until ? date(c.valid_until) : t('contracts.perpetual')}
                       {c.is_expired ? <span className="ml-2"><Badge tone="warning">{t('contracts.expired')}</Badge></span> : null}
                       {c.source === 'imported' ? <span className="ml-2"><Badge>{t('contracts.imported')}</Badge></span> : null}
                     </td>
-                    <td className="max-w-48 px-3 py-3 text-xs text-muted">{c.comment || '—'}</td>
-                    <td className="whitespace-nowrap px-3 py-3 text-muted">{c.created_by_name ?? '—'}</td>
+                    <td className="max-w-48 px-3 py-3 text-xs text-muted">{c.comment}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-muted">{c.created_by_name}</td>
                     <td className="px-3 py-3">
                       <span className="flex items-center justify-end gap-0.5">
                         {c.has_file || c.document !== null ? <IconButton size="sm" icon={Download} label={t('contracts.download')} onClick={() => { void download(c) }} /> : null}

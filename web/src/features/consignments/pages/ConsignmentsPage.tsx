@@ -102,7 +102,7 @@ export function ConsignmentsPage() {
     {
       key: 'route',
       header: t('consignments.route'),
-      cell: (c) => `${place(c, 'load')?.city ?? '—'} → ${place(c, 'unload')?.city ?? '—'}`,
+      cell: (c) => `${place(c, 'load')?.city ?? ''} → ${place(c, 'unload')?.city ?? ''}`,
     },
     {
       key: 'order',

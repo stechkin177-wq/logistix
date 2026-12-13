@@ -176,22 +176,22 @@ export function BankAccountsPanel({ owner }: { owner: AccountOwner }) {
               {rows.map((a) => (
                 <tr key={a.id}>
                   <td className="px-4 py-2">
-                    <span className="font-medium">{a.bank || '—'}</span>
+                    <span className="font-medium">{a.bank}</span>
                     {a.is_default ? <span className="ml-2"><Badge tone="success">{t('accounts.default')}</Badge></span> : null}
                     {a.correspondent_bank ? <span className="block text-xs text-muted">{t('accounts.correspondentBank')}: {a.correspondent_bank}</span> : null}
                   </td>
                   <td className="px-4 py-2 tabular-nums">
-                    {a.iban || '—'}
+                    {a.iban}
                     {a.transit_account ? <span className="block text-xs text-muted">{t('accounts.transit')}: {a.transit_account}</span> : null}
                     {a.corr_account ? <span className="block text-xs text-muted">{t('accounts.corrAccount')}: {a.corr_account}</span> : null}
                   </td>
                   <td className="px-4 py-2">
-                    {a.currency || '—'}
+                    {a.currency}
                     {a.is_currency_default ? <span className="ml-2"><Badge tone="info">{t('accounts.currencyMain')}</Badge></span> : null}
                   </td>
-                  <td className="px-4 py-2">{a.bic || '—'}</td>
-                  <td className="px-4 py-2">{a.swift || '—'}</td>
-                  <td className="px-4 py-2 text-xs text-muted">{[a.kbe && `${t('accounts.kbe')}: ${a.kbe}`, a.note].filter(Boolean).join(' · ') || '—'}</td>
+                  <td className="px-4 py-2">{a.bic}</td>
+                  <td className="px-4 py-2">{a.swift}</td>
+                  <td className="px-4 py-2 text-xs text-muted">{[a.kbe && `${t('accounts.kbe')}: ${a.kbe}`, a.note].filter(Boolean).join(' · ')}</td>
                   <td className="px-4 py-2">
                     <span className="flex justify-end gap-1">
                       <EditButton permission={permission} label={t('accounts.editNamed', { iban: a.iban || a.bank })} onClick={() => { setEditor({ account: a, nonce: Date.now() }) }} />
