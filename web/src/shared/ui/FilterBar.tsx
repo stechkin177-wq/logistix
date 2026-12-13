@@ -51,7 +51,11 @@ export function FilterBar({
   )
 }
 
-/** Обёртка поля фильтра с ограниченной шириной. */
+/**
+ * Обёртка поля фильтра: поля растягиваются и делят свободную ширину панели поровну (поиск шире остальных);
+ * className задаёт лишь порядок величины: w-auto - поиск, остальное - обычное поле.
+ */
 export function FilterItem({ children, className = 'w-44' }: { children: ReactNode; className?: string }) {
-  return <div className={`min-w-0 ${className} max-sm:w-full`}>{children}</div>
+  const grow = className.includes('w-auto') ? 'flex-[2_1_14rem]' : 'flex-[1_1_9rem]'
+  return <div className={`min-w-0 ${grow} max-sm:w-full max-sm:flex-none [&_[data-search]]:w-full!`}>{children}</div>
 }

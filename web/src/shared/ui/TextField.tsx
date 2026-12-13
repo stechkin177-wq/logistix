@@ -28,7 +28,7 @@ function SearchInput({ aria, rest, className }: { aria: object; rest: InputHTMLA
     if (fonts) void fonts.ready.then(measure)
   }, [text])
   return (
-    <span className="relative block max-sm:w-full!" style={{ width: px === null ? '12rem' : `${String(Math.max(px, 128))}px`, maxWidth: '100%' }}>
+    <span data-search className="relative block max-sm:w-full!" style={{ width: px === null ? '12rem' : `${String(Math.max(px, 128))}px`, maxWidth: '100%' }}>
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
       <input {...aria} {...rest} ref={ref} className={`${FIELD_CLASS} pl-9 ${className}`} />
     </span>
