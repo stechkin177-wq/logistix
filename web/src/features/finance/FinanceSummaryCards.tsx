@@ -37,7 +37,7 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
         </div>
         <PeriodPicker labelAlways />
       </div>
-      <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-3 md:gap-5">
+      <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-[repeat(3,minmax(0,15rem))] md:gap-5">
         {finance.income_kzt !== undefined ? <Stat icon={Wallet} label={t('dashboard.totalIncome')} value={money(finance.income_kzt, finance.currency)} to="/finance?tab=incomes" /> : null}
         {finance.expense_kzt !== undefined ? <Stat icon={TrendingDown} label={t('dashboard.totalExpense')} value={money(finance.expense_kzt, finance.currency)} to="/finance?tab=expenses" /> : null}
         <Stat
