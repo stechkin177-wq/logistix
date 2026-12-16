@@ -3,6 +3,7 @@ import { useFormat } from '../../shared/format/useFormat'
 import { useSession } from '../../shared/auth/useSession'
 import { ArrowDownToLine, ArrowUpFromLine, Clock, TrendingDown, TrendingUp, Wallet } from '../../shared/ui/icons'
 import { Stat } from '../../shared/ui/Stat'
+import { PeriodPicker } from '../dashboard/PeriodPicker'
 import { financePeriodQuery, usePeriod } from '../dashboard/profitPeriod'
 import { DebtsExcludedHint } from './DebtsExcludedHint'
 import { useFinanceSummary } from './hooks'
@@ -29,14 +30,14 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
   const range = finance.period_from && finance.period_to ? `${ruDate(finance.period_from)} – ${ruDate(finance.period_to)}` : null
   return (
     <section aria-label={t('finance.summaryTitle')} className={`space-y-2 ${className}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
-        <p className="text-xs text-muted">
-          {period.preset === 'custom' ? t('dashboard.periodCustomName') : t(`dashboard.periodPreset.${period.preset}`)}
-          {range ? ` · ${range}` : ''}
-        </p>
+      <div className="flex items-center justify-between gap-x-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
+          {range && period.preset !== 'custom' ? <p className="text-xs text-muted">{range}</p> : null}
+        </div>
+        <PeriodPicker labelAlways />
       </div>
-      <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
+      <div className="grid grid-cols-2 items-stretch gap-2 md:grid-cols-3">
         {finance.income_kzt !== undefined ? <Stat icon={Wallet} label={t('dashboard.totalIncome')} value={money(finance.income_kzt, finance.currency)} to="/finance?tab=incomes" /> : null}
         {finance.expense_kzt !== undefined ? <Stat icon={TrendingDown} label={t('dashboard.totalExpense')} value={money(finance.expense_kzt, finance.currency)} to="/finance?tab=expenses" /> : null}
         <Stat

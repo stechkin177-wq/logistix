@@ -12,7 +12,7 @@ const PRESETS: ProfitPreset[] = ['month', 'prev_month', 'quarter', 'year', 'cust
  * Выбор периода для всех финансовых показателей (дашборд и «Финансы»): значок-фильтр с названием периода;
  * по нажатию - текущий месяц, прошлый месяц, квартал, год или свой диапазон.
  */
-export function PeriodPicker() {
+export function PeriodPicker({ labelAlways = false }: { labelAlways?: boolean }) {
   const { t } = useTranslation()
   const [period, setPeriod] = usePeriod()
   const [open, setOpen] = useState(false)
@@ -32,10 +32,10 @@ export function PeriodPicker() {
         aria-label={t('dashboard.periodConfigure')}
         title={t('dashboard.periodConfigure')}
         onClick={() => { setOpen(!open) }}
-        className={`inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-medium shadow-sm transition-colors ${period.preset === 'month' ? 'border-line bg-surface text-ink hover:bg-surface-2' : 'border-brand-300 bg-brand-50 text-brand-700 dark:border-line dark:bg-white/10 dark:text-brand-100'}`}
+        className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-3 text-sm font-medium shadow-sm transition-colors ${period.preset === 'month' ? 'border-line bg-surface text-ink hover:bg-surface-2' : 'border-brand-300 bg-brand-50 text-brand-700 dark:border-line dark:bg-white/10 dark:text-brand-100'}`}
       >
         <Filter className="size-4" aria-hidden="true" />
-        <span className="max-sm:sr-only">{period.preset === 'custom' && period.from && period.to ? `${period.from.split('-').reverse().join('.')} – ${period.to.split('-').reverse().join('.')}` : t(`dashboard.periodPreset.${period.preset}`)}</span>
+        <span className={labelAlways ? undefined : 'max-sm:sr-only'}>{period.preset === 'custom' && period.from && period.to ? `${period.from.split('-').reverse().join('.')} – ${period.to.split('-').reverse().join('.')}` : t(`dashboard.periodPreset.${period.preset}`)}</span>
       </button>
       <FloatingPanel open={open} anchor={root} onClose={() => { setOpen(false) }} align="end" role="dialog" aria-label={t('dashboard.periodTitle')} className="w-72 space-y-3 rounded-card border border-line bg-surface p-3 shadow-pop">
           <p className="text-sm font-semibold">{t('dashboard.periodTitle')}</p>

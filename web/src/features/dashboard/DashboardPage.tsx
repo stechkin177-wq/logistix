@@ -113,7 +113,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={LayoutDashboard} title={t('nav.dashboard')} actions={canFinance || profitOnly ? <PeriodPicker /> : undefined} />
+      <PageHeader icon={LayoutDashboard} title={t('nav.dashboard')} />
       <SetupPrompt />
       {query.isPending ? <Spinner label={t('common.loading')} /> : null}
       {query.isError ? (
@@ -128,7 +128,10 @@ export function DashboardPage() {
           {canFinance ? <FinanceSummaryCards withFx /> : null}
           {profitOnly ? (
             <section aria-label={t('dashboard.moneyTitle')} className="space-y-2">
-              <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
+                <PeriodPicker labelAlways />
+              </div>
               <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
                 <Stat
                   icon={TrendingUp}
