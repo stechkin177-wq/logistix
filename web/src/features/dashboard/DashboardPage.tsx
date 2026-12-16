@@ -149,7 +149,7 @@ export function DashboardPage() {
           {/* ниже - работа: заказы, клиенты, перевозчики */}
           <section aria-label={t('dashboard.workTitle')} className="space-y-2">
             <h2 className="text-sm font-semibold">{t('dashboard.workTitle')}</h2>
-            <div className="grid grid-cols-2 items-stretch gap-2 md:grid-cols-4">
+            <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-4 md:gap-5">
               <Stat icon={Package} label={t('dashboard.activeOrders')} value={String(data.active_orders)} to={statusLink((r) => !r.is_final)} />
               <Stat icon={CircleCheck} label={t('dashboard.completedOrders')} value={String(data.completed_orders)} to={statusLink((r) => r.code === 'completed')} />
               <Stat icon={Building2} label={t('dashboard.clients')} value={String(data.clients)} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
