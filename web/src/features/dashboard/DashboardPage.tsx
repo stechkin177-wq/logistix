@@ -7,12 +7,12 @@ import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Building2, CircleCheck, Package, TrendingUp, Truck, TriangleAlert } from '../../shared/ui/icons'
+import { Building2, CircleCheck, Package, Truck, TriangleAlert } from '../../shared/ui/icons'
+import type { LucideIcon } from '../../shared/ui/icons'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
 import { Spinner } from '../../shared/ui/Spinner'
-import { Stat } from '../../shared/ui/Stat'
 import { useSession } from '../../shared/auth/useSession'
-import { FinanceSummaryCards } from '../finance/FinanceSummaryCards'
+import { FinanceSummaryCards, ProfitHero } from '../finance/FinanceSummaryCards'
 import { useDashboardSummary } from './hooks'
 import { PeriodPicker } from './PeriodPicker'
 import { periodQuery, usePeriod } from './profitPeriod'
@@ -20,6 +20,20 @@ import { PageHeader } from '../../shared/ui/PageHeader'
 import { LayoutDashboard } from '../../shared/ui/icons'
 import { SetupPrompt } from '../welcome/SetupPrompt'
 import { NewOrderLink } from '../orders/components/NewOrderLink'
+
+/** Показатель «Работы» таблеткой: значок, подпись и число; динамика «+N за 30 дней» - отдельной ссылкой рядом. */
+function Pill({ icon: Icon, label, value, to, sub, subTo }: { icon: LucideIcon; label: string; value: number; to: string; sub?: string; subTo?: string }) {
+  return (
+    <div className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface pl-3.5 pr-4 shadow-sm transition-colors hover:border-brand-400 max-sm:w-full">
+      <Link to={to} className="inline-flex items-baseline gap-2 text-sm max-sm:flex-1">
+        <Icon className="size-4 shrink-0 self-center text-muted/70" aria-hidden="true" />
+        <span className="text-muted">{label}</span>
+        <span className="text-base font-semibold tabular-nums max-sm:ml-auto">{value}</span>
+      </Link>
+      {sub && subTo ? <Link to={subTo} className="whitespace-nowrap text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">{sub}</Link> : null}
+    </div>
+  )
+}
 
 function StatusBars({ data }: { data: DashboardSummary }) {
   const { t } = useTranslation()
@@ -132,13 +146,8 @@ export function DashboardPage() {
                 <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
                 <PeriodPicker labelAlways />
               </div>
-              <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
-                <Stat
-                  icon={TrendingUp}
-                  label={t('dashboard.profit')}
-                  value={money(data.month_profit, data.currency ?? undefined)}
-                  sub={data.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: money(data.month_margin_pct) })}
-                />
+              <div className="max-w-sm">
+                <ProfitHero value={money(data.month_profit, data.currency ?? undefined)} margin={data.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: money(data.month_margin_pct) })} />
               </div>
               {data.excluded ? <ExcludedHint excluded={data.excluded} /> : null}
               {!data.excluded && (data.excluded_orders ?? 0) > 0 ? (
@@ -149,21 +158,19 @@ export function DashboardPage() {
           {/* ниже - работа: заказы, клиенты, перевозчики */}
           <section aria-label={t('dashboard.workTitle')} className="space-y-2">
             <h2 className="text-sm font-semibold">{t('dashboard.workTitle')}</h2>
-            <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-[repeat(4,minmax(0,15rem))] md:gap-5">
-              <Stat icon={Package} label={t('dashboard.activeOrders')} value={String(data.active_orders)} to={statusLink((r) => !r.is_final)} />
-              <Stat icon={CircleCheck} label={t('dashboard.completedOrders')} value={String(data.completed_orders)} to={statusLink((r) => r.code === 'completed')} />
-              <Stat icon={Building2} label={t('dashboard.clients')} value={String(data.clients)} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
-              <Stat icon={Truck} label={t('dashboard.carriers')} value={String(data.carriers)} to="/carriers" sub={trend(data.new_carriers)} subTo={trendLink('carriers')} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 md:gap-3">
+              <Pill icon={Package} label={t('dashboard.activeOrders')} value={data.active_orders} to={statusLink((r) => !r.is_final)} />
+              <Pill icon={CircleCheck} label={t('dashboard.completedOrders')} value={data.completed_orders} to={statusLink((r) => r.code === 'completed')} />
+              <Pill icon={Building2} label={t('dashboard.clients')} value={data.clients} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
+              <Pill icon={Truck} label={t('dashboard.carriers')} value={data.carriers} to="/carriers" sub={trend(data.new_carriers)} subTo={trendLink('carriers')} />
               <Link
                 to="/orders?unassigned=1"
                 title={t('dashboard.unassignedHint')}
-                className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 py-1 pl-3 pr-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-amber-500/30 max-sm:w-full bg-amber-500/10 pl-3.5 pr-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300"
               >
-                <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
                 {t('dashboard.unassignedOrders')}
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold tabular-nums text-white">{data.unassigned_orders}</span>
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold tabular-nums text-white">{data.unassigned_orders}</span>
               </Link>
             </div>
           </section>
