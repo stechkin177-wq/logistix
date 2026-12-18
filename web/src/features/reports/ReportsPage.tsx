@@ -16,6 +16,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { ClipboardList } from '../../shared/ui/icons'
 import { FormBuilder } from './FormBuilder'
 import { CostsTab, PayrollTab, RatingTab } from './MoneyTabs'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
 import type { Report, ReportStatus } from './types'
@@ -71,10 +72,14 @@ function ReportsList() {
   const [open, setOpen] = useState<number | null>(null)
   const query = useReports(status)
   const counts = query.data?.counts ?? {}
-  const tabs = [...STATUSES.map((s) => ({ key: s, label: t(`reports.status.${s}`), count: counts[s] })), { key: 'all', label: t('reports.all') }]
+  const total = STATUSES.reduce((a, s) => a + (counts[s] ?? 0), 0)
+  const tabs = [
+    ...STATUSES.map((s) => ({ key: s, label: t(`reports.statusPlural.${s}`), count: counts[s] ?? 0, active: status === s, onClick: () => { setStatus(s) } })),
+    { key: 'all', label: t('reports.all'), count: query.data ? total : undefined, active: status === '', onClick: () => { setStatus('') } },
+  ]
   return (
     <div className="space-y-3">
-      <Tabs label={t('reports.statusTabs')} variant="pills" active={status === '' ? 'all' : status} tabs={tabs} onChange={(k) => { setStatus(k === 'all' ? '' : (k as ReportStatus)) }} />
+      <QuickTabs label={t('reports.statusTabs')} tabs={tabs} />
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : query.data.results.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
         <div className="grid gap-2">
           {query.data.results.map((r: Report) => (

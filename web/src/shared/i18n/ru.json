@@ -3906,6 +3906,7 @@
     }
   },
   "reports": {
+    "statusPlural": {"submitted": "На проверке", "accepted": "Принятые", "rejected": "Возвращённые"},
     "title": "Отчётность",
     "tabsLabel": "Разделы отчётности",
     "statusTabs": "Статусы отчётов",
