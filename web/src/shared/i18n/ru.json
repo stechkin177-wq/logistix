@@ -1042,6 +1042,10 @@
     }
   },
   "orders": {
+    "recentCount_one": "{{count}} заказ",
+    "recentCount_few": "{{count}} заказа",
+    "recentCount_many": "{{count}} заказов",
+    "recentCount_other": "{{count}} заказа",
     "tabGlance": "Обзор",
     "glance": {"transport": "Перевозка", "cargo": "Груз", "weightVolume": "Вес и объём", "weightVolumeValue": "{{t}} т, {{m3}} м³", "money": "Деньги", "carrierPrice": "Цена перевозчика", "profit": "Прибыль", "margin": "Маржа", "invoice": "Счёт клиенту", "notIssued": "не выставлен", "documents": "Документы", "issued": "выдана", "notCreated": "не создана"},
     "needVehicle": "Нужна машина",

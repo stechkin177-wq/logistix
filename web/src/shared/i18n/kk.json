@@ -1042,6 +1042,10 @@
     }
   },
   "orders": {
+    "recentCount_one": "{{count}} тапсырыс",
+    "recentCount_few": "{{count}} тапсырыс",
+    "recentCount_many": "{{count}} тапсырыс",
+    "recentCount_other": "{{count}} тапсырыс",
     "tabGlance": "Шолу",
     "glance": {"transport": "Тасымал", "cargo": "Жүк", "weightVolume": "Салмағы мен көлемі", "weightVolumeValue": "{{t}} т, {{m3}} м³", "money": "Ақша", "carrierPrice": "Тасымалдаушы бағасы", "profit": "Пайда", "margin": "Маржа", "invoice": "Клиентке шот", "notIssued": "қойылмаған", "documents": "Құжаттар", "issued": "берілді", "notCreated": "жасалмаған"},
     "needVehicle": "Көлік керек",

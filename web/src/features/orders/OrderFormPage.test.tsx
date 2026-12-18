@@ -74,6 +74,21 @@ describe('Новый заказ', () => {
     await waitFor(() => { expect(dlg().getByLabelText('Менеджер')).toHaveValue('1') })
   })
 
+  it('«Недавние клиенты» - плитки с числом заказов; нажатие выбирает клиента', async () => {
+    loggedIn([
+      ['GET', /^\/api\/orders\/\?.*page_size=30/, { body: page([{ id: 1, client: 7, client_name: 'ТОО Ромашка' }, { id: 2, client: 7, client_name: 'ТОО Ромашка' }, { id: 3, client: 8, client_name: 'ИП Лютик' }]) }],
+      ...base,
+    ])
+    renderApp('/orders/new')
+    await openDialog()
+    const group = await dlg().findByRole('group', { name: 'Недавние клиенты' })
+    const tile = within(group).getByRole('button', { name: /ТОО Ромашка\s*2 заказа/ })
+    expect(within(group).getByRole('button', { name: /ИП Лютик\s*1 заказ/ })).toBeInTheDocument()
+    await userEvent.click(tile)
+    expect(dlg().getByRole('combobox', { name: /Клиент/ })).toHaveValue('ТОО Ромашка')
+    expect(dlg().queryByRole('group', { name: 'Недавние клиенты' })).not.toBeInTheDocument()
+  })
+
   it('в выборе клиента для нового заказа только активные (status=active); сервер может отказать неактивному', async () => {
     const m = loggedIn([
       ...base,

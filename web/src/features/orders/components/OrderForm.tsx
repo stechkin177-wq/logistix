@@ -140,7 +140,16 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
     enabled: mode === 'create',
     staleTime: 60_000,
   })
-  const recentClients = [...new Map((recent.data?.results ?? []).map((o) => [o.client, { id: o.client, label: o.client_name }])).values()].slice(0, 5)
+  // недавние клиенты: по последним заказам, с числом их заказов среди последних (как в макете)
+  const recentClients = (() => {
+    const map = new Map<number, { id: number; label: string; count: number }>()
+    for (const o of recent.data?.results ?? []) {
+      const hit = map.get(o.client)
+      if (hit) hit.count += 1
+      else map.set(o.client, { id: o.client, label: o.client_name, count: 1 })
+    }
+    return [...map.values()].slice(0, 6)
+  })()
   const clientDetail = useQuery({
     queryKey: ['clients', 'detail', clientId],
     queryFn: ({ signal }) => getParty('clients', clientId ?? 0, signal),
@@ -305,14 +314,17 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
 
       <Block title={t('orders.blockContacts')}>
         {isCreate && form.client === null && recentClients.length > 0 ? (
-          <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label={t('orders.recentClients')} role="group">
-            <span className="text-xs text-muted">{t('orders.recentClients')}:</span>
-            {recentClients.map((c) => (
-              <button key={c.id} type="button" className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs hover:border-brand-400"
-                onClick={() => { setForm((f) => ({ ...f, client: c, contact: '', contract: '' })); setLocal((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'client'))) }}>
-                {c.label}
-              </button>
-            ))}
+          <div className="mb-3 space-y-1.5" aria-label={t('orders.recentClients')} role="group">
+            <p className="text-sm font-medium text-ink">{t('orders.recentClients')}</p>
+            <div className="flex flex-wrap gap-2">
+              {recentClients.map((c) => (
+                <button key={c.id} type="button" className="min-h-11 rounded-control border border-line bg-surface px-3 py-1.5 text-left shadow-sm hover:border-brand-400"
+                  onClick={() => { setForm((f) => ({ ...f, client: { id: c.id, label: c.label }, contact: '', contract: '' })); setLocal((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'client'))) }}>
+                  <span className="block text-sm font-semibold text-ink">{c.label}</span>
+                  <span className="block text-xs text-muted">{t('orders.recentCount', { count: c.count })}</span>
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
