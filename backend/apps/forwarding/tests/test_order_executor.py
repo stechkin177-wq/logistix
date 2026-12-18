@@ -64,3 +64,44 @@ def test_status_counts_need_only_orders_view(make_company):
     api = APIClient()
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {issue_tokens(user, company.id)['access']}")
     assert api.get("/api/orders/status-counts/").status_code == 200
+
+
+def test_order_progress_steps_and_next(make_company):
+    from apps.forwarding.models import Carrier
+    from apps.forwarding.tests.test_orders import hv
+
+    company, _, api = make_company("Этапы", modules=["logistics", "forwarding", "finance"])
+    bare = make_order(company, consignments=[_svc_cargo()])
+    moving = make_order(company, consignments=[_svc_cargo()])
+    with tenant_context(company.id):
+        carrier = Carrier.objects.create(name="ТОО Перевозчик")
+        ids = list(Consignment.objects.filter(order=moving).values_list("pk", flat=True))
+    trip = svc_create(company, ids)
+
+    def progress():
+        url = f"/api/orders/progress/?ids={bare.pk},{moving.pk}"
+        return api.get(url).json()
+
+    data = progress()
+    assert data[str(bare.pk)]["steps"][-1] == "payment"
+    assert data[str(bare.pk)]["done"] == 1
+    assert data[str(bare.pk)]["next"] == {"code": "create_trip", "step": "vehicle"}
+    assert data[str(moving.pk)]["next"]["code"] == "assign_executor"
+
+    def set_trip(status_name):
+        with tenant_context(company.id):
+            Trip.objects.filter(pk=trip.pk).update(
+                carrier=carrier, status=hv(company, "trip_status", status_name)
+            )
+
+    set_trip("Планируется")
+    nxt = progress()[str(moving.pk)]
+    assert nxt["done"] == 2 and nxt["next"]["code"] == "confirm_vehicle"
+    assert nxt["next"]["trip"]["id"] == trip.pk
+    set_trip("В пути")
+    assert progress()[str(moving.pk)]["next"]["code"] == "mark_arrived"
+    set_trip("Выгрузка")
+    assert progress()[str(moving.pk)]["next"]["code"] == "finish_trip"
+    set_trip("Завершён")
+    nxt = progress()[str(moving.pk)]
+    assert nxt["done"] == 5 and nxt["next"] == {"code": "issue_invoice", "step": "invoice"}

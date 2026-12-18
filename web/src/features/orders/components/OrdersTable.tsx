@@ -12,6 +12,7 @@ import { EmptyState } from '../../../shared/ui/EmptyState'
 import { Money } from '../../../shared/ui/Money'
 import { Pagination } from '../../../shared/ui/Pagination'
 import { useCurrencies, useOrderList } from '../hooks'
+import { NextStepLink, useOrderProgress } from '../progress'
 import type { Order, OrderListParams } from '../types'
 import { NewOrderLink } from './NewOrderLink'
 import { StatusControl } from './StatusControl'
@@ -47,6 +48,8 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
   usePageFallback(list.error, params.page, () => { onChange({ page: 1 }) })
   const { codeOf } = useCurrencies()
   const rows = list.data?.results
+  // этапы и следующий шаг - одним запросом на всю страницу списка
+  const progress = useOrderProgress((rows ?? []).map((o) => o.id)).data
   const showFinance = hasPermission('finance.view') && (rows ?? []).some((o) => o.cost !== null)
 
   // кто везёт: перевозчики рейсов и свои машины («Своя 111ABC01»)
@@ -59,7 +62,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       cell: (o) => (
         <div className="space-y-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={`/orders/${String(o.id)}`} className="name-link">
+            <Link to={`/orders/${String(o.id)}`} className="name-link whitespace-nowrap">
               {o.number}
             </Link>
             <LabelChips labels={o.labels} />
@@ -86,7 +89,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       header: t('common.status'),
       cell: (o) => <StatusControl orderId={o.id} number={o.number} statusId={o.status} statusName={o.status_name} bgColor={o.status_bg_color} textColor={o.status_text_color} />,
     },
-    { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} /> },
+    { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} dateOnly /> },
     {
       key: 'rate',
       hideOnMobile: true,
@@ -105,6 +108,11 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
           },
         ] satisfies Column<Order>[])
       : []),
+    {
+      key: 'next',
+      header: t('orders.progress.column'),
+      cell: (o) => <NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} />,
+    },
   ]
 
   return (
@@ -118,6 +126,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
               <span className="ml-auto flex shrink-0 items-center gap-1.5">{columns.find((c) => c.key === 'status')?.cell(o)}</span>
             </div>
             <p className="truncate text-xs text-muted">{[o.client_name, o.route].filter(Boolean).join(' · ')}</p>
+            <div className="pt-0.5"><NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} /></div>
             {/* кто везёт - как в колонке на компьютере */}
             <p className="truncate text-xs">{executors(o).length > 0 ? executors(o).join(', ') : <span className="text-amber-700 dark:text-amber-300">{t('orders.noCarrier')}</span>}</p>
           </div>

@@ -163,6 +163,14 @@ describe('Заказы: список', () => {
     await waitFor(() => { expect(router.state.location.search).not.toContain('unassigned') })
   })
 
+  it('колонка «Следующий шаг» - ссылка по этапам заказа', async () => {
+    const progress = { 5: { steps: ['order', 'vehicle', 'loading', 'transit', 'unloading', 'invoice', 'payment'], done: 2, cancelled: false, next: { code: 'confirm_vehicle', step: 'loading', trip: { id: 31, number: 'ORD-5-1' } } } }
+    loggedIn([ordersRoute(), ['GET', /^\/api\/orders\/progress\//, { body: progress }], ...common])
+    renderApp('/orders')
+    const row = (await screen.findByRole('link', { name: 'ORD-2026-00005' })).closest('tr')!
+    expect(await within(row).findByRole('link', { name: 'Подтвердить машину' })).toHaveAttribute('href', '/trips/31')
+  })
+
   it('клик вне открытого списка статусов только закрывает его и не открывает карточку', async () => {
     loggedIn([ordersRoute(), ...common])
     const { router } = renderApp('/orders')

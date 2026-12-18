@@ -25,7 +25,9 @@ import { HistoryTab } from '../components/HistoryTab'
 import { OverviewTab } from '../components/OverviewTab'
 import { StatusControl } from '../components/StatusControl'
 import { TripsTab } from '../components/TripsTab'
-import { useDeleteOrder, useOrder, useTripsOfOrder } from '../hooks'
+import { OrderProgressPanel } from '../progress'
+import { useFormat } from '../../../shared/format/useFormat'
+import { useCurrencies, useDeleteOrder, useOrder, useTripsOfOrder } from '../hooks'
 import { ActionMenu, ActionMenuItem } from '../../../shared/ui/ActionMenu'
 import { useWriteBlockReason } from '../../../shared/auth/useCanWrite'
 
@@ -37,6 +39,8 @@ export function OrderDetailPage() {
   const params = useParams()
   const navigate = useNavigate()
   const { hasPermission, hasModule } = useSession()
+  const { money } = useFormat()
+  const { codeOf } = useCurrencies()
   const rawId = params.id ?? ''
   const id = /^\d{1,12}$/.test(rawId) ? Number(rawId) : null
   const query = useOrder(id)
@@ -106,6 +110,7 @@ export function OrderDetailPage() {
           </>
         }
       />
+      <OrderProgressPanel orderId={order.id} currency={codeOf(order.currency) || undefined} money={money} />
       <Tabs tabs={tabs} pinned active={active} label={t('orders.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'overview' }, { replace: true }) }} />
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
         {active === 'overview' ? <OverviewTab order={order} /> : null}

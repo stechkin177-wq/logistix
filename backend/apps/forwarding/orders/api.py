@@ -29,7 +29,12 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action == "change_status":
             return [ModuleRequired("logistics")(), permission_required("orders.update")()]
-        if self.action in ("board", "export", "status_counts"):  # читают то же, что и список
+        if self.action in (
+            "board",
+            "export",
+            "status_counts",
+            "progress",
+        ):  # читают то же, что и список
             return [ModuleRequired("logistics")(), permission_required("orders.view")()]
         return [ModuleRequired("logistics")(), *super().get_permissions()]
 
@@ -75,6 +80,13 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         params = request.query_params
         limit = limit_param(params)
         return Response(build_board(params, self.company_zone(), limit, request.membership))
+
+    @action(detail=False, methods=["get"], url_path="progress")
+    def progress(self, request):
+        """Этапы и следующий шаг заказов: ?ids=1,2,3 (до 200) - {id: {steps, done, next}}."""
+        from .progress import progress_for_request
+
+        return Response(progress_for_request(request, request.query_params.get("ids", "")))
 
     @action(detail=False, methods=["get"], url_path="status-counts")
     def status_counts(self, request):

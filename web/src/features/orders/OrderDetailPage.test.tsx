@@ -373,4 +373,16 @@ describe('Карточка заказа', () => {
     expect(screen.getByText('Строка 1')).toBeInTheDocument()
     expect(m.calls.filter((c) => c.path.startsWith('/api/order-lines/'))).toHaveLength(2)
   })
+
+  it('вверху карточки - этапы заказа и «Следующий шаг» с кнопкой', async () => {
+    const progress = { 5: { steps: ['order', 'vehicle', 'loading', 'transit', 'unloading', 'invoice', 'payment'], done: 5, cancelled: false, next: { code: 'issue_invoice', step: 'invoice' } } }
+    loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ['GET', /^\/api\/orders\/progress\//, { body: progress }], ...common])
+    renderApp('/orders/5')
+    const panel = await screen.findByRole('region', { name: 'Этапы заказа' })
+    expect(within(panel).getByText('Выставить счёт клиенту')).toBeInTheDocument()
+    expect(within(panel).getByRole('link', { name: 'Выставить счёт' })).toHaveAttribute('href', '/finance/invoices/new?order=5')
+    const current = panel.querySelector('[aria-current="step"]')
+    expect(current).toHaveTextContent('Счёт')
+  })
+
 })
