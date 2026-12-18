@@ -5,6 +5,10 @@ import {
   type LucideIcon,
 } from '../shared/ui/icons'
 
+/** Разделы меню по умолчанию, по порядку. Заголовок раздела - nav.groups.<ключ>. */
+export const NAV_GROUPS = ['transport', 'parties', 'fleet', 'money', 'office', 'system'] as const
+export type NavGroup = (typeof NAV_GROUPS)[number]
+
 export interface NavItem {
   key: string
   /** Ключ i18n подписи. */
@@ -25,42 +29,36 @@ export interface NavItem {
   icon?: LucideIcon
   /** Раздел страницы настроек, в котором стоит пункт (для боковой навигации настроек). */
   section?: 'organization' | 'data' | 'finance'
+  /** Раздел бокового меню по умолчанию (заголовок над группой пунктов). */
+  group?: NavGroup
   children?: NavItem[]
 }
 
 export const NAV: NavItem[] = [
   { key: 'dashboard', labelKey: 'nav.dashboard', path: '/', permission: 'orders.view', icon: LayoutDashboard },
-  { key: 'clients', labelKey: 'nav.clients', path: '/clients', permission: 'clients.view', module: 'logistics', icon: Building2 },
-  { key: 'carriers', labelKey: 'nav.carriers', path: '/carriers', permission: 'carriers.view', module: 'forwarding', icon: Truck },
-  {
-    key: 'orders',
-    labelKey: 'nav.orders',
-    path: '/orders',
-    permission: 'orders.view',
-    module: 'logistics',
-    icon: Package,
-    children: [
-      { key: 'consignments', labelKey: 'nav.consignments', path: '/consignments', permission: 'consignments.view', module: 'logistics', icon: Boxes },
-      { key: 'trips', labelKey: 'nav.trips', path: '/trips', permission: 'trips.view', module: 'logistics', icon: Route },
-    ],
-  },
-  { key: 'board', labelKey: 'nav.board', path: '/board', anyPermission: ['board.view', 'board.publish'], anyModule: ['forwarding', 'fleet'], icon: Radar },
-  { key: 'vehicles', labelKey: 'nav.vehicles', path: '/vehicles', permission: 'fleet.view', module: 'fleet', icon: CarFront },
-  { key: 'gps', labelKey: 'nav.gps', path: '/gps', permission: 'gps.view', module: 'gps', icon: MapPin },
-  { key: 'ocr', labelKey: 'nav.ocr', path: '/ocr', permission: 'ocr.view', module: 'ocr', icon: ScanText },
-  { key: 'reports', labelKey: 'nav.reports', path: '/reports', anyPermission: ['ocr.view', 'finance.view', 'drivers.view'], module: 'drivers', icon: ClipboardList },
-  { key: 'maintenance', labelKey: 'nav.maintenance', path: '/maintenance', permission: 'fleet.view', module: 'fleet', icon: Wrench },
-  { key: 'drivers', labelKey: 'nav.drivers', path: '/drivers', permission: 'drivers.view', module: 'drivers', icon: UserRound },
-  { key: 'finance', labelKey: 'nav.finance', path: '/finance', permission: 'finance.view', module: 'finance', icon: Wallet },
-  { key: 'mail', labelKey: 'nav.mail', path: '/mail', permission: 'mail.view', icon: Mail },
-  { key: 'messenger', labelKey: 'nav.messenger', path: '/messenger', permission: 'messenger.use', module: 'messenger', badge: 'messenger', icon: MessageSquare },
-  { key: 'knowledge', labelKey: 'nav.knowledge', path: '/knowledge', permission: 'knowledge.view', icon: Library },
-  { key: 'documents', labelKey: 'nav.documents', path: '/documents', permission: 'documents.view', module: 'documents', icon: FileText },
-  { key: 'trash', labelKey: 'nav.trash', path: '/trash', permission: 'trash.view', icon: Trash2 },
+  { key: 'orders', labelKey: 'nav.orders', path: '/orders', permission: 'orders.view', module: 'logistics', icon: Package, group: 'transport' },
+  { key: 'consignments', labelKey: 'nav.consignments', path: '/consignments', permission: 'consignments.view', module: 'logistics', icon: Boxes, group: 'transport' },
+  { key: 'trips', labelKey: 'nav.trips', path: '/trips', permission: 'trips.view', module: 'logistics', icon: Route, group: 'transport' },
+  { key: 'board', labelKey: 'nav.board', path: '/board', anyPermission: ['board.view', 'board.publish'], anyModule: ['forwarding', 'fleet'], icon: Radar, group: 'transport' },
+  { key: 'gps', labelKey: 'nav.gps', path: '/gps', permission: 'gps.view', module: 'gps', icon: MapPin, group: 'transport' },
+  { key: 'clients', labelKey: 'nav.clients', path: '/clients', permission: 'clients.view', module: 'logistics', icon: Building2, group: 'parties' },
+  { key: 'carriers', labelKey: 'nav.carriers', path: '/carriers', permission: 'carriers.view', module: 'forwarding', icon: Truck, group: 'parties' },
+  { key: 'vehicles', labelKey: 'nav.vehicles', path: '/vehicles', permission: 'fleet.view', module: 'fleet', icon: CarFront, group: 'fleet' },
+  { key: 'maintenance', labelKey: 'nav.maintenance', path: '/maintenance', permission: 'fleet.view', module: 'fleet', icon: Wrench, group: 'fleet' },
+  { key: 'drivers', labelKey: 'nav.drivers', path: '/drivers', permission: 'drivers.view', module: 'drivers', icon: UserRound, group: 'fleet' },
+  { key: 'finance', labelKey: 'nav.finance', path: '/finance', permission: 'finance.view', module: 'finance', icon: Wallet, group: 'money' },
+  { key: 'reports', labelKey: 'nav.reports', path: '/reports', anyPermission: ['ocr.view', 'finance.view', 'drivers.view'], module: 'drivers', icon: ClipboardList, group: 'money' },
+  { key: 'mail', labelKey: 'nav.mail', path: '/mail', permission: 'mail.view', icon: Mail, group: 'office' },
+  { key: 'messenger', labelKey: 'nav.messenger', path: '/messenger', permission: 'messenger.use', module: 'messenger', badge: 'messenger', icon: MessageSquare, group: 'office' },
+  { key: 'documents', labelKey: 'nav.documents', path: '/documents', permission: 'documents.view', module: 'documents', icon: FileText, group: 'office' },
+  { key: 'ocr', labelKey: 'nav.ocr', path: '/ocr', permission: 'ocr.view', module: 'ocr', icon: ScanText, group: 'office' },
+  { key: 'knowledge', labelKey: 'nav.knowledge', path: '/knowledge', permission: 'knowledge.view', icon: Library, group: 'office' },
+  { key: 'trash', labelKey: 'nav.trash', path: '/trash', permission: 'trash.view', icon: Trash2, group: 'system' },
   {
     key: 'settings',
     labelKey: 'nav.settings',
     icon: Settings,
+    group: 'system',
     children: [
       { key: 'company', labelKey: 'nav.company', path: '/settings/company', permission: 'company.view', icon: Building, section: 'organization' },
       { key: 'legalentity', labelKey: 'nav.legalEntity', path: '/settings/legal-entity', permission: 'company.view', icon: Landmark, section: 'organization' },

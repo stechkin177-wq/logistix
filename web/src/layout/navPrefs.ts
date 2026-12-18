@@ -1,4 +1,4 @@
-import type { NavItem } from './nav'
+import type { NavGroup, NavItem } from './nav'
 import {
   Banknote, BookOpen, Boxes, Building2, CarFront, ClipboardList, FileText, Hash, Inbox, Landmark, LayoutDashboard, LayoutGrid, Mail,
   MapPin, Network, Package, Radar, Route, ScanText, Settings, ShieldCheck, Star, Tag, Trash2, Truck, UserRound, Users, Wallet, Wrench,
@@ -16,7 +16,11 @@ export interface NavPrefs {
 }
 
 /** Запись меню после применения настроек: пункт или разделитель. */
-export type NavEntry = NavItem | { divider: string; key: string }
+/** Разделитель с заголовком раздела по умолчанию: id вида grp-<раздел>, подпись nav.groups.<раздел>. */
+export const GROUP_PREFIX = 'grp-'
+export const groupOf = (divider: string): NavGroup | undefined => (divider.startsWith(GROUP_PREFIX) ? (divider.slice(GROUP_PREFIX.length) as NavGroup) : undefined)
+
+export type NavEntry = NavItem | { divider: string; key: string; group?: NavGroup }
 
 export const isDivider = (entry: NavEntry): entry is { divider: string; key: string } => 'divider' in entry
 
@@ -36,7 +40,15 @@ export const newDividerId = uid
 
 /** Пункты по умолчанию в виде сохраняемого порядка (вложенность только на один уровень). */
 export function defaultNodes(items: NavItem[]): NavNode[] {
-  return items.map((item) => ({ key: item.key, ...(item.children && item.key !== 'settings' ? { children: defaultNodes(item.children) } : {}) }))
+  const out: NavNode[] = []
+  let group: NavGroup | undefined
+  for (const item of items) {
+    // перед первым пунктом нового раздела - заголовок раздела (пустые разделы не появятся: пунктов нет)
+    if (item.group && item.group !== group) out.push({ divider: `${GROUP_PREFIX}${item.group}` })
+    group = item.group ?? group
+    out.push({ key: item.key, ...(item.children && item.key !== 'settings' ? { children: defaultNodes(item.children).filter((n) => !('divider' in n)) } : {}) })
+  }
+  return out
 }
 
 /**
@@ -45,8 +57,8 @@ export function defaultNodes(items: NavItem[]): NavNode[] {
  * прежнее место: под своего родителя, если он на месте, иначе в конец.
  */
 export function applyNavPrefs(items: NavItem[], prefs: NavPrefs | undefined): NavEntry[] {
-  const nodes = prefs?.items
-  if (!nodes || nodes.length === 0) return applyHiddenAndIcons(items, prefs)
+  // без своей настройки - меню по умолчанию, разбитое на разделы с заголовками
+  const nodes = prefs?.items && prefs.items.length > 0 ? prefs.items : defaultNodes(items)
   const byKey = new Map<string, NavItem>()
   const parentOf = new Map<string, string>()
   const collect = (list: NavItem[], parent?: string) => {
@@ -62,7 +74,7 @@ export function applyNavPrefs(items: NavItem[], prefs: NavPrefs | undefined): Na
     const out: NavEntry[] = []
     for (const node of list) {
       if ('divider' in node) {
-        if (depth === 0) out.push({ divider: node.divider, key: node.divider })
+        if (depth === 0) out.push({ divider: node.divider, key: node.divider, group: groupOf(node.divider) })
         continue
       }
       const item = byKey.get(node.key)
@@ -97,10 +109,6 @@ export function applyNavPrefs(items: NavItem[], prefs: NavPrefs | undefined): Na
   return hideAndIcon(result, prefs)
 }
 
-function applyHiddenAndIcons(items: NavItem[], prefs: NavPrefs | undefined): NavEntry[] {
-  return hideAndIcon(items, prefs)
-}
-
 function hideAndIcon(entries: NavEntry[], prefs: NavPrefs | undefined): NavEntry[] {
   const hidden = new Set(prefs?.hidden ?? [])
   const walk = (list: NavEntry[]): NavEntry[] =>
@@ -111,11 +119,13 @@ function hideAndIcon(entries: NavEntry[], prefs: NavPrefs | undefined): NavEntry
       return [{ ...entry, icon: iconFor(entry, prefs), children }]
     })
   const result = walk(entries)
-  // разделители без пунктов с одной из сторон не рисуем: ни в начале, ни в конце, ни подряд
+  // разделители без пунктов с одной из сторон не рисуем: ни в начале (кроме заголовка раздела), ни в конце, ни подряд
+  // заголовок раздела без пунктов тоже не рисуем: из двух подряд остаётся последний (он над пунктами)
   const cleaned: NavEntry[] = []
   for (const entry of result) {
     const last = cleaned[cleaned.length - 1]
-    if (isDivider(entry) && (last === undefined || isDivider(last))) continue
+    if (isDivider(entry) && last !== undefined && isDivider(last)) cleaned.pop()
+    if (isDivider(entry) && cleaned.length === 0 && !entry.group) continue
     cleaned.push(entry)
   }
   while (cleaned.length > 0 && isDivider(cleaned[cleaned.length - 1] as NavEntry)) cleaned.pop()

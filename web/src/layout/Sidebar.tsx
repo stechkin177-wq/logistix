@@ -6,7 +6,7 @@ import { useUnread } from '../features/messenger/hooks'
 import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
 
-const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-2 text-sm transition-colors'
+const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm transition-colors'
 const ACTIVE = 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100'
 const IDLE = 'text-muted hover:bg-surface-2 hover:text-ink'
 
@@ -54,7 +54,7 @@ function NavEntry({ item, child = false }: { item: NavItem; child?: boolean }) {
   )
 }
 
-/** Боковое меню: плавающая панель на компьютере, полноэкранная шторка на телефоне. */
+/** Боковое меню: полоса во всю высоту слева на компьютере, шторка на телефоне. Пункты по умолчанию - разделами с заголовками. */
 export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void; flat?: boolean }) {
   const { t } = useTranslation()
   const { session } = useSession()
@@ -64,7 +64,7 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
 
   return (
     <aside
-      className={`flex h-full shrink-0 flex-col bg-surface ${flat ? 'w-full' : 'w-60 rounded-card border border-line shadow-card'}`}
+      className={`flex h-full shrink-0 flex-col bg-surface ${flat ? 'w-full' : 'w-60 border-r border-line'}`}
     >
       <div className="flex h-14 items-center gap-2.5 px-4">
         {branding.logo_url ? (
@@ -81,7 +81,14 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
           if (link && !link.dataset.keepOpen) onNavigate?.()
           if (link) delete link.dataset.keepOpen }}>
         <ul className="space-y-0.5">
-          {items.map((item) => (isDivider(item) ? <li key={item.key} role="separator" className="my-1.5 border-t border-line" /> : <NavEntry key={item.key} item={item} />))}
+          {items.map((item) => {
+            if (!isDivider(item)) return <NavEntry key={item.key} item={item} />
+            // заголовок раздела меню по умолчанию; последний раздел (корзина, настройки) и свои разделители - просто линия
+            if (item.group && item.group !== 'system') {
+              return <li key={item.key} role="presentation" className="px-3 pb-0.5 pt-2.5 text-xs font-semibold text-muted first:pt-1">{t(`nav.groups.${item.group}`)}</li>
+            }
+            return <li key={item.key} role="separator" className="my-1.5 border-t border-line" />
+          })}
         </ul>
       </nav>
     </aside>

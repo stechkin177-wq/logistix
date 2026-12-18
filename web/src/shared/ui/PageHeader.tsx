@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useBranding } from '../branding/useBranding'
 import { createPortal } from 'react-dom'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { BarSlotContext, HeaderSlotContext, HintSlotContext } from './headerBleed'
+import { BarSlotContext, HeaderSlotContext, HintSlotContext, TitleSlotContext } from './headerBleed'
 import { useSession } from '../auth/useSession'
 import { currentSection } from '../../layout/TopBar'
 import { visibleNav } from '../../layout/nav'
@@ -35,6 +35,7 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   const slot = useContext(HeaderSlotContext)
   const hintSlot = useContext(HintSlotContext)
   const barSlot = useContext(BarSlotContext)
+  const titleSlot = useContext(TitleSlotContext)
   const { session } = useSession()
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -88,6 +89,40 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   )
   const hintNode = hint ? <PageHint hint={hint} /> : null
   if (slot === undefined) return <>{header}{hintNode}</>
+  // компьютер: название с подписью - слева в верхней полосе, кнопки - справа от него (или в строке фильтров списка)
+  if (!isMobile && titleSlot) {
+    const backLink = back ? (
+      <Link
+        to={back.to}
+        onClick={(e) => {
+          const steps = stepsBack(pathname)
+          if (steps === null || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+          e.preventDefault()
+          void navigate(-steps)
+        }}
+        aria-label={`${t('common.back')}: ${back.label}`}
+        title={back.label}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-control border border-line bg-surface text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+      </Link>
+    ) : null
+    const titleBlock = (
+      <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
+        {backLink}
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="line-clamp-1 break-words text-xl font-semibold leading-tight text-ink">{title}</h1>
+            {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
+          </div>
+          {subtitle ? <p className="line-clamp-1 text-[13px] text-muted">{subtitle}</p> : null}
+        </div>
+      </div>
+    )
+    const listPage = duplicate && filterSlot
+    const actionsNode = actions ? (listPage ? createPortal(actions, filterSlot) : barSlot ? createPortal(actions, barSlot) : null) : null
+    return <>{createPortal(titleBlock, titleSlot)}{actionsNode}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
+  }
   if (duplicate) {
     // единственный h1 остаётся для чтения с экрана и вкладки браузера
     const sr = <h1 className="sr-only">{title}</h1>

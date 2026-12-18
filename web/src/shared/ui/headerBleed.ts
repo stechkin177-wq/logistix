@@ -11,3 +11,6 @@ export const HintSlotContext = createContext<HTMLElement | null | undefined>(und
 
 /** Место под кнопки страницы в верхней полосе, рядом с названием раздела (создаёт AppLayout). */
 export const BarSlotContext = createContext<HTMLElement | null | undefined>(undefined)
+
+/** Место под название страницы в верхней полосе на компьютере, слева от кнопок (создаёт AppLayout). */
+export const TitleSlotContext = createContext<HTMLElement | null | undefined>(undefined)
