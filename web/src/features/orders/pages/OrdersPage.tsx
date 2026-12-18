@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../../shared/api/client'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -65,6 +67,15 @@ export function OrdersPage() {
     unassigned: state.unassigned,
     manager: state.manager,
   }
+  // итог под названием (как в макете): «5 заказов, 2 без перевозчика» - по всему списку, без фильтров
+  const totals = useQuery({
+    queryKey: ['orders', 'status-counts', {}],
+    queryFn: ({ signal }) => api.get<{ total: number; unassigned: number }>('/orders/status-counts/', {}, { signal }),
+    staleTime: 60_000,
+  }).data
+  const headerSummary = totals && typeof totals.total === 'number'
+    ? [t('summary.orders', { count: totals.total }), totals.unassigned > 0 ? t('summary.unassigned', { count: totals.unassigned }) : null].filter(Boolean).join(', ')
+    : undefined
   const params: OrderListParams = { ...filters, ordering: state.ordering, page: state.page, pageSize: state.pageSize }
 
   const download = async () => {
@@ -82,7 +93,7 @@ export function OrdersPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={Package} title={t('nav.orders')} hint="orders"
+      <PageHeader icon={Package} title={t('nav.orders')} hint="orders" summary={headerSummary}
         actions={
           <>
             <div className="flex flex-wrap items-center gap-2">

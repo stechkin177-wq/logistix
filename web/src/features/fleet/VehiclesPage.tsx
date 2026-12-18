@@ -99,7 +99,7 @@ export function VehiclesPage() {
   const warnings = reminders.data?.results ?? []
   return (
     <div className="space-y-3">
-      <PageHeader icon={CarFront} title={t('nav.vehicles')} hint="vehicles"
+      <PageHeader icon={CarFront} title={t('nav.vehicles')} hint="vehicles" summary={list.data ? t('summary.vehicles', { count: list.data.count }) : undefined}
         actions={
           <>
             <WriteButton permission="fleet.create" variant="primary" icon={Plus} onClick={() => { setEditor({ vehicle: null, nonce: Date.now() }) }}>

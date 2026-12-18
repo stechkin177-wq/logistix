@@ -147,7 +147,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={(kind === 'clients' ? Building2 : Truck)} title={t(`nav.${kind}`)} hint={kind}
+      <PageHeader icon={(kind === 'clients' ? Building2 : Truck)} title={t(`nav.${kind}`)} hint={kind} summary={summary ? t(`summary.${kind}`, { count: summary.total }) : undefined}
         actions={
           <>
             <WriteButton permission={`${kind}.create`} variant="primary" icon={Plus} onClick={() => { setEditor({ party: null, nonce: Date.now() }) }}>

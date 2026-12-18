@@ -137,7 +137,7 @@ export function TripsPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={Route} title={t('nav.trips')} hint="trips" actions={<div className="flex flex-wrap items-center gap-2">{queue > 0 ? <Link to="/consignments?withoutTrip=1" className="inline-flex h-9 items-center gap-1.5 rounded-control border border-amber-500/40 bg-amber-500/10 px-3 text-sm font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-200">{t('trips.queueButton', { count: queue })}</Link> : null}<ExcelButton download={() => exportTrips(state)} fallbackName="trips.xlsx" /><WriteButton permission="trips.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>{t('trips.new')}</WriteButton>{switcher}</div>} />
+      <PageHeader icon={Route} title={t('nav.trips')} hint="trips" summary={list.data ? [t('summary.trips', { count: list.data.count }), queue > 0 ? t('summary.queue', { count: queue }) : null].filter(Boolean).join(', ') : undefined} actions={<div className="flex flex-wrap items-center gap-2">{queue > 0 ? <Link to="/consignments?withoutTrip=1" className="inline-flex h-9 items-center gap-1.5 rounded-control border border-amber-500/40 bg-amber-500/10 px-3 text-sm font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-200">{t('trips.queueButton', { count: queue })}</Link> : null}<ExcelButton download={() => exportTrips(state)} fallbackName="trips.xlsx" /><WriteButton permission="trips.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>{t('trips.new')}</WriteButton>{switcher}</div>} />
       {counts ? (
         <QuickTabs
           label={t('trips.statusTabs')}

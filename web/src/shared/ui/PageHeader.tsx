@@ -18,6 +18,8 @@ interface Props {
   title: ReactNode
   icon?: LucideIcon
   subtitle?: ReactNode
+  /** Итог списка под названием на компьютере («5 заказов, двум нужен перевозчик»); не меняет вид шапки, как subtitle. */
+  summary?: ReactNode
   /** Ссылка «назад»: страница-карточка возвращает в список. */
   back?: { to: string; label: string }
   /** Рядом с названием: статус, метки. */
@@ -29,7 +31,7 @@ interface Props {
 }
 
 /** Единая шапка страницы: [← назад] [иконка] Название [статус] ........ [действия]. Единственный h1 страницы. */
-export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, hint }: Props) {
+export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, actions, hint }: Props) {
   const { t } = useTranslation()
   const { app_name: appName } = useBranding()
   const slot = useContext(HeaderSlotContext)
@@ -115,12 +117,13 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
             <h1 className="line-clamp-1 break-words text-xl font-semibold leading-tight text-ink">{title}</h1>
             {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
           </div>
-          {subtitle ? <p className="line-clamp-1 text-[13px] text-muted">{subtitle}</p> : null}
+          {subtitle ?? summary ? <p className="line-clamp-1 text-[13px] text-muted">{subtitle ?? summary}</p> : null}
         </div>
       </div>
     )
     const listPage = duplicate && filterSlot
-    const actionsNode = actions ? (listPage ? createPortal(actions, filterSlot) : barSlot ? createPortal(actions, barSlot) : null) : null
+    // список: главные кнопки - в верхней строке справа (как в макете), иначе - в строке фильтров
+    const actionsNode = actions ? (barSlot ? createPortal(actions, barSlot) : listPage ? createPortal(actions, filterSlot) : null) : null
     return <>{createPortal(titleBlock, titleSlot)}{actionsNode}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
   }
   if (duplicate) {

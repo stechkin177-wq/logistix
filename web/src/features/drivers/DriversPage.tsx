@@ -103,7 +103,7 @@ export function DriversPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={UserRound} title={t('nav.drivers')} hint="drivers"
+      <PageHeader icon={UserRound} title={t('nav.drivers')} hint="drivers" summary={list.data ? t('summary.drivers', { count: list.data.count }) : undefined}
         actions={
           <>
             <WriteButton permission="drivers.create" variant="primary" icon={Plus} onClick={() => { setEditor({ driver: null, nonce: Date.now() }) }}>
