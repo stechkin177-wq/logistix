@@ -7,6 +7,7 @@ import { useUnread } from '../features/messenger/hooks'
 import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
 import { SearchField, SearchResults } from './GlobalSearch'
+import { MobileAccount } from './MobileAccount'
 
 const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm transition-colors'
 const ACTIVE = 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100'
@@ -67,9 +68,10 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
 
+  if (flat) return <MobileMenu items={items} onNavigate={onNavigate} />
   return (
     <aside
-      className={`flex h-full shrink-0 flex-col bg-surface ${flat ? 'w-full' : 'w-60 border-r border-line'}`}
+      className="flex h-full w-60 shrink-0 flex-col border-r border-line bg-surface"
     >
       <div className="flex h-14 items-center gap-2.5 px-4">
         {branding.logo_url ? (
@@ -104,5 +106,37 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
       </nav>
       )}
     </aside>
+  )
+}
+
+/**
+ * Меню на телефоне (как в макете): сверху сотрудник, профиль и настройки вида; ниже разделы
+ * карточками с заголовком, пункты в две колонки. Порядок и скрытие - те же личные настройки меню.
+ */
+function MobileMenu({ items, onNavigate }: { items: ReturnType<typeof applyNavPrefs>; onNavigate?: () => void }) {
+  const { t } = useTranslation()
+  const groups: { key: string; title: string | null; items: NavItem[] }[] = []
+  for (const item of items) {
+    if (isDivider(item)) {
+      groups.push({ key: item.key, title: item.group && item.group !== 'system' ? t(`nav.groups.${item.group}`) : null, items: [] })
+      continue
+    }
+    if (groups.length === 0) groups.push({ key: 'top', title: null, items: [] })
+    groups[groups.length - 1]?.items.push(item)
+  }
+  return (
+    <nav aria-label={t('nav.label')} className="thin-scroll h-full space-y-3 overflow-y-auto bg-canvas p-3 pb-24"
+      onClick={(event) => { const link = (event.target as HTMLElement).closest('a'); if (link) onNavigate?.() }}>
+      <p className="px-1 text-2xl font-bold text-ink">{t('nav.menu')}</p>
+      <MobileAccount onNavigate={onNavigate} />
+      {groups.filter((g) => g.items.length > 0).map((g) => (
+        <section key={g.key} className="rounded-card border border-line bg-surface p-2 shadow-card">
+          {g.title ? <h2 className="px-2 pb-1 pt-1 text-xs font-semibold text-muted">{g.title}</h2> : null}
+          <ul className="grid grid-cols-2 gap-0.5">
+            {g.items.map((item) => <NavEntry key={item.key} item={{ ...item, children: undefined }} />)}
+          </ul>
+        </section>
+      ))}
+    </nav>
   )
 }

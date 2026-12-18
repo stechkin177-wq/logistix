@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactElement } from 'react'
+import { SearchPage } from '../layout/SearchPage'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
 import { BoardPage } from '../features/board/BoardPage'
 import { CarriersPage } from '../features/carriers/CarriersPage'
@@ -242,7 +243,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

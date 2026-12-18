@@ -45,7 +45,7 @@ export function AppLayout() {
       </div>
       {open ? (
         <div data-state="open" className="ui-overlay fixed inset-0 z-40 flex md:hidden">
-          <div className="ui-drawer-left w-72 max-w-[85vw] bg-surface shadow-pop">
+          <div className="ui-drawer-left w-full max-w-md bg-canvas shadow-pop">
             <Sidebar
               flat
               onNavigate={() => {
