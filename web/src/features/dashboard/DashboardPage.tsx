@@ -180,19 +180,19 @@ export function DashboardPage() {
       {board.cards.length === 0 ? (
         <p className="text-sm text-muted">{t('dashboard.board.none')}</p>
       ) : (
-        <div className="grid items-start gap-3 md:grid-cols-2 md:gap-4 lg:grid-cols-6">
+        <div className="grid gap-3 md:grid-cols-2 md:gap-4 lg:grid-cols-6">
           {board.cards.map((id, i) => {
             const size = sizeOf(board, id)
             const body = <CardBody id={id} data={data} />
             return (
-              <div key={id} className={`min-w-0 ${SPAN[size]}`}>
+              <div key={id} className={`flex min-w-0 flex-col ${SPAN[size]}`}>
                 {editing ? (
                   <CardTools id={id} index={i} total={board.cards.length} size={size}
                     onMove={(d) => { move(i, d) }}
                     onSize={(s) => { setDraft({ ...board, sizes: { ...board.sizes, [id]: s === cardDef(id).size ? undefined : s } }) }}
                     onRemove={() => { setDraft({ ...board, cards: board.cards.filter((c) => c !== id) }) }} />
                 ) : null}
-                <div className={editing ? 'pointer-events-none select-none opacity-90' : ''}>{body}</div>
+                <div className={`flex-1 ${editing ? 'pointer-events-none select-none opacity-90' : ''}`}>{body}</div>
               </div>
             )
           })}

@@ -37,6 +37,13 @@ describe('Грузы', () => {
     expect(within(screen.getByText('Ящики').closest('tr')!).getByText('рейсов: 2')).toBeInTheDocument()
   })
 
+  it('«Где груз» из адреса (ссылка с дашборда) уходит в запрос как location_status', async () => {
+    const m = loggedIn(base())
+    renderApp('/consignments?location=in_transit')
+    await screen.findByText('Станки')
+    expect(m.calls.some((c) => c.path.startsWith('/api/consignments/?') && c.path.includes('location_status=in_transit'))).toBe(true)
+  })
+
   it('переключатель очереди и клиент уходят в запрос как without_trip=1 и client', async () => {
     const m = loggedIn(base())
     renderApp('/consignments?client=7')

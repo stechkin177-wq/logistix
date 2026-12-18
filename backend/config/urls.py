@@ -117,6 +117,7 @@ from apps.forwarding.consignments.api import ConsignmentViewSet
 from apps.forwarding.contracts_api import ContractViewSet
 from apps.forwarding.order_documents_api import OrderDocumentViewSet
 from apps.forwarding.dashboard import DashboardSummaryView
+from apps.forwarding.dashboard_board import DashboardLogisticsView
 from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
 from apps.forwarding.orders.api import OrderViewSet
 from apps.forwarding.party_api import CarrierVehicleViewSet, ContactViewSet
@@ -403,6 +404,7 @@ urlpatterns = [
     path("api/company/branding/", CompanyBrandingView.as_view()),
     path("api/branding/", PublicBrandingView.as_view()),
     path("api/dashboard/summary/", DashboardSummaryView.as_view()),
+    path("api/dashboard/logistics/", DashboardLogisticsView.as_view()),
     path("api/trash/", TrashListView.as_view()),
     path("api/trash/<str:code>/<str:pk>/restore/", TrashRestoreView.as_view()),
     path("api/", include(router.urls)),

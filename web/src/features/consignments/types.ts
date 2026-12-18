@@ -32,6 +32,8 @@ export interface ConsignmentListParams {
   client: number | null
   withoutTrip: boolean
   consolidated?: boolean
+  /** где груз сейчас: planned, in_transit, at_stop, in_storage, delivered (пусто - любой) */
+  location?: string
   page: number
   pageSize: number
 }

@@ -6,7 +6,7 @@
 */
 
 export type CardSize = 'S' | 'M' | 'W'
-export type CardId = 'todo' | 'money' | 'work' | 'status' | 'top' | 'terms' | 'chat'
+export type CardId = 'todo' | 'money' | 'work' | 'status' | 'top' | 'terms' | 'chat' | 'loads' | 'cargo' | 'insp' | 'fx'
 
 export interface CardDef {
   id: CardId
@@ -28,6 +28,10 @@ export const CARDS: CardDef[] = [
   { id: 'top', modules: ['logistics', 'forwarding'], permissions: ['orders.view'], size: 'M' },
   { id: 'terms', modules: [], anyModules: ['fleet', 'drivers'], permissions: [], anyPermissions: ['fleet.view', 'drivers.view'], size: 'M' },
   { id: 'chat', modules: ['messenger'], permissions: ['messenger.use'], size: 'M' },
+  { id: 'loads', modules: ['logistics'], permissions: ['orders.view'], size: 'M' },
+  { id: 'cargo', modules: ['logistics'], permissions: ['orders.view'], size: 'M' },
+  { id: 'insp', modules: ['fleet', 'driver_app'], permissions: ['fleet.view'], size: 'M' },
+  { id: 'fx', modules: ['finance'], permissions: ['finance.view'], size: 'M' },
 ]
 
 const BY_ID = new Map(CARDS.map((c) => [c.id, c]))
@@ -36,9 +40,9 @@ export type Preset = 'car' | 'fwd' | 'mix'
 
 export const PRESETS: Record<Preset, CardId[]> = {
   // сначала деньги и работа во всю ширину, ниже карточки парами
-  car: ['money', 'work', 'todo', 'terms', 'status', 'chat'],
-  fwd: ['money', 'work', 'todo', 'status', 'top', 'chat'],
-  mix: ['money', 'work', 'todo', 'terms', 'status', 'top', 'chat'],
+  car: ['money', 'work', 'todo', 'terms', 'loads', 'status', 'insp', 'chat'],
+  fwd: ['money', 'work', 'todo', 'loads', 'cargo', 'status', 'top', 'chat'],
+  mix: ['money', 'work', 'todo', 'terms', 'loads', 'cargo', 'status', 'top', 'insp', 'chat'],
 }
 
 export interface Access {

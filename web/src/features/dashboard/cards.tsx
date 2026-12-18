@@ -12,6 +12,7 @@ import type { LucideIcon } from '../../shared/ui/icons'
 import { FinanceSummaryCards, ProfitHero } from '../finance/FinanceSummaryCards'
 import { useFinanceSummary } from '../finance/hooks'
 import { useReminders } from '../fleet/hooks'
+import { getInspections } from '../maintenance/api'
 import { useConversations, useUnread } from '../messenger/hooks'
 import type { CardId } from './board'
 import { PeriodPicker } from './PeriodPicker'
@@ -285,6 +286,131 @@ function TodoCard({ data }: { data: DashboardSummary | undefined }) {
   )
 }
 
+interface LoadRow { id: number; consignment: number; name: string; order: string; city: string; window_from: string; window_to: string | null; arrived: boolean; late: boolean; url: string }
+interface CargoData { counts: Record<'planned' | 'in_transit' | 'at_stop' | 'in_storage', number>; items: { id: number; name: string; order: string; status: string; city: string; url: string }[] }
+
+function useLogistics() {
+  const { hasModule, hasPermission } = useSession()
+  return useQuery({
+    queryKey: ['dashboard', 'logistics'],
+    queryFn: ({ signal }) => api.get<{ loads: LoadRow[]; cargo: CargoData }>('/dashboard/logistics/', undefined, { signal }),
+    enabled: hasModule('logistics') && hasPermission('orders.view'),
+  })
+}
+
+/** Дата и время по-русски коротко: «19.12 09:00». */
+const shortWhen = (iso: string) => {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** «Ближайшие погрузки»: на 7 дней вперёд и просроченные (погрузка не отмечена). */
+function LoadsCard() {
+  const { t } = useTranslation()
+  const q = useLogistics()
+  const rows = q.data?.loads ?? []
+  return (
+    <CardFrame id="loads" title={t('dashboard.cards.loads.title')} to="/consignments">
+      {q.isPending ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.loads.empty')}</Empty> : (
+        <ul className="divide-y divide-line">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <Link to={r.url} className="flex items-center gap-2 py-1.5 text-sm hover:text-brand-700 dark:hover:text-brand-100">
+                <span className={`w-20 shrink-0 text-xs tabular-nums ${r.late ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted'}`}>{shortWhen(r.window_from)}</span>
+                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{r.city || '—'}</span> <span className="text-muted">· {r.name} · {r.order}</span></span>
+                {r.late ? <span className="shrink-0 text-xs text-red-600 dark:text-red-400">{t('dashboard.cards.loads.late')}</span> : r.arrived ? <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">{t('dashboard.cards.loads.arrived')}</span> : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </CardFrame>
+  )
+}
+
+const CARGO_KEYS = ['planned', 'in_transit', 'at_stop', 'in_storage'] as const
+
+/** «Где грузы»: сколько грузов на каком этапе и последние движущиеся грузы. */
+function CargoCard() {
+  const { t } = useTranslation()
+  const q = useLogistics()
+  const cargo = q.data?.cargo
+  return (
+    <CardFrame id="cargo" title={t('dashboard.cards.cargo.title')} to="/consignments">
+      {!cargo ? <Empty>{t('common.loading')}</Empty> : (
+        <>
+          <div className="mb-2 grid grid-cols-4 gap-2">
+            {CARGO_KEYS.map((k) => (
+              <Link key={k} to={`/consignments?location=${k}`} className="rounded-control bg-surface-2 px-2 py-1.5 text-center hover:bg-brand-50 dark:hover:bg-white/10">
+                <span className="block text-lg font-semibold tabular-nums">{cargo.counts[k]}</span>
+                <span className="block truncate text-[11px] text-muted">{t(`dashboard.cards.cargo.${k}`)}</span>
+              </Link>
+            ))}
+          </div>
+          {cargo.items.length === 0 ? <Empty>{t('dashboard.cards.cargo.empty')}</Empty> : (
+            <ul className="space-y-1">
+              {cargo.items.map((c) => (
+                <li key={c.id}>
+                  <Link to={c.url} className="flex items-center gap-2 text-sm hover:text-brand-700 dark:hover:text-brand-100">
+                    <span className={`size-2 shrink-0 rounded-full ${c.status === 'at_stop' ? 'bg-amber-500' : 'bg-brand-500'}`} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{c.name} <span className="text-muted">· {c.order}</span></span>
+                    <span className="shrink-0 text-xs text-muted">{c.city ? t(c.status === 'at_stop' ? 'dashboard.cards.cargo.atCity' : 'dashboard.cards.cargo.afterCity', { city: c.city }) : t(`dashboard.cards.cargo.${c.status === 'at_stop' ? 'at_stop' : 'in_transit'}`)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </CardFrame>
+  )
+}
+
+/** «Осмотры перед рейсом»: последние осмотры с неисправностями (из приложения водителя). */
+function InspCard() {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['inspections', 'defects'], queryFn: ({ signal }) => getInspections('defects', signal) })
+  const rows = (q.data?.results ?? []).slice(0, 5)
+  return (
+    <CardFrame id="insp" title={t('dashboard.cards.insp.title')} to="/maintenance">
+      {q.isPending ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.insp.empty')}</Empty> : (
+        <ul className="divide-y divide-line">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <Link to={`/vehicles?q=${encodeURIComponent(r.plate)}`} className="flex items-center gap-2 py-1.5 text-sm hover:text-brand-700 dark:hover:text-brand-100">
+                <span className={`size-2 shrink-0 rounded-full ${r.critical ? 'bg-red-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{r.plate}</span> <span className="text-muted">· {r.driver_name || '—'}</span></span>
+                <span className={`shrink-0 text-xs ${r.critical ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>{t('dashboard.cards.insp.defects', { count: r.defects })} · {ruDate(r.created_at)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </CardFrame>
+  )
+}
+
+/** «Курсовые разницы»: только при учёте в базовой валюте. */
+function FxCard() {
+  const { t } = useTranslation()
+  const { money } = useFormat()
+  const { session } = useSession()
+  const [period] = usePeriod()
+  const finance = useFinanceSummary(true, financePeriodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined).data
+  const base = finance?.base_currency
+  return (
+    <CardFrame id="fx" title={t('dashboard.cards.fx.title')} to="/finance?tab=payments">
+      {!finance ? <Empty>{t('common.loading')}</Empty> : !base ? <Empty>{t('dashboard.cards.fx.noBase')}</Empty> : (
+        <div className="divide-y divide-line text-sm">
+          <Link to="/finance?tab=payments" className="flex justify-between gap-3 py-1.5 hover:text-brand-700"><span className="text-muted">{t('finance.fx.dashboardRealized')}</span><span className="font-semibold tabular-nums">{money(finance.fx_realized_base ?? '0', base)}</span></Link>
+          <Link to="/finance?tab=debts" className="flex justify-between gap-3 py-1.5 hover:text-brand-700"><span className="text-muted">{t('finance.fx.dashboardUnrealized')}</span><span className="font-semibold tabular-nums">{money(finance.fx_unrealized_base ?? '0', base)}</span></Link>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
 /** Содержимое карточки по id; null - данных для неё нет (например, сводка заказов недоступна). */
 export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | undefined }) {
   switch (id) {
@@ -296,5 +422,9 @@ export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | un
     case 'top': return data?.top_carriers ? <TopCard data={data} /> : null
     case 'terms': return <TermsCard />
     case 'chat': return <ChatCard />
+    case 'loads': return <LoadsCard />
+    case 'cargo': return <CargoCard />
+    case 'insp': return <InspCard />
+    case 'fx': return <FxCard />
   }
 }

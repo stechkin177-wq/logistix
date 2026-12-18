@@ -243,8 +243,28 @@ describe('Дашборд: финансовые плитки', () => {
     await user.click(screen.getByRole('button', { name: /Добавить карточку|Требует решения/ }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(saved).toHaveLength(1) })
-    expect(saved[0]).toEqual({ dashboard: { cards: ['work', 'top', 'status', 'todo'], sizes: {} } })
+    expect(saved[0]).toEqual({ dashboard: { cards: ['work', 'loads', 'cargo', 'top', 'status', 'todo'], sizes: {} } })
     expect(await screen.findByRole('button', { name: 'Настроить' })).toBeInTheDocument()
+  })
+
+
+  it('карточки «Ближайшие погрузки» и «Где грузы»: опоздание, этапы со ссылкой в список грузов', async () => {
+    const logistics = {
+      loads: [
+        { id: 1, consignment: 11, name: 'Мука', order: 'З-1', city: 'Шымкент', window_from: '2026-12-17T09:00:00Z', window_to: null, arrived: false, late: true, url: '/consignments/11' },
+        { id: 2, consignment: 12, name: 'Сахар', order: 'З-2', city: 'Тараз', window_from: '2026-12-19T09:00:00Z', window_to: null, arrived: true, late: false, url: '/consignments/12' },
+      ],
+      cargo: { counts: { planned: 3, in_transit: 2, at_stop: 1, in_storage: 0 }, items: [{ id: 12, name: 'Сахар', order: 'З-2', status: 'at_stop', city: 'Тараз', url: '/consignments/12' }] },
+    }
+    loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }], ['GET', '/api/dashboard/logistics/', { body: logistics }]], { session: { modules: ['logistics', 'forwarding'], permissions: ALL_PERMISSIONS } })
+    renderApp('/')
+    const loads = await screen.findByRole('region', { name: 'Ближайшие погрузки' })
+    expect(await within(loads).findByText('опаздывает')).toBeInTheDocument()
+    expect(within(loads).getByText('на месте')).toBeInTheDocument()
+    expect(within(loads).getByRole('link', { name: /Шымкент/ })).toHaveAttribute('href', '/consignments/11')
+    const cargo = screen.getByRole('region', { name: 'Где грузы' })
+    expect(within(cargo).getByRole('link', { name: /2\s*В пути/ })).toHaveAttribute('href', '/consignments?location=in_transit')
+    expect(within(cargo).getByText('в Тараз')).toBeInTheDocument()
   })
 
 })
