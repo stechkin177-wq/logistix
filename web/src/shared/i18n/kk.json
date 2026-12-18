@@ -656,6 +656,9 @@
   },
   "dashboard": {
     "cards": {
+      "map": {"title": "Көліктер қайда", "empty": "Байланыста көлік жоқ: баптауларда GPS қосыңыз", "count": "Картада {{total}} ішінен {{count}}"},
+      "now": {"title": "Көліктер қазір"},
+      "drv": {"title": "Жүргізушілер"},
       "loads": {"title": "Жақын тиеулер", "empty": "Алдағы 7 күнде тиеу жоқ", "late": "кешігуде", "arrived": "орнында"},
       "cargo": {"title": "Жүктер қайда", "empty": "Қазір жолда жүк жоқ", "planned": "Күтуде", "in_transit": "Жолда", "at_stop": "Аялдамада", "in_storage": "Қоймада", "atCity": "{{city}} қаласында", "afterCity": "{{city}} кейін"},
       "insp": {"title": "Рейс алдындағы тексерулер", "empty": "Тексерулерде ақау жоқ", "defects_one": "{{count}} ақау", "defects_few": "{{count}} ақау", "defects_many": "{{count}} ақау", "defects_other": "{{count}} ақау"},

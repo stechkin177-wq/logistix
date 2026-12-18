@@ -656,6 +656,9 @@
   },
   "dashboard": {
     "cards": {
+      "map": {"title": "Где машины", "empty": "Нет машин на связи: подключите GPS в настройках", "count": "На карте {{count}} из {{total}}"},
+      "now": {"title": "Машины сейчас"},
+      "drv": {"title": "Водители"},
       "loads": {"title": "Ближайшие погрузки", "empty": "На ближайшие 7 дней погрузок нет", "late": "опаздывает", "arrived": "на месте"},
       "cargo": {"title": "Где грузы", "empty": "Сейчас в пути грузов нет", "planned": "Ждут", "in_transit": "В пути", "at_stop": "На остановке", "in_storage": "На складе", "atCity": "в {{city}}", "afterCity": "после {{city}}"},
       "insp": {"title": "Осмотры перед рейсом", "empty": "Неисправностей в осмотрах нет", "defects_one": "{{count}} неисправность", "defects_few": "{{count}} неисправности", "defects_many": "{{count}} неисправностей", "defects_other": "{{count}} неисправности"},

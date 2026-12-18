@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../../shared/api/client'
 import type { DashboardSummary } from '../../shared/api/types'
 import { useSession } from '../../shared/auth/useSession'
@@ -12,6 +12,11 @@ import type { LucideIcon } from '../../shared/ui/icons'
 import { FinanceSummaryCards, ProfitHero } from '../finance/FinanceSummaryCards'
 import { useFinanceSummary } from '../finance/hooks'
 import { useReminders } from '../fleet/hooks'
+import { listDrivers } from '../drivers/api'
+import { DRIVER_STATUSES } from '../drivers/types'
+import { listVehicles } from '../fleet/api'
+import { VEHICLE_STATUSES } from '../fleet/types'
+import { useGpsUnits } from '../gps/hooks'
 import { getInspections } from '../maintenance/api'
 import { useConversations, useUnread } from '../messenger/hooks'
 import type { CardId } from './board'
@@ -411,6 +416,73 @@ function FxCard() {
   )
 }
 
+const GpsMap = lazy(() => import('../gps/GpsMap'))
+
+/** «Где машины»: техника на связи на карте; нажатие на машину - в раздел GPS. */
+function MapCard() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const units = useGpsUnits({ page: 1 })
+  const rows = units.data?.results ?? []
+  const withPos = rows.filter((u) => u.lat && u.lon)
+  return (
+    <CardFrame id="map" title={t('dashboard.cards.map.title')} to="/gps">
+      {units.isPending ? <Empty>{t('common.loading')}</Empty> : withPos.length === 0 ? <Empty>{t('dashboard.cards.map.empty')}</Empty> : (
+        <div className="h-72 overflow-hidden rounded-control border border-line md:h-80">
+          <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
+            <GpsMap units={withPos} geofences={[]} track={[]} selectedUnit={null} onSelectUnit={() => { void navigate('/gps') }} />
+          </Suspense>
+        </div>
+      )}
+      {withPos.length > 0 ? <p className="pt-1.5 text-xs text-muted">{t('dashboard.cards.map.count', { count: withPos.length, total: rows.length })}</p> : null}
+    </CardFrame>
+  )
+}
+
+/** Число записей списка с фильтром по статусу (сервер отдаёт count; самих строк не нужно). */
+function useStatusCounts<S extends string>(key: string, statuses: readonly S[], fetchCount: (status: S, signal: AbortSignal) => Promise<{ count: number }>) {
+  return useQuery({
+    queryKey: ['dashboard', key, 'counts'],
+    queryFn: async ({ signal }) => {
+      const counts = await Promise.all(statuses.map((s) => fetchCount(s, signal)))
+      return statuses.map((s, i) => ({ status: s, count: counts[i]?.count ?? 0 }))
+    },
+  })
+}
+
+function StatusCounts({ id, title, to, rows, label, link }: { id: string; title: string; to: string; rows: { status: string; count: number }[] | undefined; label: (s: string) => string; link: (s: string) => string }) {
+  const { t } = useTranslation()
+  const tone: Record<string, string> = { active: 'text-emerald-600 dark:text-emerald-400', repair: 'text-red-600 dark:text-red-400', on_leave: 'text-amber-600 dark:text-amber-400' }
+  return (
+    <CardFrame id={id} title={title} to={to}>
+      {!rows ? <Empty>{t('common.loading')}</Empty> : (
+        <div className="grid grid-cols-3 gap-2">
+          {rows.map((r) => (
+            <Link key={r.status} to={link(r.status)} className="rounded-control bg-surface-2 px-2 py-2 text-center hover:bg-brand-50 dark:hover:bg-white/10">
+              <span className={`block text-xl font-semibold tabular-nums ${r.count > 0 ? (tone[r.status] ?? '') : 'text-muted'}`}>{r.count}</span>
+              <span className="block truncate text-xs text-muted">{label(r.status)}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
+/** «Машины сейчас»: сколько техники в работе, в ремонте и выведено. */
+function NowCard() {
+  const { t } = useTranslation()
+  const q = useStatusCounts('vehicles', VEHICLE_STATUSES, (status, signal) => listVehicles({ q: '', kind: '', status, ordering: 'plate', page: 1, pageSize: 1 }, signal))
+  return <StatusCounts id="now" title={t('dashboard.cards.now.title')} to="/vehicles" rows={q.data} label={(s) => t(`fleet.status.${s}`)} link={(s) => `/vehicles?status=${s}`} />
+}
+
+/** «Водители»: сколько работает, в отпуске и не работает. */
+function DrvCard() {
+  const { t } = useTranslation()
+  const q = useStatusCounts('drivers', DRIVER_STATUSES, (status, signal) => listDrivers({ q: '', status, ordering: 'full_name', page: 1, pageSize: 1 }, signal))
+  return <StatusCounts id="drv" title={t('dashboard.cards.drv.title')} to="/drivers" rows={q.data} label={(s) => t(`drivers.status.${s}`)} link={(s) => `/drivers?status=${s}`} />
+}
+
 /** Содержимое карточки по id; null - данных для неё нет (например, сводка заказов недоступна). */
 export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | undefined }) {
   switch (id) {
@@ -426,5 +498,8 @@ export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | un
     case 'cargo': return <CargoCard />
     case 'insp': return <InspCard />
     case 'fx': return <FxCard />
+    case 'map': return <MapCard />
+    case 'now': return <NowCard />
+    case 'drv': return <DrvCard />
   }
 }

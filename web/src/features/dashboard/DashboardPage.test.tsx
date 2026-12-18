@@ -267,4 +267,21 @@ describe('Дашборд: финансовые плитки', () => {
     expect(within(cargo).getByText('в Тараз')).toBeInTheDocument()
   })
 
+
+  it('карточки «Машины сейчас» и «Водители»: число по каждому статусу со ссылкой в отфильтрованный список', async () => {
+    const counts: Record<string, number> = { active: 7, repair: 2, inactive: 1, on_leave: 3 }
+    const byStatus = (call: { path: string }) => ({ body: { count: counts[new URL(call.path, 'http://x').searchParams.get('status') ?? ''] ?? 0, next: null, previous: null, results: [] } })
+    loggedIn([
+      ['GET', /^\/api\/vehicles\/\?/, byStatus],
+      ['GET', /^\/api\/drivers\/\?/, byStatus],
+      ['GET', /^\/api\/(fleet|drivers)\/reminders\//, { body: { count: 0, results: [] } }],
+    ], { session: { modules: ['fleet', 'drivers'], permissions: ALL_PERMISSIONS } })
+    renderApp('/')
+    const now = await screen.findByRole('region', { name: 'Машины сейчас' })
+    expect(await within(now).findByRole('link', { name: /7\s*В работе/ })).toHaveAttribute('href', '/vehicles?status=active')
+    expect(within(now).getByRole('link', { name: /2\s*В ремонте/ })).toHaveAttribute('href', '/vehicles?status=repair')
+    const drv = screen.getByRole('region', { name: 'Водители' })
+    expect(await within(drv).findByRole('link', { name: /3\s*В отпуске/ })).toHaveAttribute('href', '/drivers?status=on_leave')
+  })
+
 })
