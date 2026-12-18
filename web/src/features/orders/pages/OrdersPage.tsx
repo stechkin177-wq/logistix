@@ -49,8 +49,11 @@ export function OrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { hasPermission } = useSession()
   const newOrderOpen = searchParams.get(NEW_ORDER_PARAM) === '1' && hasPermission('orders.create')
+  // новый заказ из карточки клиента: ?new=1&for=<id>&forName=<название>
+  const forId = Number(searchParams.get('for') ?? '')
+  const forClient = Number.isInteger(forId) && forId > 0 ? { id: forId, label: searchParams.get('forName') ?? '' } : null
   const closeNewOrder = () => {
-    setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete(NEW_ORDER_PARAM); return next }, { replace: true })
+    setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete(NEW_ORDER_PARAM); next.delete('for'); next.delete('forName'); return next }, { replace: true })
   }
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -116,7 +119,7 @@ export function OrdersPage() {
           onReset={() => { setState(EMPTY_FILTERS) }}
         />
       )}
-      {newOrderOpen ? <NewOrderDialog onClose={closeNewOrder} /> : null}
+      {newOrderOpen ? <NewOrderDialog onClose={closeNewOrder} initialClient={forClient} /> : null}
     </div>
   )
 }

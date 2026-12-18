@@ -48,6 +48,8 @@ interface Props {
   /** Кнопки действий вынесены наружу (в подвал окна): id формы для `form=` и сообщение «есть несохранённые данные». */
   formId?: string
   onDirtyChange?: (dirty: boolean) => void
+  /** Клиент, подставленный заранее (новый заказ из карточки клиента). */
+  initialClient?: { id: number; label: string } | null
 }
 
 /** Поля блока «Дополнительно»: по ним проверяется, есть ли в блоке ошибка. */
@@ -105,7 +107,7 @@ function Collapsible({ title, hint, summary, defaultOpen, forceOpen, children }:
 }
 
 /** Форма заказа из четырёх блоков (создание) либо из двух (правка: грузы меняются на вкладке «Грузы»). */
-export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, formId, onDirtyChange }: Props) {
+export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, formId, onDirtyChange, initialClient }: Props) {
   const { t } = useTranslation()
   const { session, hasFeature } = useSession()
   const tz = session?.company.timezone
@@ -116,9 +118,10 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
   const labels = useLabels(true)
   const legal = useLegalEntities()
   const defaultCurrency = currency.values.find((v) => v.code === 'KZT')?.id
-  const [form, setForm] = useState<OrderFormState>(() =>
-    initialOrderState(order, { manager: session?.user.id, currency: undefined }),
-  )
+  const [form, setForm] = useState<OrderFormState>(() => {
+    const state = initialOrderState(order, { manager: session?.user.id, currency: undefined })
+    return initialClient && !order ? { ...state, client: initialClient } : state
+  })
   const [initialJson] = useState(() => JSON.stringify(form))
   const dirty = JSON.stringify(form) !== initialJson
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])

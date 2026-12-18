@@ -815,6 +815,7 @@
     "confirm": "Подтвердить"
   },
   "parties": {
+    "totals": {"orders": "Заказов", "debt": "Долг клиента", "weOwe": "Мы должны", "overdue": "Просрочено"},
     "listTabs": "Отбор по статусу и долгу",
     "tabActive": "Активные",
     "tabInactive": "Неактивные",

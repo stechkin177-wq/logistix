@@ -1,9 +1,13 @@
+import { Plus } from 'lucide-react'
 import { AddressesPanel } from '../components/AddressesPanel'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
+import { useCanWrite } from '../../../shared/auth/useCanWrite'
+import { useFormat } from '../../../shared/format/useFormat'
+import { useDebts } from '../../finance/hooks'
 import { EntityHistory } from '../../../shared/entity/EntityHistory'
 import { SubjectComments, useCommentsCount } from '../../../shared/entity/SubjectComments'
 import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
@@ -13,7 +17,7 @@ import { Button } from '../../../shared/ui/Button'
 import { Card, CardBody } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Archive, ArchiveRestore, Building2, FileText, History, Info, Landmark, Mail, MapPin, MessageSquare, Package, Phone, Route, Truck } from '../../../shared/ui/icons'
+import { Archive, ArchiveRestore, Building2, FileText, History, Info, Landmark, Mail, MapPin, MessageSquare, Phone, Route, Truck } from '../../../shared/ui/icons'
 import { DeleteButton, WriteIconButton } from '../../../shared/ui/IconButton'
 import { pushToast } from '../../../shared/ui/toast'
 import { FormBanner } from '../../../shared/ui/FormBanner'
@@ -69,6 +73,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
   const active = tabs.some((x) => x.key === state.tab) ? state.tab : 'main'
   const inForm = active === 'main'
   const ordersCount = kind === 'clients' ? (party as Client).orders_count : null
+  const canNewOrder = useCanWrite('orders.create')
 
   // архив: запись скрывается из выбора в заказах, но остаётся в списке (фильтр «Статус») и в истории; возврат - тем же значком
   const toggleArchive = () => {
@@ -96,15 +101,19 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
         }
         actions={
           <>
+            {kind === 'clients' && canNewOrder && !archived ? (
+              <Link to={`/orders?new=1&for=${String(party.id)}&forName=${encodeURIComponent(party.name)}`} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-brand-600 px-3 text-sm font-medium text-brand-fg hover:bg-brand-700">
+                <Plus className="size-4" aria-hidden="true" />{t('orders.new')}
+              </Link>
+            ) : null}
             <ComposeMailButton context={kind === 'clients' ? { client: party.id } : { carrier: party.id }} />
-            <Link
-              to={kind === 'clients' ? `/orders?client=${String(party.id)}` : `/trips?carrier=${String(party.id)}`}
+            {kind === 'carriers' ? <Link
+              to={`/trips?carrier=${String(party.id)}`}
               className="inline-flex h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-sm font-medium text-ink shadow-sm transition-colors hover:bg-surface-2"
             >
-              {kind === 'clients' ? <Package className="size-4" aria-hidden="true" /> : <Route className="size-4" aria-hidden="true" />}
-              {t(kind === 'clients' ? 'parties.tabOrders' : 'parties.tabTrips')}
-              {ordersCount !== null ? <span className="rounded border border-line bg-surface-2 px-1.5 text-[11px] leading-5 tabular-nums text-muted">{ordersCount}</span> : null}
-            </Link>
+              <Route className="size-4" aria-hidden="true" />
+              {t('parties.tabTrips')}
+            </Link> : null}
             <span
               className={`inline-flex h-6 items-center whitespace-nowrap rounded-md border px-2 text-xs font-medium ${
                 archived
@@ -126,6 +135,7 @@ function Content({ kind, party, onSaved }: { kind: PartyKind; party: Party; onSa
           </>
         }
       />
+      <PartyTotals kind={kind} id={party.id} ordersCount={ordersCount} />
       <Tabs tabs={tabs} pinned active={active} label={t('parties.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'main' }, { replace: true }) }} />
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
         {/* форма одна: введённое не теряется при переключении вкладок, «Сохранить» отправляет всё сразу */}
@@ -207,5 +217,34 @@ export function PartyDetailPage({ kind }: { kind: PartyKind }) {
       party={query.data}
       onSaved={() => { void query.refetch().then(() => { setVersion((v) => v + 1) }) }}
     />
+  )
+}
+
+/** Строка итогов карточки: заказов (у клиента), долг и просрочка (клиент нам / мы перевозчику) - при финансах. */
+function PartyTotals({ kind, id, ordersCount }: { kind: PartyKind; id: number; ordersCount: number | null }) {
+  const { t } = useTranslation()
+  const { money } = useFormat()
+  const { hasModule, hasPermission } = useSession()
+  const withFinance = hasModule('finance') && hasPermission('finance.view')
+  const debts = useDebts(kind, withFinance).data
+  const row = debts?.results.find((r) => r.id === id)
+  const cur = debts?.base_currency ?? 'KZT'
+  const items = [
+    ...(ordersCount !== null ? [{ key: 'orders', label: t('parties.totals.orders'), value: String(ordersCount), to: `/orders?client=${String(id)}`, tone: '' }] : []),
+    ...(withFinance ? [
+      { key: 'debt', label: t(kind === 'clients' ? 'parties.totals.debt' : 'parties.totals.weOwe'), value: money(row?.balance_kzt ?? '0', cur), to: kind === 'clients' ? '/finance?tab=debts' : '/finance?tab=debts&kind=carriers', tone: Number(row?.balance_kzt ?? 0) > 0 ? 'text-amber-700 dark:text-amber-300' : '' },
+      { key: 'overdue', label: t('parties.totals.overdue'), value: money(row?.overdue_kzt ?? '0', cur), to: kind === 'clients' ? '/finance?tab=debts' : '/finance?tab=debts&kind=carriers', tone: Number(row?.overdue_kzt ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : '' },
+    ] : []),
+  ]
+  if (items.length === 0) return null
+  return (
+    <dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-card border border-line bg-surface px-4 py-3 shadow-card">
+      {items.map((i) => (
+        <div key={i.key}>
+          <dt className="text-xs text-muted">{i.label}</dt>
+          <dd><Link to={i.to} className={`text-base font-semibold tabular-nums hover:underline ${i.tone}`}>{i.value}</Link></dd>
+        </div>
+      ))}
+    </dl>
   )
 }

@@ -135,8 +135,8 @@ export function useOperations(filters: OperationsFilters) {
   })
 }
 
-export function useDebts(kind: 'clients' | 'carriers') {
-  return useQuery({ queryKey: ['finance', 'debts', kind], queryFn: ({ signal }) => listDebts(kind, signal) })
+export function useDebts(kind: 'clients' | 'carriers', enabled = true) {
+  return useQuery({ queryKey: ['finance', 'debts', kind], queryFn: ({ signal }) => listDebts(kind, signal), enabled })
 }
 
 /** Сводка финансов за период (query: date_from/date_to); без него - текущий месяц. */
