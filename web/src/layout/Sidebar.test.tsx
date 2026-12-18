@@ -34,6 +34,20 @@ describe('Sidebar', () => {
     expect(within(settings).queryByText('Пользователи')).not.toBeInTheDocument()
   })
 
+  it('счётчики у «Заказы» и «Рейсы» - активные, без завершённых и отменённых', async () => {
+    setTokens({ access: 'a', refresh: 'r' })
+    mockFetch([
+      ...base(),
+      ['GET', /^\/api\/orders\/status-counts\//, { body: { total: 7, unassigned: 1, by_status: [{ status_id: 1, code: 'in_progress', is_final: false, count: 4 }, { status_id: 2, code: 'completed', is_final: true, count: 3 }] } }],
+      ['GET', /^\/api\/trips\/status-counts\//, { body: { total: 5, consolidated: 0, by_status: [{ status_id: 9, code: 'IN_PROGRESS', count: 2 }, { status_id: 10, code: 'COMPLETED', count: 3 }] } }],
+      ['GET', /^\/api\//, { body: {} }],
+    ])
+    renderApp('/settings/company')
+    const nav = await screen.findByRole('navigation', { name: 'Основное меню' })
+    expect(await within(nav).findByLabelText('4 активных заказа')).toHaveTextContent('4')
+    expect(await within(nav).findByLabelText('2 рейса в работе')).toHaveTextContent('2')
+  })
+
   it('«Найти всё»: результаты по группам вместо меню, переход по записи, очистка возвращает меню', async () => {
     setTokens({ access: 'a', refresh: 'r' })
     const found = {

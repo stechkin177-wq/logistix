@@ -24,7 +24,7 @@ export interface NavItem {
   /** Достаточно любого из прав. */
   anyPermission?: string[]
   /** Значок со счётчиком справа от подписи (непрочитанные сообщения). */
-  badge?: 'messenger'
+  badge?: 'messenger' | 'orders' | 'trips'
   /** Иконка пункта меню. */
   icon?: LucideIcon
   /** Раздел страницы настроек, в котором стоит пункт (для боковой навигации настроек). */
@@ -36,9 +36,9 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { key: 'dashboard', labelKey: 'nav.dashboard', path: '/', permission: 'orders.view', icon: LayoutDashboard },
-  { key: 'orders', labelKey: 'nav.orders', path: '/orders', permission: 'orders.view', module: 'logistics', icon: Package, group: 'transport' },
+  { key: 'orders', labelKey: 'nav.orders', path: '/orders', permission: 'orders.view', module: 'logistics', badge: 'orders', icon: Package, group: 'transport' },
   { key: 'consignments', labelKey: 'nav.consignments', path: '/consignments', permission: 'consignments.view', module: 'logistics', icon: Boxes, group: 'transport' },
-  { key: 'trips', labelKey: 'nav.trips', path: '/trips', permission: 'trips.view', module: 'logistics', icon: Route, group: 'transport' },
+  { key: 'trips', labelKey: 'nav.trips', path: '/trips', permission: 'trips.view', module: 'logistics', badge: 'trips', icon: Route, group: 'transport' },
   { key: 'board', labelKey: 'nav.board', path: '/board', anyPermission: ['board.view', 'board.publish'], anyModule: ['forwarding', 'fleet'], icon: Radar, group: 'transport' },
   { key: 'gps', labelKey: 'nav.gps', path: '/gps', permission: 'gps.view', module: 'gps', icon: MapPin, group: 'transport' },
   { key: 'clients', labelKey: 'nav.clients', path: '/clients', permission: 'clients.view', module: 'logistics', icon: Building2, group: 'parties' },

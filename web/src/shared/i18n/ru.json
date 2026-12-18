@@ -69,6 +69,7 @@
     "kk": "Қазақша"
   },
   "nav": {
+    "activeCount": {"orders_one": "{{count}} активный заказ", "orders_few": "{{count}} активных заказа", "orders_many": "{{count}} активных заказов", "orders_other": "{{count}} активного заказа", "trips_one": "{{count}} рейс в работе", "trips_few": "{{count}} рейса в работе", "trips_many": "{{count}} рейсов в работе", "trips_other": "{{count}} рейса в работе"},
     "theme": "Тема",
     "language": "Язык",
     "search": "Поиск",

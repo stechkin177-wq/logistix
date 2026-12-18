@@ -266,7 +266,7 @@ describe('Карточка заказа', () => {
     renderApp('/orders/5?tab=trips')
     expect(await screen.findByRole('link', { name: 'ORD-2026-00005-1' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'C00001' })).toBeInTheDocument()
-    const trips = m.calls.filter((c) => c.path.startsWith('/api/trips/'))
+    const trips = m.calls.filter((c) => c.path.startsWith('/api/trips/') && !c.path.startsWith('/api/trips/status-counts/'))
     expect(trips).toHaveLength(1)
     expect(new URL(trips[0]!.path, 'http://x').searchParams.get('order')).toBe('5')
     expect(trips[0]!.path).not.toContain('only_consolidated')

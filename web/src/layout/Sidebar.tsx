@@ -8,6 +8,8 @@ import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
 import { SearchField, SearchResults } from './GlobalSearch'
 import { MobileAccount } from './MobileAccount'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../shared/api/client'
 
 const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm transition-colors'
 const ACTIVE = 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100'
@@ -21,6 +23,25 @@ function MessengerBadge() {
   return (
     <span className="ml-auto min-w-5 shrink-0 rounded-full bg-brand-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-brand-fg" aria-label={t('messenger.unreadCount', { count: total })}>
       {total > 99 ? '99+' : total}
+    </span>
+  )
+}
+
+/** Число активных заказов / рейсов в работе рядом с пунктом меню (как в макете): без завершённых и отменённых. */
+function CountBadge({ kind }: { kind: 'orders' | 'trips' }) {
+  const { t } = useTranslation()
+  const data = useQuery({
+    queryKey: [kind, 'status-counts', {}],
+    queryFn: ({ signal }) => api.get<{ by_status: { code: string; is_final?: boolean; count: number }[] }>(`/${kind}/status-counts/`, {}, { signal }),
+    staleTime: 60_000,
+  }).data
+  if (!data) return null
+  const closed = (s: { code: string; is_final?: boolean }) => s.is_final === true || ['COMPLETED', 'CANCELLED', 'completed', 'cancelled'].includes(s.code)
+  const n = (Array.isArray(data.by_status) ? data.by_status : []).filter((s) => !closed(s)).reduce((a, s) => a + s.count, 0)
+  if (n === 0) return null
+  return (
+    <span className="ml-auto min-w-5 shrink-0 text-right text-xs tabular-nums text-muted" aria-label={t(`nav.activeCount.${kind}`, { count: n })}>
+      {n > 999 ? '999+' : n}
     </span>
   )
 }
@@ -44,7 +65,7 @@ function NavEntry({ item, child = false }: { item: NavItem; child?: boolean }) {
       >
         {Icon ? <Icon className={`${iconCls} shrink-0`} aria-hidden="true" /> : null}
         <span className="truncate">{t(item.labelKey)}</span>
-        {item.badge === 'messenger' ? <MessengerBadge /> : null}
+        {item.badge === 'messenger' ? <MessengerBadge /> : item.badge ? <CountBadge kind={item.badge} /> : null}
       </NavLink>
       {!isSettingsHub && item.children ? (
         <ul className="mb-1 ml-[1.375rem] mt-0.5 space-y-0.5 border-l border-line pl-2">

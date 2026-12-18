@@ -69,6 +69,7 @@
     "kk": "Қазақша"
   },
   "nav": {
+    "activeCount": {"orders_one": "{{count}} белсенді тапсырыс", "orders_few": "{{count}} белсенді тапсырыс", "orders_many": "{{count}} белсенді тапсырыс", "orders_other": "{{count}} белсенді тапсырыс", "trips_one": "{{count}} рейс жұмыста", "trips_few": "{{count}} рейс жұмыста", "trips_many": "{{count}} рейс жұмыста", "trips_other": "{{count}} рейс жұмыста"},
     "theme": "Тақырып",
     "language": "Тіл",
     "search": "Іздеу",
