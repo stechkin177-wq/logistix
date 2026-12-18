@@ -1,3 +1,4 @@
+import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -11,6 +12,8 @@ import { Mail, RotateCcw, Plus } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Pagination } from '../../shared/ui/Pagination'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
+import { api } from '../../shared/api/client'
 import { Combobox } from '../../shared/ui/Combobox'
 import { Select } from '../../shared/ui/Select'
 import { useSession } from '../../shared/auth/useSession'
@@ -26,7 +29,6 @@ import type { MailMessage } from './types'
 import { LinkButton } from '../../shared/ui/LinkButton'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
 
-const FILTER_STATES = ['draft', 'sent'] as const
 
 /** Письма компании: список, фильтры, повторная отправка; новое письмо. */
 export function MailPage() {
@@ -46,6 +48,14 @@ export function MailPage() {
   const [opened, setOpened] = useState<MailMessage | null>(null)
   const list = useMailMessages({ page, q, state, author: author ? Number(author) : undefined, client: clientId ?? undefined, carrier: carrierId ?? undefined })
   const resend = useResendMail()
+  // вкладки «Все / Отправленные / Черновики / Не отправлены» с числами (как в макете), те же фильтры кроме статуса
+  const tabFilter = { q, author: author || undefined, client: clientId ?? undefined, carrier: carrierId ?? undefined }
+  const counts = useQueries({
+    queries: (['', 'sent', 'draft', 'failed'] as const).map((st) => ({
+      queryKey: ['mail', 'messages', 'count', st, tabFilter],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.get<{ count: number }>('/mail/messages/', { ...tabFilter, state: st || undefined, page_size: 1 }, { signal }),
+    })),
+  }).map((r) => r.data?.count)
   const { configured } = useMailStatus()
   const canSend = useCanWrite('mail.send')
   const fmt = (iso: string) => new Date(iso).toLocaleString(i18n.language === 'kk' ? 'kk-KZ' : 'ru-RU')
@@ -81,11 +91,19 @@ export function MailPage() {
         actions={<WriteButton permission="mail.send" variant="primary" icon={Plus} disabled={!configured} title={configured ? undefined : t('mail.notConfigured')} onClick={() => { setComposing(Date.now()) }}>{t('mail.write')}</WriteButton>}
       />
       {!configured ? <Banner kind="warning">{t('mail.notConfigured')}</Banner> : null}
+      {counts[0] !== undefined ? (
+        <QuickTabs
+          label={t('mail.stateTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: counts[0], active: state === '', onClick: () => { setState(''); setPage(1) } },
+            { key: 'sent', label: t('mail.statesPlural.sent'), count: counts[1], active: state === 'sent', onClick: () => { setState('sent'); setPage(1) } },
+            { key: 'draft', label: t('mail.statesPlural.draft'), count: counts[2], active: state === 'draft', onClick: () => { setState('draft'); setPage(1) } },
+            ...((counts[3] ?? 0) > 0 || state === 'failed' ? [{ key: 'failed', label: t('mail.statesPlural.failed'), count: counts[3], warn: true, active: state === 'failed', onClick: () => { setState('failed'); setPage(1) } }] : []),
+          ]}
+        />
+      ) : null}
       {resend.isError ? <Banner kind="error">{errorMessage(resend.error, t)}</Banner> : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('mail.search')} hideLabel type="search" placeholder={t('mail.searchPlaceholder')} value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} /> </FilterItem>}>
-        <FilterItem className="w-48">
-          <Select label={t('mail.state')} hideLabel value={state} placeholder={t('mail.allStates')} options={FILTER_STATES.map((s) => ({ value: s, label: t(`mail.states.${s}`) }))} onChange={(v) => { setState(v); setPage(1) }} />
-        </FilterItem>
         <FilterItem className="w-44">
           <Combobox label={t('mail.filterClient')} placeholder={t('mail.filterClient')} hideLabel queryKey={['clients', 'search']} fetchOptions={searchClients} value={client} onChange={(o) => { setClientId(o?.id ?? null); setPage(1) }} />
         </FilterItem>
