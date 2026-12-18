@@ -22,6 +22,18 @@ describe('Водители', () => {
     expect(within(screen.getByRole('table')).getByText('Работает')).toBeInTheDocument()
   })
 
+  it('«Требует внимания»: просроченные и скоро истекающие документы; нажатие открывает водителя', async () => {
+    loggedIn([
+      ['GET', '/api/drivers/reminders/', { body: { count: 1, results: [{ state: 'overdue', driver: DRIVER.id, full_name: DRIVER.full_name, title: 'Права', due_date: '2026-12-06' }] } }],
+      ['GET', /^\/api\/drivers\/\?/, { body: page([DRIVER]) }],
+    ], { session: { modules: MODULES } })
+    renderApp('/drivers')
+    const block = await screen.findByRole('region', { name: 'Требует внимания' })
+    expect(within(block).getByText('Просрочено')).toBeInTheDocument()
+    await userEvent.click(within(block).getByRole('button', { name: new RegExp(`${DRIVER.full_name}: Права`) }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
   it('пустой список: пояснение и кнопка добавления водителя в самом состоянии', async () => {
     loggedIn([['GET', /^\/api\/drivers\/\?/, { body: page([]) }]], { session: { modules: MODULES } })
     renderApp('/drivers')

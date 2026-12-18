@@ -2744,6 +2744,7 @@
     "noTransfers": "Передач нет"
   },
   "drivers": {
+    "warnings": "Требует внимания",
     "statusTabs": "Водители по статусам",
     "statusPlural": {"active": "Работают", "on_leave": "В отпуске", "inactive": "Не работают"},
     "new": "Новый водитель",
