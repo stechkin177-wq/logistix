@@ -96,6 +96,7 @@ describe('Приложение водителя', () => {
     const m = loggedIn(
       [
         ['GET', /^\/api\/drivers\/\?/, { body: page([DRIVER]) }],
+        ['GET', '/api/drivers/5/', { body: DRIVER }],
         ['POST', '/api/drivers/5/grant-access/', { status: 201, body: { user: 9, login: '+77001112233' } }],
         ['POST', '/api/drivers/5/revoke-access/', { body: { revoked: true } }],
       ],
@@ -103,8 +104,10 @@ describe('Приложение водителя', () => {
     )
     renderApp('/drivers')
     await userEvent.click(await screen.findByText('Сериков Ерлан'))
-    const drawer = await screen.findByRole('dialog')
-    await userEvent.type(within(drawer).getByLabelText('Пароль для водителя'), 'Drv-pass-2026!x')
+    // доступ выдаётся на странице водителя, вкладка «Основное»
+    await screen.findByRole('heading', { name: 'Сериков Ерлан' })
+    const drawer = screen.getByRole('tabpanel')
+    await userEvent.type(await within(drawer).findByLabelText('Пароль для водителя'), 'Drv-pass-2026!x')
     await userEvent.click(within(drawer).getByRole('button', { name: 'Дать доступ' }))
     expect(await within(drawer).findByText('Доступ выдан: вход по телефону +77001112233')).toBeInTheDocument()
     expect(m.calls.find((c) => c.path === '/api/drivers/5/grant-access/')?.body).toEqual({ password: 'Drv-pass-2026!x' })

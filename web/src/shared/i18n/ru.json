@@ -1372,6 +1372,7 @@
     "boxesTotal": "Итого: {{places}} мест · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "noneYet": "Рейсов пока нет",
     "callDriver": "Позвонить водителю",
     "statusTabs": "Рейсы по статусам",
     "consolidatedTab": "Сборные",
@@ -2746,6 +2747,12 @@
     "noTransfers": "Передач нет"
   },
   "drivers": {
+    "notFound": "Водитель не найден",
+    "summary": "Сводка по водителю",
+    "tabMain": "Основное",
+    "tabsLabel": "Разделы карточки водителя",
+    "one": "Водитель",
+    "expired": "просрочены",
     "warnings": "Требует внимания",
     "statusTabs": "Водители по статусам",
     "statusPlural": {"active": "Работают", "on_leave": "В отпуске", "inactive": "Не работают"},
@@ -2787,6 +2794,10 @@
     }
   },
   "fleet": {
+    "notFound": "Техника не найдена",
+    "summary": "Сводка по машине",
+    "avgFuel": "Средний расход",
+    "avgFuelValue": "{{value}} л/100 км",
     "kindTabs": "Техника по типам",
     "kindsPlural": {"tractor": "Тягачи", "trailer": "Прицепы", "truck": "Грузовики", "other": "Другое"},
     "new": "Добавить ТС",

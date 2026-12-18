@@ -162,6 +162,11 @@ def test_vehicle_and_driver_current_trip(make_company):
     drivers = api.get("/api/drivers/").json()["results"]
     assert drivers[0]["current_trip"]["id"] == vehicles["777NOW01"]["current_trip"]["id"]
     assert idle.pk
+    # страница машины и водителя: «Сейчас» тоже приходит
+    trip_id = vehicles["777NOW01"]["current_trip"]["id"]
+    assert api.get(f"/api/vehicles/{truck.pk}/").json()["current_trip"]["id"] == trip_id
+    assert api.get(f"/api/vehicles/{idle.pk}/").json()["current_trip"] is None
+    assert api.get(f"/api/drivers/{driver.pk}/").json()["current_trip"]["id"] == trip_id
 
 
 def test_carrier_trips_count(make_company):
@@ -183,3 +188,23 @@ def test_carrier_trips_count(make_company):
     rows = {r["name"]: r["trips_count"] for r in api.get("/api/carriers/").json()["results"]}
     assert rows == {"ИП Рейсов": 2, "ИП Без рейсов": 0}
     assert api.get(f"/api/carriers/{carrier.pk}/").json()["trips_count"] == 2
+
+
+def test_trips_filter_by_driver_and_vehicle(make_company):
+    from apps.drivers.models import Driver
+
+    company, _, api = make_company("Рейсы водителя", modules=["logistics", "fleet", "drivers"])
+    orders = [make_order(company, consignments=[_svc_cargo()]) for _ in range(2)]
+    trips = []
+    for order in orders:
+        with tenant_context(company.id):
+            ids = list(Consignment.objects.filter(order=order).values_list("pk", flat=True))
+        trips.append(svc_create(company, ids))
+    with tenant_context(company.id):
+        driver = Driver.objects.create(full_name="Иван Рейсов", phone="+77010000011")
+        truck = Vehicle.objects.create(plate="777FLT01")
+        Trip.objects.filter(pk=trips[0].pk).update(driver=driver, vehicle=truck)
+    by_driver = api.get(f"/api/trips/?driver={driver.pk}").json()["results"]
+    assert [r["id"] for r in by_driver] == [trips[0].pk]
+    by_vehicle = api.get(f"/api/trips/?vehicle={truck.pk}").json()["results"]
+    assert [r["id"] for r in by_vehicle] == [trips[0].pk]

@@ -26,12 +26,13 @@ describe('Водители', () => {
     loggedIn([
       ['GET', '/api/drivers/reminders/', { body: { count: 1, results: [{ state: 'overdue', driver: DRIVER.id, full_name: DRIVER.full_name, title: 'Права', due_date: '2026-12-06' }] } }],
       ['GET', /^\/api\/drivers\/\?/, { body: page([DRIVER]) }],
+      ['GET', `/api/drivers/${String(DRIVER.id)}/`, { body: DRIVER }],
     ], { session: { modules: MODULES } })
     renderApp('/drivers')
     const block = await screen.findByRole('region', { name: 'Требует внимания' })
     expect(within(block).getByText('Просрочено')).toBeInTheDocument()
     await userEvent.click(within(block).getByRole('button', { name: new RegExp(`${DRIVER.full_name}: Права`) }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: DRIVER.full_name })).toBeInTheDocument()
   })
 
   it('пустой список: пояснение и кнопка добавления водителя в самом состоянии', async () => {
@@ -68,6 +69,7 @@ describe('Водители', () => {
     const m = loggedIn(
       [
         ['GET', /^\/api\/drivers\/\?/, { body: page([DRIVER]) }],
+        ['GET', '/api/drivers/5/', { body: DRIVER }],
         ['GET', /^\/api\/document-types\//, { body: [{ id: 3, subject: 'driver', name: 'Водительское удостоверение', fields: ['number', 'issued_by', 'issued_at', 'expires_at', 'comment'], required: [], extra: [], remind: true, remind_days: [30], is_active: true, archived_at: null, sort_order: 0 }] }],
         ['POST', '/api/driver-documents/', { status: 201, body: { id: 10 } }],
         ['POST', '/api/documents/issued/', { status: 201, body: { id: 77, kind: 'letter', number: '', issue_date: '2026-11-08', language: 'ru', client: null, order: null, trip: null, invoice: null } }],
@@ -76,7 +78,10 @@ describe('Водители', () => {
     )
     renderApp('/drivers')
     await userEvent.click(await screen.findByRole('button', { name: 'Сериков Ерлан' }))
-    const drawer = await screen.findByRole('dialog')
+    // водитель открывается отдельной страницей: «Сейчас / телефон / права до» и вкладки
+    expect(await screen.findByRole('heading', { name: 'Сериков Ерлан' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: /Документы/ }))
+    const drawer = screen.getByRole('tabpanel')
     expect(within(drawer).getByText(/Медицинская справка M-1/)).toBeInTheDocument()
     await userEvent.type(within(drawer).getByLabelText('Номер'), 'L-5')
     await userEvent.click(within(drawer).getByRole('button', { name: 'Добавить документ' }))

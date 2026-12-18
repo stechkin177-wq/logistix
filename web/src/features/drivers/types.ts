@@ -43,3 +43,13 @@ export interface DriverListParams {
   page: number
   pageSize: number
 }
+
+/** Права водителя: поля карточки, а если пусто - из документа «Водительское удостоверение». */
+export function licenceOf(d: Pick<Driver, 'license_number' | 'license_categories' | 'license_expires' | 'documents'>) {
+  const doc = d.documents.filter((x) => x.kind === 'license').sort((a, b) => (b.expires_at ?? '').localeCompare(a.expires_at ?? ''))[0]
+  return {
+    number: d.license_number || doc?.number || '',
+    categories: d.license_categories,
+    expires: d.license_expires ?? doc?.expires_at ?? null,
+  }
+}

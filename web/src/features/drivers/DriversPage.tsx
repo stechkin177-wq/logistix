@@ -15,12 +15,13 @@ import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { DriverDrawer } from './DriverDrawer'
 import { useDeleteDriver, useDriverList } from './hooks'
-import { DRIVER_STATUSES, type Driver, type DriverStatus } from './types'
+import { DRIVER_STATUSES, licenceOf, type Driver, type DriverStatus } from './types'
 import { DateTime } from '../../shared/ui/DateTime'
 import { NowCell } from '../../shared/ui/NowCell'
 import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { useQuery } from '@tanstack/react-query'
-import { getDriver, listDrivers } from './api'
+import { listDrivers } from './api'
+import { useNavigate } from 'react-router'
 import { api } from '../../shared/api/client'
 import { useSession } from '../../shared/auth/useSession'
 import { PageHeader } from '../../shared/ui/PageHeader'
@@ -36,10 +37,6 @@ const SCHEMA = {
 }
 
 /** Водители: список с поиском и статусом, карточка в панели справа. */
-// номер открытия окна водителя: окно пересоздаётся при каждом открытии
-let openSeq = 0
-const nextNonce = () => { openSeq += 1; return openSeq }
-
 export function DriversPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
@@ -68,11 +65,8 @@ export function DriversPage() {
     queryFn: ({ signal }) => api.get<{ count: number; results: { state: 'overdue' | 'due_soon'; driver: number; full_name: string; title: string; due_date: string | null }[] }>('/drivers/reminders/', undefined, { signal }),
     enabled: hasPermission('drivers.view'),
   }).data?.results ?? []
-  const openDriver = (id: number) => {
-    const d = list.data?.results.find((x) => x.id === id)
-    if (d) { setEditor({ driver: d, nonce: nextNonce() }); return }
-    void getDriver(id).then((x) => { setEditor({ driver: x, nonce: nextNonce() }) })
-  }
+  const navigate = useNavigate()
+  const openDriver = (id: number) => { void navigate(`/drivers/${String(id)}`) }
   const filtered = state.q !== '' || state.status !== ''
 
   const columns: Column<Driver>[] = [
@@ -81,17 +75,17 @@ export function DriversPage() {
       header: t('drivers.fullName'),
       sortKey: 'full_name',
       cell: (d) => (
-        <button type="button" className="text-left name-link" onClick={() => { setEditor({ driver: d, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { void navigate(`/drivers/${String(d.id)}`) }}>
           {d.full_name}
         </button>
       ),
     },
     { key: 'phone', header: t('drivers.phone'), cell: (d) => d.phone },
-    { key: 'license', header: t('drivers.license'), cell: (d) => [d.license_number, d.license_categories].filter(Boolean).join(' · ') },
+    { key: 'license', header: t('drivers.license'), cell: (d) => { const l = licenceOf(d); return [l.number, l.categories].filter(Boolean).join(' · ') } },
     {
       key: 'expires', header: t('drivers.licenseExpires'), sortKey: 'license_expires',
       // просроченные права - красным
-      cell: (d) => (d.license_expires ? <span className={d.license_expires < new Date().toISOString().slice(0, 10) ? 'font-medium text-red-600 dark:text-red-400' : ''}><DateTime value={d.license_expires} dateOnly /></span> : null),
+      cell: (d) => { const exp = licenceOf(d).expires; return exp ? <span className={exp < new Date().toISOString().slice(0, 10) ? 'font-medium text-red-600 dark:text-red-400' : ''}><DateTime value={exp} dateOnly /></span> : null },
     },
     { key: 'now', header: t('common.now'), cell: (d) => <NowCell trip={d.current_trip} /> },
     {
@@ -157,7 +151,7 @@ export function DriversPage() {
         </FilterItem>
       </FilterBar>
       <DataTable
-        onRowClick={(d) => { setEditor({ driver: d, nonce: Date.now() }) }}
+        onRowClick={(d) => { openDriver(d.id) }}
         caption={t('nav.drivers')}
         columns={columns}
         rows={list.data?.results}

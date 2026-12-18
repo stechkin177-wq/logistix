@@ -46,6 +46,14 @@ const KNOWN = /^(full_name|phone|iin|license_number|license_categories|license_e
 
 /** Карточка водителя: основное, документы водителя и справка (через общую систему документов). */
 export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | null; onClose: () => void; onDelete?: () => void }) {
+  return <DriverEditor driver={driver} onClose={onClose} onDelete={onDelete} />
+}
+
+/**
+ * Форма водителя. В окне (по умолчанию) - форма, доступ в приложение и документы, кнопки внизу окна.
+ * На странице водителя (inline) - без окна: part="form" - форма и доступ, part="documents" - документы.
+ */
+export function DriverEditor({ driver, onClose, onDelete, inline = false, part = 'all' }: { driver: Driver | null; onClose: () => void; onDelete?: () => void; inline?: boolean; part?: 'all' | 'form' | 'documents' }) {
   const { t } = useTranslation()
   const [form, setForm] = useState(() => initial(driver))
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
@@ -74,31 +82,27 @@ export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | n
           license_expires: form.license_expires || null,
         },
       },
-      { onSuccess: onClose, onError: (e) => { setErrors(serverErrors(e, t, (p) => KNOWN.test(p))) } },
+      // на странице водителя после сохранения остаёмся на ней; в окне - закрываем его
+      { onSuccess: inline ? undefined : onClose, onError: (e) => { setErrors(serverErrors(e, t, (p) => KNOWN.test(p))) } },
     )
   }
 
   const f = errors.fields
-  return (
-    <Dialog fullOnMobile width="max-w-xl"
-      open
-      title={editing ? t('drivers.edit') : t('drivers.new')}
-      onClose={onClose}
-      busy={save.isPending}
-      footer={
-        <>
-          {driver && onDelete ? <DeleteButton permission="drivers.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
-          <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
-          <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending || !canSave}>
-            {save.isPending ? t('common.saving') : t('common.save')}
-          </WriteButton>
-        </>
-      }
-    >
+  const buttons = (
+    <>
+      {driver && onDelete ? <DeleteButton permission="drivers.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
+      {inline ? null : <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>}
+      <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending || !canSave}>
+        {save.isPending ? t('common.saving') : t('common.save')}
+      </WriteButton>
+    </>
+  )
+  const formPart = (
+    <>
       <form ref={formRef} className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
         <FormBanner message={errors.banner} />
-        <div className="grid grid-cols-2 gap-3">
-          <TextField fieldClassName="col-span-2" label={t('drivers.fullName')} required value={form.full_name} error={f.full_name} onChange={(e) => { set('full_name', e.target.value) }} />
+        <div className={`grid gap-3 ${inline ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-2'}`}>
+          <TextField fieldClassName={inline ? 'col-span-2' : 'col-span-2'} label={t('drivers.fullName')} required value={form.full_name} error={f.full_name} onChange={(e) => { set('full_name', e.target.value) }} />
           <TextField label={t('drivers.phone')} value={form.phone} error={f.phone} onChange={(e) => { set('phone', e.target.value) }} />
           <TextField label={t('drivers.iin')} inputMode="numeric" value={form.iin} error={f.iin} onChange={(e) => { set('iin', e.target.value) }} />
           <TextField label={t('drivers.licenseNumber')} value={form.license_number} error={f.license_number} onChange={(e) => { set('license_number', e.target.value) }} />
@@ -110,24 +114,44 @@ export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | n
             options={DRIVER_STATUSES.map((s) => ({ value: s, label: t(`drivers.status.${s}`) }))}
             onChange={(v) => { set('status', v as DriverStatus) }}
           />
-          <TextArea fieldClassName="col-span-2" label={t('common.comment')} value={form.notes} error={f.notes} onChange={(e) => { set('notes', e.target.value) }} />
+          <TextArea fieldClassName={inline ? 'col-span-2 md:col-span-4' : 'col-span-2'} label={t('common.comment')} value={form.notes} error={f.notes} onChange={(e) => { set('notes', e.target.value) }} />
         </div>
       </form>
       {driver && session?.modules.includes('driver_app') ? <DriverAccess driver={driver} /> : null}
-      {driver ? (
-        <>
-          <div className="mt-4 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">{t('drivers.documents')}</h3>
-            <IssueDocumentButton
-              kind="letter"
-              module="drivers"
-              source={{ subject_type: 'drivers.driver', subject_id: driver.id }}
-              label={t('drivers.issueCertificate')}
-            />
-          </div>
-          <DocumentsBlock driver={driver} />
-        </>
-      ) : null}
+    </>
+  )
+  const documentsPart = driver ? (
+    <>
+      <div className="mt-4 flex items-center justify-between first:mt-0">
+        <h3 className="text-sm font-semibold">{t('drivers.documents')}</h3>
+        <IssueDocumentButton
+          kind="letter"
+          module="drivers"
+          source={{ subject_type: 'drivers.driver', subject_id: driver.id }}
+          label={t('drivers.issueCertificate')}
+        />
+      </div>
+      <DocumentsBlock driver={driver} />
+    </>
+  ) : null
+  if (inline) {
+    return (
+      <section className="rounded-card border border-line bg-surface p-4 shadow-card">
+        {part === 'documents' ? documentsPart : formPart}
+        {part !== 'documents' ? <div className="mt-4 flex flex-wrap items-center justify-end gap-2">{buttons}</div> : null}
+      </section>
+    )
+  }
+  return (
+    <Dialog fullOnMobile width="max-w-xl"
+      open
+      title={editing ? t('drivers.edit') : t('drivers.new')}
+      onClose={onClose}
+      busy={save.isPending}
+      footer={buttons}
+    >
+      {formPart}
+      {documentsPart}
     </Dialog>
   )
 }

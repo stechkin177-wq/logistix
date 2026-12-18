@@ -55,14 +55,18 @@ UPDATE_ACTIONS = ("reassign", "add_consignments", "change_status", "set_odometer
 
 
 def filter_trips(qs, params):
-    """status (id), carrier (id), order (id заказа с грузом в рейсе), consignment (id груза),
-    only_consolidated (1),
+    """status (id), carrier (id), driver (id водителя), vehicle (id тягача),
+    order (id заказа с грузом в рейсе), consignment (id груза), only_consolidated (1),
     q (номер, перевозчик, название груза)."""
     qs = apply_label_filter(qs, params)
     if (status := int_param(params, "status")) is not None:
         qs = qs.filter(status_id=status)
     if (carrier := int_param(params, "carrier")) is not None:
         qs = qs.filter(carrier_id=carrier)
+    if (driver := int_param(params, "driver")) is not None:  # рейсы водителя (страница водителя)
+        qs = qs.filter(driver_id=driver)
+    if (vehicle := int_param(params, "vehicle")) is not None:
+        qs = qs.filter(vehicle_id=vehicle)
     if (order := int_param(params, "order")) is not None:
         carried = TripConsignment.objects.filter(
             trip=OuterRef("pk"),

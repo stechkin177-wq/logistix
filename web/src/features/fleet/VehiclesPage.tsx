@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
@@ -50,6 +51,7 @@ export function VehiclesPage() {
     other: useQuery(kindCount('other')).data,
   }
   const list = useVehicleList(state)
+  const navigate = useNavigate()
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const reminders = useReminders()
   const remove = useDeleteVehicle()
@@ -71,7 +73,7 @@ export function VehiclesPage() {
       header: t('fleet.plate'),
       sortKey: 'plate',
       cell: (v) => (
-        <button type="button" className="text-left name-link" onClick={() => { setEditor({ vehicle: v, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { void navigate(`/vehicles/${String(v.id)}`) }}>
           {v.plate}
         </button>
       ),
@@ -125,8 +127,7 @@ export function VehiclesPage() {
             {warnings.slice(0, 50).map((r, i) => (
               <li key={`${String(r.vehicle)}-${String(i)}`}>
                 <button type="button" className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-left text-sm hover:bg-amber-100/70 dark:hover:bg-amber-900/30" onClick={() => {
-                  const v = list.data?.results.find((x) => x.id === r.vehicle)
-                  if (v) setEditor({ vehicle: v, nonce: Date.now() })
+                  void navigate(`/vehicles/${String(r.vehicle)}`)
                 }}>
                   <b className="font-semibold">{r.plate}</b>
                   <span className="text-muted">{r.title}
@@ -172,7 +173,7 @@ export function VehiclesPage() {
         </FilterItem>
       </FilterBar>
       <DataTable
-        onRowClick={(v) => { setEditor({ vehicle: v, nonce: Date.now() }) }}
+        onRowClick={(v) => { void navigate(`/vehicles/${String(v.id)}`) }}
         caption={t('nav.vehicles')}
         columns={columns}
         rows={list.data?.results}

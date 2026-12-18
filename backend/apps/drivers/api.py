@@ -44,6 +44,10 @@ class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet)
 
     def get_queryset(self):
         qs = Driver.objects.prefetch_related("documents__doc_type")
+        if self.action == "retrieve":  # страница карточки: «Сейчас» - текущий рейс
+            from apps.forwarding.trips.current import annotate_current_trip
+
+            return annotate_current_trip(qs, "driver")
         if self.action != "list":
             return qs
         p = self.request.query_params

@@ -1,4 +1,6 @@
 import { lazy, Suspense, type ReactElement } from 'react'
+import { DriverDetailPage } from '../features/drivers/DriverDetailPage'
+import { VehicleDetailPage } from '../features/fleet/VehicleDetailPage'
 import { SearchPage } from '../layout/SearchPage'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
 import { BoardPage } from '../features/board/BoardPage'
@@ -157,6 +159,11 @@ export function createRoutes(): RouteObject[] {
   const tripPages: RouteObject[] = tripsItem
     ? [{ path: '/trips/:id', element: <RequireAccess item={tripsItem}><TripDetailPage /></RequireAccess> }]
     : []
+  // страницы машины и водителя (как в макете) живут под своими разделами
+  const vehiclesItem = flattenNav(NAV).find((item) => item.key === 'vehicles')
+  const vehiclePages: RouteObject[] = vehiclesItem ? [{ path: '/vehicles/:id', element: <RequireAccess item={vehiclesItem}><VehicleDetailPage /></RequireAccess> }] : []
+  const driversItem = flattenNav(NAV).find((item) => item.key === 'drivers')
+  const driverPages: RouteObject[] = driversItem ? [{ path: '/drivers/:id', element: <RequireAccess item={driversItem}><DriverDetailPage /></RequireAccess> }] : []
   const consignmentsItem = flattenNav(NAV).find((item) => item.key === 'consignments')
   const consignmentPages: RouteObject[] = consignmentsItem
     ? [{ path: '/consignments/:id', element: <RequireAccess item={consignmentsItem}><ConsignmentDetailPage /></RequireAccess> }]
@@ -243,7 +250,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, ...vehiclePages, ...driverPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },
