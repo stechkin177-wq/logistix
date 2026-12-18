@@ -1,7 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { api } from '../../shared/api/client'
 import type { DashboardSummary } from '../../shared/api/types'
 import { useSession } from '../../shared/auth/useSession'
@@ -17,6 +17,7 @@ import { DRIVER_STATUSES } from '../drivers/types'
 import { listVehicles } from '../fleet/api'
 import { VEHICLE_STATUSES } from '../fleet/types'
 import { useGpsUnits } from '../gps/hooks'
+import { TONE_COLOR, useUnitMarks, type UnitTone } from '../gps/marks'
 import { getInspections } from '../maintenance/api'
 import { useConversations, useUnread } from '../messenger/hooks'
 import type { CardId } from './board'
@@ -418,23 +419,81 @@ function FxCard() {
 
 const GpsMap = lazy(() => import('../gps/GpsMap'))
 
-/** «Где машины»: техника на связи на карте; нажатие на машину - в раздел GPS. */
+/** Сколько прошло с отметки GPS: «5 минут назад», «2 часа назад», иначе дата. */
+function useAgo() {
+  const { t } = useTranslation()
+  const { dateTime } = useFormat()
+  return (iso: string | null) => {
+    if (!iso) return ''
+    const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+    if (min < 1) return t('dashboard.cards.map.justNow')
+    if (min < 60) return t('dashboard.cards.map.minAgo', { count: min })
+    if (min < 24 * 60) return t('dashboard.cards.map.hAgo', { count: Math.round(min / 60) })
+    return dateTime(iso)
+  }
+}
+
+const TONE_ORDER: Record<UnitTone, number> = { moving: 0, blocked: 1, free: 2, none: 3 }
+
+/**
+ * «Где машины»: карта с машинами (плашка с госномером, цвет - состояние), рядом список машин
+ * (город, состояние, рейс, давность отметки). Нажатие в списке выделяет машину на карте.
+ */
 function MapCard() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const ago = useAgo()
   const units = useGpsUnits({ page: 1 })
-  const rows = units.data?.results ?? []
-  const withPos = rows.filter((u) => u.lat && u.lon)
+  const rows = units.data?.results
+  const withPos = useMemo(() => (rows ?? []).filter((u) => u.lat && u.lon), [rows])
+  const marks = useUnitMarks(withPos)
+  const [selected, setSelected] = useState<number | null>(null)
+  const list = [...withPos].sort((a, b) => TONE_ORDER[marks[a.id]?.tone ?? 'none'] - TONE_ORDER[marks[b.id]?.tone ?? 'none'])
+  const current = withPos.find((u) => u.id === selected) ?? null
   return (
     <CardFrame id="map" title={t('dashboard.cards.map.title')} to="/gps">
       {units.isPending ? <Empty>{t('common.loading')}</Empty> : withPos.length === 0 ? <Empty>{t('dashboard.cards.map.empty')}</Empty> : (
-        <div className="h-72 overflow-hidden rounded-control border border-line md:h-80">
-          <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
-            <GpsMap units={withPos} geofences={[]} track={[]} selectedUnit={null} onSelectUnit={() => { void navigate('/gps') }} />
-          </Suspense>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div>
+            <div className="h-72 overflow-hidden rounded-control border border-line md:h-80">
+              <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
+                <GpsMap className="h-full w-full" units={withPos} marks={marks} geofences={[]} track={[]} selectedUnit={selected} onSelectUnit={setSelected} />
+              </Suspense>
+            </div>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1.5 text-xs text-muted" aria-label={t('dashboard.cards.map.legend')}>
+              {(['moving', 'free', 'blocked'] as const).map((tone) => (
+                <li key={tone} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: TONE_COLOR[tone] }} aria-hidden="true" />{t(`dashboard.cards.map.tone.${tone}`)}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="space-y-2">
+            <ul className="max-h-80 space-y-2 overflow-auto">
+              {list.map((u) => {
+                const m = marks[u.id]
+                const tone = m?.tone ?? 'none'
+                const active = u.id === selected
+                return (
+                  <li key={u.id}>
+                    <button type="button" aria-pressed={active} onClick={() => { setSelected(active ? null : u.id) }}
+                      className={`w-full rounded-control border px-3 py-2 text-left transition-colors ${active ? 'border-brand-500 bg-brand-50 dark:bg-white/10' : 'border-line hover:bg-surface-2'}`}>
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="truncate font-semibold text-ink">{u.location_text || u.vehicle_plate || u.name}</span>
+                        {tone !== 'none' ? <span className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white" style={{ background: TONE_COLOR[tone] }}>{m?.trip && tone !== 'blocked' ? m.trip.status : t(`dashboard.cards.map.tone.${tone}`)}</span> : null}
+                      </span>
+                      <span className="block truncate text-sm text-ink">{[u.vehicle_plate ?? u.name, m?.trip?.number].filter(Boolean).join(', ')}</span>
+                      <span className="block text-xs text-muted">{[ago(u.position_at ?? u.seen_at), u.speed_kmh ? `${String(u.speed_kmh)} ${t('gps.kmh')}` : ''].filter(Boolean).join(', ')}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {current?.vehicle ? (
+              <Link to={`/vehicles/${String(current.vehicle)}`} className="block text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">
+                {t('dashboard.cards.map.vehicleCard', { plate: current.vehicle_plate ?? current.name })}
+              </Link>
+            ) : null}
+          </div>
         </div>
       )}
-      {withPos.length > 0 ? <p className="pt-1.5 text-xs text-muted">{t('dashboard.cards.map.count', { count: withPos.length, total: rows.length })}</p> : null}
     </CardFrame>
   )
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { Banner } from '../../shared/ui/Banner'
@@ -7,6 +7,7 @@ import { DateInput } from '../../shared/ui/DateInput'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { useGeofences, useGpsUnits, useUnitTrack } from './hooks'
+import { useUnitMarks } from './marks'
 
 const GpsMap = lazy(() => import('./GpsMap'))
 
@@ -23,7 +24,9 @@ export function MapTab() {
   const [to, setTo] = useState(today())
   const [asked, setAsked] = useState<{ id: number; from: string; to: string } | null>(null)
   const track = useUnitTrack(asked?.id ?? null, asked?.from ?? '', asked?.to ?? '', asked !== null)
-  const rows = units.data?.results ?? []
+  const data = units.data?.results
+  const rows = useMemo(() => data ?? [], [data])
+  const marks = useUnitMarks(rows)
   const withPos = rows.filter((u) => u.lat && u.lon)
   const valid = selected !== null && from !== '' && to !== '' && from <= to
   const result = track.data
@@ -55,7 +58,7 @@ export function MapTab() {
       ) : null}
       {units.isSuccess && withPos.length === 0 ? <Banner kind="info">{t('gps.mapNoUnits')}</Banner> : null}
       <Suspense fallback={<div className="flex h-[26rem] items-center justify-center rounded-card border border-line"><Spinner /></div>}>
-        <GpsMap units={rows} geofences={geofences.data?.results ?? []} track={points} selectedUnit={selected} onSelectUnit={(id) => { setSelected(id); setAsked(null) }} />
+        <GpsMap units={rows} marks={marks} geofences={geofences.data?.results ?? []} track={points} selectedUnit={selected} onSelectUnit={(id) => { setSelected(id); setAsked(null) }} />
       </Suspense>
     </div>
   )
