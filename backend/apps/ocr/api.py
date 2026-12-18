@@ -351,14 +351,7 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         upload = request.FILES.get("file")
-        if upload is None:
-            raise ValidationError({"file": "Выберите файл"})
-        if upload.size > services.MAX_BYTES:
-            raise ValidationError({"file": "Файл больше 4 МБ: сожмите фото"})
-        data = upload.read()
-        content_type = services.sniff(data)
-        if content_type is None:
-            raise ValidationError({"file": "Нужна картинка JPEG или PNG"})
+        data, content_type = services.read_upload(upload)
         doc_type = request.data.get("doc_type") or ScannedDocument.OTHER
         if services.doc_type_or_none(doc_type) is None:
             raise ValidationError({"doc_type": "Неизвестный тип документа"})

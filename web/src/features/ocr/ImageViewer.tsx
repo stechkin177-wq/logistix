@@ -1,17 +1,40 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Spinner } from '../../shared/ui/Spinner'
-import { Download, RotateCcw } from '../../shared/ui/icons'
+import { Download, ExternalLink, FileText, RotateCcw } from '../../shared/ui/icons'
 
 const ZOOMS = [1, 1.5, 2, 3, 4]
 
-/** Фото документа: увеличение, поворот, скачивание. Изображение приходит как blob (нужен токен). */
+/** PDF документа: показ внутри страницы (где браузер умеет), открыть в новой вкладке, скачать. */
+function PdfViewer({ blob, name, className = '' }: { blob: Blob; name: string; className?: string }) {
+  const { t } = useTranslation()
+  const url = useMemo(() => URL.createObjectURL(blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' })), [blob])
+  // освобождаем с задержкой: открытая вкладка успеет загрузить файл, а повторный запуск эффекта в разработке не сломает ссылку
+  useEffect(() => () => { window.setTimeout(() => { URL.revokeObjectURL(url) }, 60_000) }, [url])
+  return (
+    <div className={`flex min-h-0 flex-col gap-2 ${className}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-1 text-sm text-muted"><FileText className="size-4" aria-hidden="true" />{t('ocr.photo.pdf')}</span>
+        <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" aria-hidden="true" />{t('ocr.photo.openPdf')}</a>
+        <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} download={name || 'document.pdf'}><Download className="size-4" aria-hidden="true" />{t('ocr.photo.download')}</a>
+      </div>
+      <iframe src={url} title={name || t('ocr.photo.pdf')} data-testid="ocr-pdf" className="min-h-80 w-full flex-1 rounded-control border border-line bg-surface-2" />
+    </div>
+  )
+}
+
+/** Фото документа: увеличение, поворот, скачивание. Изображение приходит как blob (нужен токен); PDF - в PdfViewer. */
 export function ImageViewer({ blob, name, className = '' }: { blob: Blob; name: string; className?: string }) {
+  if (blob.type === 'application/pdf' || /\.pdf$/i.test(name)) return <PdfViewer blob={blob} name={name} className={className} />
+  return <PhotoViewer blob={blob} name={name} className={className} />
+}
+
+function PhotoViewer({ blob, name, className = '' }: { blob: Blob; name: string; className?: string }) {
   const { t } = useTranslation()
   const [url, setUrl] = useState<string>()
   const [zoom, setZoom] = useState(0)

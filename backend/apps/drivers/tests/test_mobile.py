@@ -373,6 +373,32 @@ def test_driver_cannot_attach_foreign_trip_or_see_foreign_docs(make_company, fak
     assert drv_api.get(f"{REPORTS}{foreign['id']}/image/").status_code == 404
 
 
+def test_driver_sends_pdf_but_not_other_files(make_company, fake_ocr):
+    company, api, driver, drv_api = report_company(make_company)
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    pdf = drv_api.post(
+        REPORTS,
+        {
+            "file": SimpleUploadedFile(
+                "list.pdf", b"%PDF-1.4 scan", content_type="application/pdf"
+            ),
+            "doc_type": "fuel_receipt",
+        },
+        format="multipart",
+    )
+    assert pdf.status_code == 201, pdf.content  # PDF тоже принимается
+    gif = drv_api.post(
+        REPORTS,
+        {
+            "file": SimpleUploadedFile("x.gif", b"GIF89a", content_type="image/gif"),
+            "doc_type": "fuel_receipt",
+        },
+        format="multipart",
+    )
+    assert gif.status_code == 400 and "PDF" in str(gif.json()["file"])
+
+
 def test_driver_report_validation_archive_and_image(make_company, fake_ocr):
     company, api, driver, drv_api = report_company(make_company)
     assert drv_api.post(REPORTS, {}, format="multipart").status_code == 400

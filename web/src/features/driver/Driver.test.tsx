@@ -146,9 +146,10 @@ describe('Приложение водителя', () => {
     expect(cards[0]).toHaveTextContent('Отправлено в офис')
     expect(screen.getAllByRole('button', { name: 'Смотреть файл' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Переснять (удалить)' })).not.toBeInTheDocument()
-    // одна кнопка без принудительной камеры: система сама предложит снимок, медиатеку или файл
-    expect(screen.getAllByRole('button', { name: 'Сфотографировать или выбрать фото' }).length).toBeGreaterThan(0)
+    // одна кнопка без принудительной камеры: система сама предложит снимок, медиатеку или файл (в том числе PDF)
+    expect(screen.getAllByRole('button', { name: 'Сфотографировать или выбрать файл' }).length).toBeGreaterThan(0)
     expect(screen.getByTestId('report-file')).not.toHaveAttribute('capture')
+    expect(screen.getByTestId('report-file')).toHaveAttribute('accept', expect.stringContaining('application/pdf'))
     await userEvent.upload(screen.getByTestId('report-file'), new File(['x'], 'photo.jpg', { type: 'image/jpeg' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/driver/reports/')).toBe(true) })
     await userEvent.click(within(cards[0] as HTMLElement).getByRole('button', { name: 'Отправить в архив' }))

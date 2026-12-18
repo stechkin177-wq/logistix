@@ -1,7 +1,8 @@
 """Движки распознавания текста с запасным вариантом: Google Cloud Vision, OCR.space, Tesseract.
 
 Перенесено из truck365 без сторонних библиотек (только urllib и subprocess): картинку сжимает
-приложение до отправки, сервер принимает готовый JPEG/PNG. Ключи в тексты ошибок не попадают."""
+приложение до отправки, сервер принимает готовый JPEG/PNG или PDF (его читают OCR.space, Google
+Vision и Gemini; Tesseract - нет). Ключи в тексты ошибок не попадают."""
 
 import base64
 import json
@@ -21,6 +22,12 @@ TIMEOUT = 40
 OCR_SPACE_MAX_BYTES = 1_000_000  # бесплатный план OCR.space не принимает файлы больше 1 МБ
 GOOGLE_VISION_MAX_BYTES = 10_000_000
 GOOGLE_VISION = "google_vision"
+PDF = "application/pdf"
+PDF_PAGES = [
+    1,
+    2,
+    3,
+]  # из PDF читаются первые страницы (Google Vision - до 5, OCR.space free - до 3)
 LABELS = {
     "gemini": "Google Gemini",
     "google_vision": "Google Cloud Vision",
@@ -79,6 +86,8 @@ class GoogleVision:
             raise OcrError("Не задан ключ Google Vision.")
         if len(data) > GOOGLE_VISION_MAX_BYTES:
             raise OcrError("Google Vision: файл больше 10 МБ.")
+        if content_type == PDF:
+            return self._recognize_pdf(data)
         body = {
             "requests": [
                 {
@@ -98,6 +107,34 @@ class GoogleVision:
         if "error" in result:
             raise OcrError(f"Google Vision: {str(result['error'].get('message', 'ошибка'))[:200]}")
         return (result.get("fullTextAnnotation") or {}).get("text", "")
+
+    def _recognize_pdf(self, data: bytes) -> str:
+        """PDF - отдельным методом files:annotate (первые страницы), текст страниц подряд."""
+        body = {
+            "requests": [
+                {
+                    "inputConfig": {
+                        "content": base64.b64encode(data).decode("ascii"),
+                        "mimeType": PDF,
+                    },
+                    "features": [{"type": "DOCUMENT_TEXT_DETECTION"}],
+                    "imageContext": {"languageHints": ["ru", "en"]},
+                    "pages": PDF_PAGES,
+                }
+            ]
+        }
+        request = urllib.request.Request(  # noqa: S310
+            "https://vision.googleapis.com/v1/files:annotate",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "X-Goog-Api-Key": self.key},
+            method="POST",
+        )
+        file_result = (_http(request, self.name).get("responses") or [{}])[0]
+        if "error" in file_result:
+            message = str(file_result["error"].get("message", "ошибка"))[:200]
+            raise OcrError(f"Google Vision: {message}")
+        pages = file_result.get("responses") or []
+        return "\n".join((p.get("fullTextAnnotation") or {}).get("text", "") for p in pages)
 
 
 def _multipart(fields: dict, file_field: str, filename: str, content_type: str, data: bytes):
@@ -134,7 +171,9 @@ class OcrSpace:
         fields = {"apikey": self.key, "isOverlayRequired": "false", "OCREngine": mode}
         if language:
             fields["language"] = language
-        ext = "png" if content_type == "image/png" else "jpg"
+        ext = {"image/png": "png", PDF: "pdf"}.get(content_type, "jpg")
+        if content_type == PDF:
+            fields["filetype"] = "PDF"
         body, header = _multipart(fields, "file", f"page.{ext}", content_type, data)
         request = urllib.request.Request(  # noqa: S310
             "https://api.ocr.space/parse/image",
@@ -175,6 +214,8 @@ class Tesseract:
     def recognize(self, data: bytes, content_type: str) -> str:
         if not self.available():
             raise OcrError("Tesseract не установлен на сервере.")
+        if content_type == PDF:
+            raise OcrError("Tesseract не читает PDF.")
         try:
             done = subprocess.run(  # noqa: S603
                 [self.cmd, "stdin", "stdout", "-l", "rus+eng"],
@@ -261,7 +302,7 @@ def chain(config: Config) -> list[str]:
 
 
 def recognize(data: bytes, content_type: str, config: Config) -> tuple[str, str]:
-    """Распознаёт картинку: (текст, имя сработавшего движка). Все сбои - в одном OcrError."""
+    """Распознаёт фото или PDF: (текст, имя сработавшего движка). Все сбои - в одном OcrError."""
     problems = []
     for name in chain(config):
         try:

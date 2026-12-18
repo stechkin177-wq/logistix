@@ -12,7 +12,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { Archive, ArchiveRestore, Camera, Eye } from '../../shared/ui/icons'
 import { PhotoDialog } from '../ocr/ImageViewer'
-import { shrinkImage } from '../ocr/image'
+import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import type { OcrDocument } from '../ocr/types'
 import { useSession } from '../../shared/auth/useSession'
 import { getDriverReportImage } from './api'
@@ -76,7 +76,7 @@ export function ReportPage() {
     setQueued(false)
     let shrunk: { blob: Blob; name: string } | undefined
     try {
-      shrunk = await shrinkImage(file)
+      shrunk = await prepareUpload(file)
       await send.mutateAsync({ file: shrunk.blob, name: shrunk.name, docType: effectiveType, trip: effectiveTrip !== '' ? Number(effectiveTrip) : null })
     } catch (e) {
       if (shrunk && isOffline(e) && session) {
@@ -84,7 +84,10 @@ export function ReportPage() {
         await enqueuePhoto(session.user.id, shrunk.blob, shrunk.name, effectiveType, effectiveTrip !== '' ? Number(effectiveTrip) : null)
         await offline.refresh()
         setQueued(true)
-      } else setError(e instanceof Error && e.message === 'image_too_large' ? t('ocr.tooLarge') : errorMessage(e, t))
+      } else {
+        const key = prepareErrorKey(e)
+        setError(key ? t(key) : errorMessage(e, t))
+      }
     } finally {
       if (gallery.current) gallery.current.value = ''
     }
@@ -97,7 +100,7 @@ export function ReportPage() {
         <Card className="space-y-3 p-3">
           <Select label={t('ocr.docType')} value={effectiveType} options={options.map((o) => ({ value: o.code, label: o.name }))} onChange={setDocType} />
           <Select label={t('driver.report.trip')} value={effectiveTrip} placeholder={t('driver.report.noTrip')} options={trips.map((x) => ({ value: String(x.id), label: `${x.number} · ${x.from_city || '-'} → ${x.to_city || '-'}` }))} onChange={setTripId} />
-          <input ref={gallery} type="file" accept="image/jpeg,image/png,image/*" className="sr-only" data-testid="report-file" aria-label={t('driver.report.take')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
+          <input ref={gallery} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" data-testid="report-file" aria-label={t('driver.report.take')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
           <Button variant="primary" icon={Camera} className="h-14! w-full text-base!" disabled={send.isPending || effectiveType === ''} onClick={() => { gallery.current?.click() }}>
             {send.isPending ? t('driver.report.reading') : t('driver.report.take')}
           </Button>

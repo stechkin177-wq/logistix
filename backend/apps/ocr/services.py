@@ -25,6 +25,33 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
+PDF_MAGIC = b"%PDF-"
+PDF = "application/pdf"
+UPLOAD_TYPES_TEXT = "Нужно фото (JPEG или PNG) или PDF"
+
+
+def sniff_document(data: bytes) -> str | None:
+    """Документ на распознавание: фото JPEG/PNG или PDF (по первым байтам), иначе None."""
+    if data[:1024].lstrip(b"\r\n\t ").startswith(PDF_MAGIC):
+        return PDF
+    return sniff(data)
+
+
+def read_upload(upload) -> tuple[bytes, str]:
+    """Проверяет файл документа (фото или PDF до 4 МБ) и возвращает (байты, тип)."""
+    from rest_framework.exceptions import ValidationError
+
+    if upload is None:
+        raise ValidationError({"file": "Выберите файл"})
+    if upload.size > MAX_BYTES:
+        raise ValidationError({"file": "Файл больше 4 МБ: сожмите фото или уменьшите PDF"})
+    data = upload.read()
+    content_type = sniff_document(data)
+    if content_type is None:
+        raise ValidationError({"file": UPLOAD_TYPES_TEXT})
+    return data, content_type
+
+
 def env_defaults() -> dict:
     return {
         "google_vision_key": getattr(settings, "OCR_GOOGLE_VISION_KEY", ""),

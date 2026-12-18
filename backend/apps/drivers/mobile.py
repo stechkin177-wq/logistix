@@ -366,14 +366,7 @@ class ReportListView(APIView):
                 context = {"type_names": ocr_services.doc_type_names()}
                 return Response(DocumentSerializer(seen, context=context).data, status=200)
         upload = request.FILES.get("file")
-        if upload is None:
-            raise serializers.ValidationError({"file": "Выберите файл"})
-        if upload.size > ocr_services.MAX_BYTES:
-            raise serializers.ValidationError({"file": "Файл больше 4 МБ: сожмите фото"})
-        data = upload.read()
-        content_type = ocr_services.sniff(data)
-        if content_type is None:
-            raise serializers.ValidationError({"file": "Нужна картинка JPEG или PNG"})
+        data, content_type = ocr_services.read_upload(upload)
         doc_type = request.data.get("doc_type") or "other"
         if ocr_services.doc_type_or_none(doc_type, for_driver=True) is None:
             raise serializers.ValidationError({"doc_type": "Недопустимый тип документа"})

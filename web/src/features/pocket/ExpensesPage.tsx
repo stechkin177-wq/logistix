@@ -11,7 +11,7 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { Camera, Plus, Trash2, Wallet } from '../../shared/ui/icons'
-import { shrinkImage } from '../ocr/image'
+import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import { MonthSwitch } from './MonthSwitch'
 import { useCreateExpense, useDeleteExpense, useExpenses, usePocketMeta, useUploadReceipt } from './hooks'
 import { currentMonth, usePocket } from './usePocket'
@@ -67,12 +67,13 @@ export function ExpensesPage() {
     setError(undefined)
     setResult(null)
     try {
-      const { blob, name } = await shrinkImage(file)
+      const { blob, name } = await prepareUpload(file)
       const r = await upload.mutateAsync({ file: blob, name })
       setResult(r)
       if (!r.expense) setManual({ amount: r.fields.amount })
     } catch (e) {
-      setError(e instanceof Error && e.message === 'image_too_large' ? t('ocr.tooLarge') : errorMessage(e, t))
+      const key = prepareErrorKey(e)
+      setError(key ? t(key) : errorMessage(e, t))
     } finally {
       if (input.current) input.current.value = ''
     }
@@ -84,7 +85,7 @@ export function ExpensesPage() {
       <div className="flex gap-2">
         {pocket.receipts ? (
           <>
-            <input ref={input} type="file" accept="image/jpeg,image/png,image/*" className="sr-only" data-testid="receipt-file" aria-label={t('pocket.expenses.receipt')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
+            <input ref={input} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" data-testid="receipt-file" aria-label={t('pocket.expenses.receipt')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
             <Button variant="primary" icon={Camera} className="h-12! flex-1" disabled={upload.isPending} onClick={() => { input.current?.click() }}>{upload.isPending ? t('driver.report.reading') : t('pocket.expenses.receipt')}</Button>
           </>
         ) : null}

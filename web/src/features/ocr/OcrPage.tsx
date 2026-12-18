@@ -26,7 +26,7 @@ import { PhotoDialog } from './ImageViewer'
 import { ReviewScreen } from './ReviewScreen'
 import { SheetView } from './SheetView'
 import { useArchiveOcr, useDeleteOcr, useOcrDocTypes, useOcrDocuments, useOcrGroups, useReviewOcr, useUpdateOcr, useUploadOcr } from './hooks'
-import { shrinkImage } from './image'
+import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from './image'
 import { FUEL_TYPES, OCR_FIELD_KEYS, type OcrDocType, type OcrDocTypeRow, type OcrDocument, type OcrFieldKey, type OcrGroup, type OcrStatus } from './types'
 import { DeleteButton } from '../../shared/ui/IconButton'
 
@@ -59,10 +59,11 @@ function UploadCard() {
     if (!file) return
     setError(undefined)
     try {
-      const { blob, name } = await shrinkImage(file)
+      const { blob, name } = await prepareUpload(file)
       await upload.mutateAsync({ file: blob, name, docType: effective })
     } catch (e) {
-      setError(e instanceof Error && e.message === 'image_too_large' ? t('ocr.tooLarge') : errorMessage(e, t))
+      const key = prepareErrorKey(e)
+      setError(key ? t(key) : errorMessage(e, t))
     } finally {
       if (input.current) input.current.value = ''
     }
@@ -73,7 +74,7 @@ function UploadCard() {
       <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,16rem)_auto] sm:items-end">
         <Select label={t('ocr.docType')} value={effective} options={options.map((o) => ({ value: o.code, label: o.name }))} onChange={setDocType} />
         <div>
-          <input ref={input} type="file" accept="image/jpeg,image/png,image/*" className="sr-only" data-testid="ocr-file" aria-label={t('ocr.chooseFile')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
+          <input ref={input} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" data-testid="ocr-file" aria-label={t('ocr.chooseFile')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
           <WriteButton permission="ocr.create" variant="primary" icon={Upload} disabled={upload.isPending || effective === ''} onClick={() => { input.current?.click() }}>
             {upload.isPending ? t('ocr.recognizing') : t('ocr.chooseFile')}
           </WriteButton>
