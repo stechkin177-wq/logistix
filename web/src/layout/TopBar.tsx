@@ -6,6 +6,7 @@ import { ThemeToggle } from '../shared/ui/ThemeToggle'
 import { LanguageSwitch } from '../shared/ui/LanguageSwitch'
 import { flattenNav, visibleNav, type NavItem } from './nav'
 import { NotificationBell } from '../features/notifications/NotificationBell'
+import { HintButton } from '../shared/ui/HintButton'
 import { ProfileMenu } from './ProfileMenu'
 
 /** Раздел меню, которому принадлежит адрес: самый длинный совпавший путь (карточки заказов и рейсов - в своём разделе). */
@@ -58,6 +59,7 @@ export function TopBar({ actionsRef, titleRef }: { actionsRef?: (el: HTMLDivElem
       {/* кнопки текущей страницы (PageHeader переносит их сюда), на телефоне они в прокручиваемой части */}
       <div ref={actionsRef} className="hidden min-w-0 shrink flex-wrap items-center justify-end gap-2 md:flex md:empty:hidden" />
       <div className="ml-auto flex shrink-0 items-center gap-2">
+        <HintButton />
         <NotificationBell />
         <LanguageSwitch />
         <ThemeToggle />

@@ -69,6 +69,7 @@
     "kk": "Қазақша"
   },
   "nav": {
+    "sectionHint": "Подсказка к разделу",
     "quickCreate": "Создать заказ",
     "settingsSearch": "Найти настройку",
     "groups": {

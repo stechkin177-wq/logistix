@@ -69,6 +69,7 @@
     "kk": "Қазақша"
   },
   "nav": {
+    "sectionHint": "Бөлім бойынша кеңес",
     "quickCreate": "Тапсырыс құру",
     "settingsSearch": "Баптауды табу",
     "groups": {
