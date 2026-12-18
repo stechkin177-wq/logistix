@@ -15,6 +15,7 @@ import { NewOrderDialog } from '../components/NewOrderDialog'
 import { EMPTY_FILTERS, OrderFilters, hasFilters } from '../components/OrderFilters'
 import { OrdersBoard } from '../components/OrdersBoard'
 import { OrdersTable } from '../components/OrdersTable'
+import { StatusTabs } from '../components/StatusTabs'
 import type { OrderListFilters, OrderListParams } from '../types'
 import { SegmentedControl } from '../../../shared/ui/SegmentedControl'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -96,6 +97,7 @@ export function OrdersPage() {
           </>
         }
       />
+      {state.view === 'list' ? <StatusTabs filters={filters} onChange={(patch) => { setState(patch) }} /> : null}
       <OrderFilters
         value={filters}
         onChange={(patch, opts) => { setState(patch, opts) }}

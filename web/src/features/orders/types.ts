@@ -146,6 +146,8 @@ export interface Order {
   has_carrier: boolean
   /** Перевозчики рейсов заказа (без повторов). */
   carrier_names?: string[]
+  /** Госномера своих машин (рейсы без перевозчика со своей техникой). */
+  own_vehicles?: string[]
   revenue: string | null
   cost: string | null
   profit: string | null
@@ -191,6 +193,7 @@ export interface BoardCard {
   client: string
   route: string
   carriers: string[]
+  own_vehicles?: string[]
   rate: string
   currency: string
   loading_at: string | null

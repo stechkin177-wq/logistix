@@ -49,6 +49,8 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
   const rows = list.data?.results
   const showFinance = hasPermission('finance.view') && (rows ?? []).some((o) => o.cost !== null)
 
+  // кто везёт: перевозчики рейсов и свои машины («Своя 111ABC01»)
+  const executors = (o: Order) => [...(o.carrier_names ?? []), ...(o.own_vehicles ?? []).map((plate) => t('orders.ownVehicle', { plate }))]
   const columns: Column<Order>[] = [
     {
       key: 'number',
@@ -71,10 +73,10 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
     {
       key: 'carrier',
       hideOnMobile: true,
-      header: t('orders.carrier'),
-      // у TransPRO в этой ячейке имя перевозчика, а не слово «Назначен»; без перевозчика - жёлтая пометка
+      header: t('orders.whoCarries'),
+      // кто везёт: перевозчики рейсов и свои машины («Своя 111ABC01»); никого - жёлтая пометка
       cell: (o) => {
-        const names = o.carrier_names ?? []
+        const names = executors(o)
         if (names.length > 0) return <span className="[overflow-wrap:anywhere]">{names.join(', ')}</span>
         return o.has_carrier ? <Badge tone="success">{t('orders.carrierAssigned')}</Badge> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>
       },
@@ -94,7 +96,13 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
     },
     ...(showFinance
       ? ([
-          { key: 'profit', header: t('orders.profit'), align: 'right', cell: (o: Order) => <Money value={o.profit} /> },
+          {
+            key: 'profit', header: t('orders.profit'), align: 'right',
+            // расходов ещё нет - прибыль равна ставке и вводит в заблуждение: так и пишем
+            cell: (o: Order) => o.profit !== null && o.cost !== null && Number(o.cost) === 0 && Number(o.revenue ?? 0) > 0
+              ? <span className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-300" title={t('orders.noCostsHint')}>{t('orders.noCosts')}</span>
+              : <Money value={o.profit} />,
+          },
         ] satisfies Column<Order>[])
       : []),
   ]
@@ -110,6 +118,8 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
               <span className="ml-auto flex shrink-0 items-center gap-1.5">{columns.find((c) => c.key === 'status')?.cell(o)}</span>
             </div>
             <p className="truncate text-xs text-muted">{[o.client_name, o.route].filter(Boolean).join(' · ')}</p>
+            {/* кто везёт - как в колонке на компьютере */}
+            <p className="truncate text-xs">{executors(o).length > 0 ? executors(o).join(', ') : <span className="text-amber-700 dark:text-amber-300">{t('orders.noCarrier')}</span>}</p>
           </div>
         )}
         caption={t('nav.orders')}

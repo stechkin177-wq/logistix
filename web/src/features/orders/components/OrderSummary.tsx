@@ -31,7 +31,8 @@ export function plannedLoading(order: Order): string | null {
 export function OrderSummary({ order, trips, showMargin }: { order: Order; trips: TripRef[]; showMargin: boolean }) {
   const { t } = useTranslation()
   const { codeOf } = useCurrencies()
-  const carriers = [...new Set(trips.map((x) => x.carrier_name).filter((n): n is string => n !== null && n !== ''))]
+  // перевозчики рейсов и свои машины (рейс без перевозчика с госномером - своя техника)
+  const carriers = [...new Set(trips.map((x) => x.carrier_name || (x.vehicle_plate ? t('orders.ownVehicle', { plate: x.vehicle_plate }) : '')).filter((n) => n !== ''))]
   const loading = plannedLoading(order)
   const loss = order.profit !== null && Number(order.profit) < 0
   const currency = codeOf(order.currency) || undefined

@@ -398,6 +398,7 @@ def test_board_card_fields(admin_client, company):
         "currency",
         "loading_at",
         "has_carrier",
+        "own_vehicles",
     }
     assert card["number"] == order.number and card["client"] == "ТОО Клиент"
     assert card["route"] == "Шымкент → Алматы"

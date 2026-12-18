@@ -21,7 +21,7 @@ function Card({ card, statusId, statusName, bg, fg }: { card: BoardCard; statusI
       <p className="truncate">{card.client}</p>
       {card.route ? <p className="truncate text-muted">{card.route}</p> : null}
       <p className="flex flex-wrap items-center gap-1">
-        {card.carriers.length > 0 ? <span className="truncate">{card.carriers.join(', ')}</span> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>}
+        {card.carriers.length + (card.own_vehicles?.length ?? 0) > 0 ? <span className="truncate">{[...card.carriers, ...(card.own_vehicles ?? []).map((plate) => t('orders.ownVehicle', { plate }))].join(', ')}</span> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>}
       </p>
       <p className="flex justify-between gap-2 text-muted">
         <Money value={card.rate} currency={card.currency} />

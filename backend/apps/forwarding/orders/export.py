@@ -115,7 +115,12 @@ def export_orders(params, zone, *, with_finance: bool, membership=None) -> HttpR
             "сузьте фильтр (период, клиент, статус) и повторите".replace(",", " ")
         )
     orders = list(routed(qs[:EXPORT_LIMIT]))
-    carriers = carrier_names([o.pk for o in orders])
+    names, own = carrier_names([o.pk for o in orders])
+    # в колонке «Перевозчик» - и свои машины («Своя 111ABC01»)
+    carriers = {
+        pk: names.get(pk, []) + [f"Своя {plate}" for plate in own.get(pk, [])]
+        for pk in {*names, *own}
+    }
     wb = Workbook(write_only=True)
     ws = wb.create_sheet(SHEET_NAME)
     for column, width in zip("ABCDEFGHIJKLM", (22, 28, 32, 28, 16, 18, 16, 8, 18, 16, 16, 16, 10)):

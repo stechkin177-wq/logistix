@@ -38,7 +38,7 @@ def consignments_prefetch(details: bool = True) -> Prefetch:
     links = Prefetch(
         "trip_links",
         queryset=TripConsignment.objects.select_related(
-            "trip", "trip__carrier", "from_stop", "to_stop"
+            "trip", "trip__carrier", "trip__vehicle", "from_stop", "to_stop"
         ).order_by("leg_seq", "id"),
     )
     return Prefetch(
@@ -125,6 +125,7 @@ class OrderSerializer(serializers.ModelSerializer):
     route = serializers.SerializerMethodField()
     has_carrier = serializers.SerializerMethodField()
     carrier_names = serializers.SerializerMethodField()
+    own_vehicles = serializers.SerializerMethodField()
     status_bg_color = serializers.SerializerMethodField()
     status_text_color = serializers.SerializerMethodField()
     revenue = serializers.DecimalField(
@@ -200,6 +201,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "route",
             "has_carrier",
             "carrier_names",
+            "own_vehicles",
             "status_bg_color",
             "status_text_color",
             "revenue",
@@ -250,6 +252,17 @@ class OrderSerializer(serializers.ModelSerializer):
                     if name not in names:
                         names.append(name)
         return names
+
+    def get_own_vehicles(self, obj):
+        """Госномера своих машин (рейсы без перевозчика со своей техникой из автопарка)."""
+        plates: list[str] = []
+        for consignment in obj.consignments.all():
+            for link in consignment.trip_links.all():
+                trip = link.trip
+                if trip.deleted_at is None and trip.carrier_id is None and trip.vehicle_id:
+                    if trip.vehicle.plate not in plates:
+                        plates.append(trip.vehicle.plate)
+        return plates
 
     def get_status_bg_color(self, obj):
         return status_colors("order_status", obj.status)["status_bg_color"]

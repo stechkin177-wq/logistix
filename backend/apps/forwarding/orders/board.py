@@ -36,23 +36,29 @@ def limit_param(params) -> int:
     return int(raw)
 
 
-def carrier_names(order_ids) -> dict[int, list[str]]:
-    """{id заказа: отсортированные уникальные названия перевозчиков его не удалённых рейсов}."""
+def carrier_names(order_ids) -> tuple[dict[int, list[str]], dict[int, list[str]]]:
+    """Одним запросом: {id заказа: названия перевозчиков его не удалённых рейсов} и {id заказа:
+    госномера своих машин} (рейсы без перевозчика со своей техникой автопарка); по алфавиту."""
     rows = (
         TripConsignment.objects.filter(
+            Q(trip__carrier__isnull=False) | Q(trip__vehicle__isnull=False),
             consignment__order_id__in=order_ids,
             consignment__deleted_at__isnull=True,
             trip__deleted_at__isnull=True,
-            trip__carrier__isnull=False,
         )
-        .order_by("trip__carrier__name")
-        .values_list("consignment__order_id", "trip__carrier__name")
+        .values_list("consignment__order_id", "trip__carrier__name", "trip__vehicle__plate")
         .distinct()
     )
-    names = defaultdict(list)
-    for order_id, name in rows:
-        names[order_id].append(name)
-    return names
+    names, plates = defaultdict(set), defaultdict(set)
+    for order_id, name, plate in rows:
+        if name:
+            names[order_id].add(name)
+        elif plate:
+            plates[order_id].add(plate)
+    return (
+        {k: sorted(v) for k, v in names.items()},
+        {k: sorted(v) for k, v in plates.items()},
+    )
 
 
 def routed(qs):
@@ -69,7 +75,7 @@ def money(value) -> str:
     return format(value, "f")
 
 
-def card(order, carriers, zone) -> dict:
+def card(order, carriers, zone, own=None) -> dict:
     loading = order.loading_at
     return {
         "id": order.pk,
@@ -77,6 +83,7 @@ def card(order, carriers, zone) -> dict:
         "client": order.client.name,
         "route": order_route(order),
         "carriers": carriers.get(order.pk, []),
+        "own_vehicles": (own or {}).get(order.pk, []),
         "rate": money(order.client_rate),
         "currency": order.currency.code,
         "loading_at": loading.astimezone(zone).isoformat() if loading else None,
@@ -108,10 +115,10 @@ def build_board(params, zone, limit: int, membership=None) -> list[dict]:
         .order_by("-created_at", "-id")
     )
     orders = list(routed(ranked))
-    carriers = carrier_names([o.pk for o in orders])
+    carriers, own = carrier_names([o.pk for o in orders])
     by_status = defaultdict(list)
     for order in orders:
-        by_status[order.status_id].append(card(order, carriers, zone))
+        by_status[order.status_id].append(card(order, carriers, zone, own))
     board = []
     for status in statuses:
         cards = by_status.get(status.pk, [])
