@@ -21,7 +21,7 @@ import { getInspections } from '../maintenance/api'
 import { useConversations, useUnread } from '../messenger/hooks'
 import type { CardId } from './board'
 import { PeriodPicker } from './PeriodPicker'
-import { financePeriodQuery, usePeriod } from './profitPeriod'
+import { financePeriodQuery, periodQuery, usePeriod } from './profitPeriod'
 
 /** Рамка карточки: заголовок (ссылкой в раздел, если есть куда вести) и содержимое. */
 export function CardFrame({ title, to, children, id }: { title: string; to?: string; children: ReactNode; id: string }) {
@@ -483,6 +483,155 @@ function DrvCard() {
   return <StatusCounts id="drv" title={t('dashboard.cards.drv.title')} to="/drivers" rows={q.data} label={(s) => t(`drivers.status.${s}`)} link={(s) => `/drivers?status=${s}`} />
 }
 
+interface FleetMoney {
+  currency: string; period_from: string; period_to: string; skipped: number
+  vehicles: { vehicle: number; plate: string; trips: number; profit: string }[]; vehicles_total: number
+  own: { trips: number; profit: string }; hired: { trips: number; profit: string }
+}
+
+/** Прибыль по своим машинам и перевозчикам за выбранный на дашборде период (один запрос на обе карточки). */
+function useFleetMoney() {
+  const { session, hasModule, hasPermission } = useSession()
+  const [period] = usePeriod()
+  const query = periodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined
+  return useQuery({
+    queryKey: ['dashboard', 'fleet-money', query ?? null],
+    queryFn: ({ signal }) => api.get<FleetMoney>('/dashboard/fleet-money/', query, { signal }),
+    enabled: hasModule('finance') && hasPermission('finance.view'),
+  })
+}
+
+const periodLabel = (d: FleetMoney) => `${ruDate(d.period_from)} – ${ruDate(d.period_to)}`
+
+/** «Доход по машинам»: прибыль рейсов каждой своей машины за период (доходы минус расходы заказов). */
+function VehCard() {
+  const { t } = useTranslation()
+  const { money } = useFormat()
+  const q = useFleetMoney()
+  const d = q.data
+  const max = Math.max(0, ...(d?.vehicles ?? []).map((v) => Math.abs(Number(v.profit))))
+  return (
+    <CardFrame id="veh" title={t('dashboard.cards.veh.title')} to="/vehicles">
+      {!d ? <Empty>{t('common.loading')}</Empty> : d.vehicles.length === 0 ? <Empty>{t('dashboard.cards.veh.empty')}</Empty> : (
+        <>
+          <p className="-mt-1 mb-2 text-xs text-muted">{periodLabel(d)}</p>
+          <ul className="space-y-1.5">
+            {d.vehicles.map((v) => {
+              const value = Number(v.profit)
+              return (
+                <li key={v.vehicle}>
+                  <Link to={`/vehicles?q=${encodeURIComponent(v.plate)}`} className="grid grid-cols-[6.5rem_1fr_7.5rem] items-center gap-2 text-sm name-link-host">
+                    <span className="name-link truncate font-medium">{v.plate}</span>
+                    <span className="h-2 rounded bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                      <span className={`block h-2 rounded ${value < 0 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: max > 0 ? `${String((Math.abs(value) / max) * 100)}%` : '0%' }} />
+                    </span>
+                    <span className={`text-right tabular-nums ${value < 0 ? 'text-red-600 dark:text-red-400' : ''}`}>{money(v.profit, d.currency)}</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+          {d.vehicles_total > d.vehicles.length ? <p className="pt-1 text-xs text-muted">{t('dashboard.cards.terms.more', { count: d.vehicles_total - d.vehicles.length })}</p> : null}
+        </>
+      )}
+      {d && d.skipped > 0 ? <p className="pt-1 text-xs text-amber-700 dark:text-amber-300">{t('dashboard.cards.veh.skipped', { count: d.skipped })}</p> : null}
+    </CardFrame>
+  )
+}
+
+/** «Свой парк и перевозчики»: сколько рейсов и прибыли дал свой транспорт и привлечённые перевозчики. */
+function OwnCard() {
+  const { t } = useTranslation()
+  const { money } = useFormat()
+  const d = useFleetMoney().data
+  const own = d ? Number(d.own.profit) : 0
+  const hired = d ? Number(d.hired.profit) : 0
+  const total = Math.abs(own) + Math.abs(hired)
+  return (
+    <CardFrame id="own" title={t('dashboard.cards.own.title')} to="/trips">
+      {!d ? <Empty>{t('common.loading')}</Empty> : d.own.trips + d.hired.trips === 0 ? <Empty>{t('dashboard.cards.own.empty')}</Empty> : (
+        <>
+          <p className="-mt-1 mb-2 text-xs text-muted">{periodLabel(d)}</p>
+          <div className="mb-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+            <span className="bg-brand-500" style={{ width: total > 0 ? `${String((Math.abs(own) / total) * 100)}%` : '50%' }} />
+            <span className="bg-amber-400" style={{ width: total > 0 ? `${String((Math.abs(hired) / total) * 100)}%` : '50%' }} />
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            {([['own', d.own, 'bg-brand-500'], ['hired', d.hired, 'bg-amber-400']] as const).map(([key, part, dot]) => (
+              <div key={key} className="rounded-control bg-surface-2 px-3 py-2">
+                <span className="flex items-center gap-1.5 text-xs text-muted"><span className={`size-2 rounded-full ${dot}`} aria-hidden="true" />{t(`dashboard.cards.own.${key}`)}</span>
+                <span className={`block text-base font-semibold tabular-nums ${Number(part.profit) < 0 ? 'text-red-600 dark:text-red-400' : ''}`}>{money(part.profit, d.currency)}</span>
+                <span className="block text-xs text-muted">{t('dashboard.tripsCount', { count: part.trips })}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </CardFrame>
+  )
+}
+
+interface FuelRow { vehicle: number; plate: string; liters: string; km: number; per100: string; usual: string | null; high: boolean }
+
+/** «Топливо»: расход л/100 км за 30 дней по каждой машине; выше обычного (>15 %) - красным. */
+function FuelCard() {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['dashboard', 'fuel'], queryFn: ({ signal }) => api.get<{ days: number; results: FuelRow[] }>('/dashboard/fuel/', undefined, { signal }) })
+  const rows = (q.data?.results ?? []).slice(0, 6)
+  const high = (q.data?.results ?? []).filter((r) => r.high).length
+  return (
+    <CardFrame id="fuel" title={t('dashboard.cards.fuel.title')} to="/vehicles">
+      {q.isPending ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.fuel.empty')}</Empty> : (
+        <>
+          <p className={`-mt-1 mb-2 text-xs ${high > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>{high > 0 ? t('dashboard.cards.fuel.high', { count: high }) : t('dashboard.cards.fuel.ok')}</p>
+          <ul className="divide-y divide-line">
+            {rows.map((r) => (
+              <li key={r.vehicle}>
+                <Link to={`/vehicles?q=${encodeURIComponent(r.plate)}`} className="flex items-center gap-2 py-1.5 text-sm hover:text-brand-700 dark:hover:text-brand-100">
+                  <span className={`size-2 shrink-0 rounded-full ${r.high ? 'bg-red-500' : 'bg-emerald-500'}`} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{r.plate}</span>
+                  <span className={`shrink-0 tabular-nums ${r.high ? 'font-semibold text-red-600 dark:text-red-400' : ''}`}>{t('dashboard.cards.fuel.per100', { value: r.per100.replace('.', ',') })}</span>
+                  {r.usual ? <span className="w-24 shrink-0 text-right text-xs text-muted">{t('dashboard.cards.fuel.usual', { value: r.usual.replace('.', ',') })}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </CardFrame>
+  )
+}
+
+interface DocsData { checks: string[]; count: number; results: { id: number; number: string; client: string; missing: string[]; url: string }[] }
+
+/** «Не хватает документов»: завершённые за 60 дней заказы без CMR, счёта клиенту или акта. */
+function DocsCard() {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['dashboard', 'docs'], queryFn: ({ signal }) => api.get<DocsData>('/dashboard/docs/', undefined, { signal }) })
+  const d = q.data
+  return (
+    <CardFrame id="docs" title={t('dashboard.cards.docs.title')} to="/orders">
+      {!d ? <Empty>{t('common.loading')}</Empty> : d.checks.length === 0 ? <Empty>{t('dashboard.cards.docs.noModules')}</Empty> : d.count === 0 ? <Empty>{t('dashboard.cards.docs.empty')}</Empty> : (
+        <>
+          <p className="-mt-1 mb-2 text-xs text-amber-700 dark:text-amber-300">{t('dashboard.cards.docs.count', { count: d.count })}</p>
+          <ul className="divide-y divide-line">
+            {d.results.map((o) => (
+              <li key={o.id}>
+                <Link to={o.url} className="flex items-center gap-2 py-1.5 text-sm hover:text-brand-700 dark:hover:text-brand-100">
+                  <span className="min-w-0 flex-1 truncate"><span className="font-medium">{o.number}</span> <span className="text-muted">· {o.client}</span></span>
+                  <span className="flex shrink-0 gap-1">
+                    {o.missing.map((m) => <span key={m} className="rounded bg-amber-500/10 px-1.5 text-[11px] font-medium leading-5 text-amber-700 dark:text-amber-300">{t(`dashboard.cards.docs.kinds.${m}`)}</span>)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </CardFrame>
+  )
+}
+
 /** Содержимое карточки по id; null - данных для неё нет (например, сводка заказов недоступна). */
 export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | undefined }) {
   switch (id) {
@@ -501,5 +650,9 @@ export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | un
     case 'map': return <MapCard />
     case 'now': return <NowCard />
     case 'drv': return <DrvCard />
+    case 'veh': return <VehCard />
+    case 'own': return <OwnCard />
+    case 'fuel': return <FuelCard />
+    case 'docs': return <DocsCard />
   }
 }

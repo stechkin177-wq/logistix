@@ -243,7 +243,7 @@ describe('Дашборд: финансовые плитки', () => {
     await user.click(screen.getByRole('button', { name: /Добавить карточку|Требует решения/ }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(saved).toHaveLength(1) })
-    expect(saved[0]).toEqual({ dashboard: { cards: ['work', 'loads', 'cargo', 'top', 'status', 'todo'], sizes: {} } })
+    expect(saved[0]).toEqual({ dashboard: { cards: ['work', 'loads', 'cargo', 'docs', 'top', 'status', 'todo'], sizes: {} } })
     expect(await screen.findByRole('button', { name: 'Настроить' })).toBeInTheDocument()
   })
 
@@ -282,6 +282,36 @@ describe('Дашборд: финансовые плитки', () => {
     expect(within(now).getByRole('link', { name: /2\s*В ремонте/ })).toHaveAttribute('href', '/vehicles?status=repair')
     const drv = screen.getByRole('region', { name: 'Водители' })
     expect(await within(drv).findByRole('link', { name: /3\s*В отпуске/ })).toHaveAttribute('href', '/drivers?status=on_leave')
+  })
+
+
+  it('карточки «Доход по машинам», «Свой парк и перевозчики», «Топливо», «Не хватает документов»', async () => {
+    const money = {
+      currency: 'KZT', period_from: '2026-12-01', period_to: '2026-12-31', skipped: 0, vehicles_total: 2,
+      vehicles: [{ vehicle: 1, plate: '111AAA01', trips: 2, profit: '700.00' }, { vehicle: 2, plate: '222BBB02', trips: 1, profit: '-50.00' }],
+      own: { trips: 3, profit: '650.00' }, hired: { trips: 1, profit: '200.00' },
+    }
+    const fuel = { days: 30, results: [{ vehicle: 1, plate: '111AAA01', liters: '450', km: 1000, per100: '45.0', usual: '35.0', high: true }] }
+    const docs = { checks: ['cmr', 'invoice', 'act'], count: 1, results: [{ id: 5, number: 'З-5', client: 'ТОО Ромашка', missing: ['cmr', 'act'], url: '/orders/5' }] }
+    loggedIn([
+      ['GET', '/api/dashboard/summary/', { body: SUMMARY }],
+      ['GET', /^\/api\/dashboard\/fleet-money\//, { body: money }],
+      ['GET', '/api/dashboard/fuel/', { body: fuel }],
+      ['GET', '/api/dashboard/docs/', { body: docs }],
+      ['PATCH', '/api/profile/interface/', { body: {} }],
+    ], { session: { modules: ['logistics', 'forwarding', 'finance', 'fleet'], permissions: ALL_PERMISSIONS, interface: { nav: {}, table_widths: {}, dashboard: { cards: ['veh', 'own', 'fuel', 'docs'] } } } })
+    renderApp('/')
+    const veh = await screen.findByRole('region', { name: 'Доход по машинам' })
+    expect(await within(veh).findByRole('link', { name: /111AAA01/ })).toHaveAttribute('href', '/vehicles?q=111AAA01')
+    expect(within(veh).getByText(/^-50,00\sKZT$/)).toBeInTheDocument()
+    const own = screen.getByRole('region', { name: 'Свой парк и перевозчики' })
+    expect(within(own).getByText('Свой транспорт')).toBeInTheDocument()
+    expect(within(own).getByText(/^650,00\sKZT$/)).toBeInTheDocument()
+    const fuelCard = screen.getByRole('region', { name: 'Топливо' })
+    expect(await within(fuelCard).findByText('45,0 л/100 км')).toBeInTheDocument()
+    expect(within(fuelCard).getByText('Выше обычного у 1 машины')).toBeInTheDocument()
+    const docsCard = screen.getByRole('region', { name: 'Не хватает документов' })
+    expect(await within(docsCard).findByRole('link', { name: /З-5.*CMR.*Акт/ })).toHaveAttribute('href', '/orders/5')
   })
 
 })
