@@ -14,11 +14,15 @@ import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useDeleteVehicle, useReminders, useVehicleList } from './hooks'
-import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle } from './types'
+import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle, type VehicleKind } from './types'
 import { VehicleDrawer } from './VehicleDrawer'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { CarFront, ChevronDown, TriangleAlert, Plus } from '../../shared/ui/icons'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
+import { NowCell } from '../../shared/ui/NowCell'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
+import { listVehicles } from './api'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -33,6 +37,18 @@ const SCHEMA = {
 export function VehiclesPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
+  // вкладки по типу техники: числа с поиском и статусом
+  const kindCount = (kind: '' | VehicleKind) => ({
+    queryKey: ['vehicles', 'kind-count', kind, state.q, state.status],
+    queryFn: ({ signal }: { signal: AbortSignal }) => listVehicles({ q: state.q, kind, status: state.status, ordering: 'plate', page: 1, pageSize: 1 }, signal).then((r) => r.count),
+  })
+  const kindCounts: Record<'' | VehicleKind, number | undefined> = {
+    '': useQuery(kindCount('')).data,
+    tractor: useQuery(kindCount('tractor')).data,
+    trailer: useQuery(kindCount('trailer')).data,
+    truck: useQuery(kindCount('truck')).data,
+    other: useQuery(kindCount('other')).data,
+  }
   const list = useVehicleList(state)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const reminders = useReminders()
@@ -63,6 +79,7 @@ export function VehiclesPage() {
     { key: 'kind', header: t('fleet.kind'), cell: (v) => t(`fleet.kinds.${v.kind}`) },
     { key: 'model', header: t('fleet.model'), cell: (v) => [v.make, v.model].filter(Boolean).join(' ') },
     { key: 'year', header: t('fleet.year'), sortKey: 'year', align: 'right', cell: (v) => v.year },
+    { key: 'now', header: t('common.now'), cell: (v) => <NowCell trip={v.current_trip} /> },
     {
       key: 'status',
       header: t('common.status'),
@@ -122,6 +139,17 @@ export function VehiclesPage() {
             ))}
           </ul> : null}
         </section>
+      ) : null}
+      {kindCounts[''] !== undefined ? (
+        <QuickTabs
+          label={t('fleet.kindTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: kindCounts[''], active: state.kind === '', onClick: () => { setState({ kind: '' }) } },
+            ...VEHICLE_KINDS.filter((k) => (kindCounts[k] ?? 0) > 0 || state.kind === k).map((k) => ({
+              key: k, label: t(`fleet.kindsPlural.${k}`), count: kindCounts[k], active: state.kind === k, onClick: () => { setState({ kind: k }) },
+            })),
+          ]}
+        />
       ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('fleet.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', kind: '', status: '' }) }}>
         <FilterItem>

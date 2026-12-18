@@ -68,10 +68,18 @@ class InsuranceSerializer(_DatedValidationMixin, serializers.ModelSerializer):
 class VehicleSerializer(serializers.ModelSerializer):
     documents = VehicleDocumentSerializer(many=True, read_only=True)
     insurances = InsuranceSerializer(many=True, read_only=True)
+    # «Сейчас»: текущий рейс (только в списке, по аннотации)
+    current_trip = serializers.SerializerMethodField()
+
+    def get_current_trip(self, obj):
+        from apps.forwarding.trips.current import current_trip
+
+        return current_trip(obj)
 
     class Meta:
         model = Vehicle
         fields = [
+            "current_trip",
             "id",
             "kind",
             "plate",

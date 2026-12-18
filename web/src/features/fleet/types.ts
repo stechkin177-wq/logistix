@@ -5,6 +5,8 @@ export const VEHICLE_STATUSES: readonly VehicleStatus[] = ['active', 'repair', '
 
 export interface Vehicle {
   id: number
+  /** текущий рейс (только в списке) */
+  current_trip?: import('../../shared/ui/NowCell').CurrentTrip | null
   kind: VehicleKind
   plate: string
   vin: string

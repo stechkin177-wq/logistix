@@ -15,7 +15,12 @@ import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { DriverDrawer } from './DriverDrawer'
 import { useDeleteDriver, useDriverList } from './hooks'
-import { DRIVER_STATUSES, type Driver } from './types'
+import { DRIVER_STATUSES, type Driver, type DriverStatus } from './types'
+import { DateTime } from '../../shared/ui/DateTime'
+import { NowCell } from '../../shared/ui/NowCell'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
+import { listDrivers } from './api'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { UserRound, Plus } from '../../shared/ui/icons'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
@@ -32,6 +37,17 @@ const SCHEMA = {
 export function DriversPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
+  // вкладки по статусу водителя: числа с поиском
+  const statusCount = (status: '' | DriverStatus) => ({
+    queryKey: ['drivers', 'status-count', status, state.q],
+    queryFn: ({ signal }: { signal: AbortSignal }) => listDrivers({ q: state.q, status, ordering: 'full_name', page: 1, pageSize: 1 }, signal).then((r) => r.count),
+  })
+  const statusCounts: Record<'' | DriverStatus, number | undefined> = {
+    '': useQuery(statusCount('')).data,
+    active: useQuery(statusCount('active')).data,
+    on_leave: useQuery(statusCount('on_leave')).data,
+    inactive: useQuery(statusCount('inactive')).data,
+  }
   const list = useDriverList(state)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const remove = useDeleteDriver()
@@ -53,7 +69,12 @@ export function DriversPage() {
     },
     { key: 'phone', header: t('drivers.phone'), cell: (d) => d.phone },
     { key: 'license', header: t('drivers.license'), cell: (d) => [d.license_number, d.license_categories].filter(Boolean).join(' · ') },
-    { key: 'expires', header: t('drivers.licenseExpires'), sortKey: 'license_expires', cell: (d) => d.license_expires },
+    {
+      key: 'expires', header: t('drivers.licenseExpires'), sortKey: 'license_expires',
+      // просроченные права - красным
+      cell: (d) => (d.license_expires ? <span className={d.license_expires < new Date().toISOString().slice(0, 10) ? 'font-medium text-red-600 dark:text-red-400' : ''}><DateTime value={d.license_expires} dateOnly /></span> : null),
+    },
+    { key: 'now', header: t('common.now'), cell: (d) => <NowCell trip={d.current_trip} /> },
     {
       key: 'status',
       header: t('common.status'),
@@ -72,6 +93,15 @@ export function DriversPage() {
           </>
         }
       />
+      {statusCounts[''] !== undefined ? (
+        <QuickTabs
+          label={t('drivers.statusTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: statusCounts[''], active: state.status === '', onClick: () => { setState({ status: '' }) } },
+            ...DRIVER_STATUSES.map((st) => ({ key: st, label: t(`drivers.statusPlural.${st}`), count: statusCounts[st], active: state.status === st, onClick: () => { setState({ status: st }) } })),
+          ]}
+        />
+      ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('drivers.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', status: '' }) }}>
         <FilterItem>
           <Select

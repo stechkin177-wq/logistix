@@ -17,6 +17,8 @@ export interface DriverDocument {
 
 export interface Driver {
   id: number
+  /** текущий рейс (только в списке) */
+  current_trip?: import('../../shared/ui/NowCell').CurrentTrip | null
   full_name: string
   phone: string
   iin: string

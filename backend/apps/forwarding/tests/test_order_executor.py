@@ -145,3 +145,20 @@ def test_party_summary_and_debt_filter(make_company):
     rows = api.get("/api/clients/?has_debt=1").json()["results"]
     assert [r["id"] for r in rows] == [order.client_id]
     assert api.get("/api/carriers/summary/").status_code == 200
+
+
+def test_vehicle_and_driver_current_trip(make_company):
+    from apps.drivers.models import Driver
+
+    company, _, api = make_company("Сейчас", modules=["logistics", "fleet", "drivers"])
+    with tenant_context(company.id):
+        truck = Vehicle.objects.create(plate="777NOW01")
+        idle = Vehicle.objects.create(plate="888NOW02")
+        driver = Driver.objects.create(full_name="Иван Сейчас", phone="+77010000009")
+    order_in_trip(company, vehicle=truck, driver=driver)
+    vehicles = {v["plate"]: v for v in api.get("/api/vehicles/").json()["results"]}
+    assert vehicles["777NOW01"]["current_trip"]["number"].endswith("-1")
+    assert vehicles["888NOW02"]["current_trip"] is None
+    drivers = api.get("/api/drivers/").json()["results"]
+    assert drivers[0]["current_trip"]["id"] == vehicles["777NOW01"]["current_trip"]["id"]
+    assert idle.pk
