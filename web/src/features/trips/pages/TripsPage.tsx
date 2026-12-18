@@ -172,21 +172,31 @@ export function TripsPage() {
       </FilterBar>
       <DataTable tableId="trips"
         onRowClick={(trip) => { void navigate(`/trips/${String(trip.id)}`) }}
-        mobileRow={(trip) => (
-          <TripStatusControl
-            trip={trip}
-            layout={({ select }) => (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <Link to={`/trips/${String(trip.id)}`} className="min-w-0 truncate font-medium text-brand-700 dark:text-brand-300">{trip.number}</Link>
-                  {select}
+        mobileRow={(trip) => {
+          // карточка рейса на телефоне (как в макете): маршрут крупно, груз, машина/водитель или перевозчик,
+          // полоса хода; статус - выбором (решение владельца), «Позвонить водителю» - пока рейс в пути
+          const route = tripRoute(trip)
+          const moving = trip.status_code === 'IN_PROGRESS' || trip.status_code === 'UNLOADING'
+          return (
+            <TripStatusControl
+              trip={trip}
+              layout={({ select }) => (
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link to={`/trips/${String(trip.id)}`} className="min-w-0 text-base font-semibold leading-snug text-ink">{route || trip.number}</Link>
+                    {select}
+                  </div>
+                  {trip.consignments.length > 0 ? <p className="truncate text-sm text-muted">{trip.consignments.map((c) => c.name).join(', ')}</p> : null}
+                  <p className="min-w-0 truncate text-sm text-muted">{[trip.vehicle_plate, trip.driver_name || trip.carrier_name, route ? trip.number : null].filter(Boolean).join(', ')}</p>
+                  <TripTrack code={trip.status_code} />
+                  {moving && trip.driver_phone ? (
+                    <a href={`tel:${trip.driver_phone}`} className="mt-1 flex h-11 items-center justify-center rounded-control border border-line bg-surface text-sm font-semibold text-ink shadow-sm">{t('trips.callDriver')}</a>
+                  ) : null}
                 </div>
-                <p className="min-w-0 truncate text-xs text-muted">{[trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ')}</p>
-                <TripTrack code={trip.status_code} />
-              </div>
-            )}
-          />
-        )}
+              )}
+            />
+          )
+        }}
         caption={t('nav.trips')}
         columns={columns}
         rows={list.data?.results}
@@ -210,4 +220,12 @@ export function TripsPage() {
       {creating ? <CreateTripDrawer selected={[]} onClose={() => { setCreating(false) }} onCreated={() => { setCreating(false) }} /> : null}
     </div>
   )
+}
+
+/** Маршрут рейса по участкам: первый город погрузки → последний город выгрузки. */
+function tripRoute(trip: Trip): string {
+  const legs = [...(trip.legs ?? [])].sort((a, b) => a.leg_seq - b.leg_seq)
+  const from = legs.find((l) => l.from_stop?.city)?.from_stop?.city
+  const to = [...legs].reverse().find((l) => l.to_stop?.city)?.to_stop?.city
+  return from && to && from !== to ? `${from} → ${to}` : ''
 }

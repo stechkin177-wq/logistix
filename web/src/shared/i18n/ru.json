@@ -1042,6 +1042,7 @@
     }
   },
   "orders": {
+    "needVehicle": "Нужна машина",
     "new": "Новый заказ",
     "discardTitle": "Закрыть без сохранения?",
     "discardMessage": "Введённые данные заказа будут потеряны.",
@@ -1362,6 +1363,7 @@
     "boxesTotal": "Итого: {{places}} мест · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "callDriver": "Позвонить водителю",
     "statusTabs": "Рейсы по статусам",
     "consolidatedTab": "Сборные",
     "queueButton": "Грузы без рейса {{count}}",

@@ -1042,6 +1042,7 @@
     }
   },
   "orders": {
+    "needVehicle": "Көлік керек",
     "new": "Жаңа тапсырыс",
     "discardTitle": "Сақтамай жабасыз ба?",
     "discardMessage": "Енгізілген тапсырыс деректері жоғалады.",
@@ -1362,6 +1363,7 @@
     "boxesTotal": "Барлығы: {{places}} орын · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "callDriver": "Жүргізушіге қоңырау шалу",
     "statusTabs": "Мәртебе бойынша рейстер",
     "consolidatedTab": "Құрама",
     "queueButton": "Рейссіз жүктер {{count}}",

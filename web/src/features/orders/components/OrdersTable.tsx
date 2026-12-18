@@ -120,15 +120,20 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       <DataTable tableId="orders" fit
         onRowClick={(o) => { void navigate(`/orders/${String(o.id)}`) }}
         mobileRow={(o) => (
-          <div className="space-y-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <Link to={`/orders/${String(o.id)}`} className="shrink-0 whitespace-nowrap font-medium text-brand-700 dark:text-brand-300">{o.number}</Link>
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">{columns.find((c) => c.key === 'status')?.cell(o)}</span>
+          // карточка заказа на телефоне (как в макете): маршрут крупно и статус, номер и клиент,
+          // дата погрузки, кто везёт (или «нужна машина») и ставка; ниже - следующий шаг
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <Link to={`/orders/${String(o.id)}`} className="min-w-0 text-base font-semibold leading-snug text-ink">{o.route || o.number}</Link>
+              <span className="flex shrink-0 items-center gap-1.5">{columns.find((c) => c.key === 'status')?.cell(o)}</span>
             </div>
-            <p className="truncate text-xs text-muted">{[o.client_name, o.route].filter(Boolean).join(' · ')}</p>
-            <div className="pt-0.5"><NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} /></div>
-            {/* кто везёт - как в колонке на компьютере */}
-            <p className="truncate text-xs">{executors(o).length > 0 ? executors(o).join(', ') : <span className="text-amber-700 dark:text-amber-300">{t('orders.noCarrier')}</span>}</p>
+            <p className="truncate text-sm text-muted">{[o.route ? o.number.split('-').pop() : o.client_name, cargoNames(o)].filter(Boolean).join(', ')}</p>
+            <div className="flex items-baseline gap-2 text-sm">
+              <span className="shrink-0 text-muted"><DateTime value={loadingAt(o)} dateOnly /></span>
+              <span className="min-w-0 flex-1 truncate">{executors(o).length > 0 ? executors(o).join(', ') : <span className="font-medium text-amber-700 dark:text-amber-300">{t('orders.needVehicle')}</span>}</span>
+              <span className="shrink-0 font-semibold tabular-nums"><Money value={o.client_rate} currency={codeOf(o.currency)} /></span>
+            </div>
+            <div><NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} /></div>
           </div>
         )}
         caption={t('nav.orders')}

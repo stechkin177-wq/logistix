@@ -95,7 +95,8 @@ export function OrdersPage() {
               <Button onClick={() => void download()} disabled={exporting}>
                 {exporting ? t('orders.exporting') : t('orders.excel')}
               </Button>
-              <NewOrderLink />
+              {/* на телефоне «Новый заказ» - кнопка «+» в нижней панели */}
+              <span className="max-md:hidden"><NewOrderLink /></span>
             </div>
           </>
         }
