@@ -118,6 +118,10 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           },
         ] satisfies Column<Party>[])
       : ([
+          {
+            key: 'trips', header: t('parties.tripsCount'), align: 'right',
+            cell: (p: Party) => <Link className="name-link" to={`/trips?carrier=${p.id}`}>{(p as Carrier).trips_count ?? 0}</Link>,
+          },
           { key: 'rating', header: t('parties.rating'), sortKey: 'rating', align: 'right', cell: (p: Party) => (p as Carrier).rating },
         ] satisfies Column<Party>[])),
     ...(withFinance
@@ -158,7 +162,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           tabs={[
             { key: 'all', label: t('orders.tabAll'), count: summary.total, active: state.status === '' && !state.hasDebt, onClick: () => { setState({ status: '', hasDebt: false }) } },
             { key: 'active', label: t('parties.tabActive'), count: summary.active, active: state.status === 'active' && !state.hasDebt, onClick: () => { setState({ status: 'active', hasDebt: false }) } },
-            ...(summary.inactive > 0 || state.status === 'inactive' ? [{ key: 'inactive', label: t('parties.tabInactive'), count: summary.inactive, active: state.status === 'inactive' && !state.hasDebt, onClick: () => { setState({ status: 'inactive' as const, hasDebt: false }) } }] : []),
+            ...([{ key: 'inactive', label: t('parties.tabInactive'), count: summary.inactive, active: state.status === 'inactive' && !state.hasDebt, onClick: () => { setState({ status: 'inactive' as const, hasDebt: false }) } }]),
             ...(withFinance ? [{ key: 'debt', label: t(kind === 'clients' ? 'parties.tabDebtClient' : 'parties.tabDebtCarrier'), count: summary.with_debt, warn: summary.with_debt > 0, active: state.hasDebt, onClick: () => { setState({ status: '', hasDebt: true }) } }] : []),
           ]}
         />

@@ -91,6 +91,8 @@ export interface Carrier extends PartyBase {
   permits: number[]
   permits_names: string[]
   vehicles_count: number
+  /** Рейсов у перевозчика (без удалённых). */
+  trips_count?: number
 }
 
 export type Party = Client | Carrier

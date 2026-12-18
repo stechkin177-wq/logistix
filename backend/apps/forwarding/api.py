@@ -307,8 +307,13 @@ class CarrierSerializer(PartySerializer):
     geography_names = serializers.SerializerMethodField()
     permits_names = serializers.SerializerMethodField()
     vehicles_count = serializers.SerializerMethodField()
+    trips_count = serializers.SerializerMethodField()
     addresses_count = serializers.SerializerMethodField()
     documents_count = serializers.SerializerMethodField()
+
+    def get_trips_count(self, obj):
+        count = getattr(obj, "trips_count", None)
+        return obj.trips.filter(deleted_at__isnull=True).count() if count is None else count
 
     def get_documents_count(self, obj):
         count = getattr(obj, "documents_count", None)
@@ -344,6 +349,7 @@ class CarrierSerializer(PartySerializer):
             "permits",
             "permits_names",
             "vehicles_count",
+            "trips_count",
             "addresses_count",
             "documents_count",
             "notes",
@@ -487,6 +493,7 @@ class CarrierViewSet(PartyViewSet):
         qs = super().get_queryset().prefetch_related("geography", "permits")
         return qs.annotate(
             vehicles_count=Count("vehicles", distinct=True),
+            trips_count=Count("trips", filter=Q(trips__deleted_at__isnull=True), distinct=True),
             addresses_count=Count("addresses", distinct=True),
             documents_count=Count(
                 "contracts", filter=Q(contracts__deleted_at__isnull=True), distinct=True

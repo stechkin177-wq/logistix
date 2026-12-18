@@ -162,3 +162,24 @@ def test_vehicle_and_driver_current_trip(make_company):
     drivers = api.get("/api/drivers/").json()["results"]
     assert drivers[0]["current_trip"]["id"] == vehicles["777NOW01"]["current_trip"]["id"]
     assert idle.pk
+
+
+def test_carrier_trips_count(make_company):
+    from apps.forwarding.models import Carrier
+
+    company, _, api = make_company("Рейсы перевозчика", modules=["logistics", "forwarding"])
+    orders = [make_order(company, consignments=[_svc_cargo()]) for _ in range(3)]
+    with tenant_context(company.id):
+        carrier = Carrier.objects.create(name="ИП Рейсов")
+        Carrier.objects.create(name="ИП Без рейсов")
+    trips = []
+    for order in orders:
+        with tenant_context(company.id):
+            ids = list(Consignment.objects.filter(order=order).values_list("pk", flat=True))
+        trips.append(svc_create(company, ids))
+    with tenant_context(company.id):
+        Trip.objects.filter(pk__in=[t.pk for t in trips]).update(carrier=carrier)
+        Trip.objects.get(pk=trips[2].pk).delete()
+    rows = {r["name"]: r["trips_count"] for r in api.get("/api/carriers/").json()["results"]}
+    assert rows == {"ИП Рейсов": 2, "ИП Без рейсов": 0}
+    assert api.get(f"/api/carriers/{carrier.pk}/").json()["trips_count"] == 2
