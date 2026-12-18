@@ -117,6 +117,7 @@ from apps.forwarding.contracts_api import ContractViewSet
 from apps.forwarding.order_documents_api import OrderDocumentViewSet
 from apps.forwarding.dashboard import DashboardSummaryView
 from apps.forwarding.dashboard_board import DashboardLogisticsView
+from apps.forwarding.loads_plan import DashboardLoadsPlanView
 from apps.forwarding.global_search import GlobalSearchView
 from apps.reports import dashboard_cards
 from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
@@ -406,6 +407,7 @@ urlpatterns = [
     path("api/branding/", PublicBrandingView.as_view()),
     path("api/dashboard/summary/", DashboardSummaryView.as_view()),
     path("api/dashboard/logistics/", DashboardLogisticsView.as_view()),
+    path("api/dashboard/loads-plan/", DashboardLoadsPlanView.as_view()),
     path("api/dashboard/fleet-money/", dashboard_cards.FleetMoneyView.as_view()),
     path("api/dashboard/fuel/", dashboard_cards.FuelView.as_view()),
     path("api/dashboard/docs/", dashboard_cards.DocsView.as_view()),

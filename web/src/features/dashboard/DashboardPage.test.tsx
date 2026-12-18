@@ -91,6 +91,22 @@ describe('Дашборд', () => {
     expect(within(pulse).getByRole('link', { name: /7\s*грузы без машины/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
   })
 
+  it('«План погрузок»: машины по дням, ремонт - «нельзя в рейс», грузы без машины отдельной строкой', async () => {
+    const days = ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']
+    loggedIn([
+      ['GET', '/api/dashboard/loads-plan/', { body: { days, vehicles: [
+        { id: 1, plate: '111DEM01', sub: 'Сериков Ерлан', blocked: false, blocked_reason: '', trips: [{ id: 7, number: 'R-7', route: 'Шымкент → Караганда', start: '2026-12-18', end: '2026-12-20', moving: true }] },
+        { id: 2, plate: '222DEM02', sub: '', blocked: true, blocked_reason: 'repair', trips: [] },
+      ], queue: [{ id: 31, order: 5, route: 'Костанай → Павлодар', start: '2026-12-24', end: '2026-12-25' }], queue_total: 2 } }],
+    ], { session: { modules: ['logistics', 'fleet'], permissions: ALL_PERMISSIONS } })
+    renderApp('/')
+    const plan = await screen.findByRole('region', { name: 'План погрузок' })
+    expect(await within(plan).findByRole('link', { name: 'Шымкент → Караганда' })).toHaveAttribute('href', '/trips/7')
+    expect(within(plan).getByText('В ремонте: в рейс нельзя')).toBeInTheDocument()
+    expect(within(plan).getByRole('link', { name: /Нужна машина\s*2 груза/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
+    expect(within(plan).getByRole('link', { name: 'Костанай → Павлодар' })).toHaveAttribute('href', '/orders/5')
+  })
+
   it('плитки ведут в список с готовым фильтром, динамика и топ перевозчиков', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }]])
     renderApp('/')

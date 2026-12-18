@@ -308,6 +308,86 @@ function TodoCard({ data }: { data: DashboardSummary | undefined }) {
   )
 }
 
+interface PlanBar { id: number; route: string; start: string; end: string; moving?: boolean; number?: string; order?: number }
+interface PlanData {
+  days: string[]
+  vehicles: { id: number; plate: string; sub: string; blocked: boolean; blocked_reason: string; trips: PlanBar[] }[]
+  queue: PlanBar[]
+  queue_total: number
+}
+
+/**
+ * «План погрузок» (как в макете): восемь дней по столбцам, строки - своя техника с рейсами
+ * полосами (синий - в пути, голубой - запланирован), «нельзя в рейс» - красной полосой на всю ширину,
+ * последняя строка «Нужна машина» - грузы без рейса по дню погрузки.
+ */
+function PlanCard() {
+  const { t, i18n } = useTranslation()
+  const plan = useQuery({
+    queryKey: ['dashboard', 'loads-plan'],
+    queryFn: ({ signal }) => api.get<PlanData>('/dashboard/loads-plan/', undefined, { signal }),
+    staleTime: 60_000,
+  }).data
+  const days = plan?.days ?? []
+  const col = (d: string) => Math.max(0, days.indexOf(d))
+  const place = (b: PlanBar) => {
+    const from = b.start < (days[0] ?? '') ? 0 : col(b.start)
+    const to = b.end > (days[days.length - 1] ?? '') ? days.length - 1 : col(b.end)
+    return { gridColumn: `${String(from + 2)} / ${String(to + 3)}` }
+  }
+  const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(i18n.language === 'kk' ? 'kk-KZ' : 'ru-RU', { day: 'numeric', month: 'short' }).replace('.', '')
+  const grid = { gridTemplateColumns: `minmax(7rem, 9rem) repeat(${String(days.length || 8)}, minmax(4.5rem, 1fr))` }
+  const empty = plan && plan.vehicles.length === 0 && plan.queue.length === 0
+  return (
+    <CardFrame id="plan" title={t('dashboard.cards.plan.title')} to="/trips">
+      {!plan ? <Empty>{t('common.loading')}</Empty> : empty ? <Empty>{t('dashboard.cards.plan.empty')}</Empty> : (
+        <div className="overflow-x-auto">
+          <div className="min-w-[44rem]">
+            <div className="grid items-center gap-y-1 border-b border-line pb-1.5 text-xs text-muted" style={grid}>
+              <span />
+              {days.map((d, i) => <span key={d} className={`rounded-md px-1 py-0.5 text-center ${i === 0 ? 'bg-brand-100 font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-100' : ''}`}>{dayLabel(d)}</span>)}
+            </div>
+            {plan.vehicles.map((v) => (
+              <div key={v.id} className="grid min-h-12 items-center gap-y-1 border-b border-line py-1.5" style={grid}>
+                <Link to={`/vehicles/${String(v.id)}`} className="row-span-2 min-w-0 pr-2 hover:underline" style={{ gridColumn: '1 / 2', gridRow: '1 / 3' }}>
+                  <span className="block truncate text-sm font-semibold text-ink">{v.plate}</span>
+                  {v.sub ? <span className="block truncate text-xs text-muted">{v.sub}</span> : null}
+                </Link>
+                {v.blocked ? (
+                  <span className="truncate rounded-md bg-red-100 px-2 py-1.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200" style={{ gridColumn: `2 / ${String(days.length + 2)}`, gridRow: '1 / 3' }}>
+                    {v.blocked_reason === 'repair' ? t('dashboard.cards.plan.repair') : t('dashboard.cards.plan.blocked', { what: v.blocked_reason })}
+                  </span>
+                ) : v.trips.map((b, i) => (
+                  <Link key={b.id} to={`/trips/${String(b.id)}`} title={b.number}
+                    className={`truncate rounded-md px-2 py-1.5 text-xs font-semibold ${b.moving ? 'bg-brand-600 text-brand-fg' : 'bg-brand-100 text-brand-800 dark:bg-brand-900 dark:text-brand-100'}`}
+                    style={{ ...place(b), gridRow: String((i % 2) + 1) }}>
+                    {b.route}
+                  </Link>
+                ))}
+              </div>
+            ))}
+            {plan.queue.length > 0 ? (
+              <div className="grid min-h-12 items-center gap-y-1 py-1.5" style={grid}>
+                <Link to="/consignments?withoutTrip=1" className="min-w-0 pr-2 hover:underline" style={{ gridColumn: '1 / 2', gridRow: '1 / 3' }}>
+                  <span className="block truncate text-sm font-semibold text-amber-700 dark:text-amber-300">{t('dashboard.cards.plan.needVehicle')}</span>
+                  <span className="block truncate text-xs text-muted">{t('dashboard.cards.plan.cargo', { count: plan.queue_total })}</span>
+                </Link>
+                {plan.queue.map((b, i) => (
+                  <Link key={b.id} to={b.order ? `/orders/${String(b.order)}` : '/consignments?withoutTrip=1'}
+                    className="truncate rounded-md bg-amber-100 px-2 py-1.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                    style={{ ...place(b), gridRow: String((i % 2) + 1) }}>
+                    {b.route}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
 /** «Сейчас»: строка счётчиков вверху дашборда - в пути, ждут погрузки, нельзя в рейс, в ремонте, грузы без машины. */
 function PulseCard() {
   const { t } = useTranslation()
@@ -755,6 +835,7 @@ function DocsCard() {
 export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | undefined }) {
   switch (id) {
     case 'pulse': return <PulseCard />
+    case 'plan': return <PlanCard />
     case 'todo': return <TodoCard data={data} />
     case 'money': return <MoneyCard />
     case 'work': return data ? <WorkCard data={data} /> : null

@@ -208,3 +208,49 @@ def test_trips_filter_by_driver_and_vehicle(make_company):
     assert [r["id"] for r in by_driver] == [trips[0].pk]
     by_vehicle = api.get(f"/api/trips/?vehicle={truck.pk}").json()["results"]
     assert [r["id"] for r in by_vehicle] == [trips[0].pk]
+
+
+def test_loads_plan(make_company):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    company, _, api = make_company("План", modules=["logistics", "fleet", "forwarding"])
+    soon = timezone.now() + timedelta(days=2)
+    later = soon + timedelta(days=1)
+    cargo = lambda: _svc_cargo(  # noqa: E731
+        points=[
+            {"kind": "load", "window_from": soon.isoformat(), "city": "Астана"},
+            {"kind": "unload", "window_from": later.isoformat(), "city": "Актау"},
+        ]
+    )
+    busy_order = make_order(company, consignments=[cargo()])
+    waiting = make_order(company, consignments=[cargo()])
+    with tenant_context(company.id):
+        truck = Vehicle.objects.create(plate="333PLN03")
+        broken = Vehicle.objects.create(plate="222PLN02", status=Vehicle.REPAIR)
+        Vehicle.objects.create(plate="999TRL09", kind=Vehicle.TRAILER)
+        ids = list(Consignment.objects.filter(order=busy_order).values_list("pk", flat=True))
+    trip = svc_create(company, ids)
+    with tenant_context(company.id):
+        Trip.objects.filter(pk=trip.pk).update(vehicle=truck)
+    data = api.get("/api/dashboard/loads-plan/").json()
+    assert len(data["days"]) == 8
+    rows = {v["plate"]: v for v in data["vehicles"]}
+    assert set(rows) == {"222PLN02", "333PLN03"}  # прицепы не показываются
+    assert rows["222PLN02"]["blocked"] and rows["222PLN02"]["blocked_reason"] == "repair"
+    [bar] = rows["333PLN03"]["trips"]
+    assert bar["id"] == trip.pk and bar["route"] == "Астана → Актау"
+    assert bar["start"] < bar["end"] and not bar["moving"]
+    assert [q["order"] for q in data["queue"]] == [waiting.pk] and data["queue_total"] == 1
+    assert broken.pk
+    # выгрузка по плану уже прошла, а рейс не завершён - полоса тянется до сегодня
+    past = timezone.now() - timedelta(days=5)
+    with tenant_context(company.id):
+        from apps.forwarding.consignments.models import ConsignmentPoint
+
+        points = ConsignmentPoint.objects.filter(consignment_id__in=ids)
+        points.update(window_from=past, window_to=None)
+    plan = api.get("/api/dashboard/loads-plan/").json()
+    [bar] = {v["plate"]: v for v in plan["vehicles"]}["333PLN03"]["trips"]
+    assert bar["end"] == data["days"][0]

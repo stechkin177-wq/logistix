@@ -679,6 +679,7 @@
       "cargo": {"title": "Где грузы", "empty": "Сейчас в пути грузов нет", "planned": "Ждут", "in_transit": "В пути", "at_stop": "На остановке", "in_storage": "На складе", "atCity": "в {{city}}", "afterCity": "после {{city}}"},
       "insp": {"title": "Осмотры перед рейсом", "empty": "Неисправностей в осмотрах нет", "defects_one": "{{count}} неисправность", "defects_few": "{{count}} неисправности", "defects_many": "{{count}} неисправностей", "defects_other": "{{count}} неисправности"},
       "fx": {"title": "Курсовые разницы", "noBase": "Считаются, когда учёт ведётся в базовой валюте (Настройки → Финансы)"},
+      "plan": {"title": "План погрузок", "empty": "На ближайшую неделю погрузок нет", "repair": "В ремонте: в рейс нельзя", "blocked": "{{what}} просрочено: в рейс нельзя", "needVehicle": "Нужна машина", "cargo_one": "{{count}} груз", "cargo_few": "{{count}} груза", "cargo_many": "{{count}} грузов", "cargo_other": "{{count}} груза"},
       "pulse": {"title": "Сейчас", "moving": "в пути", "waiting": "ждут погрузки", "blocked": "нельзя в рейс", "repair": "в ремонте", "queue": "грузы без машины"},
       "todo": {
         "needVehicle": "нужна машина",

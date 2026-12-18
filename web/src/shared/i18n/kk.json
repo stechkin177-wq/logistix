@@ -679,6 +679,7 @@
       "cargo": {"title": "Жүктер қайда", "empty": "Қазір жолда жүк жоқ", "planned": "Күтуде", "in_transit": "Жолда", "at_stop": "Аялдамада", "in_storage": "Қоймада", "atCity": "{{city}} қаласында", "afterCity": "{{city}} кейін"},
       "insp": {"title": "Рейс алдындағы тексерулер", "empty": "Тексерулерде ақау жоқ", "defects_one": "{{count}} ақау", "defects_few": "{{count}} ақау", "defects_many": "{{count}} ақау", "defects_other": "{{count}} ақау"},
       "fx": {"title": "Бағам айырмалары", "noBase": "Есеп базалық валютада жүргізілгенде есептеледі (Баптаулар → Қаржы)"},
+      "plan": {"title": "Тиеу жоспары", "empty": "Алдағы аптада тиеу жоқ", "repair": "Жөндеуде: рейске болмайды", "blocked": "{{what}} мерзімі өтті: рейске болмайды", "needVehicle": "Көлік керек", "cargo_one": "{{count}} жүк", "cargo_few": "{{count}} жүк", "cargo_many": "{{count}} жүк", "cargo_other": "{{count}} жүк"},
       "pulse": {"title": "Қазір", "moving": "жолда", "waiting": "тиеуді күтуде", "blocked": "рейске болмайды", "repair": "жөндеуде", "queue": "көліксіз жүктер"},
       "todo": {
         "needVehicle": "көлік керек",
