@@ -50,7 +50,7 @@ describe('Заказ: счета и оплаты', () => {
   it('без finance.view вкладки «Финансы» и запроса счетов нет', async () => {
     const m = loggedIn(base, { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'finance.view') } })
     renderApp('/orders/5')
-    await screen.findByRole('heading', { name: /ORD-2026-00005/ })
+    await screen.findByRole('heading', { name: 'Алматы → Астана' })
     expect(screen.queryByRole('tab', { name: 'Финансы' })).not.toBeInTheDocument()
     expect(m.calls.some((c) => c.path.startsWith('/api/finance/'))).toBe(false)
   })

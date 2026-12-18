@@ -1042,6 +1042,8 @@
     }
   },
   "orders": {
+    "tabGlance": "Шолу",
+    "glance": {"transport": "Тасымал", "cargo": "Жүк", "weightVolume": "Салмағы мен көлемі", "weightVolumeValue": "{{t}} т, {{m3}} м³", "money": "Ақша", "carrierPrice": "Тасымалдаушы бағасы", "profit": "Пайда", "margin": "Маржа", "invoice": "Клиентке шот", "notIssued": "қойылмаған", "documents": "Құжаттар", "issued": "берілді", "notCreated": "жасалмаған"},
     "needVehicle": "Көлік керек",
     "new": "Жаңа тапсырыс",
     "discardTitle": "Сақтамай жабасыз ба?",
@@ -1191,7 +1193,7 @@
     "summaryTripsTotal": "Рейстер сомасы",
     "summaryExtraCosts": "Қосымша шығындар",
     "summaryTripsPartial": "Сома толық емес: кейбір рейстердің валютасы басқа, ал бағамы жоқ",
-    "tabOverview": "Тапсырыс",
+    "tabOverview": "Тапсырыс деректері",
     "moreActions": "Қосымша әрекеттер",
     "tabCargo": "Жүктер",
     "tabFinance": "Қаржы",

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { OrderGlance } from '../components/OrderGlance'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../../../shared/api/errors'
@@ -10,7 +11,7 @@ import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, Mail, MessageSquare, Paperclip, ReceiptText, Route, Trash2, Wallet } from '../../../shared/ui/icons'
+import { Boxes, FileText, LayoutDashboard, History, Mail, MessageSquare, Paperclip, ReceiptText, Route, Trash2, Wallet } from '../../../shared/ui/icons'
 import { EntityMail } from '../../mail/EntityMail'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Spinner } from '../../../shared/ui/Spinner'
@@ -31,7 +32,7 @@ import { useCurrencies, useDeleteOrder, useOrder, useTripsOfOrder } from '../hoo
 import { ActionMenu, ActionMenuItem } from '../../../shared/ui/ActionMenu'
 import { useWriteBlockReason } from '../../../shared/auth/useCanWrite'
 
-const TABS = ['overview', 'cargo', 'trips', 'finance', 'invoices', 'documents', 'mail', 'comments', 'history'] as const
+const TABS = ['overview', 'data', 'cargo', 'trips', 'finance', 'invoices', 'documents', 'mail', 'comments', 'history'] as const
 const SCHEMA = { tab: codecs.oneOf(TABS, 'overview') }
 
 export function OrderDetailPage() {
@@ -77,7 +78,8 @@ export function OrderDetailPage() {
   const canTrips = hasPermission('trips.view')
   const canDocs = hasModule('documents') && hasPermission('documents.view')
   const tabs: TabDef[] = [
-    { key: 'overview', label: t('orders.tabOverview'), icon: FileText },
+    { key: 'overview', label: t('orders.tabGlance'), icon: LayoutDashboard },
+    { key: 'data', label: t('orders.tabOverview'), icon: FileText },
     { key: 'cargo', label: t('orders.tabCargo'), icon: Boxes, count: order.consignments.length },
     ...(canTrips ? [{ key: 'trips', label: t('orders.tabTrips'), icon: Route, count: trips.length }] : []),
     ...(canFinance ? [{ key: 'finance', label: t('orders.tabFinance'), icon: Wallet }] : []),
@@ -93,7 +95,8 @@ export function OrderDetailPage() {
     <div className="space-y-4">
       <PageHeader
         back={{ to: '/orders', label: t('nav.orders') }}
-        title={order.number}
+        title={order.route || order.number}
+        subtitle={order.route ? order.number : undefined}
         // как в TransPRO: слева стрелка и номер, справа меню статуса; удаление - в меню «⋯»
         actions={
           <>
@@ -113,7 +116,8 @@ export function OrderDetailPage() {
       <OrderProgressPanel orderId={order.id} currency={codeOf(order.currency) || undefined} money={money} />
       <Tabs tabs={tabs} pinned active={active} label={t('orders.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'overview' }, { replace: true }) }} />
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
-        {active === 'overview' ? <OverviewTab order={order} /> : null}
+        {active === 'overview' ? <OrderGlance order={order} /> : null}
+        {active === 'data' ? <OverviewTab order={order} /> : null}
         {active === 'cargo' ? <CargoTab order={order} /> : null}
         {active === 'finance' ? <FinanceTab order={order} /> : null}
         {active === 'invoices' ? <OrderInvoicesPanel orderId={order.id} /> : null}

@@ -21,8 +21,8 @@ const LINES = page([makeLine(), makeLine({ id: 101, title: 'Фрахт', is_base
 describe('Карточка заказа: шапка как в TransPRO', () => {
   it('в шапке нет «Создать рейс» и «Написать письмо»: стрелка назад, номер, статус и меню «Ещё действия»', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common])
-    renderApp('/orders/5')
-    await screen.findByRole('heading', { name: 'ORD-2026-00005' })
+    renderApp('/orders/5?tab=data')
+    await screen.findByRole('heading', { name: 'Алматы → Астана' })
     expect(screen.queryByRole('button', { name: 'Создать рейс' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Написать письмо/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Назад/ })).toBeInTheDocument()
@@ -34,7 +34,7 @@ describe('Карточка заказа: шапка как в TransPRO', () => {
 describe('Сводка заказа: расходы', () => {
   it('«Сумма по рейсам» и «Доп. расходы» берутся с сервера, а не из общего расхода заказа', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ trips_cost: '90000.00', extra_cost: '10000.00', trips_cost_partial: false }) }], ...common])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     const summary = await screen.findByLabelText('Сводка по заказу')
     const cell = (label: string) => within(summary).getByText(label).parentElement as HTMLElement
     expect(cell('Сумма по рейсам').textContent).toMatch(/90\s?000/)
@@ -43,7 +43,7 @@ describe('Сводка заказа: расходы', () => {
 
   it('нет доп. расходов - прочерк', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ trips_cost: '0.00', extra_cost: '0.00' }) }], ...common])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     const summary = await screen.findByLabelText('Сводка по заказу')
     expect((within(summary).getByText('Доп. расходы').parentElement as HTMLElement).textContent).toContain('—')
   })
@@ -52,8 +52,8 @@ describe('Сводка заказа: расходы', () => {
 describe('Карточка заказа', () => {
   it('шапка: номер, статус, клиент; обзор с полями', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common])
-    renderApp('/orders/5')
-    expect(await screen.findByRole('heading', { name: 'ORD-2026-00005' })).toBeInTheDocument()
+    renderApp('/orders/5?tab=data')
+    expect(await screen.findByRole('heading', { name: 'Алматы → Астана' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /Открыть карточку/ })).toHaveAttribute('href', '/clients/7')
     expect(await screen.findByLabelText('Номер договора с клиентом')).toHaveValue('Д-1')
     // с правом правки карточка сразу открыта как форма со «Сохранить» (без шага «Изменить»)
@@ -64,8 +64,8 @@ describe('Карточка заказа', () => {
 
   it('без orders.update обзор - только чтение: значения текстом, формы и «Сохранить» нет', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'orders.update') } })
-    renderApp('/orders/5')
-    await screen.findByRole('heading', { name: 'ORD-2026-00005' })
+    renderApp('/orders/5?tab=data')
+    await screen.findByRole('heading', { name: 'Алматы → Астана' })
     expect(await screen.findByText('Д-1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Номер договора с клиентом')).not.toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('Карточка заказа', () => {
       ['GET', '/api/orders/5/', () => ({ body: order })],
       ...common,
     ])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     const select = await screen.findByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })
     await pickStatus(select, 'В работе')
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 2 }) })
@@ -92,14 +92,14 @@ describe('Карточка заказа', () => {
       ['GET', '/api/orders/5/', { body: makeOrder() }],
       ...common,
     ])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     await pickStatus(await screen.findByRole('combobox', { name: /Статус заказа/ }), 'В работе')
     expect((await screen.findAllByText(/только просмотр/)).length).toBeGreaterThan(0)
   })
 
   it('правка: плоская форма TransPRO со сроком доставки и разделами «Контакты»/«Ценник»', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder({ delivery_days: 5 }) }], ...common])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     expect(await screen.findByLabelText('Срок доставки, дней')).toHaveValue('5')
     expect(screen.getByRole('heading', { name: 'Контакты' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ценник' })).toBeInTheDocument()
@@ -111,7 +111,7 @@ describe('Карточка заказа', () => {
       ['PATCH', '/api/orders/5/', { body: makeOrder({ contract_number: 'Д-2' }) }],
       ...common,
     ])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     const input = await screen.findByLabelText('Номер договора с клиентом')
     await userEvent.clear(input)
     await userEvent.type(input, 'Д-2')
@@ -147,10 +147,10 @@ describe('Карточка заказа', () => {
       session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'finance.view') },
     })
     renderApp('/orders/5?tab=finance')
-    await screen.findByRole('heading', { name: 'ORD-2026-00005' })
+    await screen.findByRole('heading', { name: 'Алматы → Астана' })
     expect(screen.queryByRole('tab', { name: 'Финансы' })).not.toBeInTheDocument()
     // адрес с tab=finance не открывает скрытую вкладку
-    expect(screen.getByRole('tab', { name: 'Заказ' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('финансы: кнопки записи скрыты без finance.create/update/delete', async () => {
@@ -336,10 +336,29 @@ describe('Карточка заказа', () => {
     expect(await screen.findByText('Заказ удалён')).toBeInTheDocument()
   })
 
+  it('«Обзор» - первая вкладка: перевозка, деньги, документы; маршрут в заголовке, номер под ним', async () => {
+    loggedIn([
+      ['GET', '/api/orders/5/', { body: makeOrder() }],
+      ['GET', /^\/api\/finance\/invoices\//, { body: { count: 0, next: null, previous: null, results: [] } }],
+      ['GET', /^\/api\/documents\/issued\//, { body: { count: 1, next: null, previous: null, results: [{ kind: 'order_request' }] } }],
+      ...common,
+    ], { session: { modules: ['logistics', 'forwarding', 'finance', 'documents'], permissions: ALL_PERMISSIONS } })
+    renderApp('/orders/5')
+    expect(await screen.findByRole('heading', { name: 'Алматы → Астана' })).toBeInTheDocument()
+    expect(screen.getByText('ORD-2026-00005')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute('aria-selected', 'true')
+    const transport = screen.getByRole('region', { name: 'Перевозка' })
+    expect(within(transport).getByText('Нужна машина')).toBeInTheDocument()
+    const money = screen.getByRole('region', { name: 'Деньги' })
+    expect(await within(money).findByText('не выставлен')).toBeInTheDocument()
+    const docs = screen.getByRole('region', { name: 'Документы' })
+    expect(await within(docs).findByText('выдана')).toBeInTheDocument()
+  })
+
   it('без orders.delete кнопки удаления нет; чужой/несуществующий заказ - «не найден»', async () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'orders.delete') } })
-    renderApp('/orders/5')
-    await screen.findByRole('heading', { name: 'ORD-2026-00005' })
+    renderApp('/orders/5?tab=data')
+    await screen.findByRole('heading', { name: 'Алматы → Астана' })
     expect(screen.queryByRole('button', { name: 'Ещё действия' })).not.toBeInTheDocument()
   })
 
@@ -353,7 +372,7 @@ describe('Карточка заказа', () => {
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ...common], {
       session: { subscription: { status: 'readonly', plan_code: 'x', days_left: 0, grace_days_left: null, is_free_period: false } },
     })
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Ещё действия' }))
     expect(screen.getByRole('menuitem', { name: 'Удалить заказ' })).toBeDisabled()
@@ -377,7 +396,7 @@ describe('Карточка заказа', () => {
   it('вверху карточки - этапы заказа и «Следующий шаг» с кнопкой', async () => {
     const progress = { 5: { steps: ['order', 'vehicle', 'loading', 'transit', 'unloading', 'invoice', 'payment'], done: 5, cancelled: false, next: { code: 'issue_invoice', step: 'invoice' } } }
     loggedIn([['GET', '/api/orders/5/', { body: makeOrder() }], ['GET', /^\/api\/orders\/progress\//, { body: progress }], ...common])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     const panel = await screen.findByRole('region', { name: 'Этапы заказа' })
     expect(within(panel).getByText('Выставить счёт клиенту')).toBeInTheDocument()
     expect(within(panel).getByRole('link', { name: 'Выставить счёт' })).toHaveAttribute('href', '/finance/invoices/new?order=5')

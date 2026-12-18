@@ -1042,6 +1042,8 @@
     }
   },
   "orders": {
+    "tabGlance": "Обзор",
+    "glance": {"transport": "Перевозка", "cargo": "Груз", "weightVolume": "Вес и объём", "weightVolumeValue": "{{t}} т, {{m3}} м³", "money": "Деньги", "carrierPrice": "Цена перевозчика", "profit": "Прибыль", "margin": "Маржа", "invoice": "Счёт клиенту", "notIssued": "не выставлен", "documents": "Документы", "issued": "выдана", "notCreated": "не создана"},
     "needVehicle": "Нужна машина",
     "new": "Новый заказ",
     "discardTitle": "Закрыть без сохранения?",
@@ -1191,7 +1193,7 @@
     "summaryTripsTotal": "Сумма по рейсам",
     "summaryExtraCosts": "Доп. расходы",
     "summaryTripsPartial": "Сумма неполная: у части рейсов другая валюта, а курса нет",
-    "tabOverview": "Заказ",
+    "tabOverview": "Данные заказа",
     "moreActions": "Ещё действия",
     "tabCargo": "Грузы",
     "tabFinance": "Финансы",
