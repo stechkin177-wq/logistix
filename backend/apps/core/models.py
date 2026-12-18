@@ -685,6 +685,9 @@ class UserInterface(TenantModel):
     table_widths = models.JSONField(default=dict, blank=True)
     # скрытые колонки списков: {"orders": ["carrier", "manager"]}
     table_hidden = models.JSONField(default=dict, blank=True)
+    # дашборд-конструктор: {"cards": [id карточек по порядку], "sizes": {id: "S"|"M"|"W"}};
+    # пусто - набор по умолчанию по модулям компании
+    dashboard = models.JSONField(default=dict, blank=True)
     # сотрудник нажал «Всё готово, начать работу» в мастере «Настройка компании»
     setup_dismissed = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)

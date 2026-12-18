@@ -13,8 +13,8 @@ export function useVehicleList(params: VehicleListParams) {
   })
 }
 
-export const useReminders = () =>
-  useQuery({ queryKey: ['fleet', 'reminders'], queryFn: ({ signal }) => getReminders(signal) })
+export const useReminders = (enabled = true) =>
+  useQuery({ queryKey: ['fleet', 'reminders'], queryFn: ({ signal }) => getReminders(signal), enabled })
 
 export const useMileageCheck = (id: number, enabled: boolean) =>
   useQuery({ queryKey: ['fleet', 'mileage-check', id], queryFn: ({ signal }) => getMileageCheck(id, signal), enabled })

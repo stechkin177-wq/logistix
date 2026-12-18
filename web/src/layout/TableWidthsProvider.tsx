@@ -22,7 +22,7 @@ export function TableWidthsProvider({ children }: { children: ReactNode }) {
   const save = useMutation({
     mutationFn: (body: Widths) => api.patch<{ table_widths: Widths }>('/profile/interface/', { table_widths: body }),
     onSuccess: (data) => {
-      qc.setQueryData<Session>(SESSION_KEY, (old) => (old ? { ...old, interface: { nav: old.interface?.nav ?? {}, table_widths: data.table_widths, table_hidden: old.interface?.table_hidden ?? {} } } : old))
+      qc.setQueryData<Session>(SESSION_KEY, (old) => (old ? { ...old, interface: { ...old.interface, nav: old.interface?.nav ?? {}, table_widths: data.table_widths, table_hidden: old.interface?.table_hidden ?? {} } } : old))
       setLocal(null)
     },
   })

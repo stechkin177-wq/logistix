@@ -167,7 +167,7 @@ def test_interface_roundtrip_and_validation(admin_client):
         {"nav": {}, "table_widths": {}, "table_hidden": {}},
         format="json",
     )
-    assert r.json() == {"nav": {}, "table_widths": {}, "table_hidden": {}}
+    assert r.json() == {"nav": {}, "table_widths": {}, "table_hidden": {}, "dashboard": {}}
     r = admin_client.patch(
         "/api/profile/interface/",
         {"table_hidden": {"orders": ["carrier", "carrier", "manager"], "trips": []}},
@@ -209,7 +209,12 @@ def test_seat_request_visible_to_platform(admin_client, company, platform_api):
 def test_session_has_profile_and_interface(admin_client):
     data = admin_client.get("/api/session/").json()
     assert data["profile"]["orders_scope"] == "all"
-    assert data["interface"] == {"nav": {}, "table_widths": {}, "table_hidden": {}}
+    assert data["interface"] == {
+        "nav": {},
+        "table_widths": {},
+        "table_hidden": {},
+        "dashboard": {},
+    }
 
 
 def test_numbering_new_placeholders(admin_client):
@@ -219,3 +224,22 @@ def test_numbering_new_placeholders(admin_client):
     assert r.status_code == 200, r.content
     sample = r.json()["sample"]
     assert sample.endswith("-001") and len(sample) == len("2612-001")
+
+
+def test_interface_dashboard_set(admin_client):
+    """Набор карточек дашборда хранится за сотрудником; кривой набор - 400, пустой - сброс."""
+    url = "/api/profile/interface/"
+    board = {"cards": ["money", "work", "terms"], "sizes": {"work": "W"}}
+    r = admin_client.patch(url, {"dashboard": board}, format="json")
+    assert r.status_code == 200, r.content
+    assert admin_client.get("/api/session/").json()["interface"]["dashboard"] == board
+    for bad in (
+        {"cards": ["money", "money"]},
+        {"cards": ["Money!"]},
+        {"cards": ["money"], "sizes": {"work": "W"}},
+        {"cards": ["money"], "sizes": {"money": "XL"}},
+        {"cards": "money"},
+        {"other": []},
+    ):
+        assert admin_client.patch(url, {"dashboard": bad}, format="json").status_code == 400, bad
+    assert admin_client.patch(url, {"dashboard": {}}, format="json").json()["dashboard"] == {}

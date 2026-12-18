@@ -225,4 +225,26 @@ describe('Дашборд: финансовые плитки', () => {
     expect(screen.queryByText('Долг клиентов')).not.toBeInTheDocument()
     expect(m.calls.some((c) => c.path.startsWith('/api/finance/summary'))).toBe(false)
   })
+
+  it('конструктор: «Настроить» - убрать, поднять, добавить карточку и сохранить за сотрудником', async () => {
+    const saved: unknown[] = []
+    loggedIn([
+      ['GET', '/api/dashboard/summary/', { body: SUMMARY }],
+      ['PATCH', '/api/profile/interface/', (call) => { saved.push(call.body); return { body: { nav: {}, table_widths: {}, table_hidden: {}, dashboard: (call.body as { dashboard: unknown }).dashboard } } }],
+    ], { session: { modules: ['logistics', 'forwarding', 'documents'], permissions: ALL_PERMISSIONS } })
+    renderApp('/')
+    const user = userEvent.setup()
+    expect(await screen.findByRole('region', { name: 'Заказы по статусам' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Настроить' }))
+    // без модуля автопарка и водителей «Сроки и ТО» не добавить - подсказка, какой модуль нужен
+    expect(screen.getByText(/нужен модуль: Автопарк или Водители/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Убрать «Требует решения»' }))
+    await user.click(screen.getByRole('button', { name: 'Поднять «Топ перевозчиков»' }))
+    await user.click(screen.getByRole('button', { name: /Добавить карточку|Требует решения/ }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => { expect(saved).toHaveLength(1) })
+    expect(saved[0]).toEqual({ dashboard: { cards: ['work', 'top', 'status', 'todo'], sizes: {} } })
+    expect(await screen.findByRole('button', { name: 'Настроить' })).toBeInTheDocument()
+  })
+
 })
