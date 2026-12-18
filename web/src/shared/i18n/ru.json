@@ -1329,6 +1329,10 @@
     "boxesTotal": "Итого: {{places}} мест · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "statusTabs": "Рейсы по статусам",
+    "consolidatedTab": "Сборные",
+    "queueButton": "Грузы без рейса {{count}}",
+    "track": {"title": "Ход рейса", "label": "Этап {{n}} из {{total}}", "cancelled": "Отменён", "panel": "Этапы рейса", "done": "Рейс завершён", "hint": "После этого рейс перейдёт в «{{status}}»", "steps": {"PLANNED": "Планируется", "ASSIGNED": "Ожидает выезда", "IN_PROGRESS": "В пути", "UNLOADING": "Выгрузка", "COMPLETED": "Завершён"}, "next": {"ASSIGNED": "Подтвердить машину", "IN_PROGRESS": "Отметить выезд с погрузки", "UNLOADING": "Отметить прибытие на выгрузку", "COMPLETED": "Завершить рейс"}},
     "viewLabel": "Вид списка",
     "carrier": "Перевозчик",
     "vehiclePlate": "Госномер",

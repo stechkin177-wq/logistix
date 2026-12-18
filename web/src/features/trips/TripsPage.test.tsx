@@ -269,4 +269,22 @@ describe('Рейсы: техника и водитель из справочни
     expect(body).not.toHaveProperty('vehicle_plate')
     expect(body).not.toHaveProperty('driver_name')
   })
+
+  it('вкладки по статусам с числами, «Грузы без рейса N» и ход рейса в строке', async () => {
+    const counts = { total: 3, consolidated: 1, by_status: [{ status_id: 21, name: 'Планируется', code: 'PLANNED', count: 2 }, { status_id: 22, name: 'В пути', code: 'IN_PROGRESS', count: 1 }] }
+    loggedIn([
+      ...base([makeTrip({ status_code: 'IN_PROGRESS' })]),
+      ['GET', /^\/api\/trips\/status-counts\//, { body: counts }],
+      ['GET', /^\/api\/consignments\/\?/, { body: { count: 4, next: null, previous: null, results: [] } }],
+    ])
+    const { router } = renderApp('/trips')
+    const user = userEvent.setup()
+    const tabs = await screen.findByRole('toolbar', { name: 'Рейсы по статусам' })
+    expect(within(tabs).getByRole('button', { name: 'Все 3' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(tabs).getByRole('button', { name: 'Сборные 1' }))
+    await waitFor(() => { expect(router.state.location.search).toContain('consolidated=1') })
+    expect(await screen.findByRole('link', { name: 'Грузы без рейса 4' })).toHaveAttribute('href', '/consignments?withoutTrip=1')
+    expect(screen.getByLabelText('Этап 3 из 5')).toBeInTheDocument()
+  })
+
 })

@@ -21,6 +21,10 @@ import { TextField } from '../../../shared/ui/TextField'
 import { searchCarriers } from '../../carriers/api'
 import { useCurrencies, usePartyOption } from '../../orders/hooks'
 import { TripStatusControl } from '../components/TripStatusControl'
+import { TripTrack } from '../components/TripTrack'
+import { QuickTabs } from '../../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../../shared/api/client'
 import { ExcelButton } from '../../../shared/ui/ExcelButton'
 import { exportTrips } from '../api'
 import { useTripList } from '../hooks'
@@ -59,6 +63,17 @@ export function TripsPage() {
   const carrier = usePartyOption('carriers', state.carrier)
   const filtered = state.q !== '' || state.order !== null || state.status !== null || state.carrier !== null || state.label !== null || state.consolidated
   const reset = () => { setState({ q: '', order: null, status: null, carrier: null, label: null, consolidated: false }) }
+  // вкладки: числа по статусам с теми же фильтрами, кроме статуса и «только сборные»
+  const countsQuery = { q: state.q || undefined, order: state.order ?? undefined, carrier: state.carrier ?? undefined, label: state.label ?? undefined }
+  const counts = useQuery({
+    queryKey: ['trips', 'status-counts', countsQuery],
+    queryFn: ({ signal }) => api.get<{ total: number; consolidated: number; by_status: { status_id: number; name: string; code: string; count: number }[] }>('/trips/status-counts/', countsQuery, { signal }),
+  }).data
+  // «Грузы без рейса N» - очередь распределения
+  const queue = useQuery({
+    queryKey: ['consignments', 'queue-count'],
+    queryFn: ({ signal }) => api.get<{ count: number }>('/consignments/', { without_trip: 1, page_size: 1 }, { signal }),
+  }).data?.count ?? 0
 
   const columns: Column<Trip>[] = [
     {
@@ -74,6 +89,13 @@ export function TripsPage() {
       ),
     },
     { key: 'status', header: t('common.status'), cell: (trip) => <TripStatusControl trip={trip} layout={({ select }) => select} /> },
+    {
+      key: 'track',
+      hideOnMobile: true,
+      header: t('trips.track.title'),
+      // ход рейса; кнопка следующего шага - только в карточке рейса (решение владельца)
+      cell: (trip) => <TripTrack code={trip.status_code} />,
+    },
     { key: 'carrier', hideOnMobile: true, header: t('trips.carrier'), cell: (trip) => trip.carrier_name ?? <Badge tone="warning">{t('orders.noCarrier')}</Badge> },
     { key: 'vehicle', header: t('trips.vehicleDriver'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') },
     {
@@ -115,7 +137,20 @@ export function TripsPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={Route} title={t('nav.trips')} hint="trips" actions={<div className="flex flex-wrap items-center gap-2"><ExcelButton download={() => exportTrips(state)} fallbackName="trips.xlsx" /><WriteButton permission="trips.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>{t('trips.new')}</WriteButton>{switcher}</div>} />
+      <PageHeader icon={Route} title={t('nav.trips')} hint="trips" actions={<div className="flex flex-wrap items-center gap-2">{queue > 0 ? <Link to="/consignments?withoutTrip=1" className="inline-flex h-9 items-center gap-1.5 rounded-control border border-amber-500/40 bg-amber-500/10 px-3 text-sm font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-200">{t('trips.queueButton', { count: queue })}</Link> : null}<ExcelButton download={() => exportTrips(state)} fallbackName="trips.xlsx" /><WriteButton permission="trips.create" variant="primary" icon={Plus} onClick={() => { setCreating(true) }}>{t('trips.new')}</WriteButton>{switcher}</div>} />
+      {counts ? (
+        <QuickTabs
+          label={t('trips.statusTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: counts.total, active: state.status === null && !state.consolidated, onClick: () => { setState({ status: null, consolidated: false }) } },
+            ...counts.by_status.filter((s) => s.count > 0 || s.status_id === state.status).map((s) => ({
+              key: String(s.status_id), label: s.name, count: s.count, active: state.status === s.status_id && !state.consolidated,
+              onClick: () => { setState({ status: s.status_id, consolidated: false }) },
+            })),
+            ...(counts.consolidated > 0 || state.consolidated ? [{ key: 'cons', label: t('trips.consolidatedTab'), count: counts.consolidated, active: state.consolidated, onClick: () => { setState({ status: null, consolidated: true }) } }] : []),
+          ]}
+        />
+      ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('trips.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={reset}>
         <FilterItem>
           <Select label={t('common.status')} hideLabel value={state.status === null ? '' : String(state.status)} placeholder={t('common.status')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null }) }} />
@@ -147,6 +182,7 @@ export function TripsPage() {
                   {select}
                 </div>
                 <p className="min-w-0 truncate text-xs text-muted">{[trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ')}</p>
+                <TripTrack code={trip.status_code} />
               </div>
             )}
           />

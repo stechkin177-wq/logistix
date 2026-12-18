@@ -1329,6 +1329,10 @@
     "boxesTotal": "Барлығы: {{places}} орын · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "statusTabs": "Мәртебе бойынша рейстер",
+    "consolidatedTab": "Құрама",
+    "queueButton": "Рейссіз жүктер {{count}}",
+    "track": {"title": "Рейс барысы", "label": "{{total}} кезеңнің {{n}}-і", "cancelled": "Тоқтатылды", "panel": "Рейс кезеңдері", "done": "Рейс аяқталды", "hint": "Осыдан кейін рейс «{{status}}» күйіне өтеді", "steps": {"PLANNED": "Жоспарлануда", "ASSIGNED": "Шығуды күтуде", "IN_PROGRESS": "Жолда", "UNLOADING": "Түсіру", "COMPLETED": "Аяқталды"}, "next": {"ASSIGNED": "Көлікті растау", "IN_PROGRESS": "Тиеуден шығуды белгілеу", "UNLOADING": "Түсіруге келуді белгілеу", "COMPLETED": "Рейсті аяқтау"}},
     "viewLabel": "Тізім түрі",
     "carrier": "Тасымалдаушы",
     "vehiclePlate": "Мемлекеттік нөмір",

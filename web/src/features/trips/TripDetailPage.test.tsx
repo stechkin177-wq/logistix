@@ -54,4 +54,15 @@ describe('Страница рейса', () => {
     renderApp('/trips/404')
     expect(await screen.findByText('Рейс не найден')).toBeInTheDocument()
   })
+
+  it('вверху - этапы рейса и «Следующий шаг» с кнопкой смены статуса', async () => {
+    loggedIn(base(makeTrip({ status: 21, status_name: 'Планируется', status_code: 'PLANNED' })))
+    renderApp('/trips/90')
+    const panel = await screen.findByRole('region', { name: 'Этапы рейса' })
+    // «Ожидает выезда» в справочнике нет - следующий шаг сразу выезд
+    expect(await within(panel).findByText('Отметить выезд с погрузки')).toBeInTheDocument()
+    expect(await within(panel).findByRole('button', { name: '→ В пути' })).toBeInTheDocument()
+    expect(panel.querySelector('[aria-current="step"]')).toHaveTextContent('Планируется')
+  })
+
 })

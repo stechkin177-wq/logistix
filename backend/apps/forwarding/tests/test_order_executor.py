@@ -105,3 +105,15 @@ def test_order_progress_steps_and_next(make_company):
     set_trip("Завершён")
     nxt = progress()[str(moving.pk)]
     assert nxt["done"] == 5 and nxt["next"] == {"code": "issue_invoice", "step": "invoice"}
+
+
+def test_trip_status_counts(make_company):
+    company, _, api = make_company("Рейсы-вкладки")
+    order_in_trip(company)
+    order_in_trip(company)
+    data = api.get("/api/trips/status-counts/").json()
+    assert data["total"] == 2 and data["consolidated"] == 0
+    first = next(s for s in data["by_status"] if s["count"])
+    assert first["count"] == 2
+    assert api.get(f"/api/trips/status-counts/?status={first['status_id']}").json()["total"] == 2
+    assert api.get("/api/trips/status-counts/?q=нет-такого").json()["total"] == 0
