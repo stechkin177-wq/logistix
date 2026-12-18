@@ -60,7 +60,7 @@ describe('Метки на карточке заказа', () => {
       ['PATCH', '/api/orders/5/', { body: { ...makeOrder(), labels: [] } }],
       ['PUT', '/api/labels/subjects/order/5/', { body: [{ id: 1, name: 'Срочно', color: 'red' }, { id: 2, name: 'VIP', color: 'blue' }] }],
     ])
-    renderApp('/orders/5')
+    renderApp('/orders/5?tab=data')
     await userEvent.click(await screen.findByRole('combobox', { name: /Метки/ }))
     await userEvent.click(await screen.findByRole('button', { name: /VIP/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
