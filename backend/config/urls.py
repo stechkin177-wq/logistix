@@ -36,6 +36,7 @@ from apps.core.api.comments import CommentDetailView, SubjectCommentsView
 from apps.core.api.company import CompanySettingsView
 from apps.core.api.setup import CompanySetupDismissView, CompanySetupView
 from apps.core.api.document_types import DocumentTypeViewSet
+from apps.core.api.global_search import GlobalSearchView
 from apps.core.api.labels import LabelViewSet, SubjectLabelsView
 from apps.core.api.legal_entity import LegalEntityView, LegalEntityViewSet
 from apps.core.api.modules import (
@@ -205,6 +206,7 @@ router.register("finance/expenses", ExpenseViewSet, basename="finance-expense")
 router.register("documents/templates", TemplateViewSet, basename="document-template")
 router.register("documents/issued", IssuedViewSet, basename="document-issued")
 
+
 urlpatterns = [
     path("api/health/", health),
     path("api/notifications/", notifications_api.NotificationListView.as_view()),
@@ -263,6 +265,7 @@ urlpatterns = [
         messenger_api.ThreadView.as_view(),
     ),
     path("api/messenger/search/", messenger_api.SearchView.as_view()),
+    path("api/search/", GlobalSearchView.as_view()),
     path("api/labels/subjects/<str:kind>/<int:pk>/", SubjectLabelsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/", SubjectCommentsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/<int:comment_id>/", CommentDetailView.as_view()),

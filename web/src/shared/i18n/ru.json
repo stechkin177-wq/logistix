@@ -1,4 +1,23 @@
 {
+  "search": {
+    "placeholder": "Найти всё",
+    "clear": "Очистить поиск",
+    "minLength": "Введите хотя бы 2 символа: номер, клиента, машину, водителя…",
+    "loading": "Ищем…",
+    "empty": "Ничего не нашлось",
+    "error": "Не удалось выполнить поиск",
+    "all": "Все {{count}}",
+    "groups": {
+      "orders": "Заказы",
+      "consignments": "Грузы",
+      "trips": "Рейсы",
+      "clients": "Клиенты",
+      "carriers": "Перевозчики",
+      "vehicles": "Техника",
+      "drivers": "Водители",
+      "invoices": "Счета"
+    }
+  },
   "common": {
     "datePlaceholder": "дд.мм.гггг",
     "dateTimePlaceholder": "дд.мм.гггг чч:мм",

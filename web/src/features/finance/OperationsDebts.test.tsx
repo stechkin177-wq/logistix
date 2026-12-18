@@ -62,7 +62,7 @@ describe('Операции', () => {
     expect(first.get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
     await user.selectOptions(screen.getByLabelText('Тип операции'), 'expense')
     await waitFor(() => { expect(m.calls.some((c) => c.path.includes('kind=expense'))).toBe(true) })
-    await user.type(screen.getByRole('searchbox'), 'Пер')
+    await user.type(screen.getByPlaceholderText('Название услуги или номер заказа'), 'Пер')
     await waitFor(() => { expect(m.calls.some((c) => c.path.includes('search=%D0%9F%D0%B5%D1%80'))).toBe(true) })
   })
 

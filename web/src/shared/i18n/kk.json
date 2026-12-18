@@ -1,4 +1,23 @@
 {
+  "search": {
+    "placeholder": "Бәрін табу",
+    "clear": "Іздеуді тазарту",
+    "minLength": "Кемінде 2 таңба енгізіңіз: нөмір, клиент, көлік, жүргізуші…",
+    "loading": "Іздеп жатырмыз…",
+    "empty": "Ештеңе табылмады",
+    "error": "Іздеу орындалмады",
+    "all": "Барлығы {{count}}",
+    "groups": {
+      "orders": "Тапсырыстар",
+      "consignments": "Жүктер",
+      "trips": "Рейстер",
+      "clients": "Клиенттер",
+      "carriers": "Тасымалдаушылар",
+      "vehicles": "Техника",
+      "drivers": "Жүргізушілер",
+      "invoices": "Шоттар"
+    }
+  },
   "common": {
     "datePlaceholder": "кк.аа.жжжж",
     "dateTimePlaceholder": "кк.аа.жжжж сс:мм",

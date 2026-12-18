@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router'
 import { useBranding } from '../shared/branding/useBranding'
@@ -5,6 +6,7 @@ import { useSession } from '../shared/auth/useSession'
 import { useUnread } from '../features/messenger/hooks'
 import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
+import { SearchField, SearchResults } from './GlobalSearch'
 
 const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm transition-colors'
 const ACTIVE = 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100'
@@ -61,6 +63,9 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
   const branding = useBranding()
   // порядок, вложенность, разделители, скрытие и иконки - личные настройки сотрудника (хранятся на сервере)
   const items = session ? applyNavPrefs(visibleNav(session), session.interface?.nav) : []
+  // «Найти всё»: пока в поле есть текст, вместо пунктов меню показываются найденные записи
+  const [query, setQuery] = useState('')
+  const searching = query.trim() !== ''
 
   return (
     <aside
@@ -76,6 +81,12 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
         )}
         <span className="truncate text-sm font-semibold">{branding.app_name}</span>
       </div>
+      <SearchField value={query} onChange={setQuery} />
+      {searching ? (
+        <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          <SearchResults query={query} onPick={() => { setQuery(''); onNavigate?.() }} />
+        </div>
+      ) : (
       <nav aria-label={t('nav.label')} className="thin-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2" onClick={(event) => { const link = (event.target as HTMLElement).closest('a')
           // Link сам вызывает preventDefault при переходе, поэтому признак «не закрывать» - отдельная метка у раскрывающей строки
           if (link && !link.dataset.keepOpen) onNavigate?.()
@@ -91,6 +102,7 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
           })}
         </ul>
       </nav>
+      )}
     </aside>
   )
 }
