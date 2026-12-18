@@ -97,7 +97,7 @@ export function DocumentsPage() {
           </>
         }
       />
-      {kindCounts[0] !== undefined ? (
+      {(kindCounts[0] ?? 0) > 0 ? (
         <QuickTabs
           label={t('documents.issued.kindTabs')}
           tabs={KIND_VALUES.map((kind, i) => ({ kind, count: kindCounts[i] })).filter(({ kind, count }) => kind === '' || (count ?? 0) > 0 || state.kind === kind).map(({ kind, count }) => ({
