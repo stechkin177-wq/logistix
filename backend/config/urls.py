@@ -36,7 +36,6 @@ from apps.core.api.comments import CommentDetailView, SubjectCommentsView
 from apps.core.api.company import CompanySettingsView
 from apps.core.api.setup import CompanySetupDismissView, CompanySetupView
 from apps.core.api.document_types import DocumentTypeViewSet
-from apps.core.api.global_search import GlobalSearchView
 from apps.core.api.labels import LabelViewSet, SubjectLabelsView
 from apps.core.api.legal_entity import LegalEntityView, LegalEntityViewSet
 from apps.core.api.modules import (
@@ -118,6 +117,7 @@ from apps.forwarding.contracts_api import ContractViewSet
 from apps.forwarding.order_documents_api import OrderDocumentViewSet
 from apps.forwarding.dashboard import DashboardSummaryView
 from apps.forwarding.dashboard_board import DashboardLogisticsView
+from apps.forwarding.global_search import GlobalSearchView
 from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
 from apps.forwarding.orders.api import OrderViewSet
 from apps.forwarding.party_api import CarrierVehicleViewSet, ContactViewSet
