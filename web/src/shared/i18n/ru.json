@@ -69,6 +69,8 @@
     "kk": "Қазақша"
   },
   "nav": {
+    "quickCreate": "Создать заказ",
+    "settingsSearch": "Найти настройку",
     "groups": {
       "transport": "Перевозки",
       "parties": "Контрагенты",
@@ -1039,6 +1041,7 @@
     "margin": "Маржа",
     "carrierAssigned": "Назначен",
     "noCarrier": "Без перевозчика",
+    "recentClients": "Недавние клиенты",
     "progress": {"stepOf": "Этап {{n}} из {{total}}: {{name}}", "title": "Этапы заказа", "column": "Следующий шаг", "nextTitle": "Следующий шаг", "closed": "Заказ закрыт", "closedHint": "Перевезено, счёт выставлен и оплачен", "tripHint": "Рейс {{number}}", "leftHint": "Осталось получить {{amount}}", "steps": {"order": "Заказ", "vehicle": "Машина", "loading": "Погрузка", "transit": "В пути", "unloading": "Выгрузка", "invoice": "Счёт", "payment": "Оплата"}, "next": {"create_trip": "Создать рейс", "assign_executor": "Назначить перевозчика или машину", "confirm_vehicle": "Подтвердить машину", "mark_loaded": "Отметить погрузку", "mark_arrived": "Отметить прибытие на выгрузку", "finish_trip": "Завершить рейс", "issue_invoice": "Выставить счёт клиенту", "get_payment": "Получить оплату"}, "go": {"create_trip": "К рейсам", "assign_executor": "Открыть рейс", "confirm_vehicle": "Открыть рейс", "mark_loaded": "Открыть рейс", "mark_arrived": "Открыть рейс", "finish_trip": "Открыть рейс", "issue_invoice": "Выставить счёт", "get_payment": "Открыть счёт"}, "hint": {"create_trip": "Груз ещё не в рейсе: создайте рейс и выберите перевозчика или свою машину", "assign_executor": "В рейсе нет перевозчика и своей машины", "confirm_vehicle": "Машина назначена: подтвердите выезд на погрузку", "mark_loaded": "Когда машину загрузят, отметьте выезд", "mark_arrived": "Машина в пути", "finish_trip": "Машина на выгрузке", "issue_invoice": "Перевозка выполнена: можно выставлять счёт", "get_payment": "Счёт выставлен"}},
     "noCosts": "нет расходов",
     "noCostsHint": "Расходы по заказу ещё не внесены: прибыль равна ставке",
@@ -2508,6 +2511,7 @@
       "noSeals": "У шаблона нет печатей"
     },
     "issued": {
+      "kindTabs": "Документы по видам",
       "mailSent": "Отправлено",
       "date": "Дата",
       "kind": "Вид",
