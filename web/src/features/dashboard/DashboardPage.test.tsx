@@ -73,6 +73,24 @@ describe('Дашборд', () => {
     expect(screen.getByRole('link', { name: /Без перевозчика/ })).toHaveAttribute('href', '/orders?unassigned=1')
   })
 
+  it('«Требует решения»: заказы без машины по одному с кнопкой «Найти», остальное - строкой «Все»; сверху строка «Сейчас»', async () => {
+    loggedIn([
+      ['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, unassigned_orders: 4 } }],
+      ['GET', /^\/api\/orders\/\?/, { body: { count: 4, next: null, previous: null, results: [{ id: 5, number: 'ORD-5', route: 'Костанай → Павлодар' }, { id: 6, number: 'ORD-6', route: 'Алматы → Тараз' }] } }],
+      ['GET', /^\/api\/trips\/status-counts\//, { body: { total: 3, consolidated: 0, by_status: [{ status_id: 11, name: 'В пути', code: 'IN_PROGRESS', count: 2 }, { status_id: 10, name: 'Планируется', code: 'PLANNED', count: 1 }] } }],
+      ['GET', /^\/api\/consignments\//, { body: { count: 7, next: null, previous: null, results: [] } }],
+    ], { session: { modules: ['logistics', 'forwarding'], permissions: ALL_PERMISSIONS } })
+    renderApp('/')
+    const todo = await screen.findByRole('region', { name: 'Требует решения' })
+    await within(todo).findByText('Костанай → Павлодар')
+    const rows = within(todo).getAllByRole('listitem')
+    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Найти' })).toHaveAttribute('href', '/orders/5')
+    expect(within(todo).getByRole('link', { name: 'Все' })).toHaveAttribute('href', '/orders?unassigned=1')
+    const pulse = await screen.findByRole('region', { name: 'Сейчас' })
+    expect(await within(pulse).findByRole('link', { name: /2\s*в пути/ })).toHaveAttribute('href', '/trips?status=11')
+    expect(within(pulse).getByRole('link', { name: /7\s*грузы без машины/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
+  })
+
   it('плитки ведут в список с готовым фильтром, динамика и топ перевозчиков', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }]])
     renderApp('/')
@@ -243,7 +261,7 @@ describe('Дашборд: финансовые плитки', () => {
     await user.click(screen.getByRole('button', { name: /Добавить карточку|Требует решения/ }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(saved).toHaveLength(1) })
-    expect(saved[0]).toEqual({ dashboard: { cards: ['work', 'loads', 'cargo', 'docs', 'top', 'status', 'todo'], sizes: {} } })
+    expect(saved[0]).toEqual({ dashboard: { cards: ['pulse', 'loads', 'work', 'cargo', 'docs', 'top', 'status', 'todo'], sizes: {} } })
     expect(await screen.findByRole('button', { name: 'Настроить' })).toBeInTheDocument()
   })
 

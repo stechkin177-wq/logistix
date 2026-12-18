@@ -12,9 +12,9 @@ describe('дашборд-конструктор: набор карточек', (
     expect(presetFor(access(['logistics', 'forwarding']))).toBe('fwd')
     expect(presetFor(access(['logistics', 'forwarding', 'drivers']))).toBe('mix')
     const fwd = resolveBoard(undefined, access(['logistics', 'forwarding', 'finance', 'messenger']))
-    expect(fwd.cards).toEqual(['money', 'work', 'todo', 'loads', 'cargo', 'docs', 'status', 'top', 'chat'])
+    expect(fwd.cards).toEqual(['pulse', 'todo', 'loads', 'money', 'work', 'cargo', 'docs', 'status', 'top', 'chat'])
     const car = resolveBoard(undefined, access(['logistics', 'fleet', 'finance']))
-    expect(car.cards).toEqual(['money', 'work', 'todo', 'terms', 'now', 'veh', 'fuel', 'loads', 'status']) // без мессенджера и приложения водителя - без «Сообщений» и «Осмотров»
+    expect(car.cards).toEqual(['pulse', 'todo', 'loads', 'terms', 'money', 'work', 'now', 'veh', 'fuel', 'status']) // без мессенджера и приложения водителя - без «Сообщений» и «Осмотров»
   })
 
   it('свой набор: порядок и размеры; незнакомые и недоступные карточки выпадают', () => {
@@ -23,7 +23,7 @@ describe('дашборд-конструктор: набор карточек', (
     expect(sizeOf(board, 'status')).toBe('W')
     expect(sizeOf(board, 'money')).toBe('S')
     // пустой сохранённый набор - как по умолчанию
-    expect(resolveBoard({ cards: [] }, access(['logistics'])).cards).toEqual(['work', 'todo', 'loads', 'status'])
+    expect(resolveBoard({ cards: [] }, access(['logistics'])).cards).toEqual(['pulse', 'todo', 'loads', 'work', 'status'])
   })
 
   it('без прав на данные карточка не предлагается, без модуля - подсказка, какой нужен', () => {

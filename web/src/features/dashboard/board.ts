@@ -6,7 +6,7 @@
 */
 
 export type CardSize = 'S' | 'M' | 'W'
-export type CardId = 'todo' | 'money' | 'work' | 'status' | 'top' | 'terms' | 'chat' | 'loads' | 'cargo' | 'insp' | 'fx' | 'map' | 'now' | 'drv' | 'veh' | 'own' | 'fuel' | 'docs'
+export type CardId = 'pulse' | 'todo' | 'money' | 'work' | 'status' | 'top' | 'terms' | 'chat' | 'loads' | 'cargo' | 'insp' | 'fx' | 'map' | 'now' | 'drv' | 'veh' | 'own' | 'fuel' | 'docs'
 
 export interface CardDef {
   id: CardId
@@ -21,6 +21,7 @@ export interface CardDef {
 }
 
 export const CARDS: CardDef[] = [
+  { id: 'pulse', modules: ['logistics'], permissions: ['orders.view'], size: 'W' },
   { id: 'todo', modules: [], permissions: [], size: 'M' },
   { id: 'money', modules: ['finance'], permissions: ['finance.view'], size: 'W' },
   { id: 'work', modules: ['logistics'], permissions: ['orders.view'], size: 'W' },
@@ -47,9 +48,9 @@ export type Preset = 'car' | 'fwd' | 'mix'
 
 export const PRESETS: Record<Preset, CardId[]> = {
   // сначала деньги и работа во всю ширину, ниже карточки парами
-  car: ['money', 'work', 'map', 'todo', 'terms', 'now', 'drv', 'veh', 'fuel', 'loads', 'status', 'insp', 'chat'],
-  fwd: ['money', 'work', 'todo', 'loads', 'cargo', 'docs', 'status', 'top', 'chat'],
-  mix: ['money', 'work', 'map', 'todo', 'terms', 'loads', 'cargo', 'own', 'veh', 'status', 'top', 'docs', 'insp', 'chat'],
+  car: ['pulse', 'map', 'todo', 'loads', 'terms', 'money', 'work', 'now', 'drv', 'veh', 'fuel', 'status', 'insp', 'chat'],
+  fwd: ['pulse', 'todo', 'loads', 'money', 'work', 'cargo', 'docs', 'status', 'top', 'chat'],
+  mix: ['pulse', 'map', 'todo', 'loads', 'terms', 'money', 'work', 'cargo', 'own', 'veh', 'status', 'top', 'docs', 'insp', 'chat'],
 }
 
 export interface Access {
