@@ -811,6 +811,13 @@
     "confirm": "Подтвердить"
   },
   "parties": {
+    "listTabs": "Отбор по статусу и долгу",
+    "tabActive": "Активные",
+    "tabInactive": "Неактивные",
+    "tabDebtClient": "С долгом",
+    "tabDebtCarrier": "Мы должны",
+    "debtClient": "Долг",
+    "debtCarrier": "Мы должны",
     "notSelected": "Не выбрано",
     "restore": "Восстановить из архива",
     "archive": "Отправить в архив",
@@ -1275,6 +1282,10 @@
     "expenseGross": "Расход с НДС"
   },
   "consignments": {
+    "listTabs": "Грузы по этапам",
+    "tabQueue": "Ждут рейса",
+    "tabInTrip": "В рейсах",
+    "tabConsolidated": "Консолидация",
     "anyLocation": "Где груз: любой",
     "createTrip": "Создать рейс",
     "mergeToConsolidation": "Объединить в консолидацию",
@@ -1459,6 +1470,7 @@
     "emptyHint": "Здесь появятся удалённые записи: клиенты, перевозчики, заказы, грузы, рейсы, оплаты и строки услуг"
   },
   "finance": {
+    "tiles": {"clientsOwe": "Клиенты должны", "overdue": "Просрочено", "weOwe": "Мы должны перевозчикам"},
     "tabsLabel": "Разделы финансов",
     "tabs": {
       "analytics": "Аналитика",
@@ -1647,6 +1659,9 @@
       "directionTabs": "Вид счетов",
       "issuedOut": "Выписанные",
       "receivedIn": "Полученные",
+      "tabOut": "Клиентам",
+      "tabIn": "От перевозчиков",
+      "tabOverdue": "Просроченные",
       "withBalance": "С остатком",
       "onlyOverdue": "Просроченные",
       "pageTotal": "На странице",

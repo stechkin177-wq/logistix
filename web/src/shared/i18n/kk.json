@@ -811,6 +811,13 @@
     "confirm": "Растау"
   },
   "parties": {
+    "listTabs": "Мәртебе мен қарыз бойынша іріктеу",
+    "tabActive": "Белсенді",
+    "tabInactive": "Белсенді емес",
+    "tabDebtClient": "Қарызы бар",
+    "tabDebtCarrier": "Біздің қарыз",
+    "debtClient": "Қарыз",
+    "debtCarrier": "Біздің қарыз",
     "notSelected": "Таңдалмаған",
     "restore": "Мұрағаттан қалпына келтіру",
     "archive": "Мұрағатқа жіберу",
@@ -1275,6 +1282,10 @@
     "expenseGross": "НДС-пен шығыс"
   },
   "consignments": {
+    "listTabs": "Кезең бойынша жүктер",
+    "tabQueue": "Рейс күтуде",
+    "tabInTrip": "Рейстерде",
+    "tabConsolidated": "Шоғырландыру",
     "anyLocation": "Жүк қайда: кез келген",
     "createTrip": "Рейс құру",
     "mergeToConsolidation": "Шоғырландыруға біріктіру",
@@ -1459,6 +1470,7 @@
     "emptyHint": "Мұнда жойылған жазбалар пайда болады: клиенттер, тасымалдаушылар, тапсырыстар, жүктер, рейстер, төлемдер және қызмет жолдары"
   },
   "finance": {
+    "tiles": {"clientsOwe": "Клиенттердің қарызы", "overdue": "Мерзімі өткен", "weOwe": "Тасымалдаушыларға қарызымыз"},
     "tabsLabel": "Қаржы бөлімдері",
     "tabs": {
       "analytics": "Аналитика",
@@ -1647,6 +1659,9 @@
       "directionTabs": "Шоттар түрі",
       "issuedOut": "Шығарылған",
       "receivedIn": "Алынған",
+      "tabOut": "Клиенттерге",
+      "tabIn": "Тасымалдаушылардан",
+      "tabOverdue": "Мерзімі өткен",
       "withBalance": "Қалдығымен",
       "onlyOverdue": "Мерзімі өткендер",
       "pageTotal": "Бетте",

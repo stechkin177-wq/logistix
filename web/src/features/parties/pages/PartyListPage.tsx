@@ -22,6 +22,10 @@ import { TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { PartyDrawer } from '../components/PartyDrawer'
 import { useDeleteParty, usePartyList } from '../hooks'
+import { partySummary } from '../api'
+import { useSession } from '../../../shared/auth/useSession'
+import { QuickTabs } from '../../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
 import type { Carrier, Client, Party, PartyKind } from '../types'
 import { LabelChips } from '../../labels/LabelChip'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -39,6 +43,7 @@ function schemaFor(kind: PartyKind) {
     status: codecs.oneOf(['', 'active', 'inactive'] as const, ''),
     created_from: codecs.date(),
     created_to: codecs.date(),
+    hasDebt: codecs.flag(),
     ordering: codecs.oneOf(ORDERINGS[kind], 'name'),
     page: codecs.positiveInt(1),
     pageSize: codecs.choiceInt(PAGE_SIZES, 50),
@@ -52,13 +57,21 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
   const navigate = useNavigate()
   const [state, setState] = useUrlState(SCHEMAS[kind], { pageKey: 'page' })
   const list = usePartyList(kind, state)
+  // вкладки и колонка «Долг»: числа с теми же фильтрами, кроме статуса и «с долгом»
+  const summaryParams = { q: state.q, type: state.type, created_from: state.created_from, created_to: state.created_to }
+  const summary = useQuery({
+    queryKey: [kind, 'summary', summaryParams],
+    queryFn: ({ signal }) => partySummary(kind, summaryParams, signal),
+  }).data
+  const { hasModule, hasPermission } = useSession()
+  const withFinance = hasModule('finance') && hasPermission('finance.view')
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const types = useHandbookValues(kind === 'clients' ? 'client_type' : 'carrier_type')
   const remove = useDeleteParty(kind)
   const canCreate = useCanWrite(`${kind}.create`)
   const [editor, setEditor] = useState<{ party: Party | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<Party | null>(null)
-  const filtered = state.q !== '' || state.type !== null || state.status !== '' || state.created_from !== '' || state.created_to !== ''
+  const filtered = state.q !== '' || state.type !== null || state.status !== '' || state.created_from !== '' || state.created_to !== '' || state.hasDebt
 
   const columns: Column<Party>[] = [
     {
@@ -107,6 +120,17 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
       : ([
           { key: 'rating', header: t('parties.rating'), sortKey: 'rating', align: 'right', cell: (p: Party) => (p as Carrier).rating },
         ] satisfies Column<Party>[])),
+    ...(withFinance
+      ? ([{
+          key: 'debt',
+          header: t(kind === 'clients' ? 'parties.debtClient' : 'parties.debtCarrier'),
+          align: 'right',
+          cell: (p: Party) => {
+            const debt = summary?.debts[String(p.id)]
+            return debt ? <Link className="name-link font-medium text-amber-700 dark:text-amber-300" to={kind === 'clients' ? '/finance?tab=debts' : '/finance?tab=debts&kind=carriers'}><Money value={debt} currency="KZT" /></Link> : <span className="text-muted">0</span>
+          },
+        }] satisfies Column<Party>[])
+      : []),
     { key: 'created', header: t('parties.created'), sortKey: 'created_at', cell: (p) => <DateTime value={p.created_at} dateOnly /> },
   ]
 
@@ -128,9 +152,20 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           </>
         }
       />
+      {summary ? (
+        <QuickTabs
+          label={t('parties.listTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: summary.total, active: state.status === '' && !state.hasDebt, onClick: () => { setState({ status: '', hasDebt: false }) } },
+            { key: 'active', label: t('parties.tabActive'), count: summary.active, active: state.status === 'active' && !state.hasDebt, onClick: () => { setState({ status: 'active', hasDebt: false }) } },
+            ...(summary.inactive > 0 || state.status === 'inactive' ? [{ key: 'inactive', label: t('parties.tabInactive'), count: summary.inactive, active: state.status === 'inactive' && !state.hasDebt, onClick: () => { setState({ status: 'inactive' as const, hasDebt: false }) } }] : []),
+            ...(withFinance ? [{ key: 'debt', label: t(kind === 'clients' ? 'parties.tabDebtClient' : 'parties.tabDebtCarrier'), count: summary.with_debt, warn: summary.with_debt > 0, active: state.hasDebt, onClick: () => { setState({ status: '', hasDebt: true }) } }] : []),
+          ]}
+        />
+      ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('parties.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
         canReset={filtered}
-        onReset={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '' }) }}
+        onReset={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '', hasDebt: false }) }}
       >
         <FilterItem>
           <Select
@@ -172,7 +207,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
         empty={
           filtered ? (
             <EmptyState title={t('common.noResults')} hint={t('parties.tryOtherFilters')}>
-              <Button onClick={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '' }) }}>{t('common.reset')}</Button>
+              <Button onClick={() => { setState({ q: '', type: null, status: '', created_from: '', created_to: '', hasDebt: false }) }}>{t('common.reset')}</Button>
             </EmptyState>
           ) : (
             <EmptyState title={t(`parties.${kind}.empty`)} hint={t(`parties.${kind}.emptyHint`)}>

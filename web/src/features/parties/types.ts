@@ -102,6 +102,8 @@ export interface PartyListParams {
   /** Дата создания с-по (ГГГГ-ММ-ДД, включительно). */
   created_from?: string
   created_to?: string
+  /** только с долгом: клиент должен нам / мы должны перевозчику */
+  hasDebt?: boolean
   ordering: string
   page: number
   pageSize: number

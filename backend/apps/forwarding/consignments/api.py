@@ -86,6 +86,11 @@ class ConsignmentViewSet(
                     consignment=OuterRef("pk"), trip__deleted_at__isnull=True
                 )
                 qs = qs.filter(~Exists(in_trip))
+            if flag_param(params, "in_trip"):  # грузы, которые уже едут в рейсах
+                in_trip = TripConsignment.objects.filter(
+                    consignment=OuterRef("pk"), trip__deleted_at__isnull=True
+                )
+                qs = qs.filter(Exists(in_trip))
             if flag_param(params, "only_consolidated"):  # грузы в рейсе нескольких заказов
                 in_consolidated = TripConsignment.objects.filter(
                     consignment=OuterRef("pk"),

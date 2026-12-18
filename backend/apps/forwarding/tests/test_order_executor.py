@@ -117,3 +117,31 @@ def test_trip_status_counts(make_company):
     assert first["count"] == 2
     assert api.get(f"/api/trips/status-counts/?status={first['status_id']}").json()["total"] == 2
     assert api.get("/api/trips/status-counts/?q=нет-такого").json()["total"] == 0
+
+
+def test_cargo_in_trip_filter(make_company):
+    company, _, api = make_company("Грузы-вкладки")
+    moving = order_in_trip(company)
+    waiting = make_order(company, consignments=[_svc_cargo()])
+    in_trip = api.get("/api/consignments/?in_trip=1").json()["results"]
+    queue = api.get("/api/consignments/?without_trip=1").json()["results"]
+    assert {r["order"] for r in in_trip} == {moving.pk}
+    assert {r["order"] for r in queue} == {waiting.pk}
+
+
+def test_party_summary_and_debt_filter(make_company):
+    from apps.finance.tests.helpers import issue_invoice
+
+    company, _, api = make_company("Долги", modules=["logistics", "forwarding", "finance"])
+    order = make_order(company, consignments=[_svc_cargo()])
+    with tenant_context(company.id):
+        from apps.forwarding.models import Client
+
+        Client.objects.create(name="ТОО Без долга", status="inactive")
+    issue_invoice(company, order=order)
+    data = api.get("/api/clients/summary/").json()
+    assert data["total"] == 2 and data["active"] == 1 and data["inactive"] == 1
+    assert data["with_debt"] == 1 and list(data["debts"]) == [str(order.client_id)]
+    rows = api.get("/api/clients/?has_debt=1").json()["results"]
+    assert [r["id"] for r in rows] == [order.client_id]
+    assert api.get("/api/carriers/summary/").status_code == 200

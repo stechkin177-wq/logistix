@@ -20,10 +20,12 @@ import { useInvoiceFormParam } from './invoiceFormParam'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceListFilters } from './types'
 import { Plus } from '../../shared/ui/icons'
-import { Checkbox } from '../../shared/ui/Checkbox'
-import { Tabs } from '../../shared/ui/Tabs'
 import { fromCents, toCents } from './invoiceMath'
 import { LinkButton } from '../../shared/ui/LinkButton'
+
+import { QuickTabs } from '../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
+import { listInvoices } from './api'
 
 const STATUSES = ['', 'draft', 'issued', 'partial', 'paid', 'overdue', 'cancelled'] as const
 const DIRECTIONS = ['', 'out', 'in'] as const
@@ -52,6 +54,19 @@ export function InvoicesTab() {
   const state = forwarding ? urlState : { ...urlState, direction: 'out' as const }
   const filters: InvoiceListFilters = state
   const list = useInvoices(filters)
+  // числа вкладок: те же поиск, период и стороны, без направления, остатка и статуса
+  const tabBase: InvoiceListFilters = { ...filters, direction: forwarding ? '' : 'out', status: '', withBalance: false, page: 1, pageSize: 1 }
+  const tabCount = (key: string, extra: Partial<InvoiceListFilters>) => ({
+    queryKey: ['finance', 'invoices', 'tab-count', key, tabBase],
+    queryFn: ({ signal }: { signal: AbortSignal }) => listInvoices({ ...tabBase, ...extra }, signal).then((r) => r.count),
+  })
+  const counts = {
+    all: useQuery(tabCount('all', {})).data,
+    out: useQuery({ ...tabCount('out', { direction: 'out' }), enabled: forwarding }).data,
+    in: useQuery({ ...tabCount('in', { direction: 'in' }), enabled: forwarding }).data,
+    balance: useQuery(tabCount('balance', { withBalance: true })).data,
+    overdue: useQuery(tabCount('overdue', { status: 'overdue' })).data,
+  }
   const hasFilters = Boolean(state.direction || state.status || state.withBalance || state.search || state.date_from || state.date_to || state.client || state.carrier || state.order)
 
   const columns: Column<Invoice>[] = [
@@ -79,17 +94,18 @@ export function InvoicesTab() {
 
   return (
     <div className="space-y-3">
-      {forwarding ? <Tabs
+      <QuickTabs
         label={t('finance.invoices.directionTabs')}
-        variant="pills"
-        active={state.direction || 'all'}
         tabs={[
-          { key: 'all', label: t('finance.invoices.allDirections') },
-          { key: 'out', label: t('finance.invoices.issuedOut') },
-          { key: 'in', label: t('finance.invoices.receivedIn') },
+          { key: 'all', label: t('orders.tabAll'), count: counts.all, active: !state.direction && !state.withBalance && state.status !== 'overdue', onClick: () => { setState({ direction: '', withBalance: false, status: '' }) } },
+          ...(forwarding ? [
+            { key: 'out', label: t('finance.invoices.tabOut'), count: counts.out, active: state.direction === 'out' && !state.withBalance && state.status !== 'overdue', onClick: () => { setState({ direction: 'out' as const, withBalance: false, status: '' as const }) } },
+            { key: 'in', label: t('finance.invoices.tabIn'), count: counts.in, active: state.direction === 'in' && !state.withBalance && state.status !== 'overdue', onClick: () => { setState({ direction: 'in' as const, withBalance: false, status: '' as const }) } },
+          ] : []),
+          { key: 'balance', label: t('finance.invoices.withBalance'), count: counts.balance, active: state.withBalance, onClick: () => { setState({ direction: '', withBalance: true, status: '' }) } },
+          { key: 'overdue', label: t('finance.invoices.tabOverdue'), count: counts.overdue, warn: (counts.overdue ?? 0) > 0, active: state.status === 'overdue', onClick: () => { setState({ direction: '', withBalance: false, status: 'overdue' }) } },
         ]}
-        onChange={(key) => { setState({ direction: key === 'all' ? '' : (key as 'out' | 'in') }) }}
-      /> : null}
+      />
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('finance.invoices.search')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}
         canReset={hasFilters}
         onReset={() => { setState({ direction: '', status: '', withBalance: false, search: '', date_from: '', date_to: '', client: null, carrier: null, order: null }) }}
@@ -125,12 +141,6 @@ export function InvoicesTab() {
             options={STATUSES.filter(Boolean).map((s) => ({ value: s, label: t(`finance.status.${s}`) }))}
             onChange={(value) => { setState({ status: value as typeof state.status }) }}
           />
-        </FilterItem>
-        <FilterItem>
-          <Checkbox label={t('finance.invoices.withBalance')} checked={state.withBalance} onChange={(e) => { setState({ withBalance: e.target.checked }) }} />
-        </FilterItem>
-        <FilterItem>
-          <Checkbox label={t('finance.invoices.onlyOverdue')} checked={state.status === 'overdue'} onChange={(e) => { setState({ status: e.target.checked ? 'overdue' : '' }) }} />
         </FilterItem>
         <FilterItem>
           <DateInput label={t('finance.invoices.dateFrom')} placeholder={t('finance.invoices.dateFrom')} hideLabel value={state.date_from} onChange={(value) => { setState({ date_from: value }) }} />
