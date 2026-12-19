@@ -319,7 +319,7 @@ describe('Дашборд: финансовые плитки', () => {
   })
 
 
-  it('карточки «Доход по машинам», «Свой парк и перевозчики», «Топливо», «Не хватает документов»', async () => {
+  it('карточки «Прибыль по машинам», «Свой парк и перевозчики», «Топливо», «Не хватает документов»', async () => {
     const money = {
       currency: 'KZT', period_from: '2026-12-01', period_to: '2026-12-31', skipped: 0, vehicles_total: 2,
       vehicles: [{ vehicle: 1, plate: '111AAA01', trips: 2, profit: '700.00' }, { vehicle: 2, plate: '222BBB02', trips: 1, profit: '-50.00' }],
@@ -335,10 +335,10 @@ describe('Дашборд: финансовые плитки', () => {
       ['PATCH', '/api/profile/interface/', { body: {} }],
     ], { session: { modules: ['logistics', 'forwarding', 'finance', 'fleet'], permissions: ALL_PERMISSIONS, interface: { nav: {}, table_widths: {}, dashboard: { cards: ['veh', 'own', 'fuel', 'docs'] } } } })
     renderApp('/')
-    const veh = await screen.findByRole('region', { name: 'Доход по машинам' })
+    const veh = await screen.findByRole('region', { name: 'Прибыль по машинам' })
     expect(await within(veh).findByRole('link', { name: /111AAA01/ })).toHaveAttribute('href', '/vehicles?q=111AAA01')
     expect(within(veh).getByText(/^-50,00\sKZT$/)).toBeInTheDocument()
-    const own = screen.getByRole('region', { name: 'Свой парк и перевозчики' })
+    const own = screen.getByRole('region', { name: 'Прибыль: свой парк и перевозчики' })
     expect(within(own).getByText('Свой транспорт')).toBeInTheDocument()
     expect(within(own).getByText(/^650,00\sKZT$/)).toBeInTheDocument()
     const fuelCard = screen.getByRole('region', { name: 'Топливо' })
