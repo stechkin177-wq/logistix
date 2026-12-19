@@ -41,6 +41,7 @@ const SCHEMA = {
   q: codecs.string(''),
   order: codecs.id(),
   status: codecs.id(),
+  stage: codecs.oneOf(['', 'moving', 'waiting'] as const, ''),
   carrier: codecs.id(),
   label: codecs.id(),
   consolidated: codecs.flag(),
@@ -61,14 +62,16 @@ export function TripsPage() {
   const labels = useLabels()
   const { codeOf } = useCurrencies()
   const carrier = usePartyOption('carriers', state.carrier)
-  const filtered = state.q !== '' || state.order !== null || state.status !== null || state.carrier !== null || state.label !== null || state.consolidated
-  const reset = () => { setState({ q: '', order: null, status: null, carrier: null, label: null, consolidated: false }) }
+  const filtered = state.q !== '' || state.order !== null || state.status !== null || state.stage !== '' || state.carrier !== null || state.label !== null || state.consolidated
+  const reset = () => { setState({ q: '', order: null, status: null, stage: '', carrier: null, label: null, consolidated: false }) }
   // вкладки: числа по статусам с теми же фильтрами, кроме статуса и «только сборные»
   const countsQuery = { q: state.q || undefined, order: state.order ?? undefined, carrier: state.carrier ?? undefined, label: state.label ?? undefined }
   const counts = useQuery({
     queryKey: ['trips', 'status-counts', countsQuery],
     queryFn: ({ signal }) => api.get<{ total: number; consolidated: number; by_status: { status_id: number; name: string; code: string; count: number }[] }>('/trips/status-counts/', countsQuery, { signal }),
   }).data
+  const STAGE_CODES = { moving: ['IN_PROGRESS', 'UNLOADING'], waiting: ['PLANNED', 'ASSIGNED'] }
+  const stageCount = (stage: 'moving' | 'waiting') => (counts?.by_status ?? []).filter((s) => STAGE_CODES[stage].includes(s.code)).reduce((a, s) => a + s.count, 0)
   // «Грузы без рейса N» - очередь распределения
   const queue = useQuery({
     queryKey: ['consignments', 'queue-count'],
@@ -142,18 +145,23 @@ export function TripsPage() {
         <QuickTabs
           label={t('trips.statusTabs')}
           tabs={[
-            { key: 'all', label: t('orders.tabAll'), count: counts.total, active: state.status === null && !state.consolidated, onClick: () => { setState({ status: null, consolidated: false }) } },
-            ...counts.by_status.filter((s) => s.count > 0 || s.status_id === state.status).map((s) => ({
-              key: String(s.status_id), label: s.name, count: s.count, active: state.status === s.status_id && !state.consolidated,
-              onClick: () => { setState({ status: s.status_id, consolidated: false }) },
+            { key: 'all', label: t('orders.tabAll'), count: counts.total, active: state.status === null && state.stage === '' && !state.consolidated, onClick: () => { setState({ status: null, stage: '', consolidated: false }) } },
+            // этапы - так же, как «Сейчас» на дашборде: «В пути» = в пути + выгрузка, «Ждут погрузки» = планируется + ожидает выезда
+            ...(['moving', 'waiting'] as const).map((stage) => ({
+              key: stage, label: t(`trips.stage.${stage}`), count: stageCount(stage), active: state.stage === stage,
+              onClick: () => { setState({ stage, status: null, consolidated: false }) },
             })),
-            ...(counts.consolidated > 0 || state.consolidated ? [{ key: 'cons', label: t('trips.consolidatedTab'), count: counts.consolidated, active: state.consolidated, onClick: () => { setState({ status: null, consolidated: true }) } }] : []),
+            ...counts.by_status.filter((s) => s.count > 0 || s.status_id === state.status).map((s) => ({
+              key: String(s.status_id), label: s.name, count: s.count, active: state.status === s.status_id && state.stage === '' && !state.consolidated,
+              onClick: () => { setState({ status: s.status_id, stage: '', consolidated: false }) },
+            })),
+            ...(counts.consolidated > 0 || state.consolidated ? [{ key: 'cons', label: t('trips.consolidatedTab'), count: counts.consolidated, active: state.consolidated, onClick: () => { setState({ status: null, stage: '', consolidated: true }) } }] : []),
           ]}
         />
       ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('trips.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={reset}>
         <FilterItem>
-          <Select label={t('common.status')} hideLabel value={state.status === null ? '' : String(state.status)} placeholder={t('common.status')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null }) }} />
+          <Select label={t('common.status')} hideLabel value={state.status === null ? '' : String(state.status)} placeholder={t('common.status')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null, stage: '' }) }} />
         </FilterItem>
         <FilterItem className="w-56">
           <Combobox label={t('trips.carrier')} placeholder={t('trips.carrier')} hideLabel queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { setState({ carrier: o?.id ?? null }) }} />

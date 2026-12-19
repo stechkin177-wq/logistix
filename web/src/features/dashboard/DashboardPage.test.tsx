@@ -87,7 +87,7 @@ describe('Дашборд', () => {
     expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Найти' })).toHaveAttribute('href', '/orders/5')
     expect(within(todo).getByRole('link', { name: 'Все' })).toHaveAttribute('href', '/orders?unassigned=1')
     const pulse = await screen.findByRole('region', { name: 'Сейчас' })
-    expect(await within(pulse).findByRole('link', { name: /2\s*в пути/ })).toHaveAttribute('href', '/trips?status=11')
+    expect(await within(pulse).findByRole('link', { name: /2\s*в пути/ })).toHaveAttribute('href', '/trips?stage=moving')
     expect(within(pulse).getByRole('link', { name: /7\s*грузы без машины/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
   })
 

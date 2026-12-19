@@ -54,13 +54,20 @@ def concurrency_guard():
 UPDATE_ACTIONS = ("reassign", "add_consignments", "change_status", "set_odometer")
 
 
+# этапы рейса для «Сейчас» на дашборде и одноимённых вкладок списка (несколько статусов сразу)
+TRIP_STAGES = {"moving": ("IN_PROGRESS", "UNLOADING"), "waiting": ("PLANNED", "ASSIGNED")}
+
+
 def filter_trips(qs, params):
-    """status (id), carrier (id), driver (id водителя), vehicle (id тягача),
+    """status (id), stage (moving - в пути и на выгрузке, waiting - ждут погрузки; как «Сейчас»
+    на дашборде), carrier (id), driver (id водителя), vehicle (id тягача),
     order (id заказа с грузом в рейсе), consignment (id груза), only_consolidated (1),
     q (номер, перевозчик, название груза)."""
     qs = apply_label_filter(qs, params)
     if (status := int_param(params, "status")) is not None:
         qs = qs.filter(status_id=status)
+    if (stage := TRIP_STAGES.get(params.get("stage", ""))) is not None:
+        qs = qs.filter(status__code__in=stage)
     if (carrier := int_param(params, "carrier")) is not None:
         qs = qs.filter(carrier_id=carrier)
     if (driver := int_param(params, "driver")) is not None:  # рейсы водителя (страница водителя)
@@ -144,7 +151,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         from apps.core.handbooks.models import HandbookValue
 
         params = request.query_params.copy()
-        for key in ("status", "only_consolidated", "page", "page_size"):
+        for key in ("status", "stage", "only_consolidated", "page", "page_size"):
             params.pop(key, None)
         qs = filter_trips(Trip.objects.all(), params).order_by()
         counts = dict(

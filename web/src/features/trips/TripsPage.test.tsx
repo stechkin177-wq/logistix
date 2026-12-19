@@ -21,6 +21,23 @@ afterEach(() => {
 })
 
 describe('Рейсы: список', () => {
+  it('вкладки «В пути» и «Ждут погрузки» складывают статусы, как «Сейчас» на дашборде; ?stage= уходит в запрос', async () => {
+    const m = loggedIn([
+      ['GET', /^\/api\/trips\/status-counts\//, { body: { total: 4, consolidated: 0, by_status: [
+        { status_id: 11, name: 'В пути', code: 'IN_PROGRESS', count: 1 },
+        { status_id: 12, name: 'Выгрузка', code: 'UNLOADING', count: 2 },
+        { status_id: 10, name: 'Планируется', code: 'PLANNED', count: 1 },
+      ] } }],
+      ['GET', /^\/api\/trips\/\?/, { body: { count: 0, next: null, previous: null, results: [] } }],
+    ])
+    renderApp('/trips?stage=moving')
+    const tabs = await screen.findByRole('toolbar', { name: 'Рейсы по статусам' })
+    const moving = within(tabs).getByRole('button', { name: /В пути\s*3/ })
+    expect(moving).toHaveAttribute('aria-pressed', 'true')
+    expect(within(tabs).getByRole('button', { name: /Ждут погрузки\s*1/ })).toBeInTheDocument()
+    await waitFor(() => { expect(m.calls.some((c) => c.path.startsWith('/api/trips/?') && c.path.includes('stage=moving'))).toBe(true) })
+  })
+
   it('q и order из адреса уходят в запрос списка', async () => {
     const m = loggedIn(base())
     renderApp('/trips?q=ORD-2026-00005-1&order=5&consolidated=1')

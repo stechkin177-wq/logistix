@@ -1373,6 +1373,7 @@
     "boxesTotal": "Барлығы: {{places}} орын · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "stage": {"moving": "Жолда", "waiting": "Тиеуді күтуде"},
     "noneYet": "Рейстер әлі жоқ",
     "callDriver": "Жүргізушіге қоңырау шалу",
     "statusTabs": "Мәртебе бойынша рейстер",

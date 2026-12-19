@@ -1373,6 +1373,7 @@
     "boxesTotal": "Итого: {{places}} мест · {{weight}} кг · {{volume}} м³"
   },
   "trips": {
+    "stage": {"moving": "В пути", "waiting": "Ждут погрузки"},
     "noneYet": "Рейсов пока нет",
     "callDriver": "Позвонить водителю",
     "statusTabs": "Рейсы по статусам",

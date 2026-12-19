@@ -157,7 +157,8 @@ def apply_filters(qs, params, zone=None):
     if (carrier := int_param(params, "carrier")) is not None:
         qs = qs.filter(Exists(carried_with_carrier().filter(trip__carrier_id=carrier)))
     if flag_param(params, "unassigned"):
-        qs = qs.filter(~Exists(carried_with_carrier()))
+        # как на дашборде: незавершённые заказы, которые никто не везёт
+        qs = qs.filter(~Exists(carried_with_carrier()), status__is_final=False)
     if q := (params.get("q") or "").strip():
         qs = search(qs, q, fields=("number", "client__name"), extra=_order_extra)
     if any(params.get(f"loading_{side}") for side in ("from", "to")):

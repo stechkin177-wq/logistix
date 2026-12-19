@@ -254,3 +254,26 @@ def test_loads_plan(make_company):
     plan = api.get("/api/dashboard/loads-plan/").json()
     [bar] = {v["plate"]: v for v in plan["vehicles"]}["333PLN03"]["trips"]
     assert bar["end"] == data["days"][0]
+
+
+def test_trips_stage_filter_matches_dashboard(make_company):
+    """«Сейчас» на дашборде: «в пути» = в пути + выгрузка; список ?stage= показывает те же рейсы."""
+    from apps.core.handbooks.models import HandbookValue
+
+    company, _, api = make_company("Этапы", modules=["logistics", "forwarding"])
+    orders = [make_order(company, consignments=[_svc_cargo()]) for _ in range(3)]
+    trips = []
+    for order in orders:
+        with tenant_context(company.id):
+            ids = list(Consignment.objects.filter(order=order).values_list("pk", flat=True))
+        trips.append(svc_create(company, ids))
+    with tenant_context(company.id):
+        code = {v.code: v for v in HandbookValue.objects.filter(handbook__code="trip_status")}
+        Trip.objects.filter(pk=trips[0].pk).update(status=code["IN_PROGRESS"])
+        Trip.objects.filter(pk=trips[1].pk).update(status=code["UNLOADING"])
+    moving = api.get("/api/trips/?stage=moving").json()
+    assert sorted(r["id"] for r in moving["results"]) == sorted([trips[0].pk, trips[1].pk])
+    waiting = api.get("/api/trips/?stage=waiting").json()
+    assert [r["id"] for r in waiting["results"]] == [trips[2].pk]
+    counts = api.get("/api/trips/status-counts/?stage=moving").json()
+    assert counts["total"] == 3  # вкладки считают без этапа, как и без статуса

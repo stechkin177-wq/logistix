@@ -108,7 +108,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
             .annotate(n=Count("id"))
             .values_list("status_id", "n")
         )
-        unassigned = qs.filter(~Exists(carried_with_carrier())).count()
+        unassigned = qs.filter(~Exists(carried_with_carrier()), status__is_final=False).count()
         statuses = HandbookValue.objects.filter(
             handbook__code="order_status", is_active=True
         ).order_by("order", "id")

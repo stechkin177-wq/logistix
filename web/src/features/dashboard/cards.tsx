@@ -410,11 +410,10 @@ function PulseCard() {
   }).data
   const reminders = useReminders(access.fleet).data?.results
   const sum = (codes: string[]) => (trips?.by_status ?? []).filter((s) => codes.includes(s.code)).reduce((a, s) => a + s.count, 0)
-  const firstId = (codes: string[]) => { const hit = (trips?.by_status ?? []).find((s) => codes.includes(s.code) && s.count > 0) ?? (trips?.by_status ?? []).find((s) => codes.includes(s.code)); return hit ? `/trips?status=${String(hit.status_id)}` : '/trips' }
   const blocked = new Set((reminders ?? []).filter((r) => r.state === 'overdue').map((r) => r.vehicle)).size
   const items = [
-    trips ? { key: 'moving', value: sum(['IN_PROGRESS', 'UNLOADING']), to: firstId(['IN_PROGRESS', 'UNLOADING']), tone: 'text-ink' } : null,
-    trips ? { key: 'waiting', value: sum(['PLANNED', 'ASSIGNED']), to: firstId(['PLANNED', 'ASSIGNED']), tone: 'text-ink' } : null,
+    trips ? { key: 'moving', value: sum(['IN_PROGRESS', 'UNLOADING']), to: '/trips?stage=moving', tone: 'text-ink' } : null,
+    trips ? { key: 'waiting', value: sum(['PLANNED', 'ASSIGNED']), to: '/trips?stage=waiting', tone: 'text-ink' } : null,
     access.fleet && reminders ? { key: 'blocked', value: blocked, to: '/vehicles', tone: blocked > 0 ? 'text-red-600 dark:text-red-400' : 'text-ink' } : null,
     access.fleet && repair ? { key: 'repair', value: repair.count, to: '/vehicles?status=repair', tone: 'text-ink' } : null,
     queue && hasModule('logistics') ? { key: 'queue', value: queue.count, to: '/consignments?withoutTrip=1', tone: queue.count > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink' } : null,
