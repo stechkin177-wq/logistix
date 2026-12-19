@@ -169,4 +169,17 @@ describe('Клиенты', () => {
     expect(within(row).getByText(/^150\s000,00\sKZT$/)).toBeInTheDocument()
   })
 
+  it('колонка «Сумма заказов» в базовой валюте и звёздочка, если не хватило курса', async () => {
+    const summary = { total: 1, active: 1, inactive: 0, with_debt: 0, debts: {}, totals: { 7: '112000.00' }, totals_partial: [7], totals_currency: 'KZT' }
+    loggedIn([
+      ['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }],
+      ['GET', /^\/api\/clients\/summary\//, { body: summary }],
+      typesRoute,
+    ])
+    renderApp('/clients')
+    expect(await screen.findByRole('columnheader', { name: 'Сумма заказов' })).toBeInTheDocument()
+    const row = (await screen.findByText('ТОО Ромашка')).closest('tr')!
+    const cell = within(row).getByText(/^112\s000,00\sKZT$/).parentElement!
+    expect(cell).toHaveAttribute('title', expect.stringMatching(/нет курса/))
+  })
 })

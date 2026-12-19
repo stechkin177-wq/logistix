@@ -32,7 +32,13 @@ export function getParty(kind: PartyKind, id: number, signal?: AbortSignal) {
   return api.get<Party>(`/${kind}/${id}/`, undefined, { signal })
 }
 
-export interface PartySummary { total: number; active: number; inactive: number; with_debt: number; debts: Record<string, string> }
+export interface PartySummary { total: number; active: number; inactive: number; with_debt: number; debts: Record<string, string>
+  /** Сумма заказов клиента / рейсов перевозчика в базовой валюте (курс на дату заказа). */
+  totals?: Record<string, string>
+  /** У кого часть сумм не пересчитана: нет курса на дату. */
+  totals_partial?: number[]
+  totals_currency?: string
+}
 
 /** Числа для вкладок списка и долги по сторонам (в тенге; без финансов - пусто). */
 export const partySummary = (kind: PartyKind, p: Pick<PartyListParams, 'q' | 'type' | 'created_from' | 'created_to'>, signal?: AbortSignal) =>

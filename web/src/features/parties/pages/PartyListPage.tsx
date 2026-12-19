@@ -124,6 +124,23 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           },
           { key: 'rating', header: t('parties.rating'), sortKey: 'rating', align: 'right', cell: (p: Party) => (p as Carrier).rating },
         ] satisfies Column<Party>[])),
+    ...(summary?.totals_currency
+      ? ([{
+          key: 'sum',
+          header: t(kind === 'clients' ? 'parties.ordersSum' : 'parties.tripsSum'),
+          align: 'right',
+          cell: (p: Party) => {
+            const value = summary.totals?.[String(p.id)]
+            const partial = summary.totals_partial?.includes(p.id)
+            return (
+              <span title={partial ? t('parties.sumPartial') : undefined}>
+                {value ? <Money value={value} currency={summary.totals_currency} /> : <span className="text-muted">0</span>}
+                {partial ? <span className="text-amber-700 dark:text-amber-300"> *</span> : null}
+              </span>
+            )
+          },
+        }] satisfies Column<Party>[])
+      : []),
     ...(withFinance
       ? ([{
           key: 'debt',

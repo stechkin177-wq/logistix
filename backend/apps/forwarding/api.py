@@ -425,6 +425,7 @@ class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         )
         owed = self._debts()
         ids = set(qs.values_list("pk", flat=True))
+        totals, totals_currency = self._totals(ids)
         return Response(
             {
                 "total": sum(by_status.values()),
@@ -432,8 +433,24 @@ class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 "inactive": by_status.get("inactive", 0),
                 "with_debt": len(ids & set(owed)),
                 "debts": {str(k): str(v) for k, v in owed.items() if k in ids},
+                # сумма заказов клиента / рейсов перевозчика в базовой валюте (курс на дату заказа)
+                "totals": {str(k): str(v["amount"]) for k, v in totals.items()},
+                "totals_partial": sorted(k for k, v in totals.items() if v["partial"]),
+                "totals_currency": totals_currency,
             }
         )
+
+    def _totals(self, ids) -> tuple[dict, str]:
+        """Суммы сторон в базовой валюте; без права видеть заказы/рейсы - пусто."""
+        need = "orders.view" if self.model is Client else "trips.view"
+        role = self.request.membership.role
+        if not ids or not (role and need in role.permissions):
+            return {}, ""
+        from apps.finance import party_totals
+
+        if self.model is Client:
+            return party_totals.client_order_totals(ids)
+        return party_totals.carrier_trip_totals(ids)
 
     def audit_extra_changes(self, instance):
         # состав контактов (телефоны, почты) в аудит не пишем - только факт изменения
