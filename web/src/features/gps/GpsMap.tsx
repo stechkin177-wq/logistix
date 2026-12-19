@@ -17,7 +17,8 @@ interface Props {
   onSelectUnit: (id: number) => void
   /** Состояние машин (цвет значка); без него - синий у привязанных к технике, серый у остальных. */
   marks?: Record<number, UnitMark>
-  /** Высота и рамка карты (по умолчанию - своя высота раздела GPS). */
+  /** Высота и рамка карты (по умолчанию - своя высота раздела GPS). Контекст наложения у карты свой (`isolate`):
+   * слои Leaflet (z-index до 1000) не должны перекрывать меню, нижнюю панель и окна сайта. */
   className?: string
 }
 
@@ -105,5 +106,5 @@ export default function GpsMap({ units, geofences, track, selectedUnit, onSelect
     }
   }, [units, geofences, track, selectedUnit, onSelectUnit, marks, t])
 
-  return <div ref={box} role="region" aria-label={t('gps.mapLabel')} className={className ?? 'h-[26rem] w-full overflow-hidden rounded-card border border-line md:h-[34rem]'} />
+  return <div ref={box} role="region" aria-label={t('gps.mapLabel')} className={`isolate ${className ?? 'h-[26rem] w-full overflow-hidden rounded-card border border-line md:h-[34rem]'}`} />
 }
