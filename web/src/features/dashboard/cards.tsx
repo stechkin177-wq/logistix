@@ -6,6 +6,7 @@ import { api } from '../../shared/api/client'
 import type { DashboardSummary } from '../../shared/api/types'
 import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
+import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
 import { Building2, ChevronRight, CircleCheck, Package, Truck, TriangleAlert } from '../../shared/ui/icons'
 import type { LucideIcon } from '../../shared/ui/icons'
@@ -585,14 +586,15 @@ function MapCard() {
   const rows = units.data?.results
   const withPos = useMemo(() => (rows ?? []).filter((u) => u.lat && u.lon), [rows])
   const marks = useUnitMarks(withPos)
+  const phone = useIsMobile() // на телефоне карты нет: список машин и ссылка «Открыть карту»
   const [selected, setSelected] = useState<number | null>(null)
   const list = [...withPos].sort((a, b) => TONE_ORDER[marks[a.id]?.tone ?? 'none'] - TONE_ORDER[marks[b.id]?.tone ?? 'none'])
   const current = withPos.find((u) => u.id === selected) ?? null
   return (
     <CardFrame id="map" title={t('dashboard.cards.map.title')} to="/gps">
       {units.isPending ? <Empty>{t('common.loading')}</Empty> : withPos.length === 0 ? <Empty>{t('dashboard.cards.map.empty')}</Empty> : (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <div>
+        <div className={phone ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'}>
+          {phone ? null : <div>
             <div className="h-72 overflow-hidden rounded-control border border-line md:h-80">
               <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
                 <GpsMap className="h-full w-full" units={withPos} marks={marks} geofences={[]} track={[]} selectedUnit={selected} onSelectUnit={setSelected} />
@@ -603,7 +605,7 @@ function MapCard() {
                 <li key={tone} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: TONE_COLOR[tone] }} aria-hidden="true" />{t(`dashboard.cards.map.tone.${tone}`)}</li>
               ))}
             </ul>
-          </div>
+          </div>}
           <div className="space-y-2">
             <ul className="max-h-80 space-y-2 overflow-auto">
               {list.map((u) => {
@@ -630,6 +632,7 @@ function MapCard() {
                 {t('dashboard.cards.map.vehicleCard', { plate: current.vehicle_plate ?? current.name })}
               </Link>
             ) : null}
+            {phone ? <Link to="/gps" className="block rounded-control border border-line py-2 text-center text-sm font-medium text-brand-700 hover:bg-surface-2 dark:text-brand-300">{t('dashboard.cards.map.openMap')}</Link> : null}
           </div>
         </div>
       )}

@@ -5,6 +5,10 @@ import { loggedIn, type MockRoutes } from '../../test/harness'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
 
+const phone = vi.hoisted(() => ({ value: false }))
+vi.mock('../../shared/hooks/useIsMobile', () => ({ useIsMobile: () => phone.value }))
+vi.mock('../gps/GpsMap', () => ({ default: () => <div role="region" aria-label="Карта" /> }))
+
 const STATUSES = [
   { status_id: 1, status: 'Новый', code: 'new', is_final: false, count: 0 },
   { status_id: 2, status: 'В работе', code: 'in_progress', is_final: false, count: 0 },
@@ -27,6 +31,30 @@ const SUMMARY = {
 }
 
 describe('Дашборд', () => {
+  const UNIT = { id: 1, unit_id: 'u1', name: 'U1', vehicle: 4, vehicle_plate: '123ABC01', lat: '43.2', lon: '76.9', speed_kmh: 40, position_at: null, location_text: 'Алматы', odometer_km: null, odometer_at: null, fuel_level_l: null, fuel_level_at: null, seen_at: null }
+  const mapRoutes = (): MockRoutes => [
+    ['GET', '/api/dashboard/summary/', { body: SUMMARY }],
+    ['GET', /^\/api\/gps\/units\//, { body: { count: 1, next: null, previous: null, results: [UNIT] } }],
+  ]
+  const mapSession = { session: { modules: ['logistics', 'fleet', 'gps'], permissions: ALL_PERMISSIONS } }
+
+  it('«Где машины» на телефоне: списком и ссылкой «Открыть карту», без самой карты', async () => {
+    phone.value = true
+    loggedIn(mapRoutes(), mapSession)
+    renderApp('/')
+    expect(await screen.findByText('Алматы')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Карта' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Открыть карту' })).toHaveAttribute('href', '/gps')
+  })
+
+  it('«Где машины» на компьютере: карта и список, ссылки «Открыть карту» нет', async () => {
+    phone.value = false
+    loggedIn(mapRoutes(), mapSession)
+    renderApp('/')
+    expect(await screen.findByRole('region', { name: 'Карта' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Открыть карту' })).not.toBeInTheDocument()
+  })
+
   it('заказы в другой валюте: пометка с числом рядом с прибылью', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, excluded_orders: 3 } }]], { session: { modules: ['logistics', 'forwarding', 'documents'] } })
     renderApp('/')
@@ -206,6 +234,7 @@ describe('Дашборд', () => {
 })
 
 afterEach(() => {
+  phone.value = false
   vi.unstubAllGlobals()
 })
 
