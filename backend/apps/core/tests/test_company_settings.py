@@ -43,8 +43,17 @@ def test_get_shape_and_defaults(admin_client, company):
         "timezone": "Asia/Almaty",
         "language": "ru",
         "require_odometer": True,
+        "auto_invoice_after_trip": True,
+        "auto_deadline_reminders": True,
         "login_audit_retention_days": 90,
     }
+
+
+def test_patch_automation_rules(admin_client, company):
+    r = admin_client.patch(URL, {"auto_invoice_after_trip": False}, format="json")
+    assert r.status_code == 200 and r.data["auto_invoice_after_trip"] is False
+    company.refresh_from_db()
+    assert company.auto_invoice_after_trip is False and company.auto_deadline_reminders is True
 
 
 def test_patch_updates_fields(admin_client, company):

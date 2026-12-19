@@ -39,6 +39,18 @@ describe('Настройки компании', () => {
     expect(screen.queryByRole('heading', { name: /Лимиты/ })).not.toBeInTheDocument()
   })
 
+  it('«Что делать без меня»: переключатель сразу сохраняет только своё правило', async () => {
+    const m = loggedIn([['PATCH', '/api/company/settings/', { body: { ...settings, auto_invoice_after_trip: false, auto_deadline_reminders: true } }], ...base])
+    renderApp('/settings/company')
+    const card = (await screen.findByRole('heading', { name: 'Что делать без меня' })).closest('section')!
+    const invoice = within(card).getByRole('checkbox', { name: 'Создавать счёт после рейса' })
+    expect(invoice).toBeChecked()
+    expect(within(card).getByRole('checkbox', { name: 'Напоминать о сроках' })).toBeChecked()
+    await userEvent.click(invoice)
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ auto_invoice_after_trip: false }) })
+    await waitFor(() => { expect(invoice).not.toBeChecked() })
+  })
+
   it('ошибка часового пояса сервера ложится на поле', async () => {
     loggedIn([
       ['PATCH', '/api/company/settings/', { status: 400, body: { timezone: ['Неизвестный часовой пояс (IANA, например Asia/Almaty)'] } }],

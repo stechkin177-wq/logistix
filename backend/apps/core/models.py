@@ -164,6 +164,9 @@ class Company(models.Model):
     )
     # водитель обязан вводить пробег машины при завершении рейса (если есть автопарк и техника)
     require_odometer = models.BooleanField(default=True)
+    # «Что делать без меня»: система готовит черновик и зовёт проверить, сама ничего не отправляет
+    auto_invoice_after_trip = models.BooleanField(default=True)  # черновик счёта после рейса
+    auto_deadline_reminders = models.BooleanField(default=True)  # напомнить о сроках ТО/документов
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

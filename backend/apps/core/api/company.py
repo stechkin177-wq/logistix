@@ -14,7 +14,15 @@ from apps.core.audit.retention import login_retention_days, set_login_retention_
 from apps.core.models import Company
 
 LANGUAGES = ["ru", "kk"]
-FIELDS = ("name", "accounting_start", "timezone", "language", "require_odometer")
+FIELDS = (
+    "name",
+    "accounting_start",
+    "timezone",
+    "language",
+    "require_odometer",
+    "auto_invoice_after_trip",
+    "auto_deadline_reminders",
+)
 RETENTION_MIN, RETENTION_MAX = 30, 1095
 
 

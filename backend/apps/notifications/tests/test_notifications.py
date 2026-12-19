@@ -127,3 +127,30 @@ def test_cron_reminders_need_secret(nc, settings):
     assert anon.get(f"{BASE}cron/reminders/", HTTP_AUTHORIZATION="Bearer bad").status_code == 403
     ok = anon.get(f"{BASE}cron/reminders/", HTTP_AUTHORIZATION="Bearer s3cret")
     assert ok.status_code == 200 and "sent" in ok.json()
+
+
+def test_deadline_reminders_once_per_state(nc):
+    from datetime import date, timedelta
+
+    from apps.core.models import Company, DocumentType
+    from apps.drivers.models import DriverDocument
+    from apps.notifications.deadlines import send_deadline_reminders
+
+    company, api, driver, _ = nc
+    with tenant_context(company.id):
+        dtype = DocumentType.objects.create(
+            name="Медсправка", subject=DocumentType.DRIVER, remind=True, remind_days=[30]
+        )
+        doc = DriverDocument.objects.create(
+            driver=driver, doc_type=dtype, expires_at=date.today() + timedelta(days=10)
+        )
+    assert send_deadline_reminders() == 1
+    assert send_deadline_reminders() == 0  # то же состояние не повторяется
+    assert "deadline.driver_soon" in events_of(api)
+    with tenant_context(company.id):
+        DriverDocument.objects.filter(pk=doc.pk).update(expires_at=date.today() - timedelta(days=1))
+    assert send_deadline_reminders() == 1  # стало просрочено: новое напоминание
+    Company.objects.filter(pk=company.pk).update(auto_deadline_reminders=False)
+    with tenant_context(company.id):
+        DriverDocument.objects.filter(pk=doc.pk).update(expires_at=date.today() + timedelta(days=5))
+    assert send_deadline_reminders() == 0  # правило выключено

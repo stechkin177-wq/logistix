@@ -74,6 +74,19 @@ EVENTS: dict[str, Event] = {
             title="Мало на складе: {part}", body="Остаток {stock} {unit}, минимум {min_stock}",
         ),
         Event(
+            "invoice.draft_ready", "Без меня: черновик счёта после рейса ждёт проверки", OFFICE,
+            "finance.create", title="Черновик счёта по заказу {order}",
+            body="{client} · {amount}. Проверьте и отправьте сами",
+        ),
+        Event(
+            "deadline.soon", "Без меня: напоминание о сроке ТО, документа или страховки", OFFICE,
+            "fleet.update", title="{subject}: {title}", body="{when}",
+        ),
+        Event(
+            "deadline.driver_soon", "Без меня: напоминание о сроке документа водителя", OFFICE,
+            "drivers.update", title="{subject}: {title}", body="{when}",
+        ),
+        Event(
             "board.still_free", "Доска: «Всё ещё свободен?» перед снятием публикации", DRIVER,
             title="Всё ещё свободны в {city}?",
             body="Публикация на доске скоро погаснет. Продлите её или снимите",
