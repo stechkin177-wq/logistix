@@ -38,13 +38,17 @@ describe('Дашборд', () => {
   ]
   const mapSession = { session: { modules: ['logistics', 'fleet', 'gps'], permissions: ALL_PERMISSIONS } }
 
-  it('«Где машины» на телефоне: списком и ссылкой «Открыть карту», без самой карты', async () => {
+  it('«Где машины» на телефоне: номер заголовком, место ниже, без карты и кнопки; тап открывает карту машины', async () => {
     phone.value = true
     loggedIn(mapRoutes(), mapSession)
     renderApp('/')
-    expect(await screen.findByText('Алматы')).toBeInTheDocument()
+    const row = await screen.findByRole('button', { name: /123ABC01/ })
+    expect(within(row).getByText('Алматы')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Карта' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Открыть карту' })).toHaveAttribute('href', '/gps')
+    expect(screen.queryByRole('link', { name: 'Открыть карту' })).not.toBeInTheDocument()
+    await userEvent.click(row)
+    const dialog = await screen.findByRole('dialog', { name: '123ABC01' })
+    expect(await within(dialog).findByRole('region', { name: 'Карта' })).toBeInTheDocument()
   })
 
   it('«Где машины» на компьютере: карта и список, ссылки «Открыть карту» нет', async () => {
@@ -82,38 +86,36 @@ describe('Дашборд', () => {
   it('без finance.view пометки о валюте нет', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, month_profit: null, month_margin_pct: null, currency: null, excluded_orders: null } }]])
     renderApp('/')
-    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
     expect(screen.queryByText(/в другой валюте/)).not.toBeInTheDocument()
   })
 
-  it('показывает карточки, все статусы и финансы', async () => {
+  it('показывает карточки и финансы', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }]], { session: { modules: ['logistics', 'forwarding', 'documents'] } })
     renderApp('/')
-    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
-    expect(screen.getByText('12')).toBeInTheDocument()
-    expect(screen.getByText(/^1\s234\s567,80\sKZT$/)).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
+    expect(await screen.findByText(/^1\s234\s567,80\sKZT$/)).toBeInTheDocument()
     expect(screen.queryByText(/в другой валюте/)).not.toBeInTheDocument()
     // маржа - мелким текстом внутри плитки прибыли, отдельной плитки нет
     expect(screen.getByText(/Маржа 12,50 %/)).toBeInTheDocument()
     expect(screen.queryByText('Маржа за месяц')).not.toBeInTheDocument()
-    const bars = screen.getByRole('region', { name: 'Заказы по статусам' })
-    expect(within(bars).getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByRole('link', { name: /Без перевозчика/ })).toHaveAttribute('href', '/orders?unassigned=1')
   })
 
-  it('«Требует решения»: заказы без машины по одному с кнопкой «Найти», остальное - строкой «Все»; сверху строка «Сейчас»', async () => {
+  it('«Требует решения»: строка целиком ведёт к документу, без кнопок и без заказов «Найти»; сверху строка «Сейчас»', async () => {
     loggedIn([
       ['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, unassigned_orders: 4 } }],
-      ['GET', /^\/api\/orders\/\?/, { body: { count: 4, next: null, previous: null, results: [{ id: 5, number: 'ORD-5', route: 'Костанай → Павлодар' }, { id: 6, number: 'ORD-6', route: 'Алматы → Тараз' }] } }],
+      ['GET', /^\/api\/finance\/invoices\//, { body: { count: 1, next: null, previous: null, results: [{ id: 31, number: 'СЧ-31', client: { name: 'ТОО Альфа' }, order: null, totals: { gross: '5000.00' }, due_date: '2026-12-01', balance: '5000.00', currency: { code: 'KZT' } }] } }],
+      ['GET', /^\/api\/dashboard\/logistics\//, { body: { loads: [{ id: 1, consignment: 11, name: 'Мука', order: 'З-1', city: 'Шымкент', window_from: '2026-12-17T09:00:00Z', window_to: null, arrived: false, late: true, url: '/trips/9' }], cargo: { counts: { planned: 0, in_transit: 0, at_stop: 0, in_storage: 0 }, items: [] } } }],
       ['GET', /^\/api\/trips\/status-counts\//, { body: { total: 3, consolidated: 0, by_status: [{ status_id: 11, name: 'В пути', code: 'IN_PROGRESS', count: 2 }, { status_id: 10, name: 'Планируется', code: 'PLANNED', count: 1 }] } }],
       ['GET', /^\/api\/consignments\//, { body: { count: 7, next: null, previous: null, results: [] } }],
-    ], { session: { modules: ['logistics', 'forwarding'], permissions: ALL_PERMISSIONS } })
+    ], { session: { modules: ['logistics', 'forwarding', 'finance'], permissions: ALL_PERMISSIONS } })
     renderApp('/')
     const todo = await screen.findByRole('region', { name: 'Требует решения' })
-    await within(todo).findByText('Костанай → Павлодар')
-    const rows = within(todo).getAllByRole('listitem')
-    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Найти' })).toHaveAttribute('href', '/orders/5')
-    expect(within(todo).getByRole('link', { name: 'Все' })).toHaveAttribute('href', '/orders?unassigned=1')
+    expect(await within(todo).findByRole('link', { name: /Счёт СЧ-31/ })).toHaveAttribute('href', '/finance/invoices/31')
+    expect(within(todo).getByRole('link', { name: /З-1: Мука/ })).toHaveAttribute('href', '/trips/9')
+    expect(within(todo).queryByRole('link', { name: 'Найти' })).not.toBeInTheDocument()
+    expect(within(todo).queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Заказы по статусам' })).not.toBeInTheDocument()
     const pulse = await screen.findByRole('region', { name: 'Сейчас' })
     expect(await within(pulse).findByRole('link', { name: /2\s*в пути/ })).toHaveAttribute('href', '/trips?stage=moving')
     expect(within(pulse).getByRole('link', { name: /7\s*грузы без машины/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
@@ -135,15 +137,11 @@ describe('Дашборд', () => {
     expect(within(plan).getByRole('link', { name: 'Костанай → Павлодар' })).toHaveAttribute('href', '/orders/5')
   })
 
-  it('плитки ведут в список с готовым фильтром, динамика и топ перевозчиков', async () => {
+  it('топ перевозчиков: строка ведёт в рейсы перевозчика', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }]])
     renderApp('/')
-    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Активные заказы/ })).toHaveAttribute('href', '/orders?status=1,2')
-    expect(screen.getByRole('link', { name: /Завершённые заказы/ })).toHaveAttribute('href', '/orders?status=3')
-    expect(screen.getByRole('link', { name: '+3 за 30 дней' })).toHaveAttribute('href', '/clients?created_from=2026-09-15')
-    expect(screen.queryByRole('link', { name: /\+0/ })).not.toBeInTheDocument()
-    const top = screen.getByRole('region', { name: 'Топ перевозчиков за 30 дней' })
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
+    const top = await screen.findByRole('region', { name: 'Топ перевозчиков за 30 дней' })
     expect(within(top).getAllByRole('listitem')).toHaveLength(2)
     expect(within(top).getByRole('link', { name: /ТОО Барыс/ })).toHaveAttribute('href', '/trips?carrier=7')
     expect(within(top).getByText(/^7\s500,00\sKZT$/)).toBeInTheDocument()
@@ -163,16 +161,14 @@ describe('Дашборд', () => {
     delete noTop.top_carriers_currency
     loggedIn([['GET', '/api/dashboard/summary/', { body: noTop }]])
     renderApp('/')
-    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Топ перевозчиков за 30 дней' })).not.toBeInTheDocument()
   })
 
-  it('нулевые данные: нули, все статусы с нулями и пустое состояние', async () => {
+  it('нулевые данные: пустое состояние', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, active_orders: 0, completed_orders: 0, clients: 0, carriers: 0, unassigned_orders: 0, orders_by_status: STATUSES, month_profit: '0.00', month_margin_pct: null, currency: 'KZT', excluded_orders: 0 } }]])
     renderApp('/')
     expect(await screen.findByText('Данных пока нет')).toBeInTheDocument()
-    const bars = screen.getByRole('region', { name: 'Заказы по статусам' })
-    expect(within(bars).getAllByRole('listitem')).toHaveLength(3)
     expect(screen.queryByText(/Маржа/)).not.toBeInTheDocument()
     expect(screen.queryByText('NaN')).not.toBeInTheDocument()
   })
@@ -206,21 +202,10 @@ describe('Дашборд', () => {
     window.localStorage.removeItem('logistix.dashboard.profitPeriod')
   })
 
-  it('деньги идут выше блока «Работа»', async () => {
-    loggedIn([
-      ['GET', '/api/dashboard/summary/', { body: SUMMARY }],
-      ['GET', /^\/api\/finance\/summary\//, { body: { currency: 'KZT', client_debt_kzt: '0.00', overdue_kzt: '0.00', payable_kzt: '0.00', income_kzt: '1.00', expense_kzt: '0.00', month_profit_kzt: '1.00', month_margin_pct: null, fx_difference_kzt: '0.00', unconverted: 0 } }],
-    ])
-    renderApp('/')
-    const money = await screen.findByRole('region', { name: 'Сводка' })
-    const work = screen.getByRole('region', { name: 'Работа' })
-    expect(money.compareDocumentPosition(work) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it('без finance.view финансовых карточек нет', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { body: { ...SUMMARY, month_profit: null, month_margin_pct: null, currency: null, excluded_orders: null } }]])
     renderApp('/')
-    await screen.findByText(SUMMARY.clients.toString())
+    await screen.findByRole('region', { name: 'Требует решения' })
     expect(screen.queryByText('Прибыль за месяц')).not.toBeInTheDocument()
     expect(screen.queryByText('Маржа за месяц')).not.toBeInTheDocument()
   })
@@ -284,7 +269,7 @@ describe('Дашборд: финансовые плитки', () => {
   it('без finance.view плиток нет и запрос не отправляется', async () => {
     const m = loggedIn([summaryRoute], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'finance.view') } })
     renderApp('/')
-    await screen.findByText(SUMMARY.clients.toString())
+    await screen.findByRole('region', { name: 'Требует решения' })
     expect(screen.queryByText('Долг клиентов')).not.toBeInTheDocument()
     expect(m.calls.some((c) => c.path.startsWith('/api/finance/summary'))).toBe(false)
   })
@@ -297,21 +282,21 @@ describe('Дашборд: финансовые плитки', () => {
     ], { session: { modules: ['logistics', 'forwarding', 'documents'], permissions: ALL_PERMISSIONS } })
     renderApp('/')
     const user = userEvent.setup()
-    expect(await screen.findByRole('region', { name: 'Заказы по статусам' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Настроить' }))
-    // без модуля автопарка и водителей «Сроки и ТО» не добавить - подсказка, какой модуль нужен
-    expect(screen.getByText(/нужен модуль: Автопарк или Водители/)).toBeInTheDocument()
+    // без модуля автопарка «Машины сейчас» не добавить - подсказка, какой модуль нужен
+    expect(screen.getAllByText(/нужен модуль: Автопарк/).length).toBeGreaterThan(0)
     await user.click(screen.getByRole('button', { name: 'Убрать «Требует решения»' }))
     await user.click(screen.getByRole('button', { name: 'Поднять «Топ перевозчиков»' }))
     await user.click(screen.getByRole('button', { name: /Добавить карточку|Требует решения/ }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(saved).toHaveLength(1) })
-    expect(saved[0]).toEqual({ dashboard: { cards: ['pulse', 'loads', 'work', 'cargo', 'docs', 'top', 'status', 'todo'], sizes: {} } })
+    expect(saved[0]).toEqual({ dashboard: { cards: ['pulse', 'cargo', 'top', 'docs', 'todo'], sizes: {} } })
     expect(await screen.findByRole('button', { name: 'Настроить' })).toBeInTheDocument()
   })
 
 
-  it('карточки «Ближайшие погрузки» и «Где грузы»: опоздание, этапы со ссылкой в список грузов', async () => {
+  it('карточка «Где грузы»: этапы со ссылкой в список грузов', async () => {
     const logistics = {
       loads: [
         { id: 1, consignment: 11, name: 'Мука', order: 'З-1', city: 'Шымкент', window_from: '2026-12-17T09:00:00Z', window_to: null, arrived: false, late: true, url: '/consignments/11' },
@@ -321,13 +306,9 @@ describe('Дашборд: финансовые плитки', () => {
     }
     loggedIn([['GET', '/api/dashboard/summary/', { body: SUMMARY }], ['GET', '/api/dashboard/logistics/', { body: logistics }]], { session: { modules: ['logistics', 'forwarding'], permissions: ALL_PERMISSIONS } })
     renderApp('/')
-    const loads = await screen.findByRole('region', { name: 'Ближайшие погрузки' })
-    expect(await within(loads).findByText('опаздывает')).toBeInTheDocument()
-    expect(within(loads).getByText('на месте')).toBeInTheDocument()
-    expect(within(loads).getByRole('link', { name: /Шымкент/ })).toHaveAttribute('href', '/consignments/11')
-    const cargo = screen.getByRole('region', { name: 'Где грузы' })
-    expect(within(cargo).getByRole('link', { name: /2\s*В пути/ })).toHaveAttribute('href', '/consignments?location=in_transit')
-    expect(within(cargo).getByText('в Тараз')).toBeInTheDocument()
+    const cargo = await screen.findByRole('region', { name: 'Где грузы' })
+    expect(await within(cargo).findByRole('link', { name: /2\s*В пути/ })).toHaveAttribute('href', '/consignments?location=in_transit')
+    expect(await within(cargo).findByText('в Тараз')).toBeInTheDocument()
   })
 
 

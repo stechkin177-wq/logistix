@@ -35,11 +35,13 @@ def test_upcoming_loads_and_cargo_locations(make_company):
             cargo_at("Завтра", "Шымкент", now + timedelta(days=1)),
             cargo_at("Вчера", "Тараз", now - timedelta(days=1)),
             cargo_at("Через месяц", "Актобе", now + timedelta(days=30)),
+            cargo_at("Уже уехал", "Тараз", now - timedelta(days=2)),
         ],
     )
     with tenant_context(company.id):
         done = Consignment.objects.get(order=order, name="Через месяц")
-        moving = Consignment.objects.get(order=order, name="Завтра")
+        tomorrow = Consignment.objects.get(order=order, name="Завтра")
+        moving = Consignment.objects.get(order=order, name="Уже уехал")
         stop = ConsignmentPoint.objects.get(consignment=moving, kind="load")
         Consignment.objects.filter(pk=moving.pk).update(
             location_status="at_stop", current_stop=stop
@@ -48,21 +50,22 @@ def test_upcoming_loads_and_cargo_locations(make_company):
 
     data = api.get(URL).json()
     loads = data["loads"]
-    # просроченная выше, через месяц - не попадает
+    # просроченная выше; через месяц не попадает; груз, что уже уехал, не «опаздывает»
     assert [r["name"] for r in loads] == ["Вчера", "Завтра"]
     assert loads[0]["late"] is True and loads[1]["late"] is False
     assert loads[1]["city"] == "Шымкент" and loads[1]["order"] == order.number
-    assert loads[1]["url"] == f"/consignments/{moving.pk}"
+    assert loads[1]["url"] == f"/orders/{order.pk}"
+    assert loads[1]["order_id"] == order.pk and tomorrow.pk
 
     cargo = data["cargo"]
-    assert cargo["counts"] == {"planned": 1, "in_transit": 0, "at_stop": 1, "in_storage": 0}
+    assert cargo["counts"] == {"planned": 2, "in_transit": 0, "at_stop": 1, "in_storage": 0}
     assert cargo["items"] == [
         {
             "id": moving.pk,
-            "name": "Завтра",
+            "name": "Уже уехал",
             "order": order.number,
             "status": "at_stop",
-            "city": "Шымкент",
+            "city": "Тараз",
             "url": f"/consignments/{moving.pk}",
         }
     ]

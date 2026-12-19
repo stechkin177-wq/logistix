@@ -7,7 +7,6 @@ import { useUnread } from '../features/messenger/hooks'
 import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
 import { SearchField, SearchResults } from './GlobalSearch'
-import { MobileAccount } from './MobileAccount'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../shared/api/client'
 
@@ -149,7 +148,6 @@ function MobileMenu({ items, onNavigate }: { items: ReturnType<typeof applyNavPr
     <nav aria-label={t('nav.label')} className="thin-scroll h-full space-y-3 overflow-y-auto bg-canvas p-3 pb-24"
       onClick={(event) => { const link = (event.target as HTMLElement).closest('a'); if (link) onNavigate?.() }}>
       <p className="px-1 text-2xl font-bold text-ink">{t('nav.menu')}</p>
-      <MobileAccount onNavigate={onNavigate} />
       {groups.filter((g) => g.items.length > 0).map((g) => (
         <section key={g.key} className="rounded-card border border-line bg-surface p-2 shadow-card">
           {g.title ? <h2 className="px-2 pb-1 pt-1 text-xs font-semibold text-muted">{g.title}</h2> : null}

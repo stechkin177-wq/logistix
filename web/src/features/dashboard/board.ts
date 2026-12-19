@@ -6,7 +6,7 @@
 */
 
 export type CardSize = 'S' | 'M' | 'W'
-export type CardId = 'pulse' | 'plan' | 'todo' | 'money' | 'work' | 'status' | 'top' | 'terms' | 'chat' | 'loads' | 'cargo' | 'insp' | 'fx' | 'map' | 'now' | 'drv' | 'veh' | 'own' | 'fuel' | 'docs'
+export type CardId = 'pulse' | 'plan' | 'todo' | 'money' | 'top' | 'chat' | 'auto' | 'cargo' | 'insp' | 'fx' | 'map' | 'now' | 'drv' | 'veh' | 'own' | 'fuel' | 'docs'
 
 export interface CardDef {
   id: CardId
@@ -25,12 +25,9 @@ export const CARDS: CardDef[] = [
   { id: 'plan', modules: ['logistics', 'fleet'], permissions: ['orders.view'], size: 'W' },
   { id: 'todo', modules: [], permissions: [], size: 'M' },
   { id: 'money', modules: ['finance'], permissions: ['finance.view'], size: 'W' },
-  { id: 'work', modules: ['logistics'], permissions: ['orders.view'], size: 'W' },
-  { id: 'status', modules: ['logistics'], permissions: ['orders.view'], size: 'M' },
   { id: 'top', modules: ['logistics', 'forwarding'], permissions: ['orders.view'], size: 'M' },
-  { id: 'terms', modules: [], anyModules: ['fleet', 'drivers'], permissions: [], anyPermissions: ['fleet.view', 'drivers.view'], size: 'M' },
+  { id: 'auto', modules: ['finance'], permissions: ['finance.view'], size: 'M' },
   { id: 'chat', modules: ['messenger'], permissions: ['messenger.use'], size: 'M' },
-  { id: 'loads', modules: ['logistics'], permissions: ['orders.view'], size: 'M' },
   { id: 'cargo', modules: ['logistics'], permissions: ['orders.view'], size: 'M' },
   { id: 'insp', modules: ['fleet', 'driver_app'], permissions: ['fleet.view'], size: 'M' },
   { id: 'fx', modules: ['finance'], permissions: ['finance.view'], size: 'M' },
@@ -49,9 +46,9 @@ export type Preset = 'car' | 'fwd' | 'mix'
 
 export const PRESETS: Record<Preset, CardId[]> = {
   // сначала деньги и работа во всю ширину, ниже карточки парами
-  car: ['pulse', 'map', 'todo', 'plan', 'terms', 'loads', 'money', 'work', 'now', 'drv', 'veh', 'fuel', 'status', 'insp', 'chat'],
-  fwd: ['pulse', 'todo', 'loads', 'money', 'work', 'cargo', 'docs', 'status', 'top', 'chat'],
-  mix: ['pulse', 'map', 'todo', 'plan', 'terms', 'loads', 'money', 'work', 'cargo', 'own', 'veh', 'status', 'top', 'docs', 'insp', 'chat'],
+  car: ['pulse', 'map', 'todo', 'plan', 'money', 'auto', 'now', 'drv', 'veh', 'fuel', 'insp', 'chat'],
+  fwd: ['pulse', 'todo', 'money', 'auto', 'cargo', 'docs', 'top', 'chat'],
+  mix: ['pulse', 'map', 'todo', 'plan', 'money', 'auto', 'cargo', 'own', 'veh', 'top', 'docs', 'insp', 'chat'],
 }
 
 export interface Access {
@@ -90,7 +87,7 @@ export const cardDef = (id: CardId): CardDef => BY_ID.get(id) as CardDef
 /** Набор на экране: свой сохранённый или по умолчанию; карточки без модуля или прав выпадают. */
 export function resolveBoard(stored: StoredBoard | undefined, access: Access): Board {
   const saved = stored?.cards?.filter(isCardId)
-  const ids = saved && stored?.cards?.length ? saved : PRESETS[presetFor(access)]
+  const ids = saved?.length ? saved : PRESETS[presetFor(access)]
   const cards = ids.filter((id) => available(cardDef(id), access))
   const sizes: Board['sizes'] = {}
   for (const [id, size] of Object.entries(stored?.sizes ?? {})) {

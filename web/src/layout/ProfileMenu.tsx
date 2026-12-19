@@ -9,6 +9,8 @@ import { ChevronDown, LogOut, SlidersHorizontal, UserRound } from '../shared/ui/
 import { SelectBox } from '../shared/ui/SelectBox'
 import { SELECT_CLASS } from '../shared/ui/fieldStyles'
 import { pushToast } from '../shared/ui/toast'
+import { LanguageSwitch } from '../shared/ui/LanguageSwitch'
+import { ThemeToggle } from '../shared/ui/ThemeToggle'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 /** Две буквы для аватара: из ФИО, иначе из email/телефона. */
@@ -102,6 +104,12 @@ export function ProfileMenu() {
             </label>
           ) : null}
           {user.platform_role ? <WorkspaceSwitcher mode="company" needsCode={user.platform_totp === true} companies={[]} /> : null}
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-2 md:hidden">
+            <span className="text-sm text-ink">{t('nav.theme')}</span><ThemeToggle />
+          </div>
+          <div className="flex items-center justify-between gap-2 md:hidden">
+            <span className="text-sm text-ink">{t('nav.language')}</span><LanguageSwitch />
+          </div>
           <div className="space-y-0.5 border-t border-line pt-2">
             <Link
               to="/profile"

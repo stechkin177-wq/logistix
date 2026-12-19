@@ -75,12 +75,14 @@ describe('Sidebar', () => {
     expect(field).toHaveValue('')
   })
 
-  it('на телефоне посередине нижней панели «+» - новый заказ (у кого есть право)', async () => {
+  it('на телефоне посередине нижней панели «+» открывает выбор, что создать (у кого есть право)', async () => {
     setTokens({ access: 'a', refresh: 'r' })
     mockFetch([...base(), ['GET', /^\/api\/orders\//, { body: { count: 0, next: null, previous: null, results: [] } }]])
     const { router } = renderApp('/')
     const bar = await screen.findByRole('navigation', { name: 'Быстрая навигация' })
-    await userEvent.setup().click(within(bar).getByRole('button', { name: 'Создать заказ' }))
+    const user = userEvent.setup()
+    await user.click(within(bar).getByRole('button', { name: 'Создать' }))
+    await user.click(await screen.findByRole('button', { name: 'Заказ' }))
     await waitFor(() => { expect(router.state.location.pathname + router.state.location.search).toBe('/orders?new=1') })
     expect(within(bar).queryByRole('link', { name: 'Финансы' })).not.toBeInTheDocument()
   })

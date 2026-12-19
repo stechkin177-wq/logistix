@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 import { useMemo, useState } from 'react'
+import { useNewFromUrl } from '../../shared/hooks/useNewFromUrl'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { usePageFallback } from '../../shared/hooks/usePageFallback'
@@ -57,7 +58,8 @@ export function VehiclesPage() {
   const remove = useDeleteVehicle()
   const canCreate = useCanWrite('fleet.create')
   const [warningsOpen, setWarningsOpen] = useState(false)
-  const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(null)
+  const openNew = useNewFromUrl()
+  const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(() => (openNew && canCreate ? { vehicle: null, nonce: 1 } : null))
   const [toDelete, setToDelete] = useState<Vehicle | null>(null)
   const filtered = state.q !== '' || state.kind !== '' || state.status !== ''
 

@@ -12,25 +12,25 @@ describe('дашборд-конструктор: набор карточек', (
     expect(presetFor(access(['logistics', 'forwarding']))).toBe('fwd')
     expect(presetFor(access(['logistics', 'forwarding', 'drivers']))).toBe('mix')
     const fwd = resolveBoard(undefined, access(['logistics', 'forwarding', 'finance', 'messenger']))
-    expect(fwd.cards).toEqual(['pulse', 'todo', 'loads', 'money', 'work', 'cargo', 'docs', 'status', 'top', 'chat'])
+    expect(fwd.cards).toEqual(['pulse', 'todo', 'money', 'auto', 'cargo', 'docs', 'top', 'chat'])
     const car = resolveBoard(undefined, access(['logistics', 'fleet', 'finance']))
-    expect(car.cards).toEqual(['pulse', 'todo', 'plan', 'terms', 'loads', 'money', 'work', 'now', 'veh', 'fuel', 'status']) // без мессенджера и приложения водителя - без «Сообщений» и «Осмотров»
+    expect(car.cards).toEqual(['pulse', 'todo', 'plan', 'money', 'auto', 'now', 'veh', 'fuel']) // без мессенджера и приложения водителя - без «Сообщений» и «Осмотров»
   })
 
   it('свой набор: порядок и размеры; незнакомые и недоступные карточки выпадают', () => {
-    const board = resolveBoard({ cards: ['status', 'gone', 'top', 'money'], sizes: { status: 'W', top: 'XL', money: 'S' } }, access(['logistics', 'finance']))
-    expect(board.cards).toEqual(['status', 'money'])
-    expect(sizeOf(board, 'status')).toBe('W')
+    const board = resolveBoard({ cards: ['chat', 'gone', 'top', 'money'], sizes: { chat: 'W', top: 'XL', money: 'S' } }, access(['logistics', 'finance', 'messenger']))
+    expect(board.cards).toEqual(['chat', 'money'])
+    expect(sizeOf(board, 'chat')).toBe('W')
     expect(sizeOf(board, 'money')).toBe('S')
     // пустой сохранённый набор - как по умолчанию
-    expect(resolveBoard({ cards: [] }, access(['logistics'])).cards).toEqual(['pulse', 'todo', 'loads', 'work', 'status'])
+    expect(resolveBoard({ cards: [] }, access(['logistics'])).cards).toEqual(['pulse', 'todo'])
   })
 
   it('без прав на данные карточка не предлагается, без модуля - подсказка, какой нужен', () => {
-    const terms = CARDS.find((c) => c.id === 'terms')
+    const terms = CARDS.find((c) => c.id === 'insp')
     if (!terms) throw new Error('нет карточки')
-    expect(missingModules(terms, access(['logistics']))).toEqual(['fleet', 'drivers'])
-    expect(missingModules(terms, access(['drivers']))).toEqual([])
-    expect(resolveBoard({ cards: ['money', 'work'] }, access(['logistics', 'finance'], ['orders.view'])).cards).toEqual(['work'])
+    expect(missingModules(terms, access(['logistics']))).toEqual(['fleet', 'driver_app'])
+    expect(missingModules(terms, access(['fleet', 'driver_app']))).toEqual([])
+    expect(resolveBoard({ cards: ['money', 'cargo'] }, access(['logistics', 'finance'], ['orders.view'])).cards).toEqual(['cargo'])
   })
 })

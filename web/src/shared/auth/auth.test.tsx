@@ -40,8 +40,8 @@ describe('RequireAuth', () => {
     setTokens({ access: 'a', refresh: 'r' })
     mockFetch([...common, ['GET', '/api/session/', { body: makeSession() }]])
     renderApp('/')
-    expect(await screen.findByText('Активные заказы')).toBeInTheDocument()
-    expect(await screen.findByText('7')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Требует решения' })).toBeInTheDocument()
   })
 })
 

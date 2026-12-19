@@ -1,5 +1,6 @@
 import { NotSet } from '../../../shared/ui/NotSet'
 import { useState } from 'react'
+import { useNewFromUrl } from '../../../shared/hooks/useNewFromUrl'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useCanWrite } from '../../../shared/auth/useCanWrite'
@@ -69,7 +70,8 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
   const types = useHandbookValues(kind === 'clients' ? 'client_type' : 'carrier_type')
   const remove = useDeleteParty(kind)
   const canCreate = useCanWrite(`${kind}.create`)
-  const [editor, setEditor] = useState<{ party: Party | null; nonce: number } | null>(null)
+  const openNew = useNewFromUrl()
+  const [editor, setEditor] = useState<{ party: Party | null; nonce: number } | null>(() => (openNew && canCreate ? { party: null, nonce: 1 } : null))
   const [toDelete, setToDelete] = useState<Party | null>(null)
   const filtered = state.q !== '' || state.type !== null || state.status !== '' || state.created_from !== '' || state.created_to !== '' || state.hasDebt
 

@@ -7,9 +7,9 @@ import type { DashboardSummary } from '../../shared/api/types'
 import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
+import { Dialog } from '../../shared/ui/Dialog'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
-import { Building2, ChevronRight, CircleCheck, Package, Truck, TriangleAlert } from '../../shared/ui/icons'
-import type { LucideIcon } from '../../shared/ui/icons'
+import { ChevronRight } from '../../shared/ui/icons'
 import { FinanceSummaryCards, ProfitHero } from '../finance/FinanceSummaryCards'
 import { useFinanceSummary } from '../finance/hooks'
 import { useReminders } from '../fleet/hooks'
@@ -43,72 +43,6 @@ export function CardFrame({ title, to, children, id }: { title: string; to?: str
 }
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted">{children}</p>
-
-/** Показатель «Работы» таблеткой: значок, подпись и число; динамика «+N за 30 дней» - отдельной ссылкой рядом. */
-function Pill({ icon: Icon, label, value, to, sub, subTo }: { icon: LucideIcon; label: string; value: number; to: string; sub?: string; subTo?: string }) {
-  return (
-    <div className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface pl-3.5 pr-4 shadow-sm transition-colors hover:border-brand-400 max-sm:w-full">
-      <Link to={to} className="inline-flex items-baseline gap-2 text-sm max-sm:flex-1">
-        <Icon className="size-4 shrink-0 self-center text-muted/70" aria-hidden="true" />
-        <span className="text-muted">{label}</span>
-        <span className="text-base font-semibold tabular-nums max-sm:ml-auto">{value}</span>
-      </Link>
-      {sub && subTo ? <Link to={subTo} className="whitespace-nowrap text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">{sub}</Link> : null}
-    </div>
-  )
-}
-
-/** готовые фильтры списка заказов: активные - все статусы «в работе», завершённые - статус completed */
-const statusLink = (data: DashboardSummary, pick: (r: DashboardSummary['orders_by_status'][number]) => boolean) =>
-  `/orders?status=${data.orders_by_status.filter(pick).map((r) => r.status_id).join(',')}`
-
-function WorkCard({ data }: { data: DashboardSummary }) {
-  const { t } = useTranslation()
-  const trendLink = (kind: 'clients' | 'carriers') => `/${kind}?created_from=${data.trend_since}`
-  const trend = (count: number) => (count > 0 ? t('dashboard.newInDays', { count }) : undefined)
-  return (
-    <section aria-label={t('dashboard.workTitle')} className="space-y-2">
-      <h2 className="text-sm font-semibold">{t('dashboard.workTitle')}</h2>
-      <div className="flex flex-wrap items-center gap-2 md:gap-3">
-        <Pill icon={Package} label={t('dashboard.activeOrders')} value={data.active_orders} to={statusLink(data, (r) => !r.is_final)} />
-        <Pill icon={CircleCheck} label={t('dashboard.completedOrders')} value={data.completed_orders} to={statusLink(data, (r) => r.code === 'completed')} />
-        <Pill icon={Building2} label={t('dashboard.clients')} value={data.clients} to="/clients" sub={trend(data.new_clients)} subTo={trendLink('clients')} />
-        <Pill icon={Truck} label={t('dashboard.carriers')} value={data.carriers} to="/carriers" sub={trend(data.new_carriers)} subTo={trendLink('carriers')} />
-        <Link
-          to="/orders?unassigned=1"
-          title={t('dashboard.unassignedHint')}
-          className="inline-flex h-10 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 pl-3.5 pr-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-500/20 max-sm:w-full dark:text-amber-300"
-        >
-          <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-          {t('dashboard.unassignedOrders')}
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold tabular-nums text-white">{data.unassigned_orders}</span>
-        </Link>
-      </div>
-    </section>
-  )
-}
-
-function StatusCard({ data }: { data: DashboardSummary }) {
-  const { t } = useTranslation()
-  const max = Math.max(0, ...data.orders_by_status.map((s) => s.count))
-  return (
-    <CardFrame id="status" title={t('dashboard.byStatus')} to="/orders">
-      <ul className="space-y-1.5">
-        {data.orders_by_status.map((row) => (
-          <li key={row.status_id}>
-            <Link to={`/orders?status=${row.status_id}`} className="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-2 text-sm name-link-host">
-              <span className="name-link truncate">{row.status}</span>
-              <span className="h-2 rounded bg-slate-100 dark:bg-slate-800" aria-hidden="true">
-                <span className="block h-2 rounded bg-brand-500" style={{ width: max > 0 ? `${String((row.count / max) * 100)}%` : '0%' }} />
-              </span>
-              <span className="text-right tabular-nums">{row.count}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </CardFrame>
-  )
-}
 
 type TopCarrierRow = NonNullable<DashboardSummary['top_carriers']>[number]
 
@@ -192,40 +126,6 @@ function useTermsAccess() {
 
 const ruDate = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.')
 
-/** «Сроки и ТО»: просроченное и скоро истекающее у техники (ТО, документы, страховки) и у водителей. */
-function TermsCard() {
-  const { t } = useTranslation()
-  const access = useTermsAccess()
-  const fleet = useReminders(access.fleet)
-  const drivers = useDriverReminders(access.drivers)
-  const rows = [
-    ...(fleet.data?.results ?? []).map((r) => ({ key: `v${String(r.vehicle)}-${r.type}-${r.title}`, who: r.plate, what: r.title, state: r.state, when: r.due_date ? ruDate(r.due_date) : r.due_km !== null ? t('dashboard.cards.terms.km', { km: r.due_km }) : '', to: `/vehicles?q=${encodeURIComponent(r.plate)}` })),
-    ...(drivers.data?.results ?? []).map((r) => ({ key: `d${String(r.driver)}-${r.title}`, who: r.full_name, what: r.title, state: r.state, when: r.due_date ? ruDate(r.due_date) : '', to: `/drivers?q=${encodeURIComponent(r.full_name)}` })),
-  ].sort((a, b) => Number(b.state === 'overdue') - Number(a.state === 'overdue'))
-  const loading = (access.fleet && fleet.isPending) || (access.drivers && drivers.isPending)
-  const shown = rows.slice(0, 6)
-  return (
-    <CardFrame id="terms" title={t('dashboard.cards.terms.title')} to={access.fleet ? '/maintenance' : '/drivers'}>
-      {loading ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.terms.empty')}</Empty> : (
-        <ul className="divide-y divide-line">
-          {shown.map((r) => (
-            <li key={r.key}>
-              <Link to={r.to} className="flex items-center gap-2 py-1.5 text-sm hover:text-brand-700 dark:hover:text-brand-100">
-                <span className={`size-2 shrink-0 rounded-full ${r.state === 'overdue' ? 'bg-red-500' : 'bg-amber-500'}`} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{r.who}</span> <span className="text-muted">· {r.what}</span></span>
-                <span className={`shrink-0 text-xs tabular-nums ${r.state === 'overdue' ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>
-                  {r.state === 'overdue' ? t('dashboard.cards.terms.overdue') : r.when}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {rows.length > shown.length ? <p className="pt-1 text-xs text-muted">{t('dashboard.cards.terms.more', { count: rows.length - shown.length })}</p> : null}
-    </CardFrame>
-  )
-}
-
 /** «Сообщения»: разговоры с непрочитанным. */
 function ChatCard() {
   const { t } = useTranslation()
@@ -249,58 +149,61 @@ function ChatCard() {
   )
 }
 
-/** «Требует решения»: всё, что ждёт человека, одним списком; пустой список - «всё спокойно». */
-interface TodoRow { key: string; title: string; detail: string; tone: 'red' | 'amber' | 'blue' | 'muted'; to: string; action: string }
+/** «Требует решения»: всё, что ждёт человека, одним списком; строка целиком ведёт к самому документу. */
+interface TodoRow { key: string; title: string; detail: string; tone: 'red' | 'amber' | 'blue'; to: string }
+interface InvoiceRow { id: number; number: string; client: { name: string } | null; due_date: string | null; balance: string; currency: { code?: string } | null }
 
 /**
- * «Требует решения»: конкретные дела, у каждого своя кнопка (как в макете) - заказ без машины
- * («Найти»), просроченное у машины или водителя («Открыть»), долг клиента («Счета»), непрочитанное
- * («Ответить»). До трёх дел каждого вида, остальное - строкой со ссылкой на список.
+ * «Требует решения»: конкретные дела - просроченное у машины или водителя, скоро истекающие сроки,
+ * погрузки, что не состоялись, просроченный счёт клиента, непрочитанное. Без кнопок: вся строка -
+ * ссылка на машину, водителя, рейс, заказ или счёт; остальное - строкой со ссылкой на список.
  */
-function TodoCard({ data }: { data: DashboardSummary | undefined }) {
+function TodoCard() {
   const { t } = useTranslation()
   const { money } = useFormat()
-  const { session, hasModule, hasPermission } = useSession()
-  const [period] = usePeriod()
+  const { hasModule, hasPermission } = useSession()
   const canFinance = hasModule('finance') && hasPermission('finance.view')
-  const finance = useFinanceSummary(canFinance, financePeriodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined).data
   const access = useTermsAccess()
   const fleet = useReminders(access.fleet).data?.results ?? []
   const drivers = useDriverReminders(access.drivers).data?.results ?? []
   const chat = useUnread().data?.total ?? 0
-  const unassignedCount = data?.unassigned_orders ?? 0
-  const unassigned = useQuery({
-    queryKey: ['dashboard', 'todo', 'unassigned'],
-    queryFn: ({ signal }) => api.get<{ results: { id: number; number: string; route: string; loading_at?: string | null }[] }>('/orders/', { unassigned: 1, ordering: 'created_at', page_size: 3 }, { signal }),
-    enabled: unassignedCount > 0,
-  }).data?.results ?? []
+  const loads = useLogistics().data?.loads ?? []
+  const invoices = useQuery({
+    queryKey: ['dashboard', 'todo', 'overdue-invoices'],
+    queryFn: ({ signal }) => api.get<{ count: number; results: InvoiceRow[] }>('/finance/invoices/', { direction: 'out', status: 'overdue', page_size: 3 }, { signal }),
+    enabled: canFinance,
+  }).data
   const rows: TodoRow[] = []
-  for (const o of unassigned) rows.push({ key: `o${String(o.id)}`, title: o.route || o.number, detail: `${o.number} · ${t('dashboard.cards.todo.needVehicle')}`, tone: 'amber', to: `/orders/${String(o.id)}`, action: t('dashboard.cards.todo.find') })
-  if (unassignedCount > unassigned.length && unassigned.length > 0) rows.push({ key: 'o-more', title: t('dashboard.cards.todo.unassigned', { count: unassignedCount }), detail: '', tone: 'muted', to: '/orders?unassigned=1', action: t('dashboard.cards.todo.all') })
+  for (const l of loads.filter((r) => r.late).slice(0, 3)) rows.push({ key: `l${String(l.id)}`, title: `${l.order}: ${l.name}`, detail: t('dashboard.cards.todo.loadLate', { city: l.city || '—', when: ruDate(l.window_from) }), tone: 'red', to: l.url })
   const overdueVeh = fleet.filter((r) => r.state === 'overdue')
-  for (const r of overdueVeh.slice(0, 3)) rows.push({ key: `v${String(r.vehicle)}-${r.title}`, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.overdueSince', { date: ruDate(r.due_date) }) : t('dashboard.cards.todo.overdueKm'), tone: 'red', to: `/vehicles/${String(r.vehicle)}`, action: t('dashboard.cards.todo.open') })
-  if (overdueVeh.length > 3) rows.push({ key: 'v-more', title: t('dashboard.cards.todo.fleet', { count: overdueVeh.length }), detail: '', tone: 'muted', to: '/maintenance', action: t('dashboard.cards.todo.all') })
+  for (const r of overdueVeh.slice(0, 3)) rows.push({ key: `v${String(r.vehicle)}-${r.title}`, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.overdueSince', { date: ruDate(r.due_date) }) : t('dashboard.cards.todo.overdueKm'), tone: 'red', to: `/vehicles/${String(r.vehicle)}` })
+  if (overdueVeh.length > 3) rows.push({ key: 'v-more', title: t('dashboard.cards.todo.fleet', { count: overdueVeh.length }), detail: '', tone: 'red', to: '/maintenance' })
   const overdueDrv = drivers.filter((r) => r.state === 'overdue')
-  for (const r of overdueDrv.slice(0, 3)) rows.push({ key: `d${String(r.driver)}-${r.title}`, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.overdueSince', { date: ruDate(r.due_date) }) : '', tone: 'red', to: `/drivers/${String(r.driver)}`, action: t('dashboard.cards.todo.open') })
-  if (overdueDrv.length > 3) rows.push({ key: 'd-more', title: t('dashboard.cards.todo.drivers', { count: overdueDrv.length }), detail: '', tone: 'muted', to: '/drivers', action: t('dashboard.cards.todo.all') })
-  if (finance) {
-    const overdue = finance.base_currency ? finance.overdue_base : finance.overdue_kzt
-    const cur = finance.base_currency ?? finance.debts_currency ?? finance.currency
-    if (Number(overdue) > 0) rows.push({ key: 'overdue', title: t('dashboard.cards.todo.overdueTitle'), detail: t('dashboard.cards.todo.overdue', { amount: money(overdue, cur) }), tone: 'red', to: '/finance?tab=invoices&status=overdue&direction=out', action: t('dashboard.cards.todo.invoices') })
-  }
-  if (chat > 0) rows.push({ key: 'chat', title: t('dashboard.cards.todo.chat', { count: chat }), detail: '', tone: 'blue', to: '/messenger', action: t('dashboard.cards.todo.reply') })
-  const detailTone = { red: 'text-red-600 dark:text-red-400', amber: 'text-amber-700 dark:text-amber-300', blue: 'text-muted', muted: 'text-muted' }
+  for (const r of overdueDrv.slice(0, 3)) rows.push({ key: `d${String(r.driver)}-${r.title}`, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.overdueSince', { date: ruDate(r.due_date) }) : '', tone: 'red', to: `/drivers/${String(r.driver)}` })
+  if (overdueDrv.length > 3) rows.push({ key: 'd-more', title: t('dashboard.cards.todo.drivers', { count: overdueDrv.length }), detail: '', tone: 'red', to: '/drivers' })
+  for (const inv of invoices?.results ?? []) rows.push({ key: `i${String(inv.id)}`, title: `${t('dashboard.cards.todo.invoice', { number: inv.number })}${inv.client ? ` · ${inv.client.name}` : ''}`, detail: t('dashboard.cards.todo.invoiceOverdue', { amount: money(inv.balance, inv.currency?.code), date: inv.due_date ? ruDate(inv.due_date) : '—' }), tone: 'red', to: `/finance/invoices/${String(inv.id)}` })
+  if ((invoices?.count ?? 0) > (invoices?.results.length ?? 0)) rows.push({ key: 'i-more', title: t('dashboard.cards.todo.invoicesMore', { count: (invoices?.count ?? 0) - (invoices?.results.length ?? 0) }), detail: '', tone: 'red', to: '/finance?tab=invoices&status=overdue&direction=out' })
+  const soon = [
+    ...fleet.filter((r) => r.state !== 'overdue').map((r) => ({ key: `sv${String(r.vehicle)}-${r.title}`, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.dueDate', { date: ruDate(r.due_date) }) : t('dashboard.cards.todo.dueKm', { km: r.due_km ?? 0 }), to: `/vehicles/${String(r.vehicle)}` })),
+    ...drivers.filter((r) => r.state !== 'overdue').map((r) => ({ key: `sd${String(r.driver)}-${r.title}`, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.dueDate', { date: ruDate(r.due_date) }) : '', to: `/drivers/${String(r.driver)}` })),
+  ]
+  for (const r of soon.slice(0, 3)) rows.push({ ...r, tone: 'amber' })
+  if (chat > 0) rows.push({ key: 'chat', title: t('dashboard.cards.todo.chat', { count: chat }), detail: '', tone: 'blue', to: '/messenger' })
+  const detailTone = { red: 'text-red-600 dark:text-red-400', amber: 'text-amber-700 dark:text-amber-300', blue: 'text-muted' }
+  const dot = { red: 'bg-red-500', amber: 'bg-amber-500', blue: 'bg-brand-500' }
   return (
     <CardFrame id="todo" title={t('dashboard.cards.todo.title')}>
       {rows.length === 0 ? <Empty>{t('dashboard.cards.todo.empty')}</Empty> : (
         <ul className="divide-y divide-line">
           {rows.map((r) => (
-            <li key={r.key} className="flex items-center gap-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p className={`truncate text-sm ${r.tone === 'muted' ? 'text-muted' : 'font-semibold text-ink'}`}>{r.title}</p>
-                {r.detail ? <p className={`text-sm ${detailTone[r.tone]}`}>{r.detail}</p> : null}
-              </div>
-              <Link to={r.to} className="inline-flex h-10 shrink-0 items-center rounded-control border border-line bg-surface px-3 text-sm font-semibold text-ink shadow-sm hover:bg-surface-2">{r.action}</Link>
+            <li key={r.key}>
+              <Link to={r.to} className="group flex items-center gap-3 py-2">
+                <span className={`size-2 shrink-0 rounded-full ${dot[r.tone]}`} aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink group-hover:text-brand-700 dark:group-hover:text-brand-100">{r.title}</span>
+                  {r.detail ? <span className={`block text-sm ${detailTone[r.tone]}`}>{r.detail}</span> : null}
+                </span>
+              </Link>
             </li>
           ))}
         </ul>
@@ -421,11 +324,11 @@ function PulseCard() {
   ].filter((x): x is NonNullable<typeof x> => x !== null)
   if (items.length === 0) return null
   return (
-    <section aria-label={t('dashboard.cards.pulse.title')} className="grid grid-cols-3 gap-2 md:flex md:flex-wrap md:justify-between md:gap-4 md:rounded-card md:border md:border-line md:bg-surface md:px-5 md:py-3 md:shadow-card">
+    <section aria-label={t('dashboard.cards.pulse.title')} className="flex items-stretch divide-x divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
       {items.map((i) => (
-        <Link key={i.key} to={i.to} className="flex flex-col rounded-card border border-line bg-surface px-3 py-2 shadow-card hover:border-brand-400 md:flex-row md:items-baseline md:gap-2 md:border-0 md:bg-transparent md:p-0 md:shadow-none">
-          <span className={`text-2xl font-bold tabular-nums ${i.tone}`}>{i.value}</span>
-          <span className="text-sm text-ink">{t(`dashboard.cards.pulse.${i.key}`)}</span>
+        <Link key={i.key} to={i.to} className="flex min-w-0 flex-1 flex-col items-center justify-center px-1 py-1.5 hover:bg-surface-2 md:flex-row md:gap-2 md:px-3">
+          <span className={`text-lg font-bold leading-6 tabular-nums ${i.tone}`}>{i.value}</span>
+          <span className="line-clamp-2 max-w-full break-words text-center text-[10px] leading-3 text-muted md:text-sm md:leading-4 md:text-ink">{t(`dashboard.cards.pulse.${i.key}`)}</span>
         </Link>
       ))}
     </section>
@@ -442,37 +345,6 @@ function useLogistics() {
     queryFn: ({ signal }) => api.get<{ loads: LoadRow[]; cargo: CargoData }>('/dashboard/logistics/', undefined, { signal }),
     enabled: hasModule('logistics') && hasPermission('orders.view'),
   })
-}
-
-/** Дата и время по-русски коротко: «19.12 09:00». */
-const shortWhen = (iso: string) => {
-  const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-/** «Ближайшие погрузки»: на 7 дней вперёд и просроченные (погрузка не отмечена). */
-function LoadsCard() {
-  const { t } = useTranslation()
-  const q = useLogistics()
-  const rows = q.data?.loads ?? []
-  return (
-    <CardFrame id="loads" title={t('dashboard.cards.loads.title')} to="/consignments">
-      {q.isPending ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.loads.empty')}</Empty> : (
-        <ul className="divide-y divide-line">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <Link to={r.url} className="flex items-center gap-2 py-1.5 text-sm hover:text-brand-700 dark:hover:text-brand-100">
-                <span className={`w-20 shrink-0 text-xs tabular-nums ${r.late ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted'}`}>{shortWhen(r.window_from)}</span>
-                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{r.city || '—'}</span> <span className="text-muted">· {r.name} · {r.order}</span></span>
-                {r.late ? <span className="shrink-0 text-xs text-red-600 dark:text-red-400">{t('dashboard.cards.loads.late')}</span> : r.arrived ? <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">{t('dashboard.cards.loads.arrived')}</span> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </CardFrame>
-  )
 }
 
 const CARGO_KEYS = ['planned', 'in_transit', 'at_stop', 'in_storage'] as const
@@ -507,6 +379,37 @@ function CargoCard() {
               ))}
             </ul>
           )}
+        </>
+      )}
+    </CardFrame>
+  )
+}
+
+interface DraftInvoice { id: number; number: string; client: { name: string } | null; order: { number: string } | null; totals: { gross: string }; currency: { code?: string } | null }
+
+/** «Автоматика»: что система подготовила сама - черновики счетов после рейсов ждут проверки и отправки. */
+function AutoCard() {
+  const { t } = useTranslation()
+  const { money } = useFormat()
+  const drafts = useQuery({
+    queryKey: ['dashboard', 'auto', 'drafts'],
+    queryFn: ({ signal }) => api.get<{ count: number; results: DraftInvoice[] }>('/finance/invoices/', { direction: 'out', status: 'draft', page_size: 5 }, { signal }),
+  }).data
+  return (
+    <CardFrame id="auto" title={t('dashboard.cards.auto.title')} to="/finance?tab=invoices&status=draft&direction=out">
+      {!drafts ? <Empty>{t('common.loading')}</Empty> : drafts.results.length === 0 ? <Empty>{t('dashboard.cards.auto.empty')}</Empty> : (
+        <>
+          <p className="mb-1 text-xs text-muted">{t('dashboard.cards.auto.hint', { count: drafts.count })}</p>
+          <ul className="divide-y divide-line">
+            {drafts.results.map((d) => (
+              <li key={d.id}>
+                <Link to={`/finance/invoices/${String(d.id)}`} className="group flex items-center gap-2 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1 truncate group-hover:text-brand-700 dark:group-hover:text-brand-100"><span className="font-medium">{d.client?.name ?? d.number}</span> <span className="text-muted">· {d.order?.number ?? ''}</span></span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted">{Number(d.totals.gross) > 0 ? money(d.totals.gross, d.currency?.code) : t('dashboard.cards.auto.draft')}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </CardFrame>
@@ -575,10 +478,6 @@ function useAgo() {
 
 const TONE_ORDER: Record<UnitTone, number> = { moving: 0, blocked: 1, free: 2, none: 3 }
 
-/**
- * «Где машины»: карта с машинами (плашка с госномером, цвет - состояние), рядом список машин
- * (город, состояние, рейс, давность отметки). Нажатие в списке выделяет машину на карте.
- */
 function MapCard() {
   const { t } = useTranslation()
   const ago = useAgo()
@@ -586,14 +485,16 @@ function MapCard() {
   const rows = units.data?.results
   const withPos = useMemo(() => (rows ?? []).filter((u) => u.lat && u.lon), [rows])
   const marks = useUnitMarks(withPos)
-  const phone = useIsMobile() // на телефоне карты нет: список машин и ссылка «Открыть карту»
+  const phone = useIsMobile()
   const [selected, setSelected] = useState<number | null>(null)
+  const [open, setOpen] = useState<number | null>(null) // телефон: машина на карте во весь экран
   const list = [...withPos].sort((a, b) => TONE_ORDER[marks[a.id]?.tone ?? 'none'] - TONE_ORDER[marks[b.id]?.tone ?? 'none'])
-  const current = withPos.find((u) => u.id === selected) ?? null
+  const current = withPos.find((u) => u.id === (phone ? open : selected)) ?? null
+  const plateOf = (u: { vehicle_plate: string | null; name: string }) => u.vehicle_plate ?? u.name
   return (
     <CardFrame id="map" title={t('dashboard.cards.map.title')} to="/gps">
       {units.isPending ? <Empty>{t('common.loading')}</Empty> : withPos.length === 0 ? <Empty>{t('dashboard.cards.map.empty')}</Empty> : (
-        <div className={phone ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'}>
+        <div className={phone ? '' : 'grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'}>
           {phone ? null : <div>
             <div className="h-72 overflow-hidden rounded-control border border-line md:h-80">
               <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
@@ -611,31 +512,43 @@ function MapCard() {
               {list.map((u) => {
                 const m = marks[u.id]
                 const tone = m?.tone ?? 'none'
-                const active = u.id === selected
+                const active = !phone && u.id === selected
                 return (
                   <li key={u.id}>
-                    <button type="button" aria-pressed={active} onClick={() => { setSelected(active ? null : u.id) }}
+                    <button type="button" aria-pressed={phone ? undefined : active} onClick={() => { if (phone) setOpen(u.id); else setSelected(u.id) }}
                       className={`w-full rounded-control border px-3 py-2 text-left transition-colors ${active ? 'border-brand-500 bg-brand-50 dark:bg-white/10' : 'border-line hover:bg-surface-2'}`}>
                       <span className="flex items-start justify-between gap-2">
-                        <span className="truncate font-semibold text-ink">{u.location_text || u.vehicle_plate || u.name}</span>
+                        <span className="truncate font-semibold text-ink">{plateOf(u)}</span>
                         {tone !== 'none' ? <span className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white" style={{ background: TONE_COLOR[tone] }}>{m?.trip && tone !== 'blocked' ? m.trip.status : t(`dashboard.cards.map.tone.${tone}`)}</span> : null}
                       </span>
-                      <span className="block truncate text-sm text-ink">{[u.vehicle_plate ?? u.name, m?.trip?.number].filter(Boolean).join(', ')}</span>
-                      <span className="block text-xs text-muted">{[ago(u.position_at ?? u.seen_at), u.speed_kmh ? `${String(u.speed_kmh)} ${t('gps.kmh')}` : ''].filter(Boolean).join(', ')}</span>
+                      {u.location_text ? <span className="block truncate text-sm text-ink">{u.location_text}</span> : null}
+                      <span className="block text-xs text-muted">{[m?.trip?.number, ago(u.position_at ?? u.seen_at), u.speed_kmh ? `${String(u.speed_kmh)} ${t('gps.kmh')}` : ''].filter(Boolean).join(' · ')}</span>
                     </button>
                   </li>
                 )
               })}
             </ul>
-            {current?.vehicle ? (
+            {!phone && current?.vehicle ? (
               <Link to={`/vehicles/${String(current.vehicle)}`} className="block text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">
-                {t('dashboard.cards.map.vehicleCard', { plate: current.vehicle_plate ?? current.name })}
+                {t('dashboard.cards.map.vehicleCard', { plate: plateOf(current) })}
               </Link>
             ) : null}
-            {phone ? <Link to="/gps" className="block rounded-control border border-line py-2 text-center text-sm font-medium text-brand-700 hover:bg-surface-2 dark:text-brand-300">{t('dashboard.cards.map.openMap')}</Link> : null}
           </div>
         </div>
       )}
+      {phone && current ? (
+        <Dialog open title={plateOf(current)} onClose={() => { setOpen(null) }} fullOnMobile>
+          <div className="space-y-2">
+            {current.location_text ? <p className="text-sm text-ink">{current.location_text}</p> : null}
+            <div className="h-[calc(100dvh-13rem)] overflow-hidden rounded-control border border-line">
+              <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
+                <GpsMap className="h-full w-full" units={[current]} marks={marks} geofences={[]} track={[]} selectedUnit={current.id} onSelectUnit={() => undefined} />
+              </Suspense>
+            </div>
+            {current.vehicle ? <Link to={`/vehicles/${String(current.vehicle)}`} className="block text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">{t('dashboard.cards.map.vehicleCard', { plate: plateOf(current) })}</Link> : null}
+          </div>
+        </Dialog>
+      ) : null}
     </CardFrame>
   )
 }
@@ -838,15 +751,12 @@ export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | un
   switch (id) {
     case 'pulse': return <PulseCard />
     case 'plan': return <PlanCard />
-    case 'todo': return <TodoCard data={data} />
+    case 'todo': return <TodoCard />
     case 'money': return <MoneyCard />
-    case 'work': return data ? <WorkCard data={data} /> : null
-    case 'status': return data ? <StatusCard data={data} /> : null
     // без модуля экспедирования сервер не отдаёт top_carriers - карточки нет
     case 'top': return data?.top_carriers ? <TopCard data={data} /> : null
-    case 'terms': return <TermsCard />
     case 'chat': return <ChatCard />
-    case 'loads': return <LoadsCard />
+    case 'auto': return <AutoCard />
     case 'cargo': return <CargoCard />
     case 'insp': return <InspCard />
     case 'fx': return <FxCard />

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNewFromUrl } from '../../../shared/hooks/useNewFromUrl'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
@@ -56,7 +57,8 @@ export function TripsPage() {
   const navigate = useNavigate()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const list = useTripList(state)
-  const [creating, setCreating] = useState(false)
+  const openNew = useNewFromUrl()
+  const [creating, setCreating] = useState(openNew)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const statuses = useHandbookValues('trip_status')
   const labels = useLabels()

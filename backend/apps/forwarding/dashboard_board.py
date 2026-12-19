@@ -1,14 +1,17 @@
 """Данные карточек дашборда-конструктора про перевозки: GET /api/dashboard/logistics/.
 
-- loads - ближайшие погрузки: невыполненные остановки «погрузка» с окном до 7 дней вперёд
-  (и просроченные - окно прошло, а погрузка не отмечена), раньше - выше;
+- loads - погрузки, которые ещё предстоят: остановки «погрузка» с окном до 7 дней вперёд у грузов,
+  что ещё не уехали (статус груза «запланирован»). Погрузка просрочена, только если груз так и
+  не уехал, а окно прошло: у груза «в пути», «на остановке», «на хранении» или «доставлен»
+  отметка «погружено» давно не нужна и просрочкой не считается. Раньше - выше;
 - cargo - где грузы: сколько грузов запланировано, в пути, на остановке, на хранении
   (доставленные не считаются) и до 6 грузов в пути или на остановке с городом остановки.
 
 Учитывается «видеть по своим отделам» (как в списках заказов и грузов).
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.db.models import Count, F
 from django.utils import timezone
@@ -20,6 +23,7 @@ from apps.core.api_permissions import permission_required
 from apps.core.visibility import restrict_orders
 
 from .consignments.models import Consignment, ConsignmentPoint
+from .models import Trip
 
 LOADS_DAYS = 7
 LOADS_LIMIT = 8
@@ -27,11 +31,21 @@ CARGO_LIMIT = 6
 OPEN_POINT = [ConsignmentPoint.PLANNED, ConsignmentPoint.ARRIVED]
 
 
+def _window_end(point, tz) -> datetime:
+    """Конец окна погрузки; если окна нет - конец дня начала."""
+    if point.window_to:
+        return point.window_to
+    day = point.window_from.astimezone(tz).date()
+    return datetime.combine(day, time.max, tzinfo=tz)
+
+
 def upcoming_loads(membership, now=None):
     now = now or timezone.now()
+    tz = ZoneInfo(membership.company.timezone or "UTC")
     qs = ConsignmentPoint.objects.filter(
         kind=ConsignmentPoint.LOAD,
         status__in=OPEN_POINT,
+        consignment__location_status=Consignment.PLANNED,
         window_from__isnull=False,
         window_from__lte=now + timedelta(days=LOADS_DAYS),
         consignment__deleted_at__isnull=True,
@@ -41,19 +55,27 @@ def upcoming_loads(membership, now=None):
     qs = restrict_orders(qs, membership, "consignment__order__")
     rows = []
     for p in qs.order_by("window_from", "id")[:LOADS_LIMIT]:
-        end = p.window_to or p.window_from
+        trip = (
+            Trip.objects.filter(consignments=p.consignment_id, deleted_at__isnull=True)
+            .exclude(status__code__in=("COMPLETED", "CANCELLED"))
+            .order_by("-id")
+            .first()
+        )
         rows.append(
             {
                 "id": p.pk,
                 "consignment": p.consignment_id,
                 "name": p.consignment.name,
                 "order": p.consignment.order.number,
+                "order_id": p.consignment.order_id,
+                "trip": trip.pk if trip else None,
+                "trip_number": trip.number if trip else "",
                 "city": p.city,
                 "window_from": p.window_from,
                 "window_to": p.window_to,
                 "arrived": p.status == ConsignmentPoint.ARRIVED,
-                "late": end < now,
-                "url": f"/consignments/{p.consignment_id}",
+                "late": _window_end(p, tz) < now,
+                "url": f"/trips/{trip.pk}" if trip else f"/orders/{p.consignment.order_id}",
             }
         )
     return rows

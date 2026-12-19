@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { TONE_COLOR, type UnitMark } from './marks'
 import type { Geofence, GpsUnit, TrackPoint } from './types'
 
-const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+// Google Hybrid (спутник с подписями)
+const TILES = 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}'
+const ATTRIBUTION = '&copy; Google'
 const ALMATY: L.LatLngTuple = [43.238949, 76.889709]
 
 interface Props {
@@ -49,8 +50,7 @@ export default function GpsMap({ units, geofences, track, selectedUnit, onSelect
   useEffect(() => {
     if (!box.current) return
     const instance = L.map(box.current, { center: ALMATY, zoom: 5, scrollWheelZoom: true })
-    // OSM требует Referer: плитки грузятся с referrerPolicy "origin" (общий заголовок сайта его не отдаёт)
-    L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 18, referrerPolicy: 'origin' }).addTo(instance)
+    L.tileLayer(TILES, { attribution: ATTRIBUTION, subdomains: '0123', maxZoom: 20, referrerPolicy: 'origin' }).addTo(instance)
     layers.current = L.layerGroup().addTo(instance)
     map.current = instance
     // карта в ленивом блоке или в сетке получает размер позже: пересчитать и заново вписать машины
@@ -105,6 +105,14 @@ export default function GpsMap({ units, geofences, track, selectedUnit, onSelect
       fitted.current = true
     }
   }, [units, geofences, track, selectedUnit, onSelectUnit, marks, t])
+
+  // выбранная машина: карта подъезжает к ней
+  useEffect(() => {
+    const instance = map.current
+    if (!instance || selectedUnit === null || hasTrack.current) return
+    const u = units.find((x) => x.id === selectedUnit)
+    if (u?.lat && u.lon) instance.flyTo([Number(u.lat), Number(u.lon)], Math.max(instance.getZoom(), 13), { duration: 0.6 })
+  }, [selectedUnit, units])
 
   return <div ref={box} role="region" aria-label={t('gps.mapLabel')} className={`isolate ${className ?? 'h-[26rem] w-full overflow-hidden rounded-card border border-line md:h-[34rem]'}`} />
 }
