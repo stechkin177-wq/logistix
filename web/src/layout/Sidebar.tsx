@@ -8,6 +8,7 @@ import { visibleNav, type NavItem } from './nav'
 import { applyNavPrefs, isDivider } from './navPrefs'
 import { SearchField, SearchResults } from './GlobalSearch'
 import { useQuery } from '@tanstack/react-query'
+import { ChevronDown } from 'lucide-react'
 import { api } from '../shared/api/client'
 
 const LINK = 'flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm transition-colors'
@@ -130,11 +131,14 @@ export function Sidebar({ onNavigate, flat = false }: { onNavigate?: () => void;
 }
 
 /**
- * Меню на телефоне (как в макете): сверху сотрудник, профиль и настройки вида; ниже разделы
- * карточками с заголовком, пункты в две колонки. Порядок и скрытие - те же личные настройки меню.
+ * Меню на телефоне: узкая шторка слева, страница остаётся видна рядом. Сверху название компании;
+ * разделы с заголовком сворачиваются (открыт тот, где вы сейчас), остальное - обычным списком.
+ * Порядок и скрытие - те же личные настройки меню.
  */
 function MobileMenu({ items, onNavigate }: { items: ReturnType<typeof applyNavPrefs>; onNavigate?: () => void }) {
   const { t } = useTranslation()
+  const branding = useBranding()
+  const { pathname } = useLocation()
   const groups: { key: string; title: string | null; items: NavItem[] }[] = []
   for (const item of items) {
     if (isDivider(item)) {
@@ -144,18 +148,43 @@ function MobileMenu({ items, onNavigate }: { items: ReturnType<typeof applyNavPr
     if (groups.length === 0) groups.push({ key: 'top', title: null, items: [] })
     groups[groups.length - 1]?.items.push(item)
   }
+  const shown = groups.filter((g) => g.items.length > 0)
+  const hasActive = (g: { items: NavItem[] }) => g.items.some((i) => i.path !== undefined && (i.path === '/' ? pathname === '/' : pathname.startsWith(i.path)))
+  // раскрыт раздел, где пользователь сейчас; остальные свёрнуты, пока их не откроют
+  const [opened, setOpened] = useState<Set<string>>(() => new Set(shown.filter((g) => g.title && hasActive(g)).map((g) => g.key)))
+  const toggle = (key: string) => { setOpened((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next }); }
   return (
-    <nav aria-label={t('nav.label')} className="thin-scroll h-full space-y-3 overflow-y-auto bg-canvas p-3 pb-24"
+    <nav aria-label={t('nav.label')} className="thin-scroll h-full overflow-y-auto bg-surface px-2 pb-24 pt-2"
       onClick={(event) => { const link = (event.target as HTMLElement).closest('a'); if (link) onNavigate?.() }}>
-      <p className="px-1 text-2xl font-bold text-ink">{t('nav.menu')}</p>
-      {groups.filter((g) => g.items.length > 0).map((g) => (
-        <section key={g.key} className="rounded-card border border-line bg-surface p-2 shadow-card">
-          {g.title ? <h2 className="px-2 pb-1 pt-1 text-xs font-semibold text-muted">{g.title}</h2> : null}
-          <ul className="grid grid-cols-2 gap-0.5">
-            {g.items.map((item) => <NavEntry key={item.key} item={{ ...item, children: undefined }} />)}
-          </ul>
-        </section>
-      ))}
+      <div className="flex h-12 items-center gap-2.5 px-2">
+        {branding.logo_url ? (
+          <img src={branding.logo_url} alt="" className="size-7 rounded-md object-contain" />
+        ) : (
+          <span aria-hidden="true" className="inline-flex size-7 items-center justify-center rounded-md bg-brand-600 text-xs font-bold text-brand-fg">
+            {branding.app_name.charAt(0).toUpperCase()}
+          </span>
+        )}
+        <span className="truncate text-sm font-semibold">{branding.app_name}</span>
+      </div>
+      {shown.map((g) => {
+        const isOpen = !g.title || opened.has(g.key)
+        return (
+          <section key={g.key} className={g.title ? 'border-t border-line py-1 first:border-t-0' : 'py-1'}>
+            {g.title ? (
+              <button type="button" aria-expanded={isOpen} onClick={() => { toggle(g.key) }}
+                className="flex w-full items-center justify-between rounded-control px-3 py-2 text-xs font-semibold text-muted hover:bg-surface-2">
+                <span>{g.title}</span>
+                <ChevronDown className={`size-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+            ) : null}
+            {isOpen ? (
+              <ul className="space-y-0.5">
+                {g.items.map((item) => <NavEntry key={item.key} item={{ ...item, children: undefined }} />)}
+              </ul>
+            ) : null}
+          </section>
+        )
+      })}
     </nav>
   )
 }
