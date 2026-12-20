@@ -13,6 +13,8 @@ const ZOOMS = [1, 1.5, 2, 3, 4]
 /** PDF документа: показ внутри страницы (где браузер умеет), открыть в новой вкладке, скачать. */
 function PdfViewer({ blob, name, className = '' }: { blob: Blob; name: string; className?: string }) {
   const { t } = useTranslation()
+  // многие телефонные браузеры не показывают PDF в окне страницы: там остаётся пустое поле, поэтому даём только кнопки
+  const inline = typeof navigator === 'undefined' || ((navigator as { pdfViewerEnabled?: boolean }).pdfViewerEnabled ?? true)
   const url = useMemo(() => URL.createObjectURL(blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' })), [blob])
   // освобождаем с задержкой: открытая вкладка успеет загрузить файл, а повторный запуск эффекта в разработке не сломает ссылку
   useEffect(() => () => { window.setTimeout(() => { URL.revokeObjectURL(url) }, 60_000) }, [url])
@@ -23,7 +25,11 @@ function PdfViewer({ blob, name, className = '' }: { blob: Blob; name: string; c
         <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" aria-hidden="true" />{t('ocr.photo.openPdf')}</a>
         <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} download={name || 'document.pdf'}><Download className="size-4" aria-hidden="true" />{t('ocr.photo.download')}</a>
       </div>
-      <iframe src={url} title={name || t('ocr.photo.pdf')} data-testid="ocr-pdf" className="min-h-80 w-full flex-1 rounded-control border border-line bg-surface-2" />
+      {inline ? (
+        <iframe src={url} title={name || t('ocr.photo.pdf')} data-testid="ocr-pdf" className="min-h-80 w-full flex-1 rounded-control border border-line bg-surface-2" />
+      ) : (
+        <Banner kind="info">{t('ocr.photo.noInlinePdf')}</Banner>
+      )}
     </div>
   )
 }
@@ -36,15 +42,11 @@ export function ImageViewer({ blob, name, className = '' }: { blob: Blob; name: 
 
 function PhotoViewer({ blob, name, className = '' }: { blob: Blob; name: string; className?: string }) {
   const { t } = useTranslation()
-  const [url, setUrl] = useState<string>()
   const [zoom, setZoom] = useState(0)
   const [turn, setTurn] = useState(0)
-  useEffect(() => {
-    const reader = new FileReader()
-    reader.onload = () => { setUrl(typeof reader.result === 'string' ? reader.result : undefined) }
-    try { reader.readAsDataURL(blob) } catch { /* не картинка: останется пустое поле */ }
-    return () => { reader.onload = null }
-  }, [blob])
+  const [broken, setBroken] = useState(false)
+  const url = useMemo(() => URL.createObjectURL(blob), [blob])
+  useEffect(() => () => { window.setTimeout(() => { URL.revokeObjectURL(url) }, 60_000) }, [url])
   const rotated = turn % 180 !== 0
   return (
     <div className={`flex min-h-0 flex-col gap-2 ${className}`}>
@@ -53,12 +55,13 @@ function PhotoViewer({ blob, name, className = '' }: { blob: Blob; name: string;
         <span className="min-w-12 text-center text-xs text-muted">{Math.round((ZOOMS[zoom] ?? 1) * 100)}%</span>
         <Button disabled={zoom === ZOOMS.length - 1} aria-label={t('ocr.photo.zoomIn')} onClick={() => { setZoom(Math.min(ZOOMS.length - 1, zoom + 1)) }}>+</Button>
         <Button icon={RotateCcw} aria-label={t('ocr.photo.rotate')} onClick={() => { setTurn((turn + 90) % 360) }}>{t('ocr.photo.rotate')}</Button>
-        {url ? <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} download={name || 'document.jpg'}><Download className="size-4" aria-hidden="true" />{t('ocr.photo.download')}</a> : null}
+        <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} download={name || 'document.jpg'}><Download className="size-4" aria-hidden="true" />{t('ocr.photo.download')}</a>
       </div>
       <div className="thin-scroll min-h-0 flex-1 overflow-auto rounded-control border border-line bg-surface-2">
-        {url ? (
+        {broken ? <div className="p-3"><Banner kind="error">{t('ocr.photo.broken')}</Banner></div> : (
           <img
             src={url}
+            onError={() => { setBroken(true) }}
             alt={name}
             data-testid="ocr-photo"
             className="block max-w-none origin-top-left"
@@ -68,7 +71,7 @@ function PhotoViewer({ blob, name, className = '' }: { blob: Blob; name: string;
               margin: rotated ? '25% auto' : undefined,
             }}
           />
-        ) : null}
+        )}
       </div>
     </div>
   )

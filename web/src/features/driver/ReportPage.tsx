@@ -5,12 +5,13 @@ import { useFormat } from '../../shared/format/useFormat'
 import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
+import { IconButton } from '../../shared/ui/IconButton'
 import { Card } from '../../shared/ui/Card'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
-import { Archive, ArchiveRestore, Camera, Eye } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, Camera, CircleCheck, Eye } from '../../shared/ui/icons'
 import { PhotoDialog } from '../ocr/ImageViewer'
 import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import type { OcrDocument } from '../ocr/types'
@@ -20,29 +21,32 @@ import { useOffline } from './offline/context'
 import { enqueuePhoto, isOffline } from './offline/queue'
 import { useArchiveReport, useDriverReportTypes, useDriverReports, useDriverTrips, useSendReport } from './hooks'
 
+const NO_TRIP = 'none'
+
 function ReportCard({ doc, archived }: { doc: OcrDocument; archived: boolean }) {
   const { t } = useTranslation()
   const { dateTime } = useFormat()
   const archive = useArchiveReport()
   const [photo, setPhoto] = useState(false)
   return (
-    <Card className="space-y-2 p-3" data-testid="report-card">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="font-medium">{doc.doc_type_name}</p>
-          <p className="text-xs text-muted">{dateTime(doc.created_at)}</p>
-          {doc.trip_number ? <p className="text-xs text-muted">{t('driver.report.tripNo', { number: doc.trip_number })}{doc.route ? ` · ${doc.route}` : ''}</p> : null}
+    <Card className="px-3 py-2" data-testid="report-card">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{doc.doc_type_name}</p>
+          <p className="truncate text-xs text-muted">
+            {[dateTime(doc.created_at), doc.trip_number ? t('driver.report.tripNo', { number: doc.trip_number }) : ''].filter(Boolean).join(' · ')}
+          </p>
         </div>
-        <Badge tone={doc.status === 'failed' ? 'danger' : 'success'}>{doc.status === 'failed' ? t('ocr.statuses.failed') : t('driver.report.sent')}</Badge>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {doc.status === 'failed'
+            ? <Badge tone="danger">{t('ocr.statuses.failed')}</Badge>
+            : <CircleCheck className="mx-1 size-5 text-green-600 dark:text-green-400" role="img" aria-label={t('driver.report.sent')} />}
+          {doc.has_file ? <IconButton icon={Eye} label={t('driver.report.viewFile')} onClick={() => { setPhoto(true) }} /> : null}
+          <IconButton icon={archived ? ArchiveRestore : Archive} label={archived ? t('driver.report.restore') : t('driver.report.toArchive')} disabled={archive.isPending} onClick={() => { archive.mutate({ id: doc.id, archived: !archived }) }} />
+        </div>
       </div>
-      {doc.status === 'failed' ? <Banner kind="error">{doc.error}</Banner> : null}
-      <div className="flex flex-wrap gap-2">
-        {doc.has_file ? <Button icon={Eye} onClick={() => { setPhoto(true) }}>{t('driver.report.viewFile')}</Button> : <span className="self-center text-xs text-muted">{t('driver.report.noFile')}</span>}
-        <Button icon={archived ? ArchiveRestore : Archive} disabled={archive.isPending} onClick={() => { archive.mutate({ id: doc.id, archived: !archived }) }}>
-          {archived ? t('driver.report.restore') : t('driver.report.toArchive')}
-        </Button>
-      </div>
-      {archive.isError ? <Banner kind="error">{errorMessage(archive.error, t)}</Banner> : null}
+      {doc.status === 'failed' ? <div className="mt-2"><Banner kind="error">{doc.error}</Banner></div> : null}
+      {archive.isError ? <div className="mt-2"><Banner kind="error">{errorMessage(archive.error, t)}</Banner></div> : null}
       {photo ? <PhotoDialog title={doc.doc_type_name} name={doc.original_name} queryKey={['driver', 'report-image', doc.id]} load={() => getDriverReportImage(doc.id)} onClose={() => { setPhoto(false) }} /> : null}
     </Card>
   )
@@ -69,7 +73,8 @@ export function ReportPage() {
   const effectiveType = options.some((o) => o.code === docType) ? docType : (options.find((o) => o.handler === 'sheet') ?? options[0])?.code ?? ''
   const handler = options.find((o) => o.code === effectiveType)?.handler
   const trips = [...(current.data?.results ?? []), ...(upcoming.data?.results ?? [])]
-  const effectiveTrip = tripId !== '' ? tripId : trips[0] ? String(trips[0].id) : ''
+  // 'none' - водитель сам выбрал «Без рейса»; пока ничего не выбрано, берём ближайший рейс
+  const effectiveTrip = tripId === NO_TRIP ? '' : tripId !== '' ? tripId : trips[0] ? String(trips[0].id) : ''
   const onFile = async (file: File | undefined) => {
     if (!file || effectiveType === '') return
     setError(undefined)
@@ -99,9 +104,9 @@ export function ReportPage() {
       {tab === 'send' ? (
         <Card className="space-y-3 p-3">
           <Select label={t('ocr.docType')} value={effectiveType} options={options.map((o) => ({ value: o.code, label: o.name }))} onChange={setDocType} />
-          <Select label={t('driver.report.trip')} value={effectiveTrip} placeholder={t('driver.report.noTrip')} options={trips.map((x) => ({ value: String(x.id), label: `${x.number} · ${x.from_city || '-'} → ${x.to_city || '-'}` }))} onChange={setTripId} />
+          <Select label={t('driver.report.trip')} value={effectiveTrip || NO_TRIP} options={[...trips.map((x) => ({ value: String(x.id), label: `${x.number} · ${x.from_city || '-'} → ${x.to_city || '-'}` })), { value: NO_TRIP, label: t('driver.report.noTrip') }]} onChange={setTripId} />
           <input ref={gallery} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" data-testid="report-file" aria-label={t('driver.report.take')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
-          <Button variant="primary" icon={Camera} className="h-14! w-full text-base!" disabled={send.isPending || effectiveType === ''} onClick={() => { gallery.current?.click() }}>
+          <Button variant="primary" icon={Camera} className="w-full" disabled={send.isPending || effectiveType === ''} onClick={() => { gallery.current?.click() }}>
             {send.isPending ? t('driver.report.reading') : t('driver.report.take')}
           </Button>
           <p className="text-xs text-muted">{handler === 'sheet' ? t('driver.report.sheetHint') : t('driver.report.hint')}</p>

@@ -54,7 +54,7 @@ describe('Уведомления', () => {
       { session: { ...MODULES, permissions: ['notifications.manage'] } },
     )
     renderApp('/settings/notifications')
-    await userEvent.click(await screen.findByLabelText('Показывать уведомления в приложении (колокольчик)'))
+    await userEvent.click(await screen.findByLabelText('Показывать уведомления в приложении'))
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'PUT')?.body).toEqual({ channel_app: false, channel_telegram: true }) })
     const rows = await screen.findAllByTestId('rule-row')
     expect(rows).toHaveLength(2)
@@ -71,7 +71,7 @@ describe('Уведомления', () => {
       { session: { ...MODULES, permissions: [] } },
     )
     renderApp('/settings/notifications')
-    expect(await screen.findByLabelText('Показывать уведомления в приложении (колокольчик)')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Показывать уведомления в приложении')).toBeInTheDocument()
     expect(screen.queryByText('Какие события отправлять')).not.toBeInTheDocument()
   })
 
