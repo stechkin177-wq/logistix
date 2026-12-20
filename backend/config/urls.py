@@ -131,6 +131,7 @@ from apps.gps.api import AccountView as GpsAccountView
 from apps.gps.api import EventViewSet as GpsEventViewSet
 from apps.gps.api import FuelCheckView as GpsFuelCheckView
 from apps.gps.api import GeofenceViewSet as GpsGeofenceViewSet
+from apps.gps.api import RefreshView as GpsRefreshView
 from apps.gps.api import SyncView as GpsSyncView
 from apps.gps.api import UnitViewSet as GpsUnitViewSet
 from apps.gps.api import WialonWebhookView as GpsWebhookView
@@ -229,6 +230,7 @@ urlpatterns = [
     path("api/gps/account/", GpsAccountView.as_view()),
     path("api/gps/account/test/", GpsAccountTestView.as_view()),
     path("api/gps/sync/", GpsSyncView.as_view()),
+    path("api/gps/refresh/", GpsRefreshView.as_view()),
     path("api/gps/fuel-check/", GpsFuelCheckView.as_view()),
     path("api/gps/wialon/webhook/<int:company_id>/<str:secret>/", GpsWebhookView.as_view()),
     path("api/mail/recipients/", MailRecipientsView.as_view()),

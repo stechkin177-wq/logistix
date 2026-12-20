@@ -17,7 +17,7 @@ import { listDrivers } from '../drivers/api'
 import { DRIVER_STATUSES } from '../drivers/types'
 import { listVehicles } from '../fleet/api'
 import { VEHICLE_STATUSES } from '../fleet/types'
-import { useGpsUnits } from '../gps/hooks'
+import { useGpsAutoRefresh, useGpsUnits } from '../gps/hooks'
 import { TONE_COLOR, useUnitMarks, type UnitTone } from '../gps/marks'
 import { getInspections } from '../maintenance/api'
 import { useConversations, useUnread } from '../messenger/hooks'
@@ -463,6 +463,9 @@ function FxCard() {
 const GpsMap = lazy(() => import('../gps/GpsMap'))
 
 /** Сколько прошло с отметки GPS: «5 минут назад», «2 часа назад», иначе дата. */
+/** Позиция старше 30 минут - данные устарели (машина давно не выходила на связь или синхронизация не идёт). */
+const isStale = (iso: string | null) => iso !== null && Date.now() - new Date(iso).getTime() > 30 * 60_000
+
 function useAgo() {
   const { t } = useTranslation()
   const { dateTime } = useFormat()
@@ -481,6 +484,7 @@ const TONE_ORDER: Record<UnitTone, number> = { moving: 0, blocked: 1, free: 2, n
 function MapCard() {
   const { t } = useTranslation()
   const ago = useAgo()
+  useGpsAutoRefresh()
   const units = useGpsUnits({ page: 1 })
   const rows = units.data?.results
   const withPos = useMemo(() => (rows ?? []).filter((u) => u.lat && u.lon), [rows])
@@ -522,7 +526,10 @@ function MapCard() {
                         {tone !== 'none' ? <span className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white" style={{ background: TONE_COLOR[tone] }}>{m?.trip && tone !== 'blocked' ? m.trip.status : t(`dashboard.cards.map.tone.${tone}`)}</span> : null}
                       </span>
                       {u.location_text ? <span className="block truncate text-sm text-ink">{u.location_text}</span> : null}
-                      <span className="block text-xs text-muted">{[m?.trip?.number, ago(u.position_at ?? u.seen_at), u.speed_kmh ? `${String(u.speed_kmh)} ${t('gps.kmh')}` : ''].filter(Boolean).join(' · ')}</span>
+                      <span className="block text-xs text-muted">
+                        {[m?.trip?.number, ago(u.position_at ?? u.seen_at), u.speed_kmh ? `${String(u.speed_kmh)} ${t('gps.kmh')}` : ''].filter(Boolean).join(' · ')}
+                        {isStale(u.position_at ?? u.seen_at) ? <span className="ml-1 font-medium text-amber-600 dark:text-amber-400">· {t('dashboard.cards.map.stale')}</span> : null}
+                      </span>
                     </button>
                   </li>
                 )
