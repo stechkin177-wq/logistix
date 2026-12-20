@@ -160,6 +160,7 @@ describe('Toaster', () => {
     act(() => { vi.advanceTimersByTime(300) })
     expect(texts()).toEqual(['Клиент сохранён'])
     act(() => { emitApiWrite({ method: 'POST', path: '/messenger/conversations/1/messages/' }) })
+    act(() => { emitApiWrite({ method: 'POST', path: '/gps/refresh/' }) }) // фоновое автообновление позиций
     act(() => { emitApiWrite({ method: 'POST', path: '/clients/', error: new ApiError(400, 'validation_error', 'x') }) })
     act(() => { vi.advanceTimersByTime(300) })
     expect(texts()).toEqual(['Клиент сохранён'])
