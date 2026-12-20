@@ -58,6 +58,35 @@ describe('Отчётность', () => {
     expect(body?.lines?.[0]).toMatchObject({ kind: 'fuel', liters: '40', amount: '20000', currency: 'KZT' })
   })
 
+  it('водитель: фото листа даёт строки, сомнительное сверху, «Верно» уходит в черновике', async () => {
+    let put: { lines?: { id?: number; confirmed?: boolean }[] } | undefined
+    const sheetLine = { id: 11, kind: 'fuel', category: 'FUEL', category_name: 'Топливо', amount: '37355', currency: 'KZT', liters: '120', spent_on: '2026-11-18', note: 'Заправка тягача, 120 л', transferred: false, source: 'sheet', read_value: { amount: '37355.00' }, flags: ['цифра нечёткая'], driver_edited: false, driver_confirmed: false }
+    const base = {
+      fields: [], categories: [{ code: 'ROAD', name: 'Дороги и сборы' }, { code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }],
+      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' },
+    }
+    const after = { ...base.report, updated_at: '2', lines: [sheetLine], sheet_header: { end_odometer_km: 512300 }, documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }] }
+    let uploaded = false
+    const m = loggedIn([
+      ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Отчётный лист', handler: 'sheet' }] } }],
+      ['GET', '/api/driver/trips/3/report/', () => ({ body: uploaded ? { ...base, report: after } : base })],
+      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: after } }],
+      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: after } }],
+    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] } })
+    renderApp('/driver/trips/3/report?done=1')
+    expect(await screen.findByText(/Рейс завершён/)).toBeInTheDocument()
+    await userEvent.upload(await screen.findByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/driver/trips/3/report/documents/')).toBe(true) })
+    const doubts = await screen.findByTestId('report-doubts')
+    expect(doubts).toHaveTextContent('цифра нечёткая')
+    expect(screen.getByTestId('sheet-header')).toHaveTextContent('512300')
+    expect(screen.getByTestId('report-doc')).toHaveTextContent('Сомнительных значений: 1')
+    await userEvent.click(within(doubts).getByRole('button', { name: 'Верно, как на листе' }))
+    expect(screen.queryByTestId('report-doubts')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    await waitFor(() => { expect(put?.lines?.[0]).toMatchObject({ id: 11, confirmed: true }) })
+  })
+
   it('бухгалтер видит зарплату к выплате и выдаёт аванс', async () => {
     let advance: unknown
     loggedIn([

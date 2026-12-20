@@ -12,6 +12,7 @@ export type QueueItem = {
 } & (
   | { kind: 'report'; tripId: number; tripNumber: string; submit: boolean; draft: ReportDraft }
   | { kind: 'photo'; tripId: number | null; docType: string; name: string; blob: Blob }
+  | { kind: 'reportPhoto'; tripId: number; docType: string; name: string; blob: Blob }
 )
 
 const DB = 'logistix-driver-offline'

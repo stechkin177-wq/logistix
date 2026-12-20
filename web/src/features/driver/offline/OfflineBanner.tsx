@@ -5,7 +5,7 @@ import { useOffline } from './context'
 import type { QueueItem } from './store'
 
 function label(item: QueueItem, t: (k: string, o?: Record<string, string>) => string): string {
-  return item.kind === 'report' ? t('driver.offline.report', { number: item.tripNumber }) : t('driver.offline.photo')
+  return item.kind === 'report' ? t('driver.offline.report', { number: item.tripNumber }) : t(item.kind === 'reportPhoto' ? 'driver.offline.reportPhoto' : 'driver.offline.photo')
 }
 
 /** Полоса над содержимым: что ещё не ушло на сервер, кнопка «Отправить сейчас», у отказанных - «Удалить». */

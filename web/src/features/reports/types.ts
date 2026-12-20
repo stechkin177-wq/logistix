@@ -23,6 +23,38 @@ export interface ReportLine {
   spent_on: string
   note: string
   transferred?: boolean
+  /** manual - внесена водителем, sheet - прочитана с отчётного листа */
+  source?: 'manual' | 'sheet'
+  /** что прочитал Gemini (правка водителя это не меняет) */
+  read_value?: { amount?: string; liters?: string; spent_on?: string; currency?: string }
+  flags?: string[]
+  driver_edited?: boolean
+  driver_confirmed?: boolean
+  /** отправляется на сервер: водитель сверил сомнительное значение с листом */
+  confirmed?: boolean
+}
+
+export interface ReportDocument {
+  id: number
+  doc_type: string
+  doc_type_name: string
+  status: 'processing' | 'done' | 'failed'
+  error: string
+  created_at: string
+  has_file: boolean
+  flags_count: number
+}
+
+export interface ReportCheck { code: string; level: 'warning' | 'info'; message: string; path?: string }
+
+export interface SheetHeader {
+  start_odometer_km?: number | string
+  end_odometer_km?: number | string
+  remaining_fuel_tractor_l?: number | string
+  remaining_fuel_reefer_l?: number | string
+  reefer_engine_hours?: number | string
+  cash_received?: Record<string, number | string>
+  cash_remaining?: Record<string, number | string>
 }
 
 export type ReportValues = Record<string, string | boolean>
@@ -37,10 +69,14 @@ export interface Report {
   submitted_at: string | null
   reviewed_at: string | null
   review_note: string
+  updated_at?: string
   totals: { by_currency: Record<string, number>; liters: number }
   values?: ReportValues
   schema?: ReportField[]
   lines?: ReportLine[]
+  documents?: ReportDocument[]
+  sheet_header?: SheetHeader
+  checks?: ReportCheck[]
 }
 
 export interface HandbookOption { code: string; name: string }

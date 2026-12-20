@@ -17,6 +17,8 @@ export interface DriverTrip {
   engine_hours_required: boolean
   current_engine_hours: number | null
   reefer_plate: string
+  /** отчёт водителя по рейсу: none - ещё не начат */
+  report_status?: 'none' | 'draft' | 'submitted' | 'accepted' | 'rejected'
 }
 
 export interface DriverStop {

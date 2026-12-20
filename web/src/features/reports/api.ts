@@ -8,6 +8,16 @@ export const getDriverReportForm = (trip: number, signal?: AbortSignal) => api.g
 export const saveDriverReport = (trip: number, body: ReportDraft) => api.put<Report>(`/driver/trips/${String(trip)}/report/`, body)
 export const submitDriverReport = (trip: number, body: ReportDraft) => api.post<Report>(`/driver/trips/${String(trip)}/report/submit/`, body)
 
+export const uploadReportDocument = (trip: number, file: Blob, name: string, docType: string, clientId?: string) => {
+  const form = new FormData()
+  form.append('file', file, name)
+  form.append('doc_type', docType)
+  if (clientId) form.append('client_id', clientId)
+  return api.upload<Report>(`/driver/trips/${String(trip)}/report/documents/`, form)
+}
+export const deleteReportDocument = (trip: number, docId: number) => api.delete<Report>(`/driver/trips/${String(trip)}/report/documents/${String(docId)}/`)
+export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: number; trip_id: number | null }>('/driver/reports/pending/', undefined, { signal })
+
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
 export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string }) => api.post<Report>(`/trip-reports/${String(id)}/review/`, body)

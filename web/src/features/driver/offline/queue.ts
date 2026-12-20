@@ -1,5 +1,5 @@
 import { ApiError } from '../../../shared/api/errors'
-import { getDriverReportForm, saveDriverReport, submitDriverReport } from '../../reports/api'
+import { getDriverReportForm, saveDriverReport, submitDriverReport, uploadReportDocument } from '../../reports/api'
 import { sendDriverReport } from '../api'
 import type { ReportDraft } from '../../reports/api'
 import { allItems, deleteItem, newId, putItem, type QueueItem } from './store'
@@ -19,10 +19,19 @@ export async function enqueuePhoto(userId: number, blob: Blob, name: string, doc
   await putItem({ id: newId(), userId, createdAt: Date.now(), attempts: 0, kind: 'photo', tripId, docType, name, blob })
 }
 
+/** Фото листа или чека в отчёт по рейсу без связи: уйдёт само, id элемента - метка повтора. */
+export async function enqueueReportPhoto(userId: number, tripId: number, blob: Blob, name: string, docType: string): Promise<void> {
+  await putItem({ id: newId(), userId, createdAt: Date.now(), attempts: 0, kind: 'reportPhoto', tripId, docType, name, blob })
+}
+
 export const queuedReport = async (userId: number, tripId: number) =>
   (await allItems(userId)).find((i): i is Extract<QueueItem, { kind: 'report' }> => i.kind === 'report' && i.tripId === tripId)
 
 async function sendOne(item: QueueItem): Promise<void> {
+  if (item.kind === 'reportPhoto') {
+    await uploadReportDocument(item.tripId, item.blob, item.name, item.docType, item.id)
+    return
+  }
   if (item.kind === 'photo') {
     // id элемента служит меткой отправки: если ответ потерялся, повтор не создаст второй документ
     await sendDriverReport(item.blob, item.name, item.docType, item.tripId, item.id)
