@@ -11,7 +11,7 @@ import { EmptyState } from '../../shared/ui/EmptyState'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
-import { Archive, ArchiveRestore, Camera, CircleCheck, Eye } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, Camera, CircleCheck } from '../../shared/ui/icons'
 import { PhotoDialog } from '../ocr/ImageViewer'
 import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import type { OcrDocument } from '../ocr/types'
@@ -28,20 +28,25 @@ function ReportCard({ doc, archived }: { doc: OcrDocument; archived: boolean }) 
   const { dateTime } = useFormat()
   const archive = useArchiveReport()
   const [photo, setPhoto] = useState(false)
+  const subtitle = [dateTime(doc.created_at), doc.trip_number ? t('driver.report.tripNo', { number: doc.trip_number }) : ''].filter(Boolean).join(' · ')
   return (
     <Card className="px-3 py-2" data-testid="report-card">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{doc.doc_type_name}</p>
-          <p className="truncate text-xs text-muted">
-            {[dateTime(doc.created_at), doc.trip_number ? t('driver.report.tripNo', { number: doc.trip_number }) : ''].filter(Boolean).join(' · ')}
-          </p>
-        </div>
+        {doc.has_file ? (
+          <button type="button" className="group min-w-0 flex-1 cursor-pointer text-left" aria-label={`${t('driver.report.viewFile')}: ${doc.doc_type_name}`} onClick={() => { setPhoto(true) }}>
+            <span className="block truncate text-sm font-medium group-hover:text-brand-700 group-hover:underline group-focus-visible:text-brand-700 dark:group-hover:text-brand-300">{doc.doc_type_name}</span>
+            <span className="block truncate text-xs text-muted">{subtitle}</span>
+          </button>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{doc.doc_type_name}</p>
+            <p className="truncate text-xs text-muted">{subtitle}</p>
+          </div>
+        )}
         <div className="flex shrink-0 items-center gap-0.5">
           {doc.status === 'failed'
             ? <Badge tone="danger">{t('ocr.statuses.failed')}</Badge>
             : <CircleCheck className="mx-1 size-5 text-green-600 dark:text-green-400" role="img" aria-label={t('driver.report.sent')} />}
-          {doc.has_file ? <IconButton icon={Eye} label={t('driver.report.viewFile')} onClick={() => { setPhoto(true) }} /> : null}
           <IconButton icon={archived ? ArchiveRestore : Archive} label={archived ? t('driver.report.restore') : t('driver.report.toArchive')} disabled={archive.isPending} onClick={() => { archive.mutate({ id: doc.id, archived: !archived }) }} />
         </div>
       </div>

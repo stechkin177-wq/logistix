@@ -147,7 +147,7 @@ describe('Приложение водителя', () => {
     expect(cards[0]).toHaveTextContent('Рукописный отчётный лист')
     expect(cards[0]).toHaveTextContent('Рейс ORD-1-1')
     expect(within(cards[0] as HTMLElement).getByRole('img', { name: 'Отправлено в офис' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Смотреть файл' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /Смотреть файл/ })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Переснять (удалить)' })).not.toBeInTheDocument()
     // одна кнопка без принудительной камеры: система сама предложит снимок, медиатеку или файл (в том числе PDF)
     expect(screen.getAllByRole('button', { name: 'Сфотографировать или выбрать файл' }).length).toBeGreaterThan(0)
