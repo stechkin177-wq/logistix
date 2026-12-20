@@ -111,7 +111,8 @@ class DriverReportView(APIView):
     def put(self, request, pk):
         trip, report = self._report(request, pk)
         services.save_draft(
-            report, values=request.data.get("values"), lines=request.data.get("lines")
+            report, values=request.data.get("values"), lines=request.data.get("lines"),
+            known_docs=request.data.get("known_docs"),
         )
         return Response(report_json(report))
 
@@ -121,7 +122,8 @@ class DriverReportSubmitView(DriverReportView):
         trip, report = self._report(request, pk)
         if "values" in request.data or "lines" in request.data:
             services.save_draft(
-                report, values=request.data.get("values"), lines=request.data.get("lines")
+                report, values=request.data.get("values"), lines=request.data.get("lines"),
+            known_docs=request.data.get("known_docs"),
             )
         services.submit(report)
         from apps.notifications import services as ns

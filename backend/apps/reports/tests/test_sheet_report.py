@@ -443,4 +443,25 @@ def test_driver_confirms_flag(rco):
     saved = drv.put(url(trip), {"lines": lines}, format="json").json()["lines"]
     assert saved[0]["driver_confirmed"] is True and saved[0]["flags"] == ["цифра нечёткая"]
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
-    assert "flagged" not in {c["code"] for c in sent.json()["checks"]}
+    codes = {c["code"]: c for c in sent.json()["checks"]}
+    assert "flagged" not in codes  # водитель сверил - но офис видит, что значение было сомнительным
+    assert codes["confirmed"]["level"] == "info"
+    assert "цифра нечёткая" in codes["confirmed"]["message"]
+
+
+def test_manual_line_cannot_be_confirmed(rc):  # noqa: F811
+    _, _, _, drv, trip = rc
+    lines = drv.put(url(trip), {"lines": [{**EXPENSE, "confirmed": True}]}, format="json").json()
+    assert lines["lines"][0]["driver_confirmed"] is False
+
+
+def test_draft_without_unknown_sheet_keeps_its_lines(rco):
+    """Черновик, собранный до фото (офлайн-очередь), не стирает строки листа, которого не видел."""
+    _, _, _, drv, trip = rco
+    body = upload(drv, trip).json()
+    stale = drv.put(url(trip), {"lines": [EXPENSE], "known_docs": []}, format="json").json()
+    assert sorted(x["source"] for x in stale["lines"]) == ["manual", "sheet", "sheet"]
+    # клиент, видевший лист, убрать его строку может
+    doc_id = body["documents"][0]["id"]
+    seen = drv.put(url(trip), {"lines": [EXPENSE], "known_docs": [doc_id]}, format="json").json()
+    assert [x["source"] for x in seen["lines"]] == ["manual"]

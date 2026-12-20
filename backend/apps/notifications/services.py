@@ -148,7 +148,7 @@ def report_reviewed(doc, doc_type_name: str, actor) -> None:
             "number": doc.trip.number if doc.trip_id else "",
             "trip_line": f"Рейс {doc.trip.number}" if doc.trip_id else "",
         },
-        link="/driver/report", actor=actor,
+        link=f"/driver/trips/{doc.trip_id}/report" if doc.trip_id else "/driver", actor=actor,
     )  # fmt: skip
 
 
@@ -201,7 +201,8 @@ def send_report_reminders(now=None) -> int:
                 SentMarker.objects.create(key=key)
                 notify(
                     "report.reminder", [trip.driver.user],
-                    {"number": trip.number, "trip_id": trip.pk}, link="/driver/report",
+                    {"number": trip.number, "trip_id": trip.pk},
+                    link=f"/driver/trips/{trip.pk}/report",
                 )  # fmt: skip
                 sent += 1
     return sent

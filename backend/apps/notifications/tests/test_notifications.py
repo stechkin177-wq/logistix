@@ -43,6 +43,8 @@ def test_report_uploaded_goes_to_office_and_reviewed_back_to_driver(nc):
     assert "report.reviewed" in events_of(drv_api)
     api.post(f"/api/ocr/documents/{doc['id']}/review/", {}, format="json")  # повтор без дубля
     assert events_of(drv_api).count("report.reviewed") == 1
+    reviewed = [n for n in drv_api.get(BASE).json()["results"] if n["event"] == "report.reviewed"]
+    assert reviewed[0]["link"] == f"/driver/trips/{trip['id']}/report"  # вкладки «Отчёт» больше нет
 
 
 def test_read_unread_and_isolation(nc):
@@ -106,6 +108,8 @@ def test_daily_reminder_for_completed_trip_without_report(nc):
         assert notifications.send_report_reminders() == 1
         assert notifications.send_report_reminders() == 0  # одно напоминание на рейс
     assert "report.reminder" in events_of(drv_api)
+    reminder = [n for n in drv_api.get(BASE).json()["results"] if n["event"] == "report.reminder"]
+    assert reminder[0]["link"] == f"/driver/trips/{trip['id']}/report"
     # рейс с отчётом напоминания не получает
     second = trip_for(api, company, driver)
     api.post(status_url(second["id"]), {"status": done}, format="json")

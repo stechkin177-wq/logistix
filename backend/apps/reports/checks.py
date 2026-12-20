@@ -102,6 +102,10 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
         if line.flags and not line.driver_confirmed:
             out.append({"code": "flagged", "level": "info", "path": line.source_path,
                         "message": f"{line.note}: {'; '.join(line.flags)}"})  # fmt: skip
+        elif line.flags:
+            out.append({"code": "confirmed", "level": "info", "path": line.source_path,
+                        "message": f"Водитель сверил с листом ({line.note}): "
+                                   f"{'; '.join(line.flags)}"})  # fmt: skip
         if line.driver_edited:
             was = _num((line.read_value or {}).get("amount"))
             was_text = _fmt(was) if was is not None else "-"

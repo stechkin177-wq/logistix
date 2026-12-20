@@ -237,7 +237,9 @@ def get_or_create_report(trip, driver) -> TripReport:
 
 
 @transaction.atomic
-def save_draft(report: TripReport, *, values=None, lines=None) -> TripReport:
+def save_draft(report: TripReport, *, values=None, lines=None, known_docs=None) -> TripReport:
+    """known_docs - документы отчёта, которые клиент видел, собирая строки. Строки листа, которого
+    клиент не видел (фото загрузилось позже, черновик из офлайн-очереди), не удаляются."""
     if report.status not in EDITABLE:
         raise ValidationError({"detail": "Отчёт уже отправлен на проверку"})
     if values is not None:
@@ -253,17 +255,26 @@ def save_draft(report: TripReport, *, values=None, lines=None) -> TripReport:
             line_id = item.pop("id")
             line = existing.get(line_id) if line_id else None
             if line is None or line_id in kept:
+                item["driver_confirmed"] = False  # «Верно» - только у строк листа
                 ReportLine.objects.create(report=report, position=i, **item)
                 continue
             for key, value in item.items():
                 setattr(line, key, value)
             line.position = i
             line.driver_edited = line.source == ReportLine.SHEET and _differs_from_read(line)
+            line.driver_confirmed = line.source == ReportLine.SHEET and line.driver_confirmed
             line.save()
             kept.add(line.pk)
-        report.lines.exclude(pk__in=kept).filter(
-            pk__in=[pk for pk in existing if pk not in kept]
-        ).delete()
+        known = None
+        if isinstance(known_docs, list):
+            known = {int(x) for x in known_docs if str(x).isdigit()}
+        drop = [
+            pk for pk, line in existing.items()
+            if pk not in kept and (
+                known is None or line.source != ReportLine.SHEET or line.source_doc_id in known
+            )
+        ]  # fmt: skip
+        report.lines.filter(pk__in=drop).delete()
         report.save(update_fields=["updated_at"])
     return report
 
