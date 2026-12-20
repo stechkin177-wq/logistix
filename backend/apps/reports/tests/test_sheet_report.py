@@ -223,3 +223,100 @@ def test_foreign_trip_and_doc_404(rco):
     doc_id = upload(drv, trip).json()["documents"][0]["id"]
     assert other.delete(url(trip, f"documents/{doc_id}/")).status_code == 404
     assert drv.delete(url(trip, "documents/999999/")).status_code == 404
+
+
+# --- автосверки ---
+
+
+def _hb(handbook, code):
+    from apps.core.handbooks.models import HandbookValue
+
+    return HandbookValue.objects.get(handbook__code=handbook, code=code)
+
+
+def _codes(report):
+    from apps.reports.checks import run
+
+    return {c["code"]: c for c in run(report)}
+
+
+def test_no_data_no_checks(ctx):
+    _, report, _ = ctx
+    assert _codes(report) == {}
+
+
+def test_check_odometer(ctx):
+    from django.utils import timezone
+
+    from apps.fleet.models import MileageReading, Vehicle
+
+    company, report, trip = ctx
+    report.sheet_header = {"end_odometer_km": 512300}
+    vehicle = Vehicle.objects.create(plate="111AAA01", make="Volvo", model="FH", year=2020)
+    MileageReading.objects.create(
+        vehicle=vehicle, trip=report.trip, recorded_at=timezone.now(),
+        odometer_km=512400, source=MileageReading.TRIP_END,
+    )  # fmt: skip
+    check = _codes(report)["odometer"]
+    assert check["level"] == "warning"
+    assert "512300" in check["message"] and "512400" in check["message"]
+    MileageReading.objects.filter(trip=report.trip).update(odometer_km=512303)
+    assert "odometer" not in _codes(report)  # до 5 км - не замечание
+
+
+def test_check_cash_received_and_remaining(ctx):
+    from apps.reports.models import DriverAdvance
+
+    company, report, trip = ctx
+    report.sheet_header = {"cash_received": {"KZT": 200000}, "cash_remaining": {"KZT": 150000}}
+    DriverAdvance.objects.create(
+        driver=report.driver, trip=report.trip, amount=180000, currency=_hb("currency", "KZT"),
+        given_on="2026-11-18",
+    )  # fmt: skip
+    ReportLine.objects.create(
+        report=report, category=_hb("expense_category", "ROAD"), amount=40000,
+        currency=_hb("currency", "KZT"), spent_on="2026-11-20",
+    )  # fmt: skip
+    codes = _codes(report)
+    assert codes["cash_received"]["level"] == "warning"  # 200000 на листе, 180000 в учёте
+    assert codes["cash_remaining"]["level"] == "warning"  # 200000 - 40000 = 160000, а не 150000
+    report.sheet_header["cash_remaining"] = {"KZT": 160000}
+    DriverAdvance.objects.update(amount=200000)
+    assert {"cash_received", "cash_remaining"}.isdisjoint(_codes(report))
+
+
+def test_check_fuel_price_flagged_edited(ctx):
+    from apps.reports.sheet import attach_sheet
+
+    company, report, trip = ctx
+    attach_sheet(report, make_sheet(company, trip["id"]))
+    codes = _codes(report)
+    assert "fuel_price" not in codes  # 120 x 311.29 = 37354.8 ~ 37355
+    assert codes["flagged"]["level"] == "info" and codes["flagged"]["path"] == "fuel_tractor[0]"
+    fuel = report.lines.get(kind="fuel")
+    fuel.amount, fuel.driver_edited = 45000, True
+    fuel.save()
+    codes = _codes(report)
+    assert codes["fuel_price"]["level"] == "warning"
+    assert "37355" in codes["edited"]["message"] and "45000" in codes["edited"]["message"]
+
+
+def test_check_duplicate_manual_line(ctx):
+    from apps.reports.sheet import attach_sheet
+
+    company, report, trip = ctx
+    attach_sheet(report, make_sheet(company, trip["id"]))
+    ReportLine.objects.create(
+        report=report, category=_hb("expense_category", "ROAD"), amount=2500,
+        currency=_hb("currency", "KZT"), spent_on=report.lines.get(kind="expense").spent_on,
+    )  # fmt: skip
+    assert _codes(report)["duplicate"]["level"] == "warning"
+
+
+def test_submit_stores_checks_and_office_sees_fresh(rco):
+    _, api, _, drv, trip = rco
+    upload(drv, trip)
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    assert "flagged" in {c["code"] for c in sent.json()["checks"]}
+    office = api.get(f"/api/trip-reports/{sent.json()['id']}/").json()
+    assert "flagged" in {c["code"] for c in office["checks"]}

@@ -275,7 +275,10 @@ def submit(report: TripReport) -> TripReport:
     missing = [f.label for f in fields if f.required and f.code not in (report.values or {})]
     if missing:
         raise ValidationError({"values": "Заполните: " + ", ".join(missing)})
+    from . import checks
+
     report.schema = [f.as_schema() for f in fields]
+    report.checks = checks.run(report)
     report.status = TripReport.SUBMITTED
     report.submitted_at = timezone.now()
     report.review_note = ""

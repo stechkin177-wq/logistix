@@ -14,7 +14,7 @@ from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
 from apps.ocr.models import OcrDocType, OcrFile, ScannedDocument
 
-from . import services, sheet
+from . import checks, services, sheet
 from .models import TripReport
 
 
@@ -227,7 +227,10 @@ class ReportListView(OfficeBase):
 class ReportDetailView(OfficeBase):
     def get(self, request, pk):
         report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
-        return Response(report_json(report))
+        body = report_json(report)
+        if report.status != TripReport.ACCEPTED:  # офис видит сверку по текущим данным
+            body["checks"] = checks.run(report)
+        return Response(body)
 
 
 class ReportReviewView(OfficeBase):
