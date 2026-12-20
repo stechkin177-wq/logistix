@@ -45,8 +45,15 @@ function PhotoViewer({ blob, name, className = '' }: { blob: Blob; name: string;
   const [zoom, setZoom] = useState(0)
   const [turn, setTurn] = useState(0)
   const [broken, setBroken] = useState(false)
-  const url = useMemo(() => URL.createObjectURL(blob), [blob])
-  useEffect(() => () => { window.setTimeout(() => { URL.revokeObjectURL(url) }, 60_000) }, [url])
+  // data-ссылка, а не blob: CSP сайта (img-src) blob: для картинок не разрешает
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    const reader = new FileReader()
+    reader.onload = () => { setUrl(typeof reader.result === 'string' ? reader.result : undefined) }
+    reader.onerror = () => { setBroken(true) }
+    try { reader.readAsDataURL(blob) } catch { /* не файл: сработает onerror или останется пусто */ }
+    return () => { reader.onload = null; reader.onerror = null }
+  }, [blob])
   const rotated = turn % 180 !== 0
   return (
     <div className={`flex min-h-0 flex-col gap-2 ${className}`}>
@@ -58,7 +65,7 @@ function PhotoViewer({ blob, name, className = '' }: { blob: Blob; name: string;
         <a className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline dark:text-brand-300" href={url} download={name || 'document.jpg'}><Download className="size-4" aria-hidden="true" />{t('ocr.photo.download')}</a>
       </div>
       <div className="thin-scroll min-h-0 flex-1 overflow-auto rounded-control border border-line bg-surface-2">
-        {broken ? <div className="p-3"><Banner kind="error">{t('ocr.photo.broken')}</Banner></div> : (
+        {broken ? <div className="p-3"><Banner kind="error">{t('ocr.photo.broken')}</Banner></div> : url && (
           <img
             src={url}
             onError={() => { setBroken(true) }}
