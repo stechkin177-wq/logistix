@@ -115,7 +115,8 @@ def test_detach_keeps_manual_lines(ctx):
     report.refresh_from_db()
     doc.refresh_from_db()
     assert [line.source for line in report.lines.all()] == ["manual"]
-    assert doc.trip_report_id is None and report.sheet_header == {}
+    assert doc.trip_report_id == report.pk and doc.removed_from_report_at is not None
+    assert report.sheet_header == {}
 
 
 # --- API водителя: фото в отчёте ---
@@ -332,3 +333,64 @@ def test_sheet_in_report_cannot_transfer_from_ocr(rco):
             "currency": "KZT", "date": "2026-11-18"}  # fmt: skip
     r = api.post(f"/api/ocr/documents/{doc_id}/to-expenses/", {"lines": [line]}, format="json")
     assert r.status_code == 400 and "отчёт" in r.json()["detail"]
+
+
+# --- замечания проверки ветки ---
+
+
+def test_reshoot_does_not_reopen_ocr_transfer(rco):
+    _, api, _, drv, trip = rco
+    body = upload(drv, trip)
+    doc_id = body.json()["documents"][0]["id"]
+    drv.delete(url(trip, f"documents/{doc_id}/"))
+    assert api.get(f"/api/ocr/documents/{doc_id}/expense-lines/").json()["lines"] == []
+    line = {"key": "fuel_tractor[0]", "title": "x", "category": "FUEL", "amount": "1",
+            "currency": "KZT", "date": "2026-11-18"}  # fmt: skip
+    r = api.post(f"/api/ocr/documents/{doc_id}/to-expenses/", {"lines": [line]}, format="json")
+    assert r.status_code == 400
+
+
+def test_replay_after_reshoot_does_not_restore_sheet(rco):
+    _, _, _, drv, trip = rco
+    doc_id = upload(drv, trip, client_id="q1").json()["documents"][0]["id"]
+    drv.delete(url(trip, f"documents/{doc_id}/"))
+    again = upload(drv, trip, client_id="q1")
+    assert again.status_code == 200 and again.json()["lines"] == []
+
+
+def test_same_page_twice_flagged_duplicate(ctx):
+    from apps.reports.sheet import attach_sheet
+
+    company, report, trip = ctx
+    attach_sheet(report, make_sheet(company, trip["id"]))
+    attach_sheet(report, make_sheet(company, trip["id"]))
+    assert _codes(report)["duplicate"]["level"] == "warning"
+
+
+def test_removed_sheet_line_flagged(rco):
+    _, _, _, drv, trip = rco
+    lines = upload(drv, trip).json()["lines"]
+    saved = drv.put(url(trip), {"lines": lines[1:]}, format="json").json()
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    removed = [c for c in sent.json()["checks"] if c["code"] == "removed"]
+    assert removed and removed[0]["level"] == "warning" and "37355" in removed[0]["message"]
+    assert len(saved["lines"]) == 1
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"cash_received": 200000, "header": {"end_odometer_km": 5}},
+        {"expenses": [{"description": "x", "amount": "5"}]},
+        {"fuel_tractor": ["мусор", {"amount": "1" + "0" * 13, "liters": "9999999"}]},
+        {"main_expenses": {"a": 1}, "header": "нечитаемо"},
+    ],
+)
+def test_garbage_sheet_does_not_crash(ctx, raw):
+    from apps.reports.checks import run
+    from apps.reports.sheet import attach_sheet
+
+    company, report, trip = ctx
+    attach_sheet(report, make_sheet(company, trip["id"], {"raw": raw}))
+    assert all(line.amount <= 999999999 for line in report.lines.all())
+    run(report)

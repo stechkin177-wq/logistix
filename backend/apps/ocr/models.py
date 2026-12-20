@@ -149,6 +149,9 @@ class ScannedDocument(TenantModel):
         "reports.TripReport", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="documents",
     )  # fmt: skip
+    # водитель убрал фото из отчёта (пересъёмка): связь с отчётом остаётся, чтобы лист нельзя было
+    # перенести в расходы из «Распознавания» и повтор из офлайн-очереди не вернул его в отчёт
+    removed_from_report_at = models.DateTimeField(null=True, blank=True)
     # результат сверки с фото: {"edits": {путь: значение}, "checked": [пути]}
     review = models.JSONField(default=dict, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)  # офис проверил документ

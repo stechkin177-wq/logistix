@@ -14,6 +14,11 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="scanneddocument",
+            name="removed_from_report_at",
+            field=models.DateTimeField(blank=True, null=True),
+        ),
+        migrations.AddField(
+            model_name="scanneddocument",
             name="trip_report",
             field=models.ForeignKey(
                 blank=True,

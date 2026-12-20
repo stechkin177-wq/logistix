@@ -4,10 +4,13 @@
 как ReportLine(source="sheet"): прочитанное (read_value) и причины сомнения (flags) остаются при
 правке водителем. Повторная привязка того же листа пересобирает его строки, дублей нет."""
 
+import logging
 import re
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.core.handbooks.models import HandbookValue
 from apps.ocr import expenses_transfer
@@ -19,6 +22,10 @@ HEADER_KEYS = (
     "remaining_fuel_reefer_l", "reefer_engine_hours",
 )  # fmt: skip
 CASH_KEYS = ("cash_received", "cash_remaining")
+LIST_SECTIONS = ("fuel_tractor", "fuel_reefer", "main_expenses", "car_costs", "maintenance")
+MAX_AMOUNT = Decimal("999999999")  # как у ручной строки (services.clean_lines)
+MAX_LITERS = Decimal("99999")  # поле liters: 8 знаков, 2 после запятой
+logger = logging.getLogger(__name__)
 _TOKEN = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
 
 
@@ -53,21 +60,77 @@ def _flags_for(sheet: dict, key: str) -> list[str]:
 
 
 def _header_of(raw: dict) -> dict:
+    """Шапка листа; ответ модели не проверен схемой, поэтому каждое значение - с проверкой типа."""
     out: dict = {}
-    header = raw.get("header") or {}
-    for key in HEADER_KEYS:
-        if header.get(key) not in (None, ""):
-            out[key] = header[key]
+    header = raw.get("header")
+    if isinstance(header, dict):
+        for key in HEADER_KEYS:
+            if header.get(key) not in (None, "") and not isinstance(header[key], dict | list):
+                out[key] = header[key]
     for key in CASH_KEYS:
-        cash = {c: v for c, v in (raw.get(key) or {}).items() if v not in (None, "", 0)}
+        value = raw.get(key)
+        if not isinstance(value, dict):
+            continue
+        cash = {
+            str(c): v for c, v in value.items()
+            if v not in (None, "", 0) and not isinstance(v, dict | list)
+        }  # fmt: skip
         if cash:
             out[key] = cash
     return out
 
 
+def _clean_raw(raw) -> dict:
+    """Разделы листа в ожидаемой форме: строки-словари; остальное (мусор модели) отбрасывается."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {k: v for k, v in raw.items() if k not in (*LIST_SECTIONS, "expenses")}
+    for key in LIST_SECTIONS:
+        if isinstance(raw.get(key), list):
+            out[key] = [x for x in raw[key] if isinstance(x, dict)]
+    expenses = raw.get("expenses")
+    if isinstance(expenses, dict):
+        out["expenses"] = {
+            str(c): [x for x in rows if isinstance(x, dict)]
+            for c, rows in expenses.items() if isinstance(rows, list)
+        }  # fmt: skip
+    return out
+
+
+def expected_lines(doc) -> list[dict]:
+    """Строки, которые лист даёт отчёту: разбор переноса в расходы над очищенным JSON, без
+    сумм сверх лимита. Элемент - как у expenses_transfer.proposed_lines плюс "liters"."""
+    sheet = doc.sheet or {}
+    raw = _clean_raw(sheet.get("raw"))
+    view = SimpleNamespace(
+        sheet={**sheet, "raw": raw}, review=doc.review, created_at=doc.created_at
+    )
+    try:
+        proposed = expenses_transfer.proposed_lines(view)
+    except (AttributeError, TypeError, ValueError, KeyError) as exc:
+        logger.warning("Лист %s: строки не разобраны: %s", doc.pk, exc)
+        return []
+    out = []
+    for item in proposed:
+        if Decimal(item["amount"]) > MAX_AMOUNT:
+            continue
+        liters = None
+        if item["category"] == "FUEL":
+            liters = _decimal(value_at(raw, f"{item['key']}.liters"))
+            if liters is not None and not (0 < liters <= MAX_LITERS):
+                liters = None
+        out.append({**item, "liters": liters})
+    return out
+
+
+def active_documents(report: TripReport):
+    """Документы отчёта, которые водитель не убирал."""
+    return report.documents.filter(removed_from_report_at__isnull=True).order_by("created_at", "id")
+
+
 def rebuild_header(report: TripReport) -> None:
     header: dict = {}
-    for doc in report.documents.order_by("created_at", "id"):
+    for doc in active_documents(report):
         for key, value in _header_of((doc.sheet or {}).get("raw") or {}).items():
             header[key] = {**header.get(key, {}), **value} if isinstance(value, dict) else value
     report.sheet_header = header
@@ -77,24 +140,29 @@ def rebuild_header(report: TripReport) -> None:
 @transaction.atomic
 def attach_sheet(report: TripReport, doc) -> None:
     """Привязывает лист к отчёту и (пере)создаёт его строки и шапку отчёта."""
-    if doc.trip_report_id != report.pk:
-        doc.trip_report = report
-        doc.save(update_fields=["trip_report"])
+    if doc.trip_report_id != report.pk or doc.removed_from_report_at is not None:
+        doc.trip_report, doc.removed_from_report_at = report, None
+        doc.save(update_fields=["trip_report", "removed_from_report_at"])
     ReportLine.objects.filter(report=report, source_doc=doc).delete()
     sheet = doc.sheet or {}
-    raw = sheet.get("raw") or {}
-    currencies = {v.code: v for v in HandbookValue.objects.filter(handbook__code="currency")}
+    currencies = {
+        v.code: v for v in HandbookValue.objects.filter(handbook__code="currency", is_active=True)
+    }
     categories = {
-        v.code: v for v in HandbookValue.objects.filter(handbook__code="expense_category")
+        v.code: v
+        for v in HandbookValue.objects.filter(handbook__code="expense_category", is_active=True)
     }
     position = report.lines.count()
-    for item in expenses_transfer.proposed_lines(doc):
+    for item in expected_lines(doc):
         currency = currencies.get(item["currency"])
         category = categories.get(item["category"]) or categories.get("OTHER")
         if currency is None or category is None:
             continue
         fuel = item["category"] == "FUEL"
-        liters = _decimal(value_at(raw, f"{item['key']}.liters")) if fuel else None
+        liters = item["liters"]
+        flags = _flags_for(sheet, item["key"])
+        if fuel and liters is None and "литры не распознаны" not in flags:
+            flags.append("литры не распознаны")
         read = {"amount": item["amount"], "currency": item["currency"], "spent_on": item["date"]}
         if liters is not None:
             read["liters"] = str(liters)
@@ -103,7 +171,7 @@ def attach_sheet(report: TripReport, doc) -> None:
             category=category, amount=Decimal(item["amount"]), currency=currency,
             liters=liters, spent_on=item["date"], note=item["title"][:255], position=position,
             source=ReportLine.SHEET, source_doc=doc, source_path=item["key"], read_value=read,
-            flags=_flags_for(sheet, item["key"]),
+            flags=flags,
         )  # fmt: skip
         position += 1
     rebuild_header(report)
@@ -111,8 +179,10 @@ def attach_sheet(report: TripReport, doc) -> None:
 
 @transaction.atomic
 def detach_doc(report: TripReport, doc) -> None:
-    """Убирает документ из отчёта: его строки удаляются, ручные остаются; документ офис видит."""
+    """Убирает документ из отчёта: его строки удаляются, ручные остаются; документ офис видит.
+    Связь с отчётом остаётся (отметка removed_from_report_at): лист не перенести в расходы из
+    «Распознавания», повтор загрузки из офлайн-очереди не вернёт его в отчёт."""
     ReportLine.objects.filter(report=report, source_doc=doc).delete()
-    doc.trip_report = None
-    doc.save(update_fields=["trip_report"])
+    doc.removed_from_report_at = timezone.now()
+    doc.save(update_fields=["removed_from_report_at"])
     rebuild_header(report)

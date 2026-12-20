@@ -39,7 +39,7 @@ def _totals(report: TripReport) -> dict:
 
 def documents_json(report: TripReport) -> list[dict]:
     names = ocr_services.doc_type_names()
-    docs = list(report.documents.order_by("created_at", "id"))
+    docs = list(sheet.active_documents(report))
     with_db = set(
         OcrFile.objects.filter(document__in=docs).values_list("document_id", flat=True)
     )
@@ -90,7 +90,12 @@ class DriverReportView(APIView):
 
     def _report(self, request, pk):
         trip = _own_trip(request, pk)
-        return trip, services.get_or_create_report(trip, current_driver(request))
+        report = services.get_or_create_report(trip, current_driver(request))
+        if request.method != "GET":
+            # запись в отчёт - по очереди: повтор загрузки из офлайн-очереди ждёт первую (чтение
+            # листа идёт до минуты) и видит её client_id; сдача ждёт загрузку, что уже идёт
+            report = TripReport.objects.select_for_update().get(pk=report.pk)
+        return trip, report
 
     def get(self, request, pk):
         trip, report = self._report(request, pk)
@@ -152,10 +157,10 @@ class DriverReportDocumentsView(DriverReportView):
         from apps.drivers.mobile import _route_of
 
         trip, report = self._report(request, pk)
-        _editable(report)
         client_id = str(request.data.get("client_id") or "")[:40]
         if client_id and report.documents.filter(client_id=client_id).exists():
             return Response(report_json(report), status=200)  # повтор из офлайн-очереди
+        _editable(report)
         upload = request.FILES.get("file")
         data, content_type = ocr_services.read_upload(upload)
         doc_type = request.data.get("doc_type") or "other"
@@ -182,7 +187,7 @@ class DriverReportDocumentView(DriverReportDocumentsView):
 
     def delete(self, request, pk, doc_id):
         trip, report = self._report(request, pk)
-        doc = report.documents.filter(pk=doc_id).first()
+        doc = sheet.active_documents(report).filter(pk=doc_id).first()
         if doc is None:
             raise NotFound()
         _editable(report)

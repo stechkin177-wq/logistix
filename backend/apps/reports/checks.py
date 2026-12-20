@@ -6,8 +6,10 @@
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
+from apps.core.handbooks.models import HandbookValue
+
 from .models import DriverAdvance, ReportLine, TripReport
-from .sheet import value_at
+from .sheet import active_documents, expected_lines, value_at
 
 ODOMETER_TOLERANCE_KM = 5
 CASH_TOLERANCE = Decimal("1")
@@ -48,8 +50,11 @@ def _odometer(report: TripReport, header: dict) -> list[dict]:
 
 def _cash(report: TripReport, header: dict, lines: list[ReportLine]) -> list[dict]:
     out: list[dict] = []
-    received = {c: _num(v) for c, v in (header.get("cash_received") or {}).items()}
-    remaining = {c: _num(v) for c, v in (header.get("cash_remaining") or {}).items()}
+    def cash(key):
+        value = header.get(key)
+        return {c: _num(v) for c, v in value.items()} if isinstance(value, dict) else {}
+
+    received, remaining = cash("cash_received"), cash("cash_remaining")
     if received:
         advances: dict[str, Decimal] = defaultdict(Decimal)
         for a in DriverAdvance.objects.filter(trip=report.trip).select_related("currency"):
@@ -105,19 +110,48 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
                 "message": f"Исправлено водителем ({line.note}): было {was_text}, "
                            f"стало {_fmt(line.amount)}",
             })  # fmt: skip
-    seen = {(x.spent_on, x.amount, x.currency_id) for x in sheet_lines}
+    # одинаковые строки: ручная повторяет строку листа или один лист снят дважды
+    first_doc: dict[tuple, int | None] = {}
+    for line in sheet_lines:
+        first_doc.setdefault((line.spent_on, line.amount, line.currency_id), line.source_doc_id)
     for line in lines:
         key = (line.spent_on, line.amount, line.currency_id)
-        if line.source == ReportLine.MANUAL and key in seen:
+        if key not in first_doc:
+            continue
+        if line.source == ReportLine.MANUAL or first_doc[key] != line.source_doc_id:
             out.append({
                 "code": "duplicate", "level": "warning",
-                "message": f"Похоже на строку листа: {line.spent_on:%d.%m} {_fmt(line.amount)} "
-                           f"{line.currency.code}{f' ({line.note})' if line.note else ''}",
+                "message": f"Похоже на повтор строки листа: {line.spent_on:%d.%m} "
+                           f"{_fmt(line.amount)} {line.currency.code}"
+                           f"{f' ({line.note})' if line.note else ''}",
             })  # fmt: skip
+    return out
+
+
+def _removed(report: TripReport, lines: list[ReportLine]) -> list[dict]:
+    """Строки листа, которые водитель убрал из отчёта: прочитанное остаётся видно офису."""
+    present = {(x.source_doc_id, x.source_path) for x in lines if x.source == ReportLine.SHEET}
+    currencies = set(
+        HandbookValue.objects.filter(handbook__code="currency", is_active=True).values_list(
+            "code", flat=True
+        )
+    )
+    out = []
+    for doc in active_documents(report):
+        for item in expected_lines(doc):
+            if item["currency"] in currencies and (doc.pk, item["key"]) not in present:
+                out.append({
+                    "code": "removed", "level": "warning", "path": item["key"],
+                    "message": f"Водитель убрал строку листа: {item['title']}, "
+                               f"{_fmt(Decimal(item['amount']))} {item['currency']}",
+                })  # fmt: skip
     return out
 
 
 def run(report: TripReport) -> list[dict]:
     header = report.sheet_header or {}
     lines = list(report.lines.select_related("currency", "source_doc"))
-    return [*_odometer(report, header), *_cash(report, header, lines), *_lines(lines)]
+    return [
+        *_odometer(report, header), *_cash(report, header, lines), *_lines(lines),
+        *_removed(report, lines),
+    ]  # fmt: skip
