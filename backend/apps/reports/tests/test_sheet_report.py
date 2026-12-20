@@ -465,3 +465,34 @@ def test_draft_without_unknown_sheet_keeps_its_lines(rco):
     doc_id = body["documents"][0]["id"]
     seen = drv.put(url(trip), {"lines": [EXPENSE], "known_docs": [doc_id]}, format="json").json()
     assert [x["source"] for x in seen["lines"]] == ["manual"]
+
+
+# --- этап 3: офис ---
+
+
+def test_accept_with_transfer_creates_expenses_once(rco):
+    _, api, _, drv, trip = rco
+    lines = upload(drv, trip).json()["lines"]
+    lines[0]["liters"] = ""  # литры не прочитаны
+    drv.put(url(trip), {"lines": lines}, format="json")
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    rid = sent.json()["id"]
+    listed = api.get("/api/trip-reports/?status=submitted").json()["results"][0]
+    # авансов в учёте нет, а на листе «получено 200000» - замечание; сомнение - к сведению
+    assert listed["warnings"] == 1 and listed["notes"] >= 1
+    r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept", "transfer": True},
+                 format="json")  # fmt: skip
+    assert r.status_code == 200, r.content
+    assert r.json()["status"] == "accepted" and len(r.json()["created"]) == 2
+    titles = [e["title"] for e in api.get("/api/expenses/").json()["results"]]
+    assert not any("None" in x for x in titles)
+    assert api.post(f"/api/trip-reports/{rid}/to-expenses/").json()["created"] == []
+
+
+def test_accept_without_transfer_keeps_old_behaviour(rco):
+    _, api, _, drv, trip = rco
+    upload(drv, trip)
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    rid = sent.json()["id"]
+    r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept"}, format="json")
+    assert r.json()["status"] == "accepted" and r.json()["created"] == []

@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -63,6 +64,9 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         "submitted_at": report.submitted_at, "reviewed_at": report.reviewed_at,
         "review_note": report.review_note, "totals": _totals(report),
         "updated_at": report.updated_at,
+        # замечания сверки на момент сдачи: warning - проверить обязательно, info - к сведению
+        "warnings": sum(1 for c in report.checks or [] if c.get("level") == "warning"),
+        "notes": sum(1 for c in report.checks or [] if c.get("level") != "warning"),
     }  # fmt: skip
     if detail:
         schema = report.schema or [f.as_schema() for f in services.active_fields()]
@@ -248,12 +252,23 @@ class ReportReviewView(OfficeBase):
         decision = request.data.get("decision")
         if decision not in ("accept", "reject"):
             raise ValidationError({"decision": "accept или reject"})
-        services.review(
-            report,
-            accept=decision == "accept",
-            user=request.user,
-            note=request.data.get("note", ""),
-        )
+        transfer = decision == "accept" and request.data.get("transfer") in (True, "true", 1, "1")
+        perms = periods.request_perms(request)
+        if transfer and (
+            "finance" not in company_enabled_modules(request) or "finance.create" not in perms
+        ):
+            raise PermissionDenied("Нет права вносить расходы: примите отчёт без переноса")
+        with transaction.atomic():
+            services.review(
+                report,
+                accept=decision == "accept",
+                user=request.user,
+                note=request.data.get("note", ""),
+            )
+            # «Принять» в один шаг: расходы рейса создаются сразу (единственный путь в учёт)
+            created = services.transfer_to_expenses(
+                report, company=request.membership.company, user=request.user, perms=perms
+            ) if transfer else []  # fmt: skip
         if report.driver_id and report.driver.user_id:
             from apps.notifications import services as ns
 
@@ -266,7 +281,7 @@ class ReportReviewView(OfficeBase):
                 },
                 link=f"/driver/trips/{report.trip_id}/report", actor=request.user,
             )  # fmt: skip
-        return Response(report_json(report))
+        return Response({**report_json(report), "created": created})
 
 
 class ReportToExpensesView(OfficeBase):

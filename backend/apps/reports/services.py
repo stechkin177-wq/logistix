@@ -328,7 +328,8 @@ def transfer_to_expenses(report: TripReport, *, company, user, perms) -> list[in
                 continue
             title = line.note or line.category.name
             if line.kind == ReportLine.FUEL:
-                title = f"Топливо, {line.liters} л" + (f": {line.note}" if line.note else "")
+                liters = f", {line.liters:g} л" if line.liters else ""
+                title = f"Топливо{liters}" + (f": {line.note}" if line.note else "")
             expense = expense_service.create_expense(
                 company, title=title[:255], category=line.category, amount=line.amount,
                 currency=line.currency, expense_date=line.spent_on, user=user, perms=perms,
