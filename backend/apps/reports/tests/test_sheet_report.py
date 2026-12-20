@@ -320,3 +320,15 @@ def test_submit_stores_checks_and_office_sees_fresh(rco):
     assert "flagged" in {c["code"] for c in sent.json()["checks"]}
     office = api.get(f"/api/trip-reports/{sent.json()['id']}/").json()
     assert "flagged" in {c["code"] for c in office["checks"]}
+
+
+def test_sheet_in_report_cannot_transfer_from_ocr(rco):
+    _, api, _, drv, trip = rco
+    body = upload(drv, trip).json()
+    doc_id = body["documents"][0]["id"]
+    lines = api.get(f"/api/ocr/documents/{doc_id}/expense-lines/").json()
+    assert lines["lines"] == [] and lines["report_id"] == body["id"]
+    line = {"key": "fuel_tractor[0]", "title": "x", "category": "FUEL", "amount": "1",
+            "currency": "KZT", "date": "2026-11-18"}  # fmt: skip
+    r = api.post(f"/api/ocr/documents/{doc_id}/to-expenses/", {"lines": [line]}, format="json")
+    assert r.status_code == 400 and "отчёт" in r.json()["detail"]
