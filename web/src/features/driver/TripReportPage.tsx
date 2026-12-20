@@ -18,6 +18,7 @@ import { PhotoDialog } from '../ocr/ImageViewer'
 import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import { getDriverReportImage } from './api'
 import { useDriverReportTypes } from './hooks'
+import { useFormat } from '../../shared/format/useFormat'
 import { useOffline } from './offline/context'
 import { discardQueuedReport, enqueueReport, enqueueReportPhoto, isOffline, queuedReport } from './offline/queue'
 import { useDeleteReportDocument, useDriverReportForm, useSaveDriverReport, useUploadReportDocument } from '../reports/hooks'
@@ -47,14 +48,35 @@ function FieldInput({ field, value, onChange }: { field: ReportField; value: str
 }
 
 /** Строка отчёта. У строки с листа - причина сомнения, «было» (что прочитано) и кнопка «Верно». */
-function LineEditor({ line, data, duplicate, onChange, onRemove }: { line: ReportLine; data: DriverReportData; duplicate?: boolean; onChange: (l: ReportLine) => void; onRemove: () => void }) {
+function LineEditor({ line, data, duplicate, compact, onExpand, onChange, onRemove }: {
+  line: ReportLine; data: DriverReportData; duplicate?: boolean
+  /** строка листа без сомнений - одной строкой; нажатие открывает форму */
+  compact?: boolean; onExpand?: () => void
+  onChange: (l: ReportLine) => void; onRemove: () => void
+}) {
   const { t } = useTranslation()
+  const { date } = useFormat()
   const fuel = line.kind === 'fuel'
   const set = (patch: Partial<ReportLine>) => { onChange({ ...line, ...patch }) }
   const sheet = line.source === 'sheet'
   const doubt = (line.flags ?? []).length > 0 && !line.confirmed
   const read = line.read_value?.amount
   const changed = sheet && read !== undefined && Number(read) !== Number(line.amount.replace(',', '.'))
+  const title = line.note || (fuel ? t('reports.lines.fuel') : t('reports.lines.expense'))
+  if (compact) {
+    return (
+      <Card className="flex items-center gap-2 px-3 py-2" data-testid="report-line" data-compact="true">
+        <button type="button" className="group min-w-0 flex-1 cursor-pointer text-left" aria-label={t('reports.driver.editLine', { title })} onClick={onExpand}>
+          <span className="block truncate text-sm font-medium group-hover:text-brand-700 group-hover:underline dark:group-hover:text-brand-300">{title}</span>
+          <span className="block truncate text-xs text-muted">
+            {[date(line.spent_on), fuel && line.liters ? t('reports.driver.litersShort', { value: line.liters }) : '', changed ? t('reports.driver.editedShort') : ''].filter(Boolean).join(' · ')}
+          </span>
+        </button>
+        <span className="shrink-0 text-sm font-semibold tabular-nums">{line.amount} {line.currency}</span>
+        <IconButton icon={Trash2} tone="danger" label={t('common.delete')} onClick={onRemove} />
+      </Card>
+    )
+  }
   return (
     <Card className={`space-y-2 p-3 ${doubt ? 'border-amber-400 bg-amber-50 dark:border-amber-600 dark:bg-amber-950/40' : ''}`} data-testid="report-line" data-doubt={doubt ? 'true' : undefined}>
       <div className="flex items-center justify-between gap-2">
@@ -218,6 +240,7 @@ function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportDa
   const [baseline, setBaseline] = useState(() => JSON.stringify({ values: report.values ?? {}, lines: withConfirmed(report.lines ?? []) }))
   // сервер изменил отчёт (фото прочитано, фото убрано, ушла очередь): форма не пересоздаётся,
   // набранное остаётся, новые строки листа вливаются
+  const [open, setOpen] = useState<Set<number>>(new Set())
   const [seen, setSeen] = useState(report.updated_at)
   if (report.updated_at !== seen) {
     setSeen(report.updated_at)
@@ -279,7 +302,14 @@ function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportDa
   const doubts = lines.filter((l) => (l.flags ?? []).length > 0 && !l.confirmed)
   const setLine = (line: ReportLine, next: ReportLine) => { setLines(lines.map((x) => (x === line ? next : x))) }
   const dropLine = (line: ReportLine) => { setLines(lines.filter((x) => x !== line)) }
-  const renderLine = (l: ReportLine, i: number) => <LineEditor key={l.id ?? `new-${String(i)}`} line={l} data={data} duplicate={isDuplicate(l)} onChange={(nl) => { setLine(l, nl) }} onRemove={() => { dropLine(l) }} />
+  const compact = (l: ReportLine) => l.source === 'sheet' && l.id !== undefined && !open.has(l.id) && !((l.flags ?? []).length > 0 && !l.confirmed)
+  const renderLine = (l: ReportLine, i: number) => (
+    <LineEditor
+      key={l.id ?? `new-${String(i)}`} line={l} data={data} duplicate={isDuplicate(l)}
+      compact={compact(l)} onExpand={() => { if (l.id !== undefined) setOpen(new Set([...open, l.id])) }}
+      onChange={(nl) => { setLine(l, nl) }} onRemove={() => { dropLine(l) }}
+    />
+  )
   return (
     <div className="space-y-4">
       {report.status === 'rejected' && report.review_note ? <Banner kind="error">{t('reports.driver.returned', { note: report.review_note })}</Banner> : null}

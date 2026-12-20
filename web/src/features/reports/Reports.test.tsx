@@ -109,8 +109,12 @@ describe('Отчётность', () => {
     await userEvent.upload(screen.getByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
     // перед фото набранное сохранено; после фото оно на месте, строка листа добавилась
     await waitFor(() => { expect(put?.values).toEqual({ remarks: 'всё ок' }) })
-    expect(await screen.findByDisplayValue('Платная дорога')).toBeInTheDocument()
+    // строка листа без сомнений - одной строкой; нажатие открывает форму
+    const row = await screen.findByRole('button', { name: 'Изменить: Платная дорога' })
+    expect(row.closest('[data-compact]')).toHaveTextContent('2500 KZT')
     expect(screen.getByLabelText('Замечания')).toHaveValue('всё ок')
+    await userEvent.click(row)
+    expect(await screen.findByDisplayValue('Платная дорога')).toBeInTheDocument()
     // ручная строка с той же датой и суммой - предупреждение о двойном расходе
     await userEvent.click(screen.getByText('Добавить строку вручную'))
     await userEvent.click(screen.getByRole('button', { name: 'Добавить расход' }))
