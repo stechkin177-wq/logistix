@@ -37,7 +37,8 @@ describe('Карман владельца-водителя', () => {
   it('обычный водитель кармана не видит', async () => {
     loggedIn([...TRIPS_EMPTY], { session: PLAIN })
     renderApp('/driver')
-    expect(await screen.findByText('Отчёт')).toBeInTheDocument()
+    expect(await screen.findByText('Профиль')).toBeInTheDocument()
+    expect(screen.queryByText('Отчёт')).not.toBeInTheDocument() // отчёт сдаётся внутри рейса
     expect(screen.queryByText('Расходы')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Новый рейс' })).not.toBeInTheDocument()
   })

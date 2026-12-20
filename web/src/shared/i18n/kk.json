@@ -4188,7 +4188,11 @@
       "revoke": "Қолжетімділікті қайтарып алу",
       "has": "Қосымшаға қолжетімділік берілген",
       "none": "Қосымшаға қолжетімділік жоқ"
-    }
+    },
+    "reportStatus": {"due": "Есеп тапсыру", "rejected": "Есеп қайтарылды", "submitted": "Есеп тексеруде", "accepted": "Есеп қабылданды"},
+    "pendingReports": "Тапсырылмаған есептер: {{count}}",
+    "pendingReportsOpen": "Тапсыру",
+    "pendingReportsBadge": "Тапсырылмаған есептер: {{count}}"
   },
   "notifications": {
     "title": "Хабарламалар",

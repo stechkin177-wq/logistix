@@ -1,7 +1,7 @@
 import { BreakdownButton } from '../maintenance/Breakdown'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { useFormat } from '../../shared/format/useFormat'
 import { Badge } from '../../shared/ui/Badge'
@@ -12,12 +12,15 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { ArrowLeft, ClipboardCheck, ClipboardList, Phone } from '../../shared/ui/icons'
 import { useDriverTrip, useTripAction } from './hooks'
+import { reportLabel } from './TripsPage'
+import { usePocket } from '../pocket/usePocket'
 import type { DriverAction, DriverTripDetail } from './types'
 
 /** Действия по рейсу. Выезд: ничего вводить не нужно (пробег и моточасы берутся из прошлого рейса),
  * по желанию можно исправить. Завершение: пробег машины обязателен, моточасы - если есть установка. */
 function ActionBar({ trip }: { trip: DriverTripDetail }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const run = useTripAction(trip.id)
   const [pending, setPending] = useState<DriverAction | null>(null)
   const [fix, setFix] = useState(false)
@@ -37,7 +40,8 @@ function ActionBar({ trip }: { trip: DriverTripDetail }) {
       if (vehicleKm.trim() !== '') body.vehicle_km = Number(vehicleKm)
       if (hours.trim() !== '') body.engine_hours = Number(hours.replace(',', '.'))
     }
-    run.mutate(body, { onSuccess: close })
+    // рейс завершён - сразу отчёт: лист у водителя в руках именно сейчас
+    run.mutate(body, { onSuccess: () => { close(); if (body.action === 'complete') void navigate(`/driver/trips/${String(trip.id)}/report?done=1`) } })
   }
   if (trip.actions.length === 0) return null
   const showKm = trip.odometer_required && (completing || (starting && fix))
@@ -89,9 +93,11 @@ export function TripPage() {
   const { dateTime } = useFormat()
   const id = Number(useParams().id)
   const query = useDriverTrip(id)
+  const pocket = usePocket()
   if (query.isPending) return <Spinner />
   if (query.isError) return <Banner kind="error">{errorMessage(query.error, t)}</Banner>
   const trip = query.data
+  const report = pocket.pocket ? null : reportLabel(trip)
   return (
     <div className="space-y-4">
       <Link to="/driver" className="inline-flex items-center gap-1 text-sm text-brand-700 dark:text-brand-300"><ArrowLeft className="size-4" aria-hidden="true" />{t('driver.tabs.trips')}</Link>
@@ -103,7 +109,10 @@ export function TripPage() {
         <p className="mt-1 text-sm text-muted">{[trip.vehicle_plate, trip.trailer_plate].filter(Boolean).join(' + ')}</p>
       </div>
       <ActionBar trip={trip} />
-      <Link to={`/driver/trips/${String(trip.id)}/report`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardList className="size-4" aria-hidden="true" />{t('reports.driver.open')}</Link>
+      <Link to={`/driver/trips/${String(trip.id)}/report`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium" data-testid="trip-report-link">
+        <ClipboardList className="size-4" aria-hidden="true" />{t('reports.driver.open')}
+        {report ? <Badge tone={report.tone}>{t(`driver.reportStatus.${report.key}`)}</Badge> : null}
+      </Link>
       {trip.vehicle_plate ? <Link to={`/driver/trips/${String(trip.id)}/inspection`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardCheck className="size-4" aria-hidden="true" />{t('maintenance.inspection.open')}</Link> : null}
       {trip.vehicle_plate ? <BreakdownButton trip={trip.id} /> : null}
       <section aria-label={t('driver.route')}>

@@ -116,72 +116,30 @@ describe('Приложение водителя', () => {
     expect(await within(drawer).findByRole('button', { name: 'Дать доступ' })).toBeInTheDocument()
   })
 
-  it('вкладка «Отчёт» есть только при включённом распознавании', async () => {
-    loggedIn([['GET', /^\/api\/driver\/trips\/\?/, { body: { results: [] } }]], { session: SESSION })
+  it('вкладки «Отчёт» нет: отчёт сдаётся в рейсе; несданные - плашка и цифра на «Рейсы», метка на карточке', async () => {
+    const done = { ...TRIP, id: 9, number: 'ORD-9', status: { id: 5, code: 'COMPLETED', name: 'Завершён' }, actions: [], report_status: 'none' }
+    loggedIn([
+      ['GET', /^\/api\/driver\/trips\/\?scope=current/, { body: { results: [done] } }],
+      ['GET', '/api/driver/reports/pending/', { body: { count: 2, trip_id: 9 } }],
+    ], { session: { ...SESSION, modules: ['logistics', 'drivers', 'driver_app', 'ocr'] } })
     renderApp('/driver')
-    await screen.findByText('Сейчас вы не в рейсе')
+    expect(await screen.findByTestId('pending-reports')).toHaveTextContent('Не сдано отчётов: 2')
+    expect(screen.getByTestId('pending-reports')).toHaveAttribute('href', '/driver/trips/9/report')
+    expect(screen.getByTestId('pending-reports-badge')).toHaveTextContent('2')
+    expect(screen.getByText('Сдать отчёт')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Отчёт' })).not.toBeInTheDocument()
   })
 
-  it('отчёт: типы из настроек компании, простая история с файлом, архив', async () => {
-    const BASE = { engine: 'ocr_space', size: 1, has_file: true, text: '', fields: {}, sheet: {}, review: {}, error: '', uploaded_by_name: '', source: 'driver_app', trip: 4, trip_number: 'ORD-1-1', route: 'Алматы → Астана', driver: 1, driver_name: 'Иванов', vehicle: 2, vehicle_plate: '886AIA14', reviewed_at: null, archived_at: null, driver_archived_at: null, processed_at: null, status: 'done' }
-    const REPORTS = [
-      { ...BASE, id: 21, doc_type: 'report_sheet', doc_type_name: 'Рукописный отчётный лист', original_name: 's.jpg', created_at: '2026-11-21T08:00:00Z' },
-      { ...BASE, id: 22, doc_type: 'fuel_receipt', doc_type_name: 'Чек АЗС', original_name: 'c.jpg', created_at: '2026-11-21T08:10:00Z' },
-    ]
-    const m = loggedIn(
-      [
-        ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Рукописный отчётный лист', handler: 'sheet' }, { code: 'fuel_receipt', name: 'Чек АЗС', handler: 'receipt' }] } }],
-        ['POST', '/api/driver/reports/21/archive/', { body: { ...REPORTS[0], driver_archived_at: '2026-11-21T10:00:00Z' } }],
-        ['GET', '/api/driver/reports/', { body: { results: REPORTS } }],
-        ['GET', '/api/driver/reports/?archived=true', { body: { results: [] } }],
-        ['POST', '/api/driver/reports/', { status: 201, body: REPORTS[0] }],
-        ['GET', /^\/api\/driver\/trips\/\?scope=current/, { body: { results: [TRIP] } }],
-        ['GET', /^\/api\/driver\/trips\/\?scope=upcoming/, { body: { results: [] } }],
-      ],
-      { session: { ...SESSION, modules: ['logistics', 'drivers', 'driver_app', 'ocr'] } },
-    )
-    renderApp('/driver/report')
-    const cards = await screen.findAllByTestId('report-card')
-    expect(cards).toHaveLength(2)
-    expect(cards[0]).toHaveTextContent('Рукописный отчётный лист')
-    expect(cards[0]).toHaveTextContent('Рейс ORD-1-1')
-    expect(within(cards[0] as HTMLElement).getByRole('img', { name: 'Отправлено в офис' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /Смотреть файл/ })).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Переснять (удалить)' })).not.toBeInTheDocument()
-    // одна кнопка без принудительной камеры: система сама предложит снимок, медиатеку или файл (в том числе PDF)
-    expect(screen.getAllByRole('button', { name: 'Сфотографировать или выбрать файл' }).length).toBeGreaterThan(0)
-    expect(screen.getByTestId('report-file')).not.toHaveAttribute('capture')
-    expect(screen.getByTestId('report-file')).toHaveAttribute('accept', expect.stringContaining('application/pdf'))
-    await userEvent.upload(screen.getByTestId('report-file'), new File(['x'], 'photo.jpg', { type: 'image/jpeg' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/driver/reports/')).toBe(true) })
-    await userEvent.click(within(cards[0] as HTMLElement).getByRole('button', { name: 'Отправить в архив' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/driver/reports/21/archive/')?.body).toEqual({ archived: true }) })
-    await userEvent.click(screen.getByRole('tab', { name: 'Архив' }))
-    expect(await screen.findByText('Архив пуст')).toBeInTheDocument()
-  })
-
-  it('архив: смахивание открывает «Удалить», удаление насовсем только после подтверждения', async () => {
-    const BASE = { engine: 'ocr_space', size: 1, has_file: true, text: '', fields: {}, sheet: {}, review: {}, error: '', uploaded_by_name: '', source: 'driver_app', trip: null, trip_number: '', route: '', driver: 1, driver_name: 'Иванов', vehicle: null, vehicle_plate: '', reviewed_at: null, archived_at: null, processed_at: null, status: 'done' }
-    const doc = { ...BASE, id: 31, doc_type: 'fuel_receipt', doc_type_name: 'Чек АЗС', original_name: 'c.jpg', created_at: '2026-11-21T08:10:00Z', driver_archived_at: '2026-11-22T08:10:00Z' }
-    const m = loggedIn(
-      [
-        ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'fuel_receipt', name: 'Чек АЗС', handler: 'receipt' }] } }],
-        ['GET', '/api/driver/reports/?archived=true', { body: { results: [doc] } }],
-        ['GET', '/api/driver/reports/', { body: { results: [] } }],
-        ['DELETE', '/api/driver/reports/31/', { status: 204, body: null }],
-        ['GET', /^\/api\/driver\/trips\/\?scope=(current|upcoming)/, { body: { results: [] } }],
-      ],
-      { session: { ...SESSION, modules: ['logistics', 'drivers', 'driver_app', 'ocr'] } },
-    )
-    renderApp('/driver/report')
-    await userEvent.click(await screen.findByRole('tab', { name: 'Архив' }))
-    const row = await screen.findByTestId('report-swipe')
-    expect(within(row).getByTestId('report-card')).toHaveTextContent('Чек АЗС')
-    await userEvent.click(within(row).getByRole('button', { name: 'Удалить', hidden: true }))
-    expect(await screen.findByText('Удалить безвозвратно?')).toBeInTheDocument()
-    expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/driver/reports/31/')).toBe(true) })
+  it('после «Завершил рейс» сразу открывается отчёт по рейсу', async () => {
+    const going = { ...DETAIL, status: { id: 4, code: 'IN_PROGRESS', name: 'В пути' }, actions: ['complete'], odometer_required: false, engine_hours_required: false }
+    loggedIn([
+      ['GET', '/api/driver/trips/4/', { body: going }],
+      ['POST', '/api/driver/trips/4/action/', { body: { ...going, status: { id: 5, code: 'COMPLETED', name: 'Завершён' }, actions: [] } }],
+      ['GET', '/api/driver/trips/4/report/', { body: { fields: [], categories: [], currencies: [], report: { id: 1, status: 'draft', trip_id: 4, trip_number: 'ORD-1-1', driver_name: '', vehicle_plate: '', submitted_at: null, reviewed_at: null, review_note: '', totals: { by_currency: {}, liters: 0 }, values: {}, schema: [], lines: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' } } }],
+    ], { session: SESSION })
+    renderApp('/driver/trips/4')
+    await userEvent.click(await screen.findByRole('button', { name: 'Завершил рейс' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Подтвердить' }))
+    expect(await screen.findByText(/Рейс завершён. Сфотографируйте отчётный лист/)).toBeInTheDocument()
   })
 })

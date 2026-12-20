@@ -4188,7 +4188,11 @@
       "revoke": "Отозвать доступ",
       "has": "Доступ в приложение выдан",
       "none": "Доступа в приложение нет"
-    }
+    },
+    "reportStatus": {"due": "Сдать отчёт", "rejected": "Отчёт возвращён", "submitted": "Отчёт на проверке", "accepted": "Отчёт принят"},
+    "pendingReports": "Не сдано отчётов: {{count}}",
+    "pendingReportsOpen": "Сдать",
+    "pendingReportsBadge": "Не сдано отчётов: {{count}}"
   },
   "notifications": {
     "title": "Уведомления",
