@@ -144,6 +144,11 @@ class ScannedDocument(TenantModel):
     driver_archived_at = models.DateTimeField(null=True, blank=True)  # архив водителя
     # водитель удалил документ у себя насовсем; офис его по-прежнему видит
     driver_deleted_at = models.DateTimeField(null=True, blank=True)
+    # лист/чек входит в отчёт водителя по рейсу: расходы создаются только из отчёта
+    trip_report = models.ForeignKey(
+        "reports.TripReport", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="documents",
+    )  # fmt: skip
     # результат сверки с фото: {"edits": {путь: значение}, "checked": [пути]}
     review = models.JSONField(default=dict, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)  # офис проверил документ
