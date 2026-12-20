@@ -484,7 +484,7 @@ def test_accept_with_transfer_creates_expenses_once(rco):
                  format="json")  # fmt: skip
     assert r.status_code == 200, r.content
     assert r.json()["status"] == "accepted" and len(r.json()["created"]) == 2
-    titles = [e["title"] for e in api.get("/api/expenses/").json()["results"]]
+    titles = [e["title"] for e in api.get("/api/finance/expenses/").json()["results"]]
     assert not any("None" in x for x in titles)
     assert api.post(f"/api/trip-reports/{rid}/to-expenses/").json()["created"] == []
 
