@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("core", "0059_company_automations"),
         ("finance", "0014_invoice_print_template"),
-        ("ocr", "0008_sheet_lines"),
+        ("ocr", "0008_scanned_trip_report"),
         ("reports", "0002_payroll_rating"),
     ]
 
