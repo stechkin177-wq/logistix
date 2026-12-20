@@ -49,7 +49,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             "has_file", "text", "fields", "sheet", "review", "error", "uploaded_by_name",
             "created_at", "processed_at", "source", "trip", "trip_number", "route", "driver",
             "driver_name", "vehicle", "vehicle_plate", "reviewed_at", "archived_at",
-            "driver_archived_at",
+            "driver_archived_at", "trip_report",
         ]  # fmt: skip
         read_only_fields = [f for f in fields if f not in ("doc_type", "fields")]
 

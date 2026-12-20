@@ -165,7 +165,10 @@ def clean_lines(lines) -> list[dict]:
         if category is None:
             raise err("выберите категорию")
         liters = None
-        if kind == ReportLine.FUEL:
+        raw_id = item.get("id")
+        if kind == ReportLine.FUEL and raw_id and item.get("liters") in (None, ""):
+            pass  # строка листа: литры могли не прочитаться, офис увидит это в сверке
+        elif kind == ReportLine.FUEL:
             try:
                 liters = Decimal(str(item.get("liters")).replace(",", "."))
             except InvalidOperation:
@@ -178,6 +181,7 @@ def clean_lines(lines) -> list[dict]:
             raise err("формат даты ГГГГ-ММ-ДД") from None
         out.append(
             {
+                "id": int(raw_id) if str(raw_id or "").isdigit() else None,
                 "kind": kind,
                 "category": category,
                 "amount": amount,
@@ -197,8 +201,28 @@ def line_json(line: ReportLine) -> dict:
         "amount": str(line.amount), "currency": line.currency.code,
         "liters": str(line.liters) if line.liters is not None else None,
         "spent_on": line.spent_on.isoformat(), "note": line.note,
-        "transferred": line.expense_id is not None,
+        "transferred": line.expense_id is not None, "source": line.source,
+        "read_value": line.read_value or {}, "flags": line.flags or [],
+        "driver_edited": line.driver_edited,
     }  # fmt: skip
+
+
+def _differs_from_read(line: ReportLine) -> bool:
+    """Правка водителя: значение строки листа отличается от прочитанного Gemini."""
+    read = line.read_value or {}
+
+    def num(v):
+        try:
+            return Decimal(str(v)) if v not in (None, "") else None
+        except InvalidOperation:
+            return None
+
+    return (
+        num(read.get("amount")) != line.amount
+        or num(read.get("liters")) != line.liters
+        or (read.get("spent_on") or None) != line.spent_on.isoformat()
+        or (read.get("currency") or None) != line.currency.code
+    )
 
 
 # --- жизненный цикл отчёта ---
@@ -220,12 +244,25 @@ def save_draft(report: TripReport, *, values=None, lines=None) -> TripReport:
         report.save(update_fields=["values", "updated_at"])
     if lines is not None:
         cleaned = clean_lines(lines)
-        locked = list(report.lines.select_related("expense"))
-        if any(line.expense_id for line in locked):
+        existing = {line.pk: line for line in report.lines.select_related("currency")}
+        if any(line.expense_id for line in existing.values()):
             raise ValidationError({"lines": "Часть строк уже перенесена в учёт, правка закрыта"})
-        report.lines.all().delete()
+        kept: set[int] = set()
         for i, item in enumerate(cleaned):  # по одной: company ставит TenantModel.save
-            ReportLine.objects.create(report=report, position=i, **item)
+            line_id = item.pop("id")
+            line = existing.get(line_id) if line_id else None
+            if line is None or line_id in kept:
+                ReportLine.objects.create(report=report, position=i, **item)
+                continue
+            for key, value in item.items():
+                setattr(line, key, value)
+            line.position = i
+            line.driver_edited = line.source == ReportLine.SHEET and _differs_from_read(line)
+            line.save()
+            kept.add(line.pk)
+        report.lines.exclude(pk__in=kept).filter(
+            pk__in=[pk for pk in existing if pk not in kept]
+        ).delete()
         report.save(update_fields=["updated_at"])
     return report
 

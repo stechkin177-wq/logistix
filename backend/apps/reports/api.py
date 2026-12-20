@@ -1,6 +1,7 @@
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -9,8 +10,11 @@ from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 from apps.drivers.mobile import _own_trip, current_driver, driver_permissions
 from apps.finance import periods
+from apps.ocr import services as ocr_services
+from apps.ocr.api import UploadThrottle
+from apps.ocr.models import OcrDocType, OcrFile, ScannedDocument
 
-from . import services
+from . import services, sheet
 from .models import TripReport
 
 
@@ -33,6 +37,23 @@ def _totals(report: TripReport) -> dict:
     return {"by_currency": out, "liters": liters}
 
 
+def documents_json(report: TripReport) -> list[dict]:
+    names = ocr_services.doc_type_names()
+    docs = list(report.documents.order_by("created_at", "id"))
+    with_db = set(
+        OcrFile.objects.filter(document__in=docs).values_list("document_id", flat=True)
+    )
+    return [
+        {
+            "id": d.pk, "doc_type": d.doc_type, "doc_type_name": names.get(d.doc_type, d.doc_type),
+            "status": d.status, "error": d.error, "created_at": d.created_at,
+            "has_file": bool(d.file_key) or d.pk in with_db,
+            "flags_count": len((d.sheet or {}).get("flags") or {}),
+        }  # fmt: skip
+        for d in docs
+    ]
+
+
 def report_json(report: TripReport, *, detail=True) -> dict:
     trip = report.trip
     base = {
@@ -48,6 +69,9 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         base.update(
             values=report.values or {},
             schema=schema,
+            documents=documents_json(report),
+            sheet_header=report.sheet_header or {},
+            checks=report.checks or [],
             lines=[
                 services.line_json(x) for x in report.lines.select_related("category", "currency")
             ],
@@ -102,6 +126,67 @@ class DriverReportSubmitView(DriverReportView):
             {"number": trip.number, "driver": report.driver.full_name if report.driver_id else ""},
             link="/reports", actor=request.user,
         )  # fmt: skip
+        return Response(report_json(report))
+
+
+def _editable(report: TripReport) -> None:
+    if report.status not in services.EDITABLE:
+        raise ValidationError({"detail": "Отчёт уже отправлен на проверку"})
+
+
+class DriverReportDocumentsView(DriverReportView):
+    """POST multipart (file, doc_type, client_id?) - фото листа или чека в отчёт по рейсу.
+    Лист читается сразу: его строки и шапка появляются в отчёте с подсветкой сомнительного."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_permissions(self):
+        from apps.drivers.mobile import report_permissions
+
+        return report_permissions()
+
+    def get_throttles(self):
+        return [UploadThrottle()]
+
+    def post(self, request, pk):
+        from apps.drivers.mobile import _route_of
+
+        trip, report = self._report(request, pk)
+        _editable(report)
+        client_id = str(request.data.get("client_id") or "")[:40]
+        if client_id and report.documents.filter(client_id=client_id).exists():
+            return Response(report_json(report), status=200)  # повтор из офлайн-очереди
+        upload = request.FILES.get("file")
+        data, content_type = ocr_services.read_upload(upload)
+        doc_type = request.data.get("doc_type") or "other"
+        kind = ocr_services.doc_type_or_none(doc_type, for_driver=True)
+        if kind is None:
+            raise ValidationError({"doc_type": "Недопустимый тип документа"})
+        doc = ocr_services.scan(
+            data, content_type, upload.name or "", doc_type, request.user,
+            driver=report.driver, trip=trip, source=ScannedDocument.DRIVER_APP,
+            vehicle=trip.vehicle, route=_route_of(trip), trip_report=report,
+            client_id=client_id,
+        )  # fmt: skip
+        if kind.handler == OcrDocType.SHEET and doc.status == ScannedDocument.DONE:
+            sheet.attach_sheet(report, doc)
+        return Response(report_json(report), status=201)
+
+
+class DriverReportDocumentView(DriverReportDocumentsView):
+    """DELETE - убрать фото из отчёта (пересъёмка): строки листа исчезают, ручные остаются,
+    документ у офиса сохраняется."""
+
+    def get_throttles(self):
+        return []
+
+    def delete(self, request, pk, doc_id):
+        trip, report = self._report(request, pk)
+        doc = report.documents.filter(pk=doc_id).first()
+        if doc is None:
+            raise NotFound()
+        _editable(report)
+        sheet.detach_doc(report, doc)
         return Response(report_json(report))
 
 

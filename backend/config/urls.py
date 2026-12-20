@@ -296,6 +296,14 @@ urlpatterns = [
     path("api/driver/trips/<int:pk>/", DriverTripDetailView.as_view()),
     path("api/driver/trips/<int:pk>/report/", reports_api.DriverReportView.as_view()),
     path("api/driver/trips/<int:pk>/report/submit/", reports_api.DriverReportSubmitView.as_view()),
+    path(
+        "api/driver/trips/<int:pk>/report/documents/",
+        reports_api.DriverReportDocumentsView.as_view(),
+    ),
+    path(
+        "api/driver/trips/<int:pk>/report/documents/<int:doc_id>/",
+        reports_api.DriverReportDocumentView.as_view(),
+    ),
     path("api/trip-reports/", reports_api.ReportListView.as_view()),
     path("api/maintenance/overview/", maint_api.OverviewView.as_view()),
     path("api/maintenance/rules/", maint_api.RulesView.as_view()),

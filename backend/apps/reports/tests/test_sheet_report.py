@@ -116,3 +116,110 @@ def test_detach_keeps_manual_lines(ctx):
     doc.refresh_from_db()
     assert [line.source for line in report.lines.all()] == ["manual"]
     assert doc.trip_report_id is None and report.sheet_header == {}
+
+
+# --- API водителя: фото в отчёте ---
+
+
+@pytest.fixture
+def rco(rc, monkeypatch):  # noqa: F811
+    """Отчётность + распознавание; чтение листа подменено фиксированным результатом."""
+    from apps.billing.models import Plan
+    from apps.core.module_services import set_company_modules
+    from apps.ocr import services as ocr_services
+
+    company = rc[0]
+    plan = Plan.objects.get(code="start")
+    Plan.objects.filter(code="start").update(
+        modules=[*{*plan.modules, "finance", "documents", "ocr"}]
+    )
+    set_company_modules(
+        company, ["logistics", "drivers", "driver_app", "finance", "documents", "ocr"]
+    )
+
+    def read(doc, data, content_type):
+        doc.status, doc.engine, doc.sheet = "done", "gemini", SHEET
+
+    monkeypatch.setattr(ocr_services, "_read_sheet", read)
+    return rc
+
+
+def upload(drv, trip, doc_type="report_sheet", **extra):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    data = {"file": SimpleUploadedFile("s.jpg", b"\xff\xd8\xff\xe0jpg", "image/jpeg"),
+            "doc_type": doc_type, **extra}  # fmt: skip
+    return drv.post(url(trip, "documents/"), data, format="multipart")
+
+
+def test_driver_uploads_sheet_lines_appear(rco):
+    _, api, _, drv, trip = rco
+    r = upload(drv, trip)
+    assert r.status_code == 201, r.content
+    body = r.json()
+    assert [d["doc_type"] for d in body["documents"]] == ["report_sheet"]
+    assert body["documents"][0]["flags_count"] == 1
+    assert [x["source"] for x in body["lines"]] == ["sheet", "sheet"]
+    fuel = body["lines"][0]
+    assert fuel["flags"] == ["цифра нечёткая"] and fuel["read_value"]["amount"] == "37355.00"
+    assert body["sheet_header"]["end_odometer_km"] == 512300
+    # офис видит документ в «Распознавании», с привязкой к отчёту
+    docs = api.get("/api/ocr/documents/").json()["results"]
+    assert docs[0]["trip_report"] == body["id"]
+
+
+def test_same_client_id_no_duplicates(rco):
+    _, _, _, drv, trip = rco
+    assert upload(drv, trip, client_id="abc").status_code == 201
+    again = upload(drv, trip, client_id="abc")
+    assert again.status_code == 200 and len(again.json()["lines"]) == 2
+    assert len(again.json()["documents"]) == 1
+
+
+def test_driver_edit_keeps_read_value(rco):
+    _, _, _, drv, trip = rco
+    lines = upload(drv, trip).json()["lines"]
+    lines[0]["amount"] = "38000"
+    saved = drv.put(url(trip), {"lines": lines}, format="json").json()["lines"]
+    assert saved[0]["id"] == lines[0]["id"] and saved[0]["amount"] == "38000.00"
+    assert saved[0]["read_value"]["amount"] == "37355.00" and saved[0]["driver_edited"] is True
+    assert saved[0]["source"] == "sheet" and saved[0]["flags"] == ["цифра нечёткая"]
+    saved[0]["amount"] = "37355"
+    back = drv.put(url(trip), {"lines": saved}, format="json").json()["lines"]
+    assert back[0]["driver_edited"] is False
+    # водитель убрал строку - её нет; новая без id - ручная
+    only = drv.put(url(trip), {"lines": [back[0], EXPENSE]}, format="json").json()["lines"]
+    assert [x["source"] for x in only] == ["sheet", "manual"]
+
+
+def test_delete_sheet_keeps_manual(rco):
+    _, api, _, drv, trip = rco
+    body = upload(drv, trip).json()
+    drv.put(url(trip), {"lines": [*body["lines"], EXPENSE]}, format="json")
+    doc_id = body["documents"][0]["id"]
+    r = drv.delete(url(trip, f"documents/{doc_id}/"))
+    assert r.status_code == 200, r.content
+    assert [x["source"] for x in r.json()["lines"]] == ["manual"] and r.json()["documents"] == []
+    assert api.get("/api/ocr/documents/").json()["count"] == 1  # офис документ сохраняет
+
+
+def test_upload_after_submit_rejected(rco):
+    _, _, _, drv, trip = rco
+    body = upload(drv, trip).json()
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    assert sent.status_code == 200
+    assert upload(drv, trip).status_code == 400
+    doc_id = body["documents"][0]["id"]
+    assert drv.delete(url(trip, f"documents/{doc_id}/")).status_code == 400
+    assert drv.put(url(trip), {"lines": []}, format="json").status_code == 400
+
+
+def test_foreign_trip_and_doc_404(rco):
+    from apps.drivers.tests.test_mobile import driver_with_login
+
+    company, _, _, drv, trip = rco
+    _, other = driver_with_login(company, "Петров Пётр", "+77002223344")
+    assert upload(other, trip).status_code == 404  # чужой рейс
+    doc_id = upload(drv, trip).json()["documents"][0]["id"]
+    assert other.delete(url(trip, f"documents/{doc_id}/")).status_code == 404
+    assert drv.delete(url(trip, "documents/999999/")).status_code == 404
