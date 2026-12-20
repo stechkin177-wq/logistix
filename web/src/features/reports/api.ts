@@ -2,7 +2,8 @@ import { api } from '../../shared/api/client'
 import type { DriverReportData, Report, ReportField, ReportLine, ReportList, ReportStatus, ReportValues } from './types'
 import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost } from './types'
 
-export interface ReportDraft { values: ReportValues; lines: ReportLine[] }
+/** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
+export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[] }
 
 export const getDriverReportForm = (trip: number, signal?: AbortSignal) => api.get<DriverReportData>(`/driver/trips/${String(trip)}/report/`, undefined, { signal })
 export const saveDriverReport = (trip: number, body: ReportDraft) => api.put<Report>(`/driver/trips/${String(trip)}/report/`, body)

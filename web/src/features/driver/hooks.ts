@@ -16,6 +16,7 @@ export function useTripAction(id: number) {
     onSuccess: (trip) => {
       qc.setQueryData(['driver', 'trip', id], trip)
       void qc.invalidateQueries({ queryKey: ['driver', 'trips'] })
+      void qc.invalidateQueries({ queryKey: ['driver', 'reports-pending'] })
     },
   })
 }

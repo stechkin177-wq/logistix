@@ -24,6 +24,13 @@ export async function enqueueReportPhoto(userId: number, tripId: number, blob: B
   await putItem({ id: newId(), userId, createdAt: Date.now(), attempts: 0, kind: 'reportPhoto', tripId, docType, name, blob })
 }
 
+/** Черновик ушёл на сервер напрямую: сохранённый на телефоне старый больше не нужен. */
+export async function discardQueuedReport(userId: number, tripId: number): Promise<void> {
+  for (const item of await allItems(userId)) {
+    if (item.kind === 'report' && item.tripId === tripId) await deleteItem(item.id)
+  }
+}
+
 export const queuedReport = async (userId: number, tripId: number) =>
   (await allItems(userId)).find((i): i is Extract<QueueItem, { kind: 'report' }> => i.kind === 'report' && i.tripId === tripId)
 

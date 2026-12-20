@@ -21,6 +21,7 @@ import type { DriverAction, DriverTripDetail } from './types'
 function ActionBar({ trip }: { trip: DriverTripDetail }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const pocket = usePocket()
   const run = useTripAction(trip.id)
   const [pending, setPending] = useState<DriverAction | null>(null)
   const [fix, setFix] = useState(false)
@@ -41,7 +42,7 @@ function ActionBar({ trip }: { trip: DriverTripDetail }) {
       if (hours.trim() !== '') body.engine_hours = Number(hours.replace(',', '.'))
     }
     // рейс завершён - сразу отчёт: лист у водителя в руках именно сейчас
-    run.mutate(body, { onSuccess: () => { close(); if (body.action === 'complete') void navigate(`/driver/trips/${String(trip.id)}/report?done=1`) } })
+    run.mutate(body, { onSuccess: () => { close(); if (body.action === 'complete' && !pocket.pocket) void navigate(`/driver/trips/${String(trip.id)}/report?done=1`) } })
   }
   if (trip.actions.length === 0) return null
   const showKm = trip.odometer_required && (completing || (starting && fix))

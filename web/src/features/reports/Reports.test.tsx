@@ -87,6 +87,42 @@ describe('Отчётность', () => {
     await waitFor(() => { expect(put?.lines?.[0]).toMatchObject({ id: 11, confirmed: true }) })
   })
 
+  it('водитель: набранное не теряется, когда приходят строки листа; ручная строка-повтор подсвечена; черновик несёт known_docs', async () => {
+    let put: { known_docs?: number[]; values?: Record<string, unknown> } | undefined
+    const sheetLine = { id: 11, kind: 'expense', category: 'ROAD', category_name: 'Дороги', amount: '2500', currency: 'KZT', liters: null, spent_on: '2026-11-19', note: 'Платная дорога', transferred: false, source: 'sheet', read_value: { amount: '2500.00' }, flags: [], driver_edited: false, driver_confirmed: false }
+    const field = { code: 'remarks', label: 'Замечания', kind: 'text', required: false, options: [] }
+    const base = {
+      fields: [field], categories: [{ code: 'ROAD', name: 'Дороги' }, { code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }],
+      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' },
+    }
+    const after = { ...base.report, updated_at: '2', lines: [sheetLine], documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 0 }] }
+    let uploaded = false
+    loggedIn([
+      ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Отчётный лист', handler: 'sheet' }] } }],
+      // сервер помнит сохранённые значения
+      ['GET', '/api/driver/trips/3/report/', () => ({ body: { ...base, report: { ...(uploaded ? after : base.report), values: put?.values ?? {} } } })],
+      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: after } }],
+      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: base.report } }],
+    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] } })
+    renderApp('/driver/trips/3/report')
+    await userEvent.type(await screen.findByLabelText('Замечания'), 'всё ок')
+    await userEvent.upload(screen.getByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
+    // перед фото набранное сохранено; после фото оно на месте, строка листа добавилась
+    await waitFor(() => { expect(put?.values).toEqual({ remarks: 'всё ок' }) })
+    expect(await screen.findByDisplayValue('Платная дорога')).toBeInTheDocument()
+    expect(screen.getByLabelText('Замечания')).toHaveValue('всё ок')
+    // ручная строка с той же датой и суммой - предупреждение о двойном расходе
+    await userEvent.click(screen.getByText('Добавить строку вручную'))
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить расход' }))
+    const manual = screen.getAllByTestId('report-line').at(-1) as HTMLElement
+    await userEvent.type(within(manual).getByLabelText('Сумма'), '2500')
+    await userEvent.clear(within(manual).getByLabelText('Дата'))
+    await userEvent.type(within(manual).getByLabelText('Дата'), '19.11.2026')
+    expect(await within(manual).findByTestId('line-duplicate')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    await waitFor(() => { expect(put?.known_docs).toEqual([5]) })
+  })
+
   it('бухгалтер видит зарплату к выплате и выдаёт аванс', async () => {
     let advance: unknown
     loggedIn([

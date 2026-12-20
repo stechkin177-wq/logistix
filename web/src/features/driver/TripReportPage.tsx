@@ -19,8 +19,9 @@ import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import { getDriverReportImage } from './api'
 import { useDriverReportTypes } from './hooks'
 import { useOffline } from './offline/context'
-import { enqueueReport, enqueueReportPhoto, isOffline, queuedReport } from './offline/queue'
+import { discardQueuedReport, enqueueReport, enqueueReportPhoto, isOffline, queuedReport } from './offline/queue'
 import { useDeleteReportDocument, useDriverReportForm, useSaveDriverReport, useUploadReportDocument } from '../reports/hooks'
+import { saveDriverReport, type ReportDraft } from '../reports/api'
 import { ReportView, StatusBadge } from '../reports/ReportView'
 import type { DriverReportData, ReportDocument, ReportField, ReportLine, ReportValues, SheetHeader } from '../reports/types'
 import { IconButton } from '../../shared/ui/IconButton'
@@ -46,7 +47,7 @@ function FieldInput({ field, value, onChange }: { field: ReportField; value: str
 }
 
 /** Строка отчёта. У строки с листа - причина сомнения, «было» (что прочитано) и кнопка «Верно». */
-function LineEditor({ line, data, onChange, onRemove }: { line: ReportLine; data: DriverReportData; onChange: (l: ReportLine) => void; onRemove: () => void }) {
+function LineEditor({ line, data, duplicate, onChange, onRemove }: { line: ReportLine; data: DriverReportData; duplicate?: boolean; onChange: (l: ReportLine) => void; onRemove: () => void }) {
   const { t } = useTranslation()
   const fuel = line.kind === 'fuel'
   const set = (patch: Partial<ReportLine>) => { onChange({ ...line, ...patch }) }
@@ -73,6 +74,7 @@ function LineEditor({ line, data, onChange, onRemove }: { line: ReportLine; data
         <TextField label={t('reports.lines.note')} value={line.note} onChange={(e) => { set({ note: e.target.value }) }} />
       </div>
       {changed ? <p className="text-xs text-muted">{t('reports.driver.wasRead', { value: read })}</p> : null}
+      {duplicate ? <p className="text-xs text-amber-900 dark:text-amber-200" data-testid="line-duplicate">{t('reports.driver.duplicate')}</p> : null}
       {doubt ? <Button icon={Check} className="w-full" onClick={() => { set({ confirmed: true }) }}>{t('reports.driver.confirm')}</Button> : null}
     </Card>
   )
@@ -104,8 +106,10 @@ function HeaderSummary({ header }: { header: SheetHeader }) {
 }
 
 /** Шаг с фото: снять или выбрать файл, список отправленных (нажатие - просмотр, корзина - убрать). */
-function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload }: {
-  step: number; title: string; hint: string; docType: string; tripId: number; docs: ReportDocument[]; beforeUpload: () => Promise<void>
+function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload, onOffline }: {
+  step: number; title: string; hint: string; docType: string; tripId: number; docs: ReportDocument[]
+  /** перед фото - сохранить несохранённое; без связи - отложить его в очередь вслед за фото */
+  beforeUpload: () => Promise<void>; onOffline: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const { session } = useSession()
@@ -128,7 +132,9 @@ function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload }: {
       await upload.mutateAsync({ file: shrunk.blob, name: shrunk.name, docType })
     } catch (e) {
       if (shrunk && isOffline(e) && session) {
+        // фото первым: черновик за ним не сотрёт строки листа (сервер знает, какие листы видел водитель)
         await enqueueReportPhoto(session.user.id, tripId, shrunk.blob, shrunk.name, docType)
+        await onOffline()
         await offline.refresh()
         setQueued(true)
       } else {
@@ -175,7 +181,9 @@ function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload }: {
         onCancel={() => { setRemoving(null); remove.reset() }}
         onConfirm={() => {
           if (!removing) return
-          void beforeUpload().then(() => { remove.mutate(removing.id, { onSuccess: () => { setRemoving(null) } }) })
+          void beforeUpload()
+            .then(() => { remove.mutate(removing.id, { onSuccess: () => { setRemoving(null) } }) })
+            .catch((e: unknown) => { setError(errorMessage(e, t)); setRemoving(null) })
         }}
       />
     </section>
@@ -184,16 +192,45 @@ function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload }: {
 
 const withConfirmed = (lines: ReportLine[]): ReportLine[] => lines.map((l) => ({ ...l, confirmed: l.confirmed ?? l.driver_confirmed ?? false }))
 
-function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportData; queued?: { draft: { values: ReportValues; lines: ReportLine[] }; submit: boolean } }) {
+/** Строки с сервера (после фото, удаления фото, отправки очереди) вливаются в форму: правки
+ * водителя в известных строках сохраняются, новые строки листа добавляются, удалённые уходят. */
+export function mergeLines(local: ReportLine[], server: ReportLine[]): ReportLine[] {
+  const ids = new Set(server.map((l) => l.id))
+  const kept = local.filter((l) => l.id === undefined || ids.has(l.id))
+  const known = new Set(kept.map((l) => l.id))
+  return [...kept, ...withConfirmed(server.filter((l) => !known.has(l.id)))]
+}
+
+const sameMoney = (a: ReportLine, b: ReportLine) =>
+  a.spent_on === b.spent_on && a.currency === b.currency && Number(a.amount.replace(',', '.')) === Number(b.amount.replace(',', '.'))
+
+function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportData; queued?: { draft: ReportDraft; submit: boolean } }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const offline = useOffline()
   const types = useDriverReportTypes()
   const report = data.report
+  const docIds = (report.documents ?? []).map((d) => d.id)
   // сохранённое на телефоне новее серверного: оно и показывается
   const [values, setValues] = useState<ReportValues>(queued?.draft.values ?? report.values ?? {})
-  const [lines, setLines] = useState<ReportLine[]>(withConfirmed(queued?.draft.lines ?? report.lines ?? []))
-  const [initial] = useState(() => JSON.stringify({ values, lines }))
+  const [lines, setLines] = useState<ReportLine[]>(() => queued ? mergeLines(withConfirmed(queued.draft.lines), report.lines ?? []) : withConfirmed(report.lines ?? []))
+  const [knownDocs, setKnownDocs] = useState<number[]>(docIds)
+  const [baseline, setBaseline] = useState(() => JSON.stringify({ values: report.values ?? {}, lines: withConfirmed(report.lines ?? []) }))
+  // сервер изменил отчёт (фото прочитано, фото убрано, ушла очередь): форма не пересоздаётся,
+  // набранное остаётся, новые строки листа вливаются
+  const [seen, setSeen] = useState(report.updated_at)
+  if (report.updated_at !== seen) {
+    setSeen(report.updated_at)
+    const clean = JSON.stringify({ values, lines }) === baseline
+    if (clean) {
+      setValues(report.values ?? {})
+      setLines(withConfirmed(report.lines ?? []))
+    } else {
+      setLines(mergeLines(lines, report.lines ?? []))
+    }
+    setKnownDocs(docIds)
+    setBaseline(JSON.stringify({ values: report.values ?? {}, lines: withConfirmed(report.lines ?? []) }))
+  }
   const mine = offline.items.find((i) => i.kind === 'report' && i.tripId === tripId && !i.error)
   const waiting = mine !== undefined
   const submitQueued = mine?.kind === 'report' && mine.submit
@@ -211,46 +248,58 @@ function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportDa
     setLines([...lines, { kind, category: kind === 'fuel' ? 'FUEL' : '', amount: '', currency: defaultCurrency, liters: kind === 'fuel' ? '' : null, spent_on: today(), note: '', source: 'manual' }])
   }
   const missing = data.fields.some((f) => f.required && (values[f.code] === undefined || values[f.code] === ''))
-  const body = { values, lines }
-  const dirty = JSON.stringify(body) !== initial
+  const body: ReportDraft = { values, lines, known_docs: knownDocs }
+  const dirty = JSON.stringify({ values, lines }) !== baseline
   const rawError = save.isError ? save.error : submit.isError ? submit.error : null
   const error = rawError && !isOffline(rawError) ? rawError : null
-  // перед фото несохранённые правки уходят на сервер: ответ с новыми строками листа их не затрёт
-  const beforeUpload = async () => { if (dirty) await save.mutateAsync(body) }
+  const forgetQueued = async () => { if (session) { await discardQueuedReport(session.user.id, tripId); await offline.refresh() } }
+  // перед фото несохранённые правки уходят на сервер напрямую (без пересоздания формы)
+  const beforeUpload = async () => {
+    if (!dirty) return
+    await saveDriverReport(tripId, body)
+    setBaseline(JSON.stringify({ values, lines }))
+    await forgetQueued()
+  }
+  const enqueueDraft = async () => {
+    if (dirty && session) await enqueueReport(session.user.id, tripId, report.trip_number, body, false)
+  }
   // нет связи: состояние формы сохраняется на телефоне, очередь отправит его сама
   const run = (send: boolean) => {
     const mutation = send ? submit : save
     mutation.mutate(body, {
+      onSuccess: () => { setBaseline(JSON.stringify({ values, lines })); void forgetQueued() },
       onError: (e) => {
         if (!isOffline(e) || !session) return
         void enqueueReport(session.user.id, tripId, report.trip_number, body, send).then(() => offline.refresh())
       },
     })
   }
+  const sheetLines = lines.filter((l) => l.source === 'sheet')
+  const isDuplicate = (l: ReportLine) => l.source !== 'sheet' && l.amount !== '' && sheetLines.some((s) => sameMoney(s, l))
   const doubts = lines.filter((l) => (l.flags ?? []).length > 0 && !l.confirmed)
   const setLine = (line: ReportLine, next: ReportLine) => { setLines(lines.map((x) => (x === line ? next : x))) }
   const dropLine = (line: ReportLine) => { setLines(lines.filter((x) => x !== line)) }
-  const renderLine = (l: ReportLine, i: number) => <LineEditor key={l.id ?? `new-${String(i)}`} line={l} data={data} onChange={(nl) => { setLine(l, nl) }} onRemove={() => { dropLine(l) }} />
+  const renderLine = (l: ReportLine, i: number) => <LineEditor key={l.id ?? `new-${String(i)}`} line={l} data={data} duplicate={isDuplicate(l)} onChange={(nl) => { setLine(l, nl) }} onRemove={() => { dropLine(l) }} />
   return (
     <div className="space-y-4">
       {report.status === 'rejected' && report.review_note ? <Banner kind="error">{t('reports.driver.returned', { note: report.review_note })}</Banner> : null}
       {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
       {waiting ? <Banner kind="info">{t(submitQueued ? 'reports.driver.queuedSubmit' : 'reports.driver.queuedDraft')}</Banner> : null}
       {sheetType ? (
-        <PhotoStep step={1} title={t('reports.driver.sheetStep')} hint={t('driver.report.sheetHint')} docType={sheetType.code} tripId={tripId} docs={sheetDocs} beforeUpload={beforeUpload} />
+        <PhotoStep step={1} title={t('reports.driver.sheetStep')} hint={t('driver.report.sheetHint')} docType={sheetType.code} tripId={tripId} docs={sheetDocs} beforeUpload={beforeUpload} onOffline={enqueueDraft} />
       ) : null}
       {receiptType ? (
-        <PhotoStep step={sheetType ? 2 : 1} title={t('reports.driver.receiptsStep')} hint={t('reports.driver.receiptsHint')} docType={receiptType.code} tripId={tripId} docs={otherDocs} beforeUpload={beforeUpload} />
+        <PhotoStep step={sheetType ? 2 : 1} title={t('reports.driver.receiptsStep')} hint={t('reports.driver.receiptsHint')} docType={receiptType.code} tripId={tripId} docs={otherDocs} beforeUpload={beforeUpload} onOffline={enqueueDraft} />
       ) : null}
       <section className="space-y-2" aria-label={t('reports.driver.checkStep')}>
         <h2 className="text-sm font-semibold">{t('reports.driver.step', { n: (sheetType ? 1 : 0) + (receiptType ? 1 : 0) + 1, title: t('reports.driver.checkStep') })}</h2>
-        <HeaderSummary header={report.sheet_header ?? {}} />
         {doubts.length > 0 ? (
           <div className="space-y-2" data-testid="report-doubts">
             <p className="text-sm font-medium text-amber-900 dark:text-amber-200">{t('reports.driver.doubtsTitle', { count: doubts.length })}</p>
             {doubts.map((l) => renderLine(l, lines.indexOf(l)))}
           </div>
         ) : null}
+        <HeaderSummary header={report.sheet_header ?? {}} />
         {lines.filter((l) => !doubts.includes(l)).map((l) => renderLine(l, lines.indexOf(l)))}
         {lines.length === 0 ? <p className="text-sm text-muted">{sheetType ? t('reports.driver.noLinesSheet') : t('reports.driver.noLines')}</p> : null}
         <details className="rounded-card border border-line bg-surface p-3" open={!sheetType}>
@@ -307,8 +356,7 @@ export function TripReportPage() {
                 <ReportView report={query.data.report} />
               </>
             )
-            // ключ - время правки отчёта на сервере: после сохранения или фото форма берёт свежие строки
-            : <Editor key={query.data.report.updated_at} tripId={tripId} data={query.data} queued={local.data} />}
+            : <Editor tripId={tripId} data={query.data} queued={local.data} />}
         </>
       )}
     </div>
