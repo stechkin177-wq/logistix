@@ -179,7 +179,7 @@ describe('Приложение водителя', () => {
     const row = await screen.findByTestId('report-swipe')
     expect(within(row).getByTestId('report-card')).toHaveTextContent('Чек АЗС')
     await userEvent.click(within(row).getByRole('button', { name: 'Удалить', hidden: true }))
-    expect(await screen.findByText('Удалить документ насовсем?')).toBeInTheDocument()
+    expect(await screen.findByText('Удалить безвозвратно?')).toBeInTheDocument()
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/driver/reports/31/')).toBe(true) })
