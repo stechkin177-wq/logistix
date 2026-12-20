@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { archiveDriverReport, doTripAction, getDriverMe, getDriverTrip, listDriverReports, listDriverReportTypes, listDriverTrips, sendDriverReport } from './api'
+import { archiveDriverReport, deleteDriverReport, doTripAction, getDriverMe, getDriverTrip, listDriverReports, listDriverReportTypes, listDriverTrips, sendDriverReport } from './api'
 import type { OcrDocType } from '../ocr/types'
 import type { DriverAction, DriverScope } from './types'
 
@@ -31,6 +31,11 @@ export function useSendReport() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'reports'] }),
   })
 }
+export function useDeleteReport() {
+  const qc = useQueryClient()
+  return useMutation({ meta: { toast: 'toasts.driver.reportDeleted' }, mutationFn: (id: number) => deleteDriverReport(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'reports'] }) })
+}
+
 export function useArchiveReport() {
   const qc = useQueryClient()
   return useMutation({ meta: { toast: (_d, v: { archived: boolean }) => (v.archived ? 'toasts.driver.reportArchived' : 'toasts.driver.reportRestored') }, mutationFn: ({ id, archived }: { id: number; archived: boolean }) => archiveDriverReport(id, archived), onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'reports'] }) })

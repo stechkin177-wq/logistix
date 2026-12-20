@@ -316,7 +316,8 @@ def _route_of(trip: Trip | None) -> str:
 
 
 def _own_reports(driver: Driver):
-    return ScannedDocument.objects.filter(driver=driver).select_related("trip", "driver", "vehicle")
+    docs = ScannedDocument.objects.filter(driver=driver, driver_deleted_at__isnull=True)
+    return docs.select_related("trip", "driver", "vehicle")
 
 
 class ReportTypesView(APIView):
@@ -407,6 +408,24 @@ class ReportArchiveView(APIView):
         doc.save(update_fields=["driver_archived_at"])
         context = {"type_names": ocr_services.doc_type_names()}
         return Response(DocumentSerializer(doc, context=context).data)
+
+
+class ReportDetailView(APIView):
+    """DELETE - удалить свой документ из архива насовсем. Только из архива водителя; у водителя
+    документ исчезает безвозвратно, а офис видит его по-прежнему (данные офиса не трогаем)."""
+
+    def get_permissions(self):
+        return report_permissions()
+
+    def delete(self, request, pk):
+        doc = _own_reports(current_driver(request)).filter(pk=pk).first()
+        if doc is None:
+            raise NotFound()
+        if doc.driver_archived_at is None:
+            raise serializers.ValidationError({"detail": "Удалить можно только документ из архива"})
+        doc.driver_deleted_at = timezone.now()
+        doc.save(update_fields=["driver_deleted_at"])
+        return Response(status=204)
 
 
 class ReportImageView(APIView):

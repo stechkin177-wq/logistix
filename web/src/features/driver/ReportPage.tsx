@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { useFormat } from '../../shared/format/useFormat'
@@ -7,11 +7,12 @@ import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { IconButton } from '../../shared/ui/IconButton'
 import { Card } from '../../shared/ui/Card'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
-import { Archive, ArchiveRestore, Camera, CircleCheck } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, Camera, CircleCheck, Trash2 } from '../../shared/ui/icons'
 import { PhotoDialog } from '../ocr/ImageViewer'
 import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import type { OcrDocument } from '../ocr/types'
@@ -19,17 +20,41 @@ import { useSession } from '../../shared/auth/useSession'
 import { getDriverReportImage } from './api'
 import { useOffline } from './offline/context'
 import { enqueuePhoto, isOffline } from './offline/queue'
-import { useArchiveReport, useDriverReportTypes, useDriverReports, useDriverTrips, useSendReport } from './hooks'
+import { useArchiveReport, useDeleteReport, useDriverReportTypes, useDriverReports, useDriverTrips, useSendReport } from './hooks'
 
 const NO_TRIP = 'none'
 
+const SWIPE_OPEN_PX = 88
+
+/** Строка архива: смахивание влево открывает кнопку «Удалить» (удаление насовсем с подтверждением). */
 function ReportCard({ doc, archived }: { doc: OcrDocument; archived: boolean }) {
   const { t } = useTranslation()
   const { dateTime } = useFormat()
   const archive = useArchiveReport()
+  const remove = useDeleteReport()
   const [photo, setPhoto] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<{ x: number; y: number; from: number; moved: boolean } | null>(null)
+  const onDown = (e: PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY, from: offset, moved: false } }
+  const onMove = (e: PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    if (!d.moved && (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y))) return
+    d.moved = true
+    setDragging(true)
+    setOffset(Math.max(-SWIPE_OPEN_PX, Math.min(0, d.from + dx)))
+  }
+  const onUp = () => {
+    const d = drag.current
+    drag.current = null
+    setDragging(false)
+    if (d?.moved) setOffset(offset < -SWIPE_OPEN_PX / 2 ? -SWIPE_OPEN_PX : 0)
+  }
   const subtitle = [dateTime(doc.created_at), doc.trip_number ? t('driver.report.tripNo', { number: doc.trip_number }) : ''].filter(Boolean).join(' · ')
-  return (
+  const card = (
     <Card className="px-3 py-2" data-testid="report-card">
       <div className="flex items-center justify-between gap-2">
         {doc.has_file ? (
@@ -54,6 +79,42 @@ function ReportCard({ doc, archived }: { doc: OcrDocument; archived: boolean }) 
       {archive.isError ? <div className="mt-2"><Banner kind="error">{errorMessage(archive.error, t)}</Banner></div> : null}
       {photo ? <PhotoDialog title={doc.doc_type_name} name={doc.original_name} queryKey={['driver', 'report-image', doc.id]} load={() => getDriverReportImage(doc.id)} onClose={() => { setPhoto(false) }} /> : null}
     </Card>
+  )
+  if (!archived) return card
+  return (
+    <div className="relative overflow-hidden rounded-card" data-testid="report-swipe">
+      <button
+        type="button"
+        className="absolute inset-y-0 right-0 flex w-[88px] cursor-pointer flex-col items-center justify-center gap-0.5 bg-red-600 text-xs font-medium text-white"
+        tabIndex={offset === 0 ? -1 : 0}
+        onClick={() => { setConfirm(true) }}
+      >
+        <Trash2 className="size-5" aria-hidden="true" />
+        {t('driver.report.delete')}
+      </button>
+      <div
+        className="relative touch-pan-y transition-transform duration-150 data-[drag=true]:transition-none"
+        data-drag={dragging ? 'true' : undefined}
+        style={{ transform: offset === 0 ? undefined : `translateX(${String(offset)}px)` }}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      >
+        {card}
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        danger
+        busy={remove.isPending}
+        title={t('driver.report.deleteTitle')}
+        message={t('driver.report.deleteMessage')}
+        confirmLabel={t('driver.report.delete')}
+        error={remove.isError ? errorMessage(remove.error, t) : undefined}
+        onCancel={() => { setConfirm(false); setOffset(0) }}
+        onConfirm={() => { remove.mutate(doc.id, { onSuccess: () => { setConfirm(false) } }) }}
+      />
+    </div>
   )
 }
 

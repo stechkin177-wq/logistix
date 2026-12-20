@@ -416,7 +416,14 @@ def test_driver_report_validation_archive_and_image(make_company, fake_ocr):
     assert api.get("/api/ocr/documents/").json()["count"] == 1
     back = drv_api.post(f"{REPORTS}{doc['id']}/archive/", {"archived": False}, format="json")
     assert back.json()["driver_archived_at"] is None
-    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code in (404, 405)  # удаления нет
+    # удаление насовсем - только из архива; офис документ сохраняет
+    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code == 400
+    drv_api.post(f"{REPORTS}{doc['id']}/archive/", {}, format="json")
+    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code == 204
+    assert drv_api.get(f"{REPORTS}?archived=true").json()["results"] == []
+    assert drv_api.get(f"{REPORTS}{doc['id']}/image/").status_code == 404
+    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code == 404
+    assert api.get("/api/ocr/documents/").json()["count"] == 1
 
 
 def test_driver_report_types_follow_company_settings(make_company, fake_ocr):

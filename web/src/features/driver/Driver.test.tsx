@@ -160,4 +160,28 @@ describe('Приложение водителя', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Архив' }))
     expect(await screen.findByText('Архив пуст')).toBeInTheDocument()
   })
+
+  it('архив: смахивание открывает «Удалить», удаление насовсем только после подтверждения', async () => {
+    const BASE = { engine: 'ocr_space', size: 1, has_file: true, text: '', fields: {}, sheet: {}, review: {}, error: '', uploaded_by_name: '', source: 'driver_app', trip: null, trip_number: '', route: '', driver: 1, driver_name: 'Иванов', vehicle: null, vehicle_plate: '', reviewed_at: null, archived_at: null, processed_at: null, status: 'done' }
+    const doc = { ...BASE, id: 31, doc_type: 'fuel_receipt', doc_type_name: 'Чек АЗС', original_name: 'c.jpg', created_at: '2026-11-21T08:10:00Z', driver_archived_at: '2026-11-22T08:10:00Z' }
+    const m = loggedIn(
+      [
+        ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'fuel_receipt', name: 'Чек АЗС', handler: 'receipt' }] } }],
+        ['GET', '/api/driver/reports/?archived=true', { body: { results: [doc] } }],
+        ['GET', '/api/driver/reports/', { body: { results: [] } }],
+        ['DELETE', '/api/driver/reports/31/', { status: 204, body: null }],
+        ['GET', /^\/api\/driver\/trips\/\?scope=(current|upcoming)/, { body: { results: [] } }],
+      ],
+      { session: { ...SESSION, modules: ['logistics', 'drivers', 'driver_app', 'ocr'] } },
+    )
+    renderApp('/driver/report')
+    await userEvent.click(await screen.findByRole('tab', { name: 'Архив' }))
+    const row = await screen.findByTestId('report-swipe')
+    expect(within(row).getByTestId('report-card')).toHaveTextContent('Чек АЗС')
+    await userEvent.click(within(row).getByRole('button', { name: 'Удалить', hidden: true }))
+    expect(await screen.findByText('Удалить документ насовсем?')).toBeInTheDocument()
+    expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/driver/reports/31/')).toBe(true) })
+  })
 })
