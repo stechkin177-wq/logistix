@@ -189,6 +189,7 @@ def clean_lines(lines) -> list[dict]:
                 "liters": liters,
                 "spent_on": spent_on,
                 "note": str(item.get("note") or "")[:255],
+                "driver_confirmed": item.get("confirmed") in (True, "true", 1, "1"),
             }  # fmt: skip
         )
     return out
@@ -203,7 +204,7 @@ def line_json(line: ReportLine) -> dict:
         "spent_on": line.spent_on.isoformat(), "note": line.note,
         "transferred": line.expense_id is not None, "source": line.source,
         "read_value": line.read_value or {}, "flags": line.flags or [],
-        "driver_edited": line.driver_edited,
+        "driver_edited": line.driver_edited, "driver_confirmed": line.driver_confirmed,
     }  # fmt: skip
 
 

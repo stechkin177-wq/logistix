@@ -394,3 +394,53 @@ def test_garbage_sheet_does_not_crash(ctx, raw):
     attach_sheet(report, make_sheet(company, trip["id"], {"raw": raw}))
     assert all(line.amount <= 999999999 for line in report.lines.all())
     run(report)
+
+
+# --- этап 2: статус отчёта на рейсе, несданные, «Верно» ---
+
+
+def _finish(company, trip):
+    from django.utils import timezone
+
+    from apps.core.handbooks.models import HandbookValue
+    from apps.core.tenancy import tenant_context
+    from apps.forwarding.models import Trip
+
+    with tenant_context(company.id):
+        done = HandbookValue.objects.get(handbook__code="trip_status", code="COMPLETED")
+        Trip.objects.filter(pk=trip["id"]).update(status=done, completed_at=timezone.now())
+
+
+def _card(drv, trip, scope):
+    return next(t for t in drv.get(f"/api/driver/trips/?scope={scope}").json()["results"]
+                if t["id"] == trip["id"])  # fmt: skip
+
+
+def test_trip_card_report_status(rc):  # noqa: F811
+    company, _, _, drv, trip = rc
+    _finish(company, trip)
+    assert _card(drv, trip, "history")["report_status"] == "none"
+    drv.get(url(trip))
+    assert _card(drv, trip, "history")["report_status"] == "draft"
+    drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    assert _card(drv, trip, "history")["report_status"] == "submitted"
+    assert drv.get(f"/api/driver/trips/{trip['id']}/").json()["report_status"] == "submitted"
+
+
+def test_pending_reports_count(rc):  # noqa: F811
+    company, _, _, drv, trip = rc
+    assert drv.get("/api/driver/reports/pending/").json() == {"count": 0, "trip_id": None}
+    _finish(company, trip)
+    assert drv.get("/api/driver/reports/pending/").json() == {"count": 1, "trip_id": trip["id"]}
+    drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    assert drv.get("/api/driver/reports/pending/").json()["count"] == 0
+
+
+def test_driver_confirms_flag(rco):
+    _, _, _, drv, trip = rco
+    lines = upload(drv, trip).json()["lines"]
+    lines[0]["confirmed"] = True
+    saved = drv.put(url(trip), {"lines": lines}, format="json").json()["lines"]
+    assert saved[0]["driver_confirmed"] is True and saved[0]["flags"] == ["цифра нечёткая"]
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    assert "flagged" not in {c["code"] for c in sent.json()["checks"]}

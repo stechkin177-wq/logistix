@@ -161,7 +161,38 @@ def trip_card(trip: Trip) -> dict:
         "engine_hours_required": engine_hours_required(trip),
         "current_engine_hours": _current_hours(trip),
         "reefer_plate": (refrigerated_units(trip)[0].plate if refrigerated_units(trip) else ""),
+        "report_status": report_status(trip),
     }
+
+
+def report_status(trip: Trip) -> str:
+    """Состояние отчёта водителя по рейсу: none (не начат) или статус отчёта."""
+    report = next(iter(trip.reports.all()), None)
+    return report.status if report is not None else "none"
+
+
+def pending_reports(driver: Driver):
+    """Завершённые за HISTORY_DAYS рейсы, по которым отчёт не подан или возвращён - самые ранние
+    первыми (водителю показывается, сколько отчётов ждут сдачи)."""
+    since = timezone.now() - timedelta(days=HISTORY_DAYS)
+    return (
+        my_trips(driver)
+        .filter(status__code="COMPLETED", completed_at__gte=since)
+        .exclude(reports__status__in=["submitted", "accepted"])
+        .order_by("completed_at", "id")
+    )
+
+
+class PendingReportsView(APIView):
+    """GET - сколько отчётов по рейсам ждут сдачи и первый такой рейс."""
+
+    def get_permissions(self):
+        return driver_permissions()
+
+    def get(self, request):
+        trips = pending_reports(current_driver(request))
+        first = trips.first()
+        return Response({"count": trips.count(), "trip_id": first.pk if first else None})
 
 
 class MeView(APIView):
@@ -200,7 +231,7 @@ class TripListView(APIView):
             qs = qs.filter(status__code__in=FINISHED_CODES).filter(
                 Q(completed_at__gte=since) | Q(completed_at__isnull=True, updated_at__gte=since)
             )
-        trips = list(qs.order_by("-created_at")[:50])
+        trips = list(qs.prefetch_related("reports").order_by("-created_at")[:50])
         return Response({"results": [trip_card(t) for t in trips]})
 
 

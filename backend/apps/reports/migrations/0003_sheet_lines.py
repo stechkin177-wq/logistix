@@ -15,6 +15,11 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddField(
+            model_name="reportline",
+            name="driver_confirmed",
+            field=models.BooleanField(default=False),
+        ),
+        migrations.AddField(
             model_name="reportingsettings",
             name="auto_accept",
             field=models.BooleanField(default=False),

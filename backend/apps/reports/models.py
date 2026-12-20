@@ -122,6 +122,7 @@ class ReportLine(TenantModel):
     read_value = models.JSONField(default=dict, blank=True)
     flags = models.JSONField(default=list, blank=True)
     driver_edited = models.BooleanField(default=False)
+    driver_confirmed = models.BooleanField(default=False)  # водитель сверил с листом: «Верно»
 
     class Meta:
         ordering = ["position", "id"]

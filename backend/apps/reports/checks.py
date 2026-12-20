@@ -99,7 +99,7 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
                                f"{_fmt(expected.quantize(Decimal('0.01')))}, "
                                f"а сумма {_fmt(line.amount)}",
                 })  # fmt: skip
-        if line.flags:
+        if line.flags and not line.driver_confirmed:
             out.append({"code": "flagged", "level": "info", "path": line.source_path,
                         "message": f"{line.note}: {'; '.join(line.flags)}"})  # fmt: skip
         if line.driver_edited:
