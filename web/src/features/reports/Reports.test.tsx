@@ -127,6 +127,30 @@ describe('Отчётность', () => {
     await waitFor(() => { expect(put?.known_docs).toEqual([5]) })
   })
 
+  it('офис: фото слева, замечания сверки сверху, «Принять и перенести в расходы» одним шагом', async () => {
+    let body: unknown
+    const full = {
+      ...REPORT, warnings: 1, notes: 1,
+      documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }],
+      checks: [{ code: 'odometer', level: 'warning', message: 'Одометр: на листе 512300, при завершении рейса 512400' }, { code: 'confirmed', level: 'info', message: 'Водитель сверил с листом' }],
+      sheet_header: { end_odometer_km: 512300 },
+    }
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', '/api/trip-reports/7/', { body: full }],
+      ['GET', '/api/ocr/documents/5/image/', { body: 'x', headers: { 'content-type': 'image/jpeg' } }],
+      ['POST', '/api/trip-reports/7/review/', (call: { body?: unknown }) => { body = call.body; return { body: { ...full, status: 'accepted', created: [1] } } }],
+    ] as never, { session: { ...OFFICE, modules: [...OFFICE.modules, 'finance'], permissions: [...OFFICE.permissions, 'finance.create'] } })
+    renderApp('/reports')
+    const row = await screen.findByTestId('report-row')
+    expect(within(row).getByText('Замечаний: 1')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'Открыть' }))
+    expect(await screen.findByTestId('report-photos')).toBeInTheDocument()
+    expect(screen.getByTestId('report-checks')).toHaveTextContent('Одометр: на листе 512300')
+    await userEvent.click(screen.getByRole('button', { name: 'Принять и перенести в расходы' }))
+    await waitFor(() => { expect(body).toEqual({ decision: 'accept', transfer: true }) })
+  })
+
   it('бухгалтер видит зарплату к выплате и выдаёт аванс', async () => {
     let advance: unknown
     loggedIn([

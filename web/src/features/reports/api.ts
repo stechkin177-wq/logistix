@@ -21,7 +21,7 @@ export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: numb
 
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
-export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string }) => api.post<Report>(`/trip-reports/${String(id)}/review/`, body)
+export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)
 export const reportToExpenses = (id: number) => api.post<{ created: number[]; report: Report }>(`/trip-reports/${String(id)}/to-expenses/`)
 export const getReportForm = (signal?: AbortSignal) => api.get<{ fields: ReportField[] }>('/trip-reports/form/', undefined, { signal })
 export const saveReportForm = (fields: ReportField[]) => api.put<{ fields: ReportField[] }>('/trip-reports/form/', { fields })

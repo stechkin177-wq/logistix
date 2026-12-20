@@ -50,7 +50,7 @@ function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
 }
-export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string }) => reviewReport(id, body), (_d, v: { decision: string }) => `toasts.reports.review.${v.decision}`)
+export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`)
 export const useToExpenses = () => useReportMutation((id: number) => reportToExpenses(id), 'toasts.reports.toExpenses')
 export const useReportForm = () => useQuery({ queryKey: ['trip-reports', 'form'], queryFn: ({ signal }) => getReportForm(signal) })
 export const useSaveReportForm = () => {

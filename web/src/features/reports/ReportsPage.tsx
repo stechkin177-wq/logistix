@@ -19,9 +19,86 @@ import { CostsTab, PayrollTab, RatingTab } from './MoneyTabs'
 import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
-import type { Report, ReportStatus } from './types'
+import type { Report, ReportDocument, ReportStatus } from './types'
+import { Badge } from '../../shared/ui/Badge'
+import { RemoteImage } from '../ocr/ImageViewer'
+import { getOcrImage } from '../ocr/api'
 
 const STATUSES: ReportStatus[] = ['submitted', 'accepted', 'rejected']
+
+/** Сводка автосверок: сначала то, что нужно проверить, затем к сведению. */
+function ChecksSummary({ report }: { report: Report }) {
+  const { t } = useTranslation()
+  const checks = report.checks ?? []
+  if (report.status === 'draft') return null
+  if (checks.length === 0) return <Banner kind="info">{t('reports.office.noChecks')}</Banner>
+  const warn = checks.filter((c) => c.level === 'warning')
+  const info = checks.filter((c) => c.level !== 'warning')
+  return (
+    <div className="space-y-2" data-testid="report-checks">
+      {warn.length > 0 ? (
+        <Banner kind="warning">
+          <p className="font-medium">{t('reports.office.warnings', { count: warn.length })}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">{warn.map((c, i) => <li key={`${c.code}-${String(i)}`}>{c.message}</li>)}</ul>
+        </Banner>
+      ) : null}
+      {info.length > 0 ? (
+        <details className="rounded-card border border-line p-2 text-sm">
+          <summary className="cursor-pointer font-medium">{t('reports.office.notes', { count: info.length })}</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted">{info.map((c, i) => <li key={`${c.code}-${String(i)}`}>{c.message}</li>)}</ul>
+        </details>
+      ) : null}
+    </div>
+  )
+}
+
+/** Фото листа и чеков: вкладки по документам, просмотр с увеличением. */
+function ReportPhotos({ docs }: { docs: ReportDocument[] }) {
+  const { t } = useTranslation()
+  const withFile = docs.filter((d) => d.has_file)
+  const [active, setActive] = useState<number | null>(null)
+  const current = withFile.find((d) => d.id === active) ?? withFile[0]
+  if (!current) return <p className="text-sm text-muted">{t('reports.office.noPhotos')}</p>
+  return (
+    // на телефоне фото - после замечаний и строк, на широком экране - слева
+    <div className="order-last flex h-[60vh] flex-col gap-2 lg:order-first lg:h-full lg:min-h-[50vh]" data-testid="report-photos">
+      {withFile.length > 1 ? (
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label={t('reports.office.photos')}>
+          {withFile.map((d, i) => (
+            <button key={d.id} type="button" role="tab" aria-selected={d.id === current.id} className={`cursor-pointer rounded-full border px-3 py-1 text-xs ${d.id === current.id ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200' : 'border-line'}`} onClick={() => { setActive(d.id) }}>
+              {d.doc_type_name}{withFile.filter((x) => x.doc_type === d.doc_type).length > 1 ? ` ${String(i + 1)}` : ''}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <RemoteImage key={current.id} queryKey={['ocr', 'image', current.id]} load={() => getOcrImage(current.id)} name={`${current.doc_type_name}.jpg`} className="flex-1" />
+    </div>
+  )
+}
+
+function SheetHeaderView({ report }: { report: Report }) {
+  const { t } = useTranslation()
+  const h = report.sheet_header ?? {}
+  const money = (m?: Record<string, number | string>) => (m ? Object.entries(m).map(([c, v]) => `${String(v)} ${c}`).join(', ') : '')
+  const rows: [string, string][] = [
+    [t('reports.driver.header.startKm'), String(h.start_odometer_km ?? '')],
+    [t('reports.driver.header.endKm'), String(h.end_odometer_km ?? '')],
+    [t('reports.driver.header.fuelTractor'), String(h.remaining_fuel_tractor_l ?? '')],
+    [t('reports.driver.header.fuelReefer'), String(h.remaining_fuel_reefer_l ?? '')],
+    [t('reports.driver.header.hours'), String(h.reefer_engine_hours ?? '')],
+    [t('reports.driver.header.cashReceived'), money(h.cash_received)],
+    [t('reports.driver.header.cashRemaining'), money(h.cash_remaining)],
+  ].filter(([, v]) => v !== '') as [string, string][]
+  if (rows.length === 0) return null
+  return (
+    <section>
+      <h3 className="mb-1 text-sm font-semibold">{t('reports.driver.header.title')}</h3>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-card border border-line p-2 text-sm">
+        {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
+      </dl>
+    </section>
+  )
+}
 
 function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const { t } = useTranslation()
@@ -35,12 +112,15 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const canFinance = Boolean(session?.modules.includes('finance') && session.permissions.includes('finance.create'))
   const pending = report?.lines?.some((l) => !l.transferred) ?? false
   const error = review.isError ? review.error : toExpenses.isError ? toExpenses.error : null
+  const docs = report?.documents ?? []
+  const created = review.data?.created.length ?? (toExpenses.isSuccess ? toExpenses.data.created.length : 0)
+  const accept = () => { review.mutate({ id, decision: 'accept', transfer: canFinance && pending }) }
   return (
-    <Dialog open title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
+    <Dialog open fullOnMobile width={docs.length > 0 ? 'max-w-6xl' : undefined} title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
       footer={report?.status === 'submitted' && !rejecting ? (
         <>
           <WriteButton permission="ocr.update" disabled={review.isPending} onClick={() => { setRejecting(true) }}>{t('reports.review.reject')}</WriteButton>
-          <WriteButton permission="ocr.update" variant="primary" disabled={review.isPending} onClick={() => { review.mutate({ id, decision: 'accept' }) }}>{t('reports.review.accept')}</WriteButton>
+          <WriteButton permission="ocr.update" variant="primary" disabled={review.isPending} onClick={accept}>{canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')}</WriteButton>
         </>
       ) : rejecting ? (
         <>
@@ -52,13 +132,18 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
       ) : undefined}
     >
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : report ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm"><StatusBadge status={report.status} /><span className="text-muted">{[report.driver_name, report.vehicle_plate].filter(Boolean).join(' · ')}</span></div>
-          {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
-          {toExpenses.isSuccess ? <Banner kind="info">{t('reports.review.transferred', { count: toExpenses.data.created.length })}</Banner> : null}
-          {report.status === 'rejected' && report.review_note ? <Banner kind="warning">{t('reports.review.note', { note: report.review_note })}</Banner> : null}
-          <ReportView report={report} />
-          {rejecting ? <TextArea label={t('reports.review.reason')} required value={note} onChange={(e) => { setNote(e.target.value) }} /> : null}
+        <div className={docs.length > 0 ? 'grid gap-4 lg:grid-cols-2' : ''}>
+          {docs.length > 0 ? <ReportPhotos docs={docs} /> : null}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm"><StatusBadge status={report.status} /><span className="text-muted">{[report.driver_name, report.vehicle_plate].filter(Boolean).join(' · ')}</span></div>
+            {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
+            {created > 0 ? <Banner kind="info">{t('reports.review.transferred', { count: created })}</Banner> : null}
+            {report.status === 'rejected' && report.review_note ? <Banner kind="warning">{t('reports.review.note', { note: report.review_note })}</Banner> : null}
+            <ChecksSummary report={report} />
+            <SheetHeaderView report={report} />
+            <ReportView report={report} />
+            {rejecting ? <TextArea label={t('reports.review.reason')} required value={note} onChange={(e) => { setNote(e.target.value) }} /> : null}
+          </div>
         </div>
       ) : null}
     </Dialog>
@@ -88,7 +173,10 @@ function ReportsList() {
                 <p className="font-medium">{r.trip_number} <span className="font-normal text-muted">· {r.driver_name}</span></p>
                 <p className="text-xs text-muted">{r.submitted_at ? dateTime(r.submitted_at) : ''}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</p>
               </div>
-              <div className="flex items-center gap-2"><StatusBadge status={r.status} /><Button onClick={() => { setOpen(r.id) }}>{t('reports.open')}</Button></div>
+              <div className="flex items-center gap-2">
+                {r.status === 'submitted' && (r.warnings ?? 0) > 0 ? <Badge tone="warning">{t('reports.office.warningsShort', { count: r.warnings })}</Badge> : null}
+                <StatusBadge status={r.status} /><Button onClick={() => { setOpen(r.id) }}>{t('reports.open')}</Button>
+              </div>
             </Card>
           ))}
         </div>

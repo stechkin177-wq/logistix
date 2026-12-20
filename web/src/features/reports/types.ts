@@ -70,6 +70,9 @@ export interface Report {
   reviewed_at: string | null
   review_note: string
   updated_at?: string
+  /** замечания сверки на момент сдачи: обязательные к проверке и к сведению */
+  warnings?: number
+  notes?: number
   totals: { by_currency: Record<string, number>; liters: number }
   values?: ReportValues
   schema?: ReportField[]
