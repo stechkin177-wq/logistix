@@ -6,7 +6,6 @@ import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
-import { Card } from '../../shared/ui/Card'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { PageHeader } from '../../shared/ui/PageHeader'
@@ -14,10 +13,11 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { ClipboardList } from '../../shared/ui/icons'
+import { Banknote, Check, ClipboardList, Undo2 } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
-import { CostsTab, PayrollTab, RatingTab } from './MoneyTabs'
+import { AdvanceDialog } from './AdvanceDialog'
+import { ReportRules } from './ReportRules'
 import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
@@ -121,16 +121,16 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
     <Dialog open fullOnMobile width={docs.length > 0 ? 'max-w-6xl' : undefined} title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
       footer={report?.status === 'submitted' && !rejecting ? (
         <>
-          <WriteButton permission="ocr.update" disabled={review.isPending} onClick={() => { setRejecting(true) }}>{t('reports.review.reject')}</WriteButton>
-          <WriteButton permission="ocr.update" variant="primary" disabled={review.isPending} onClick={accept}>{canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')}</WriteButton>
+          <WriteButton permission="ocr.update" icon={Undo2} aria-label={t('reports.review.reject')} title={t('reports.review.reject')} disabled={review.isPending} onClick={() => { setRejecting(true) }} />
+          <WriteButton permission="ocr.update" variant="primary" icon={Check} aria-label={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} title={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} disabled={review.isPending} onClick={accept} />
         </>
       ) : rejecting ? (
         <>
           <Button onClick={() => { setRejecting(false) }}>{t('common.cancel')}</Button>
-          <WriteButton permission="ocr.update" variant="primary" disabled={review.isPending || note.trim() === ''} onClick={() => { review.mutate({ id, decision: 'reject', note: note.trim() }, { onSuccess: () => { setRejecting(false); setNote('') } }) }}>{t('reports.review.sendBack')}</WriteButton>
+          <WriteButton permission="ocr.update" variant="primary" icon={Undo2} aria-label={t('reports.review.sendBack')} title={t('reports.review.sendBack')} disabled={review.isPending || note.trim() === ''} onClick={() => { review.mutate({ id, decision: 'reject', note: note.trim() }, { onSuccess: () => { setRejecting(false); setNote('') } }) }} />
         </>
       ) : report?.status === 'accepted' && canFinance && pending ? (
-        <WriteButton permission="finance.create" variant="primary" disabled={toExpenses.isPending} onClick={() => { toExpenses.mutate(id) }}>{t('reports.review.toExpenses')}</WriteButton>
+        <WriteButton permission="finance.create" variant="primary" icon={Check} aria-label={t('reports.review.toExpenses')} title={t('reports.review.toExpenses')} disabled={toExpenses.isPending} onClick={() => { toExpenses.mutate(id) }} />
       ) : undefined}
     >
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : report ? (
@@ -144,6 +144,14 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
             <ChecksSummary report={report} />
             <SheetHeaderView report={report} />
             <ReportView report={report} />
+            {(report.advances ?? []).length > 0 ? (
+              <section data-testid="report-advances">
+                <h3 className="mb-1 text-sm font-semibold">{t('reports.office.advances')}</h3>
+                <ul className="divide-y divide-line rounded-card border border-line text-sm">
+                  {(report.advances ?? []).map((a) => <li key={a.id} className="flex justify-between gap-2 p-2"><span>{a.given_on}{a.note ? ` · ${a.note}` : ''}</span><span className="font-medium">{a.amount} {a.currency}</span></li>)}
+                </ul>
+              </section>
+            ) : null}
             {rejecting ? <TextArea label={t('reports.review.reason')} required value={note} onChange={(e) => { setNote(e.target.value) }} /> : null}
           </div>
         </div>
@@ -170,16 +178,17 @@ function ReportsList() {
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : query.data.results.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
         <div className="grid gap-2">
           {query.data.results.map((r: Report) => (
-            <Card key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3" data-testid="report-row">
-              <div>
-                <p className="font-medium">{r.trip_number} <span className="font-normal text-muted">· {r.driver_name}</span></p>
-                <p className="text-xs text-muted">{r.submitted_at ? dateTime(r.submitted_at) : ''}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</p>
-              </div>
-              <div className="flex items-center gap-2">
+            <button key={r.id} type="button" onClick={() => { setOpen(r.id) }} data-testid="report-row"
+              className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-line bg-surface px-4 py-3 text-left hover:border-brand-600">
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{[r.driver_name, r.vehicle_plate].filter(Boolean).join(' · ') || r.trip_number}</span>
+                <span className="block truncate text-sm text-muted">{r.trip_number}{r.submitted_at ? ` · ${dateTime(r.submitted_at)}` : ''}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
+              </span>
+              <span className="flex items-center gap-2">
                 {r.status === 'submitted' && (r.warnings ?? 0) > 0 ? <Badge tone="warning">{t('reports.office.warningsShort', { count: r.warnings })}</Badge> : null}
-                <StatusBadge status={r.status} /><Button onClick={() => { setOpen(r.id) }}>{t('reports.open')}</Button>
-              </div>
-            </Card>
+                <StatusBadge status={r.status} />
+              </span>
+            </button>
           ))}
         </div>
       )}
@@ -188,33 +197,31 @@ function ReportsList() {
   )
 }
 
-/** Раздел «Отчётность»: отчёты водителей по рейсам (проверка офисом) и конструктор формы отчёта. */
+/** Раздел «Отчётность»: отчёты водителей по рейсам (проверка офисом), документы, форма и правила сдачи. */
 export function ReportsPage() {
   const { t } = useTranslation()
   const { session } = useSession()
   const has = (p: string) => Boolean(session?.permissions.includes(p))
-  const finance = Boolean(session?.modules.includes('finance')) && has('finance.view')
+  const canAdvance = Boolean(session?.modules.includes('finance')) && has('finance.create') && has('drivers.view')
   const tabs = [
     ...(has('ocr.view') ? [{ key: 'list', label: t('reports.tabs.list') }] : []),
     ...(has('ocr.view') && session?.modules.includes('ocr') ? [{ key: 'docs', label: t('reports.tabs.docs') }] : []),
-    ...(finance ? [{ key: 'costs', label: t('reports.tabs.costs') }, { key: 'payroll', label: t('reports.tabs.payroll') }] : []),
-    ...(has('drivers.view') ? [{ key: 'rating', label: t('reports.tabs.rating') }] : []),
     ...(has('ocr.view') ? [{ key: 'form', label: t('reports.tabs.form') }] : []),
   ]
   const [params] = useSearchParams()
   const [tab, setTab] = useState<string | null>(null)
+  const [advancing, setAdvancing] = useState(false)
   const wanted = tab ?? params.get('tab')
   const active = tabs.some((x) => x.key === wanted) ? (wanted as string) : (tabs[0]?.key ?? 'list')
   return (
     <div className="space-y-3">
-      <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports" />
+      <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports"
+        actions={canAdvance ? <Button icon={Banknote} aria-label={t('reports.money.advanceTitle')} title={t('reports.money.advanceTitle')} onClick={() => { setAdvancing(true) }} /> : undefined} />
       <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />
       {active === 'list' ? <ReportsList /> : null}
       {active === 'docs' ? <OcrDocsTab /> : null}
-      {active === 'costs' ? <CostsTab /> : null}
-      {active === 'payroll' ? <PayrollTab /> : null}
-      {active === 'rating' ? <RatingTab /> : null}
-      {active === 'form' ? <FormBuilder canWrite={has('ocr.update')} /> : null}
+      {active === 'form' ? <div className="space-y-4"><FormBuilder canWrite={has('ocr.update')} /><ReportRules /></div> : null}
+      {advancing ? <AdvanceDialog onClose={() => { setAdvancing(false) }} /> : null}
     </div>
   )
 }

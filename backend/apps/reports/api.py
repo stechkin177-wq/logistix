@@ -15,8 +15,8 @@ from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
 from apps.ocr.models import OcrDocType, OcrFile, ScannedDocument
 
-from . import checks, services, sheet
-from .models import TripReport
+from . import accounting, checks, services, sheet
+from .models import DriverAdvance, TripReport
 
 
 def _handbook_options(code: str) -> list[dict]:
@@ -76,6 +76,10 @@ def report_json(report: TripReport, *, detail=True) -> dict:
             documents=documents_json(report),
             sheet_header=report.sheet_header or {},
             checks=report.checks or [],
+            advances=[
+                accounting.advance_json(a)
+                for a in DriverAdvance.objects.filter(trip=trip).select_related("driver", "currency")
+            ],
             lines=[
                 services.line_json(x) for x in report.lines.select_related("category", "currency")
             ],

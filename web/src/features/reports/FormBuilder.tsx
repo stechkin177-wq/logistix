@@ -9,7 +9,7 @@ import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from '../../shared/ui/icons'
+import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from '../../shared/ui/icons'
 import { useReportForm, useSaveReportForm } from './hooks'
 import type { FieldKind, ReportField } from './types'
 import { IconButton } from '../../shared/ui/IconButton'
@@ -66,8 +66,8 @@ function Builder({ initial, canWrite }: { initial: ReportField[]; canWrite: bool
       ))}
       {canWrite ? (
         <div className="flex flex-wrap gap-2">
-          <Button icon={Plus} onClick={() => { setSaved(false); setFields([...fields, { code: '', label: '', kind: 'text', required: false, options: [], is_active: true }]) }}>{t('reports.form.add')}</Button>
-          <WriteButton variant="primary" disabled={save.isPending} onClick={() => { save.mutate(fields.map((f) => ({ ...f, options: f.options.map((o) => o.trim()).filter(Boolean) })), { onSuccess: (r) => { setFields(r.fields); setSaved(true) } }) }}>{save.isPending ? t('common.saving') : t('common.save')}</WriteButton>
+          <Button icon={Plus} aria-label={t('reports.form.add')} title={t('reports.form.add')} onClick={() => { setSaved(false); setFields([...fields, { code: '', label: '', kind: 'text', required: false, options: [], is_active: true }]) }} />
+          <WriteButton variant="primary" icon={Save} aria-label={t('common.save')} title={t('common.save')} disabled={save.isPending} onClick={() => { save.mutate(fields.map((f) => ({ ...f, options: f.options.map((o) => o.trim()).filter(Boolean) })), { onSuccess: (r) => { setFields(r.fields); setSaved(true) } }) }} />
         </div>
       ) : null}
     </div>

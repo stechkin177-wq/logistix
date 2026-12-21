@@ -126,8 +126,10 @@ class AdvancesView(FinanceBase):
         trip = None
         if request.data.get("trip"):
             trip = get_object_or_404(Trip, pk=request.data["trip"])
+        else:  # рейс не указан: аванс уходит в последний рейс водителя, чтобы попасть в его отчёт
+            trip = Trip.objects.filter(driver=driver).order_by("-created_at", "-id").first()
         try:
-            given_on = date.fromisoformat(str(request.data.get("given_on") or ""))
+            given_on = date.fromisoformat(str(request.data.get("given_on") or date.today().isoformat()))
         except ValueError:
             raise ValidationError({"given_on": "Формат даты ГГГГ-ММ-ДД"}) from None
         a = DriverAdvance.objects.create(
@@ -170,6 +172,9 @@ def settings_json(cfg) -> dict:
 
 
 class ReportingSettingsView(DriversBase):
+    def get(self, request):
+        return Response(settings_json(acc.get_settings()))
+
     def put(self, request):
         cfg = acc.get_settings()
         for key, lo, hi in (

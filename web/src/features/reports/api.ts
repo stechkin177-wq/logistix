@@ -35,4 +35,5 @@ export const getAdvances = (p: Period, signal?: AbortSignal) => api.get<{ result
 export const addAdvance = (body: { driver: number; trip?: number | null; amount: string; currency: string; given_on: string; note: string }) => api.post<Advance>('/driver-advances/', body)
 export const deleteAdvance = (id: number) => api.delete(`/driver-advances/${String(id)}/`)
 export const getRating = (p: Period, signal?: AbortSignal) => api.get<{ results: RatingRow[]; settings: RatingSettings }>('/driver-rating/', q(p), { signal })
+export const getReportSettings = (signal?: AbortSignal) => api.get<RatingSettings>('/driver-rating/settings/', undefined, { signal })
 export const saveRatingSettings = (body: Partial<RatingSettings>) => api.put<RatingSettings>('/driver-rating/settings/', body)

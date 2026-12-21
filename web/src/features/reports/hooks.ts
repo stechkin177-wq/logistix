@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteReportDocument, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { ReportField, ReportStatus } from './types'
-import { addAdvance, deleteAdvance, getAdvances, getPayroll, getRates, getRating, getTripCosts, saveRate, saveRatingSettings } from './api'
+import { addAdvance, deleteAdvance, getAdvances, getRates, getReportSettings, saveRatingSettings } from './api'
 import type { Period } from './types'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
 
@@ -58,12 +58,9 @@ export const useSaveReportForm = () => {
   return useMutation({ meta: { toast: 'toasts.reports.formSaved' }, mutationFn: (fields: ReportField[]) => saveReportForm(fields), onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
 }
 
-export const useTripCosts = (p: Period) => useQuery({ queryKey: ['trip-reports', 'costs', p], queryFn: ({ signal }) => getTripCosts(p, signal) })
-export const usePayroll = (p: Period) => useQuery({ queryKey: ['trip-reports', 'payroll', p], queryFn: ({ signal }) => getPayroll(p, signal) })
+export const useReportSettings = () => useQuery({ queryKey: ['trip-reports', 'settings'], queryFn: ({ signal }) => getReportSettings(signal) })
 export const useRates = () => useQuery({ queryKey: ['trip-reports', 'rates'], queryFn: ({ signal }) => getRates(signal) })
 export const useAdvances = (p: Period) => useQuery({ queryKey: ['trip-reports', 'advances', p], queryFn: ({ signal }) => getAdvances(p, signal) })
-export const useRating = (p: Period) => useQuery({ queryKey: ['trip-reports', 'rating', p], queryFn: ({ signal }) => getRating(p, signal) })
-export const useSaveRate = () => useReportMutation(saveRate, 'toasts.reports.rateSaved')
 export const useAddAdvance = () => useReportMutation(addAdvance, 'toasts.reports.advanceAdded')
 export const useDeleteAdvance = () => useReportMutation(deleteAdvance, 'toasts.reports.advanceDeleted')
 export const useSaveRatingSettings = () => useReportMutation(saveRatingSettings, 'toasts.reports.ratingSaved')

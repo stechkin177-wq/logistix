@@ -61,6 +61,8 @@ export type ReportValues = Record<string, string | boolean>
 
 export interface Report {
   id: number
+  /** выданные водителю авансы по рейсу (в карточке отчёта) */
+  advances?: Advance[]
   status: ReportStatus
   trip_id: number
   trip_number: string

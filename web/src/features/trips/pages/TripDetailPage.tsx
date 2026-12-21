@@ -10,10 +10,11 @@ import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
+import { AdvanceDialog } from '../../reports/AdvanceDialog'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Boxes, FileText, History, MapPin, MessageSquare, Paperclip, Route, Wallet } from '../../../shared/ui/icons'
+import { Banknote, Boxes, FileText, History, MapPin, MessageSquare, Paperclip, Route, Wallet } from '../../../shared/ui/icons'
 import { Money } from '../../../shared/ui/Money'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -87,6 +88,7 @@ function Content({ trip }: { trip: Trip }) {
   const [state, setState] = useUrlState(SCHEMA)
   const [reassigning, setReassigning] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [advancing, setAdvancing] = useState(false)
 
   const commentsCount = useCommentsCount('trip', trip.id)
   const canFinance = hasPermission('finance.view') && hasModule('finance')
@@ -124,12 +126,16 @@ function Content({ trip }: { trip: Trip }) {
             ) : null}
             <IssueDocumentButton kind="cmr" source={{ trip: trip.id }} label={t('documents.kind.cmr')} />
             <ComposeMailButton context={{ trip: trip.id }} />
+            {trip.driver != null && hasPermission('finance.create') ? (
+              <Button icon={Banknote} aria-label={t('reports.money.advanceTitle')} title={t('reports.money.advanceTitle')} onClick={() => { setAdvancing(true) }} />
+            ) : null}
             {hasPermission('trips.delete') ? (
               <DeleteButton permission="trips.delete" label={t('trips.delete')} onClick={() => { setDeleting(true) }} />
             ) : null}
           </>
         }
       />
+      {advancing && trip.driver != null ? <AdvanceDialog driver={trip.driver} trip={trip.id} onClose={() => { setAdvancing(false) }} /> : null}
       <TripProgressPanel trip={trip} />
       <Summary trip={trip} />
       <Tabs tabs={tabs} pinned active={active} label={t('trips.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'main' }, { replace: true }) }} />

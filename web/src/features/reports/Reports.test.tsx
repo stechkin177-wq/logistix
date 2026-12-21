@@ -23,7 +23,7 @@ describe('Отчётность', () => {
     renderApp('/reports')
     const row = await screen.findByTestId('report-row')
     expect(within(row).getByText(/TR-3/)).toBeInTheDocument()
-    await userEvent.click(within(row).getByRole('button', { name: 'Открыть' }))
+    await userEvent.click(row)
     expect(await screen.findByText('Дороги и сборы', { exact: false })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Вернуть водителю' }))
     expect(screen.getByRole('button', { name: 'Вернуть' })).toBeDisabled()
@@ -144,43 +144,40 @@ describe('Отчётность', () => {
     renderApp('/reports')
     const row = await screen.findByTestId('report-row')
     expect(within(row).getByText('Замечаний: 1')).toBeInTheDocument()
-    await userEvent.click(within(row).getByRole('button', { name: 'Открыть' }))
+    await userEvent.click(row)
     expect(await screen.findByTestId('report-photos')).toBeInTheDocument()
     expect(screen.getByTestId('report-checks')).toHaveTextContent('Одометр: на листе 512300')
     await userEvent.click(screen.getByRole('button', { name: 'Принять и перенести в расходы' }))
     await waitFor(() => { expect(body).toEqual({ decision: 'accept', transfer: true }) })
   })
 
-  it('бухгалтер видит зарплату к выплате и выдаёт аванс', async () => {
+  it('аванс выдаётся одной кнопкой в шапке и уходит записью', async () => {
     let advance: unknown
     loggedIn([
-      ['GET', /^\/api\/payroll\//, { body: { results: [{ driver_id: 1, driver_name: 'Иван', trips: 2, km: 1200, days: 5, currency: 'KZT', accrued: 90000, advances: { KZT: 20000 }, to_pay: 70000 }] } }],
-      ['GET', /^\/api\/driver-advances\//, { body: { results: [] } }],
+      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [], counts: {} } }],
       ['GET', '/api/driver-rates/', { body: { results: [{ driver_id: 1, driver_name: 'Иван', per_km: '50', per_day: '3000', per_trip: '0', currency: 'KZT' }], currencies: [{ code: 'KZT', name: 'Тенге' }] } }],
       ['POST', '/api/driver-advances/', (call: { body?: unknown }) => { advance = call.body; return { status: 201, body: {} } }],
-    ] as never, { session: { modules: ['drivers', 'finance'], permissions: ['finance.view', 'finance.create', 'finance.update'] } })
+    ] as never, { session: { modules: ['drivers', 'finance'], permissions: ['finance.view', 'finance.create', 'drivers.view'] } })
     renderApp('/reports')
-    await userEvent.click(await screen.findByRole('tab', { name: 'Зарплаты и авансы' }))
-    expect(await screen.findByText(/70[\s\u00a0]000 KZT/)).toBeInTheDocument()
-    expect(screen.getByText(/50 \/ км/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Выдать аванс/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Аванс водителю' }))
     await userEvent.type(await screen.findByLabelText(/Сумма/), '15000')
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Записать аванс' }))
     await waitFor(() => { expect(advance).toMatchObject({ driver: 1, amount: '15000', currency: 'KZT' }) })
   })
 
-  it('рейтинг: оценка и настройка весов', async () => {
+  it('правила сдачи: срок сохраняется', async () => {
     let saved: unknown
     loggedIn([
-      ['GET', /^\/api\/driver-rating\//, { body: { results: [{ driver_id: 1, driver_name: 'Иван', trips: 3, km: 0, evaluated: 2, on_time: 2, clean: 1, score: 75, l_per_100km: null }], settings: { report_due_days: 3, weight_on_time: 50, weight_clean: 50 } } }],
+      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [], counts: {} } }],
+      ['GET', /^\/api\/report-form\//, { body: { fields: [], currencies: [], categories: [] } }],
+      ['GET', '/api/driver-rating/settings/', { body: { report_due_days: 3, auto_accept: false, remind_driver: true, notify_office_overdue: true, block_departure: false } }],
       ['PUT', '/api/driver-rating/settings/', (call: { body?: unknown }) => { saved = call.body; return { body: {} } }],
-    ] as never, { session: { modules: ['drivers'], permissions: ['drivers.view', 'drivers.update'] } })
-    renderApp('/reports')
-    expect(await screen.findByText('75')).toBeInTheDocument()
-    expect(screen.getByText('100%')).toBeInTheDocument() // в срок: 2 из 2
-    await userEvent.clear(screen.getByLabelText('Срок сдачи отчёта, дней'))
-    await userEvent.type(screen.getByLabelText('Срок сдачи отчёта, дней'), '5')
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(saved).toEqual({ report_due_days: 5, weight_on_time: 50, weight_clean: 50 }) })
+    ] as never, { session: { modules: ['drivers'], permissions: ['ocr.view', 'ocr.update', 'drivers.view', 'drivers.update'] } })
+    renderApp('/reports?tab=form')
+    const input = await screen.findByLabelText('Срок сдачи отчёта, дней')
+    await userEvent.clear(input)
+    await userEvent.type(input, '5')
+    await userEvent.tab()
+    await waitFor(() => { expect(saved).toEqual({ report_due_days: 5 }) })
   })
 })

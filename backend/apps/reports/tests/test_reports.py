@@ -258,3 +258,19 @@ def test_trip_costs_show_expenses_and_pending_report_lines(rc):
     row = api.get(f"/api/trip-costs/{period}").json()["results"][0]
     assert row["expenses"] == {"KZT": 42500.0} and row["pending"] == {}
     assert set(row["categories"]) >= {"Дороги и сборы", "Топливо"}
+
+
+def test_advance_goes_to_driver_trip_report(rc):
+    company, api, _, drv, trip = rc
+    from apps.core.tenancy import tenant_context
+    from apps.drivers.models import Driver
+
+    with tenant_context(company.id):
+        driver = Driver.objects.get()
+    r = api.post(
+        "/api/driver-advances/", {"driver": driver.pk, "amount": "50000", "currency": "KZT"}, format="json"
+    )
+    assert r.status_code == 201, r.content
+    assert r.json()["trip_id"] == trip["id"]  # рейс не указан - последний рейс водителя
+    report = drv.get(url(trip)).json()["report"]
+    assert [a["amount"] for a in report["advances"]] == ["50000.00"]
