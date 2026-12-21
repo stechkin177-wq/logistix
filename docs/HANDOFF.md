@@ -8,6 +8,7 @@
 - Демо: web https://logistix-web.vercel.app, API https://logistix-api-sable.vercel.app. Вход на демо требует TOTP — вживую демо не проверить.
 - Локально: `service postgresql start`; `python3 local/run.py start --no-docker` (web :5173, api :8000); вход manager@demo.local / Demo-pass-2026! (owner@demo.local — код `python3 local/run.py totp`).
 - Чистая локальная база без тестовых данных: `python3 local/run.py reset --no-docker --minimal` (только компания и сотрудники). Цепочка заказ→груз→рейс→водитель→отчёт проверена сквозным прогоном (23 шага, без ошибок). Для приложения водителя и «Распознавания» в тарифе `start` локально нет модулей `driver_app`/`ocr` — их надо добавить в план и включить компании.
+- Отчёт водителя: один блок «Документы» — выпадающий список типов (все активные и видимые водителю из «Настроек распознавания»; по умолчанию отчётный лист) и одна кнопка «Добавить». В расходы идут только строки отчётного листа (и ручные строки водителя); чеки/CMR и прочее — подтверждение «к сведению», перенос в расходы из «Распознавания» разрешён только для листа (`ocr/api.py: to_expenses`). Не выкачено.
 - Тесты: бэкенд `DJANGO_DEBUG=true DJANGO_SECRET_KEY=local-demo-only-not-a-secret-0123456789-abcdefghijklmnopqrstuv pytest -p no:cacheprovider`; фронт `npx tsc -b`, `npx eslint`, `npx vitest run`.
 - Известные чужие падения: `test_gps_permissions_added_to_system_roles_idempotently`, `rls_script_*`/`upgrade_script*` (otp_disabled), ruff E501 в `test_order_documents.py`.
 

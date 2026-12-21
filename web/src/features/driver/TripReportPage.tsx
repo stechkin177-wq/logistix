@@ -9,6 +9,7 @@ import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Select } from '../../shared/ui/Select'
+import { SelectBox } from '../../shared/ui/SelectBox'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { ArrowLeft, Camera, Check, FileText, Plus, Trash2 } from '../../shared/ui/icons'
@@ -128,8 +129,8 @@ function HeaderSummary({ header }: { header: SheetHeader }) {
 }
 
 /** Шаг с фото: снять или выбрать файл, список отправленных (нажатие - просмотр, корзина - убрать). */
-function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload, onOffline }: {
-  step: number; title: string; hint: string; docType: string; tripId: number; docs: ReportDocument[]
+function PhotoStep({ step, title, types, tripId, docs, beforeUpload, onOffline }: {
+  step: number; title: string; types: { code: string; name: string; handler: string }[]; tripId: number; docs: ReportDocument[]
   /** перед фото - сохранить несохранённое; без связи - отложить его в очередь вслед за фото */
   beforeUpload: () => Promise<void>; onOffline: () => Promise<void>
 }) {
@@ -141,6 +142,11 @@ function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload, onO
   const remove = useDeleteReportDocument(tripId)
   const [error, setError] = useState<string>()
   const [queued, setQueued] = useState(false)
+  // по умолчанию добавляется отчётный лист; остальное (чеки, CMR…) - подтверждения «к сведению»
+  const [chosen, setChosen] = useState('')
+  const selected = types.find((x) => x.code === chosen) ?? types.find((x) => x.handler === 'sheet') ?? types[0]
+  const docType = selected?.code ?? ''
+  const hint = selected?.handler === 'sheet' ? t('driver.report.sheetHint') : t('reports.driver.receiptsHint')
   const [viewing, setViewing] = useState<ReportDocument | null>(null)
   const [removing, setRemoving] = useState<ReportDocument | null>(null)
   const onFile = async (file: File | undefined) => {
@@ -185,8 +191,19 @@ function PhotoStep({ step, title, hint, docType, tripId, docs, beforeUpload, onO
         </Card>
       ))}
       <input ref={input} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" data-testid={`report-file-${String(step)}`} aria-label={title} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
-      <Button variant={docs.length === 0 ? 'primary' : 'secondary'} icon={Camera} className="w-full" disabled={upload.isPending} onClick={() => { input.current?.click() }}>
-        {upload.isPending ? t('driver.report.reading') : docs.length === 0 ? t('reports.driver.take') : t('reports.driver.takeMore')}
+      {types.length > 1 ? (
+        <label className="block space-y-1 text-xs text-muted">
+          <span>{t('reports.driver.docKind')}</span>
+          <SelectBox>
+            <select aria-label={t('reports.driver.docKind')} value={docType} disabled={upload.isPending} onChange={(e) => { setChosen(e.target.value) }}
+              className="h-11 w-full appearance-none rounded-control border border-line bg-surface pl-3 pr-9 text-sm text-ink">
+              {types.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+            </select>
+          </SelectBox>
+        </label>
+      ) : null}
+      <Button variant={docs.length === 0 ? 'primary' : 'secondary'} icon={Camera} className="w-full" disabled={upload.isPending || docType === ''} onClick={() => { input.current?.click() }}>
+        {upload.isPending ? t('driver.report.reading') : t('reports.driver.add')}
       </Button>
       <p className="text-xs text-muted">{hint}</p>
       {queued ? <Banner kind="info">{t('driver.offline.photoQueued')}</Banner> : null}
@@ -263,10 +280,7 @@ function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportDa
   const defaultCurrency = data.currencies[0]?.code ?? ''
   const typeList = types.data?.results ?? []
   const sheetType = typeList.find((x) => x.handler === 'sheet')
-  const receiptType = typeList.find((x) => x.handler === 'receipt')
   const docs = report.documents ?? []
-  const sheetDocs = docs.filter((d) => sheetType && d.doc_type === sheetType.code)
-  const otherDocs = docs.filter((d) => !sheetType || d.doc_type !== sheetType.code)
   const addLine = (kind: ReportLine['kind']) => {
     setLines([...lines, { kind, category: kind === 'fuel' ? 'FUEL' : '', amount: '', currency: defaultCurrency, liters: kind === 'fuel' ? '' : null, spent_on: today(), note: '', source: 'manual' }])
   }
@@ -315,14 +329,11 @@ function Editor({ tripId, data, queued }: { tripId: number; data: DriverReportDa
       {report.status === 'rejected' && report.review_note ? <Banner kind="error">{t('reports.driver.returned', { note: report.review_note })}</Banner> : null}
       {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
       {waiting ? <Banner kind="info">{t(submitQueued ? 'reports.driver.queuedSubmit' : 'reports.driver.queuedDraft')}</Banner> : null}
-      {sheetType ? (
-        <PhotoStep step={1} title={t('reports.driver.sheetStep')} hint={t('driver.report.sheetHint')} docType={sheetType.code} tripId={tripId} docs={sheetDocs} beforeUpload={beforeUpload} onOffline={enqueueDraft} />
-      ) : null}
-      {receiptType ? (
-        <PhotoStep step={sheetType ? 2 : 1} title={t('reports.driver.receiptsStep')} hint={t('reports.driver.receiptsHint')} docType={receiptType.code} tripId={tripId} docs={otherDocs} beforeUpload={beforeUpload} onOffline={enqueueDraft} />
+      {typeList.length > 0 ? (
+        <PhotoStep step={1} title={t('reports.driver.docsStep')} types={typeList} tripId={tripId} docs={docs} beforeUpload={beforeUpload} onOffline={enqueueDraft} />
       ) : null}
       <section className="space-y-2" aria-label={t('reports.driver.checkStep')}>
-        <h2 className="text-sm font-semibold">{t('reports.driver.step', { n: (sheetType ? 1 : 0) + (receiptType ? 1 : 0) + 1, title: t('reports.driver.checkStep') })}</h2>
+        <h2 className="text-sm font-semibold">{t('reports.driver.step', { n: (typeList.length > 0 ? 1 : 0) + 1, title: t('reports.driver.checkStep') })}</h2>
         {doubts.length > 0 ? (
           <div className="space-y-2" data-testid="report-doubts">
             <p className="text-sm font-medium text-amber-900 dark:text-amber-200">{t('reports.driver.doubtsTitle', { count: doubts.length })}</p>

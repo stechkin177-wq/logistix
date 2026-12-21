@@ -286,7 +286,9 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
                 "trip": {"id": doc.trip_id, "number": doc.trip.number} if doc.trip_id else None,
                 "categories": expenses_transfer.categories(),
                 # лист в отчёте по рейсу: расходы создаются из отчёта, здесь переносить нечего
-                "lines": [] if doc.trip_report_id else expenses_transfer.proposed_lines(doc),
+                "lines": []
+                if doc.trip_report_id or services.handler_of(doc.doc_type) != OcrDocType.SHEET
+                else expenses_transfer.proposed_lines(doc),
                 "report_id": doc.trip_report_id,
             }
         )
@@ -307,6 +309,10 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         if doc.trip_report_id:
             raise ValidationError(
                 {"detail": "Лист входит в отчёт по рейсу: расходы создаются из отчёта"}
+            )
+        if services.handler_of(doc.doc_type) != OcrDocType.SHEET:
+            raise ValidationError(
+                {"detail": "Чеки и другие документы - подтверждение: расходы вносятся с отчётного листа"}
             )
         lines = request.data.get("lines")
         if not isinstance(lines, list) or not lines or len(lines) > MAX_REVIEW_ITEMS:
