@@ -58,6 +58,9 @@ def parse_date(raw, fallback: date) -> date:
         return fallback
 
 
+COUNTRY_CURRENCY = {"KZ": "KZT", "RU": "RUB", "CN": "CNY", "EU": "EUR"}
+
+
 def _value(raw: dict, edits: dict, path: str, key: str):
     return edits.get(f"{path}.{key}", raw.get(key))
 
@@ -100,7 +103,12 @@ def proposed_lines(doc) -> list[dict]:
     for i, item in enumerate(sheet.get("main_expenses") or []):
         path = f"main_expenses[{i}]"
         name = str(_value(item, edits, path, "category") or "Расход")
-        add(path, name, category_for(name), _value(item, edits, path, "amount"), "KZT", None)
+        # валюта основных расходов - по колонке страны листа (Россия - рубли, Китай - юани, Европа - евро)
+        country = str(_value(item, edits, path, "country") or "KZ").strip().upper()
+        add(
+            path, name, category_for(name), _value(item, edits, path, "amount"),
+            COUNTRY_CURRENCY.get(country, "KZT"), None,
+        )  # fmt: skip
     for i, item in enumerate(sheet.get("car_costs") or []):
         path = f"car_costs[{i}]"
         name = str(_value(item, edits, path, "description") or "Затраты на авто")

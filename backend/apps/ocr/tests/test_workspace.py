@@ -193,3 +193,23 @@ def test_documents_by_trip_groups_without_trip(oco):
     assert group["trip"] is None and len(group["documents"]) == 2
     assert api.get(f"{BASE}documents/by-trip/?status=failed").json()["count"] in (0, 1)
     assert api.get(f"{BASE}documents/by-trip/?page=x").status_code == 400
+
+
+def test_main_expenses_currency_follows_country_column():
+    from types import SimpleNamespace
+
+    from apps.ocr import expenses_transfer
+
+    doc = SimpleNamespace(
+        created_at=None,
+        review={"edits": {"main_expenses[2].country": "CN"}},
+        sheet={"raw": {"main_expenses": [
+            {"category": "Платные дороги", "country": "RU", "amount": 5000},
+            {"category": "Парковка", "country": "KZ", "amount": 700},
+            {"category": "Штраф", "country": "RU", "amount": 300},
+            {"category": "Душ", "amount": 100},
+        ]}},
+    )  # fmt: skip
+    cur = {x["key"]: x["currency"] for x in expenses_transfer.proposed_lines(doc)}
+    assert cur == {"main_expenses[0]": "RUB", "main_expenses[1]": "KZT",
+                   "main_expenses[2]": "CNY", "main_expenses[3]": "KZT"}  # fmt: skip
