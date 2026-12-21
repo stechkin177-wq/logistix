@@ -79,6 +79,11 @@ function PasswordCard() {
 function MyLogins() {
   const { t } = useTranslation()
   const list = useQuery({ queryKey: ['profile', 'logins'], queryFn: ({ signal }) => api.get<LoginRow[]>('/profile/logins/', undefined, { signal }) })
+  // повторяющиеся входы с одного адреса показываем одной строкой - последним входом (список приходит от новых к старым)
+  const rows = (() => {
+    const seen = new Set<string>()
+    return (list.data ?? []).filter((e) => { const k = `${e.action}|${e.ip ?? ''}`; if (seen.has(k)) return false; seen.add(k); return true })
+  })()
   const columns: Column<LoginRow>[] = [
     { key: 'when', header: t('audit.when'), cell: (e) => <DateTime value={e.created_at} /> },
     {
@@ -101,7 +106,7 @@ function MyLogins() {
         bare
         caption={t('profile.logins')}
         columns={columns}
-        rows={list.data}
+        rows={rows}
         rowKey={(e) => e.id}
         loading={list.isFetching}
         error={list.isError ? errorMessage(list.error, t) : undefined}

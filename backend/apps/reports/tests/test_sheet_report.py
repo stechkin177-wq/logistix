@@ -279,10 +279,9 @@ def test_check_cash_received_and_remaining(ctx):
         currency=_hb("currency", "KZT"), spent_on="2026-11-20",
     )  # fmt: skip
     codes = _codes(report)
-    assert codes["cash_received"]["level"] == "warning"  # 200000 на листе, 180000 в учёте
+    assert "cash_received" not in codes  # авансы с полученными наличными не сверяются
     assert codes["cash_remaining"]["level"] == "warning"  # 200000 - 40000 = 160000, а не 150000
     report.sheet_header["cash_remaining"] = {"KZT": 160000}
-    DriverAdvance.objects.update(amount=200000)
     assert {"cash_received", "cash_remaining"}.isdisjoint(_codes(report))
 
 
@@ -479,8 +478,8 @@ def test_accept_with_transfer_creates_expenses_once(rco):
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
     rid = sent.json()["id"]
     listed = api.get("/api/trip-reports/?status=submitted").json()["results"][0]
-    # авансов в учёте нет, а на листе «получено 200000» - замечание; сомнение - к сведению
-    assert listed["warnings"] == 1 and listed["notes"] >= 1
+    # получено наличными с авансами не сверяется; сомнение чтения - к сведению
+    assert listed["warnings"] == 0 and listed["notes"] >= 1
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept", "transfer": True},
                  format="json")  # fmt: skip
     assert r.status_code == 200, r.content

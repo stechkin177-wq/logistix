@@ -62,19 +62,7 @@ def _cash(report: TripReport, header: dict, lines: list[ReportLine]) -> list[dic
         return {c: _num(v) for c, v in value.items()} if isinstance(value, dict) else {}
 
     received, remaining = cash("cash_received"), cash("cash_remaining")
-    if received:
-        advances: dict[str, Decimal] = defaultdict(Decimal)
-        for a in DriverAdvance.objects.filter(trip=report.trip).select_related("currency"):
-            advances[a.currency.code] += a.amount
-        diff = [
-            f"{cur}: на листе {_fmt(v)}, авансов в учёте {_fmt(advances.get(cur, Decimal(0)))}"
-            for cur, v in received.items()
-            if v is not None and abs(v - advances.get(cur, Decimal(0))) > CASH_TOLERANCE
-        ]
-        if diff:
-            out.append({"code": "cash_received", "level": "warning", "key": "cash_received",
-                        "title": "Наличные: получено не совпало с авансами",
-                        "message": "Получено наличными - " + "; ".join(diff)})  # fmt: skip
+    # авансы водителю с «получено наличными» не сверяются: аванс - это зарплатная выдача, он вычитается при расчёте зарплаты
     spent: dict[str, Decimal] = defaultdict(Decimal)
     for line in lines:
         spent[line.currency.code] += line.amount
@@ -85,7 +73,10 @@ def _cash(report: TripReport, header: dict, lines: list[ReportLine]) -> list[dic
             continue
         expected = got - spent.get(cur, Decimal(0))
         if abs(expected - rest) > CASH_TOLERANCE:
-            diff.append(f"{cur}: на листе {_fmt(rest)}, по расчёту {_fmt(expected)}")
+            diff.append(
+                f"{cur}: получено {_fmt(got)} − расходы в отчёте {_fmt(spent.get(cur, Decimal(0)))} = {_fmt(expected)}, "
+                f"а на листе остаток {_fmt(rest)} (не подтверждено расходов на {_fmt(expected - rest)})"
+            )
     if diff:
         out.append({"code": "cash_remaining", "level": "warning", "key": "cash_remaining",
                     "title": "Остаток денег не сходится",
