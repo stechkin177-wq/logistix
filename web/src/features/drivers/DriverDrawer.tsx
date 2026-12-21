@@ -4,6 +4,7 @@ import { useCanWrite } from '../../shared/auth/useCanWrite'
 import { useSession } from '../../shared/auth/useSession'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../shared/forms/useFocusInvalid'
+import { Checkbox } from '../../shared/ui/Checkbox'
 import { Button } from '../../shared/ui/Button'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Dialog } from '../../shared/ui/Dialog'
@@ -29,6 +30,7 @@ interface FormState {
   license_expires: string
   status: DriverStatus
   notes: string
+  report_block_off: boolean
 }
 
 const initial = (d: Driver | null): FormState => ({
@@ -40,9 +42,10 @@ const initial = (d: Driver | null): FormState => ({
   license_expires: d?.license_expires ?? '',
   status: d?.status ?? 'active',
   notes: d?.notes ?? '',
+  report_block_off: d?.report_block_off ?? false,
 })
 
-const KNOWN = /^(full_name|phone|iin|license_number|license_categories|license_expires|status|notes)$/
+const KNOWN = /^(full_name|phone|iin|license_number|license_categories|license_expires|status|notes|report_block_off)$/
 
 /** Карточка водителя: основное, документы водителя и справка (через общую систему документов). */
 export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | null; onClose: () => void; onDelete?: () => void }) {
@@ -115,6 +118,10 @@ export function DriverEditor({ driver, onClose, onDelete, inline = false, part =
             onChange={(v) => { set('status', v as DriverStatus) }}
           />
           <TextArea fieldClassName={inline ? 'col-span-2 md:col-span-4' : 'col-span-2'} label={t('common.comment')} value={form.notes} error={f.notes} onChange={(e) => { set('notes', e.target.value) }} />
+          <div className={inline ? 'col-span-2 md:col-span-4' : 'col-span-2'}>
+            <Checkbox label={t('drivers.reportBlockOff')} checked={form.report_block_off} onChange={(e) => { set('report_block_off', e.target.checked) }} />
+            <p className="mt-0.5 text-xs text-muted">{t('drivers.reportBlockOffHint')}</p>
+          </div>
         </div>
       </form>
       {driver && session?.modules.includes('driver_app') ? <DriverAccess driver={driver} /> : null}

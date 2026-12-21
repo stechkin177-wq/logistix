@@ -17,7 +17,7 @@ export const uploadReportDocument = (trip: number, file: Blob, name: string, doc
   return api.upload<Report>(`/driver/trips/${String(trip)}/report/documents/`, form)
 }
 export const deleteReportDocument = (trip: number, docId: number) => api.delete<Report>(`/driver/trips/${String(trip)}/report/documents/${String(docId)}/`)
-export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: number; trip_id: number | null }>('/driver/reports/pending/', undefined, { signal })
+export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: number; trip_id: number | null; overdue?: number; overdue_number?: string; blocked?: boolean }>('/driver/reports/pending/', undefined, { signal })
 
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
@@ -35,4 +35,4 @@ export const getAdvances = (p: Period, signal?: AbortSignal) => api.get<{ result
 export const addAdvance = (body: { driver: number; trip?: number | null; amount: string; currency: string; given_on: string; note: string }) => api.post<Advance>('/driver-advances/', body)
 export const deleteAdvance = (id: number) => api.delete(`/driver-advances/${String(id)}/`)
 export const getRating = (p: Period, signal?: AbortSignal) => api.get<{ results: RatingRow[]; settings: RatingSettings }>('/driver-rating/', q(p), { signal })
-export const saveRatingSettings = (body: RatingSettings) => api.put<RatingSettings>('/driver-rating/settings/', body)
+export const saveRatingSettings = (body: Partial<RatingSettings>) => api.put<RatingSettings>('/driver-rating/settings/', body)

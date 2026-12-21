@@ -111,4 +111,12 @@ export interface RatingRow {
   driver_id: number; driver_name: string; trips: number; km: number; evaluated: number; on_time: number; clean: number
   score: number | null; l_per_100km: number | null
 }
-export interface RatingSettings { report_due_days: number; weight_on_time: number; weight_clean: number }
+export interface RatingSettings {
+  report_due_days: number; weight_on_time: number; weight_clean: number
+  /** отчёт без замечаний сверки принимается и переносится в учёт сам */
+  auto_accept?: boolean
+  remind_driver?: boolean
+  notify_office_overdue?: boolean
+  /** просроченный отчёт запрещает водителю «Выехал» в новый рейс */
+  block_departure?: boolean
+}

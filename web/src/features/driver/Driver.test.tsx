@@ -142,4 +142,17 @@ describe('Приложение водителя', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Подтвердить' }))
     expect(await screen.findByText(/Рейс завершён. Сфотографируйте отчётный лист/)).toBeInTheDocument()
   })
+
+  it('перед «Выехал» - предупреждение о просроченном отчёте; при запрете кнопка недоступна', async () => {
+    const planned = { ...DETAIL, status: { id: 2, code: 'ASSIGNED', name: 'Назначен' }, actions: ['start'], odometer_required: false, engine_hours_required: false }
+    loggedIn([
+      ['GET', '/api/driver/trips/4/', { body: planned }],
+      ['GET', '/api/driver/reports/pending/', { body: { count: 1, trip_id: 9, overdue: 1, overdue_number: 'ORD-9', blocked: true } }],
+    ], { session: SESSION })
+    renderApp('/driver/trips/4')
+    await userEvent.click(await screen.findByRole('button', { name: 'Выехал' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/Выезд запрещён: сдайте отчёт по рейсу ORD-9/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Подтвердить' })).toBeDisabled()
+  })
 })

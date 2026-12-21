@@ -13,6 +13,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { ArrowLeft, ClipboardCheck, ClipboardList, Phone } from '../../shared/ui/icons'
 import { useDriverTrip, useTripAction } from './hooks'
 import { reportLabel } from './TripsPage'
+import { usePendingReports } from '../reports/hooks'
 import { usePocket } from '../pocket/usePocket'
 import type { DriverAction, DriverTripDetail } from './types'
 
@@ -22,6 +23,7 @@ function ActionBar({ trip }: { trip: DriverTripDetail }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const pocket = usePocket()
+  const pendingReports = usePendingReports(!pocket.pocket).data
   const run = useTripAction(trip.id)
   const [pending, setPending] = useState<DriverAction | null>(null)
   const [fix, setFix] = useState(false)
@@ -64,12 +66,18 @@ function ActionBar({ trip }: { trip: DriverTripDetail }) {
         footer={
           <>
             <Button onClick={close} disabled={run.isPending}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={submit} disabled={run.isPending || kmMissing || hoursMissing}>{run.isPending ? t('common.saving') : t('driver.confirm')}</Button>
+            <Button variant="primary" onClick={submit} disabled={run.isPending || kmMissing || hoursMissing || (starting && Boolean(pendingReports?.blocked))}>{run.isPending ? t('common.saving') : t('driver.confirm')}</Button>
           </>
         }
       >
         <div className="space-y-3">
           {run.isError ? <Banner kind="error">{errorMessage(run.error, t)}</Banner> : null}
+          {starting && pendingReports && (pendingReports.overdue ?? 0) > 0 ? (
+            <Banner kind={pendingReports.blocked ? 'error' : 'warning'}>
+              {t(pendingReports.blocked ? 'driver.departureBlocked' : 'driver.departureWarning', { number: pendingReports.overdue_number })}{' '}
+              {pendingReports.trip_id !== null ? <Link to={`/driver/trips/${String(pendingReports.trip_id)}/report`} className="font-medium underline">{t('driver.pendingReportsOpen')}</Link> : null}
+            </Banner>
+          ) : null}
           {starting ? (
             <>
               {trip.current_odometer_km !== null ? <p className="text-sm">{t('driver.currentKm', { km: trip.current_odometer_km })}</p> : null}

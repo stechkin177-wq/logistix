@@ -13,6 +13,8 @@ export interface DriverDocument {
   issued_at: string | null
   expires_at: string | null
   notes: string
+  /** офис снял запрет выезда при просроченном отчёте */
+  report_block_off?: boolean
 }
 
 export interface Driver {
@@ -29,6 +31,8 @@ export interface Driver {
   status: DriverStatus
   user: number | null
   notes: string
+  /** офис снял запрет выезда при просроченном отчёте */
+  report_block_off?: boolean
   documents: DriverDocument[]
   created_at: string
   updated_at: string

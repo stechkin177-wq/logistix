@@ -5,6 +5,8 @@ import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
+import { Checkbox } from '../../shared/ui/Checkbox'
+import { useSession } from '../../shared/auth/useSession'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateInput } from '../../shared/ui/DateInput'
 import { Dialog } from '../../shared/ui/Dialog'
@@ -165,6 +167,8 @@ export function RatingTab() {
   const [period, setPeriod] = useState(defaultPeriod)
   const query = useRating(period)
   const save = useSaveRatingSettings()
+  const { session } = useSession()
+  const canEdit = Boolean(session?.permissions.includes('drivers.update'))
   const s = query.data?.settings
   const [draft, setDraft] = useState<{ report_due_days: string; weight_on_time: string; weight_clean: string } | null>(null)
   const form = draft ?? (s ? { report_due_days: String(s.report_due_days), weight_on_time: String(s.weight_on_time), weight_clean: String(s.weight_clean) } : null)
@@ -196,6 +200,17 @@ export function RatingTab() {
             onClick={() => { save.mutate({ report_due_days: Number(form.report_due_days), weight_on_time: Number(form.weight_on_time), weight_clean: Number(form.weight_clean) }, { onSuccess: () => { setDraft(null) } }) }}>
             {save.isPending ? t('common.saving') : t('common.save')}
           </WriteButton>
+        </Card>
+      ) : null}
+      {s ? (
+        <Card className="space-y-3 p-3" data-testid="report-flow-settings">
+          <h2 className="text-sm font-semibold">{t('reports.money.flowTitle')}</h2>
+          {(['auto_accept', 'remind_driver', 'notify_office_overdue', 'block_departure'] as const).map((key) => (
+            <div key={key}>
+              <Checkbox label={t(`reports.money.flow.${key}`)} checked={Boolean(s[key])} disabled={save.isPending || !canEdit} onChange={(e) => { save.mutate({ [key]: e.target.checked }) }} />
+              <p className="mt-0.5 pl-12 text-xs text-muted">{t(`reports.money.flow.${key}Hint`)}</p>
+            </div>
+          ))}
         </Card>
       ) : null}
     </div>
