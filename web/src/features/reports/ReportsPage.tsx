@@ -27,7 +27,6 @@ import { Badge } from '../../shared/ui/Badge'
 import { RemoteImage } from '../ocr/ImageViewer'
 import { getOcrImage } from '../ocr/api'
 
-const STATUSES: ReportStatus[] = ['submitted', 'accepted', 'rejected']
 
 /** Фото листа и чеков: вкладки по документам, просмотр с увеличением. */
 function ReportPhotos({ docs }: { docs: ReportDocument[] }) {
@@ -144,21 +143,19 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
 function ReportsList() {
   const { t } = useTranslation()
   const { dateTime } = useFormat()
-  const [status, setStatus] = useState<ReportStatus | ''>('submitted')
+  const [status, setStatus] = useState<ReportStatus | ''>('')
   const [open, setOpen] = useState<number | null>(null)
   const query = useReports(status)
   const counts = query.data?.counts ?? {}
-  const total = STATUSES.reduce((a, s) => a + (counts[s] ?? 0), 0)
-  const tabs = [
-    ...STATUSES.map((s) => ({ key: s, label: t(`reports.statusPlural.${s}`), count: counts[s] ?? 0, active: status === s, onClick: () => { setStatus(s) } })),
-    { key: 'all', label: t('reports.all'), count: query.data ? total : undefined, active: status === '', onClick: () => { setStatus('') } },
-  ]
+  const pending = counts.submitted ?? 0
+  const tabs = [{ key: 'submitted', label: t('reports.statusPlural.submitted'), count: pending, active: status === 'submitted', onClick: () => { setStatus(status === 'submitted' ? '' : 'submitted') } }]
+  const rows = [...(query.data?.results ?? [])].sort((x, y) => Number(y.status === 'submitted') - Number(x.status === 'submitted'))
   return (
     <div className="space-y-3">
       <QuickTabs label={t('reports.statusTabs')} tabs={tabs} />
-      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : query.data.results.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
+      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : rows.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
         <div className="grid gap-2">
-          {query.data.results.map((r: Report) => (
+          {rows.map((r: Report) => (
             <button key={r.id} type="button" onClick={() => { setOpen(r.id) }} data-testid="report-row"
               className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-line bg-surface px-4 py-3 text-left hover:border-brand-600">
               <span className="min-w-0">

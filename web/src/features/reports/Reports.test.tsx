@@ -16,7 +16,7 @@ describe('Отчётность', () => {
   it('офис открывает отчёт и возвращает его с причиной', async () => {
     let body: unknown
     loggedIn([
-      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [REPORT], counts: { submitted: 1 } } }],
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [REPORT], counts: { submitted: 1 } } }],
       ['GET', '/api/trip-reports/7/', { body: REPORT }],
       ['POST', '/api/trip-reports/7/review/', (call: { body?: unknown }) => { body = call.body; return { body: { ...REPORT, status: 'rejected' } } }],
     ] as never, { session: OFFICE })
@@ -136,7 +136,7 @@ describe('Отчётность', () => {
       sheet_header: { end_odometer_km: 512300 },
     }
     loggedIn([
-      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [full], counts: { submitted: 1 } } }],
       ['GET', '/api/trip-reports/7/', { body: full }],
       ['GET', '/api/ocr/documents/5/image/', { body: 'x', headers: { 'content-type': 'image/jpeg' } }],
       ['POST', '/api/trip-reports/7/review/', (call: { body?: unknown }) => { body = call.body; return { body: { ...full, status: 'accepted', created: [1] } } }],
@@ -154,7 +154,7 @@ describe('Отчётность', () => {
   it('аванс выдаётся одной кнопкой в шапке и уходит записью', async () => {
     let advance: unknown
     loggedIn([
-      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [], counts: {} } }],
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [], counts: {} } }],
       ['GET', '/api/driver-rates/', { body: { results: [{ driver_id: 1, driver_name: 'Иван', per_km: '50', per_day: '3000', per_trip: '0', currency: 'KZT' }], currencies: [{ code: 'KZT', name: 'Тенге' }] } }],
       ['POST', '/api/driver-advances/', (call: { body?: unknown }) => { advance = call.body; return { status: 201, body: {} } }],
     ] as never, { session: { modules: ['drivers', 'finance'], permissions: ['finance.view', 'finance.create', 'drivers.view'] } })
@@ -168,7 +168,7 @@ describe('Отчётность', () => {
   it('правила сдачи: срок сохраняется', async () => {
     let saved: unknown
     loggedIn([
-      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [], counts: {} } }],
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [], counts: {} } }],
       ['GET', /^\/api\/report-form\//, { body: { fields: [], currencies: [], categories: [] } }],
       ['GET', '/api/driver-rating/settings/', { body: { report_due_days: 3, auto_accept: false, remind_driver: true, notify_office_overdue: true, block_departure: false } }],
       ['PUT', '/api/driver-rating/settings/', (call: { body?: unknown }) => { saved = call.body; return { body: {} } }],
@@ -185,7 +185,7 @@ describe('Отчётность', () => {
     const check = { code: 'odometer', level: 'warning', key: 'odometer', title: 'Одометр не совпал', message: 'на листе 512300, в рейсе 512400', options: [{ label: '512400 · как в рейсе', resolve: true, set: { target: 'header', key: 'end_odometer_km', value: '512400' } }], edit: { target: 'header', key: 'end_odometer_km' } }
     const full = { ...REPORT, checks: [check, { code: 'duplicate', level: 'warning', key: 'duplicate:1', title: 'Повтор', message: 'Платон', resolved: false }] }
     loggedIn([
-      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [full], counts: { submitted: 1 } } }],
       ['GET', '/api/trip-reports/7/', { body: full }],
       ['POST', '/api/trip-reports/7/fix/', (call: { body?: unknown }) => { bodies.push(call.body); return { body: full } }],
     ] as never, { session: OFFICE })
