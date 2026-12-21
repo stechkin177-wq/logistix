@@ -129,6 +129,48 @@ describe('Заказы: список', () => {
     expect(within(row).getByRole('combobox', { name: 'Статус заказа ORD-2026-00005' })).toHaveStyle({ backgroundColor: '#dbeafe' })
   })
 
+  it('своя машина вместо «Без перевозчика»: «Своя 111DEM01»', async () => {
+    loggedIn([ordersRoute([makeOrder({ has_carrier: true, carrier_names: [], own_vehicles: ['111DEM01'] })]), ...common])
+    renderApp('/orders')
+    const row = (await screen.findByRole('link', { name: 'ORD-2026-00005' })).closest('tr')!
+    expect(within(row).getByText('Своя 111DEM01')).toBeInTheDocument()
+    expect(within(row).queryByText('Без перевозчика')).not.toBeInTheDocument()
+  })
+
+  it('быстрые вкладки по статусам с числами: выбор ставит фильтр, «Все» снимает', async () => {
+    const counts = {
+      total: 5, unassigned: 2,
+      by_status: [
+        { status_id: 1, name: 'Новый', code: 'new', is_final: false, count: 3 },
+        { status_id: 2, name: 'В работе', code: 'in_progress', is_final: false, count: 2 },
+        { status_id: 9, name: 'Отменён', code: 'cancelled', is_final: true, count: 0 },
+      ],
+    }
+    const m = loggedIn([ordersRoute(), ['GET', /^\/api\/orders\/status-counts\//, { body: counts }], ...common])
+    const { router } = renderApp('/orders')
+    const user = userEvent.setup()
+    const tabs = await screen.findByRole('toolbar', { name: 'Заказы по статусам' })
+    expect(within(tabs).getByRole('button', { name: 'Все 5' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(tabs).queryByRole('button', { name: /Отменён/ })).not.toBeInTheDocument()
+    await user.click(within(tabs).getByRole('button', { name: 'В работе 2' }))
+    await waitFor(() => { expect(router.state.location.search).toContain('status=2') })
+    await waitFor(() => { expect(m.calls.some((c) => c.path.startsWith('/api/orders/?') && c.path.includes('status=2'))).toBe(true) })
+    // числа вкладок не зависят от выбранного статуса
+    expect(m.calls.filter((c) => c.path.startsWith('/api/orders/status-counts/')).every((c) => !c.path.includes('status='))).toBe(true)
+    await user.click(within(tabs).getByRole('button', { name: 'Без перевозчика 2' }))
+    await waitFor(() => { expect(router.state.location.search).toContain('unassigned=1') })
+    await user.click(within(tabs).getByRole('button', { name: 'Все 5' }))
+    await waitFor(() => { expect(router.state.location.search).not.toContain('unassigned') })
+  })
+
+  it('колонка «Следующий шаг» - ссылка по этапам заказа', async () => {
+    const progress = { 5: { steps: ['order', 'vehicle', 'loading', 'transit', 'unloading', 'invoice', 'payment'], done: 2, cancelled: false, next: { code: 'confirm_vehicle', step: 'loading', trip: { id: 31, number: 'ORD-5-1' } } } }
+    loggedIn([ordersRoute(), ['GET', /^\/api\/orders\/progress\//, { body: progress }], ...common])
+    renderApp('/orders')
+    const row = (await screen.findByRole('link', { name: 'ORD-2026-00005' })).closest('tr')!
+    expect(await within(row).findByRole('link', { name: 'Подтвердить машину' })).toHaveAttribute('href', '/trips/31')
+  })
+
   it('клик вне открытого списка статусов только закрывает его и не открывает карточку', async () => {
     loggedIn([ordersRoute(), ...common])
     const { router } = renderApp('/orders')

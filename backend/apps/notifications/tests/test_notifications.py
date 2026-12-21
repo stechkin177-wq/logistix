@@ -43,6 +43,8 @@ def test_report_uploaded_goes_to_office_and_reviewed_back_to_driver(nc):
     assert "report.reviewed" in events_of(drv_api)
     api.post(f"/api/ocr/documents/{doc['id']}/review/", {}, format="json")  # повтор без дубля
     assert events_of(drv_api).count("report.reviewed") == 1
+    reviewed = [n for n in drv_api.get(BASE).json()["results"] if n["event"] == "report.reviewed"]
+    assert reviewed[0]["link"] == f"/driver/trips/{trip['id']}/report"  # вкладки «Отчёт» больше нет
 
 
 def test_read_unread_and_isolation(nc):
@@ -102,17 +104,21 @@ def test_daily_reminder_for_completed_trip_without_report(nc):
     api.post(status_url(trip["id"]), {"status": done}, format="json")
     with tenant_context(company.id):
         assert notifications.send_report_reminders() == 0  # завершён только что: рано
-        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now() - timedelta(hours=8))
-        assert notifications.send_report_reminders() == 1
+        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now() - timedelta(hours=21))
+        assert notifications.send_report_reminders() == 1  # на следующий день
         assert notifications.send_report_reminders() == 0  # одно напоминание на рейс
     assert "report.reminder" in events_of(drv_api)
-    # рейс с отчётом напоминания не получает
+    reminder = [n for n in drv_api.get(BASE).json()["results"] if n["event"] == "report.reminder"]
+    assert reminder[0]["link"] == f"/driver/trips/{trip['id']}/report"
+    # рейс со сданным отчётом напоминания не получает
+    from apps.reports.models import TripReport
+
     second = trip_for(api, company, driver)
     api.post(status_url(second["id"]), {"status": done}, format="json")
-    send(drv_api, trip=second["id"])
     with tenant_context(company.id):
+        TripReport.objects.create(trip_id=second["id"], driver=driver, status="submitted")
         Trip.objects.filter(pk=second["id"]).update(
-            completed_at=timezone.now() - timedelta(hours=8)
+            completed_at=timezone.now() - timedelta(hours=21)
         )
         assert notifications.send_report_reminders() == 0
 
@@ -127,3 +133,30 @@ def test_cron_reminders_need_secret(nc, settings):
     assert anon.get(f"{BASE}cron/reminders/", HTTP_AUTHORIZATION="Bearer bad").status_code == 403
     ok = anon.get(f"{BASE}cron/reminders/", HTTP_AUTHORIZATION="Bearer s3cret")
     assert ok.status_code == 200 and "sent" in ok.json()
+
+
+def test_deadline_reminders_once_per_state(nc):
+    from datetime import date, timedelta
+
+    from apps.core.models import Company, DocumentType
+    from apps.drivers.models import DriverDocument
+    from apps.notifications.deadlines import send_deadline_reminders
+
+    company, api, driver, _ = nc
+    with tenant_context(company.id):
+        dtype = DocumentType.objects.create(
+            name="Медсправка", subject=DocumentType.DRIVER, remind=True, remind_days=[30]
+        )
+        doc = DriverDocument.objects.create(
+            driver=driver, doc_type=dtype, expires_at=date.today() + timedelta(days=10)
+        )
+    assert send_deadline_reminders() == 1
+    assert send_deadline_reminders() == 0  # то же состояние не повторяется
+    assert "deadline.driver_soon" in events_of(api)
+    with tenant_context(company.id):
+        DriverDocument.objects.filter(pk=doc.pk).update(expires_at=date.today() - timedelta(days=1))
+    assert send_deadline_reminders() == 1  # стало просрочено: новое напоминание
+    Company.objects.filter(pk=company.pk).update(auto_deadline_reminders=False)
+    with tenant_context(company.id):
+        DriverDocument.objects.filter(pk=doc.pk).update(expires_at=date.today() + timedelta(days=5))
+    assert send_deadline_reminders() == 0  # правило выключено

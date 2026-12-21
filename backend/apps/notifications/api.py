@@ -253,9 +253,12 @@ class CronRemindersView(APIView):
             return Response({"detail": "Нет доступа"}, status=status.HTTP_403_FORBIDDEN)
         from apps.board.reminders import send_still_free_reminders
 
+        from .deadlines import send_deadline_reminders
+
         return Response(
             {
                 "sent": services.send_report_reminders(),
                 "board_sent": send_still_free_reminders(),
+                "deadlines_sent": send_deadline_reminders(),
             }
         )

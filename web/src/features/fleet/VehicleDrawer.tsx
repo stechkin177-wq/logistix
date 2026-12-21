@@ -83,8 +83,8 @@ function VehicleWarnings({ vehicle, onOpen }: { vehicle: Vehicle; onOpen: (tab: 
   )
 }
 
-/** Единая карточка техники: предупреждения сверху, основное, документы, страхование, обслуживание, заправки, пробег. */
-export function VehicleDrawer({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onClose: () => void; onDelete?: () => void }) {
+/** Содержимое карточки техники: предупреждения, вкладки и их содержимое - в окне (новая техника) и на странице. */
+export function VehicleCardBody({ vehicle, onClose, onDelete, inline = false }: { vehicle: Vehicle | null; onClose: () => void; onDelete?: () => void; inline?: boolean }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<TabKey>('main')
   const reminders = useReminders().data?.results ?? []
@@ -96,19 +96,29 @@ export function VehicleDrawer({ vehicle, onClose, onDelete }: { vehicle: Vehicle
     title: vehicle === null && key !== 'main' ? t('fleet.tabNeedsSave') : undefined,
   }))
   return (
-    <Dialog fullOnMobile open title={vehicle ? vehicle.plate : t('fleet.new')} onClose={onClose} width="max-w-2xl">
+    <>
       {vehicle ? <VehicleWarnings vehicle={vehicle} onOpen={setTab} /> : null}
       {vehicle === null ? <p className="mb-2 text-xs text-muted">{t('fleet.tabNeedsSaveHint')}</p> : null}
       <Tabs label={t('fleet.tabsLabel')} tabs={tabs} active={tab} onChange={(k) => { setTab(k as TabKey) }} />
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="mt-3">
-        {tab === 'main' ? <MainTab vehicle={vehicle} onClose={onClose} onDelete={onDelete} /> : null}
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className={inline ? 'mt-3 rounded-card border border-line bg-surface p-4 shadow-card' : 'mt-3'}>
+        {tab === 'main' ? <MainTab vehicle={vehicle} onClose={onClose} onDelete={onDelete} inline={inline} /> : null}
         {vehicle && tab !== 'main' ? <VehicleTab tab={tab} vehicle={vehicle} /> : null}
       </div>
+    </>
+  )
+}
+
+/** Окно техники (новая техника): то же содержимое, что на странице машины. */
+export function VehicleDrawer({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onClose: () => void; onDelete?: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Dialog fullOnMobile open title={vehicle ? vehicle.plate : t('fleet.new')} onClose={onClose} width="max-w-2xl">
+      <VehicleCardBody vehicle={vehicle} onClose={onClose} onDelete={onDelete} />
     </Dialog>
   )
 }
 
-function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onClose: () => void; onDelete?: () => void }) {
+function MainTab({ vehicle, onClose, onDelete, inline = false }: { vehicle: Vehicle | null; onClose: () => void; onDelete?: () => void; inline?: boolean }) {
   const { t } = useTranslation()
   const [form, setForm] = useState(() => initial(vehicle))
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
@@ -143,7 +153,8 @@ function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onCl
           initial_odometer_km: form.initial_odometer_km ? Number(form.initial_odometer_km) : null,
         },
       },
-      { onSuccess: onClose, onError: (e) => { setErrors(serverErrors(e, t, (p) => KNOWN.test(p))) } },
+      // на странице машины после сохранения остаёмся на ней; в окне - закрываем его
+      { onSuccess: inline ? undefined : onClose, onError: (e) => { setErrors(serverErrors(e, t, (p) => KNOWN.test(p))) } },
     )
   }
 
@@ -183,7 +194,7 @@ function MainTab({ vehicle, onClose, onDelete }: { vehicle: Vehicle | null; onCl
         {vehicle ? <IssueDocumentButton kind="letter" module="fleet" source={{ subject_type: 'fleet.vehicle', subject_id: vehicle.id }} label={t('fleet.issueCertificate')} /> : <span />}
         <div className="flex gap-2">
           {vehicle && onDelete ? <DeleteButton permission="fleet.delete" label={t('common.delete')} onClick={onDelete} /> : null}
-          <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
+          {inline ? null : <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>}
           <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending || !canSave}>
             {save.isPending ? t('common.saving') : t('common.save')}
           </WriteButton>

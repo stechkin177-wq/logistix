@@ -6,7 +6,7 @@ import { onApiWrite, type ApiWrite } from '../api/events'
 import { pushedCount, pushToast } from './toast'
 
 /** Запросы, о которых пользователю сообщать не нужно: служебные, фоновые и сообщения мессенджера. */
-const SILENT = [/^\/auth\//, /^\/messenger\//, /\/read(-all)?\/$/, /\/preview\/$/, /\/render\/$/, /^\/profile\/interface\//, /^\/gps\/sync\//, /^\/company\/setup\/dismiss\//, /\/test\/$/]
+const SILENT = [/^\/auth\//, /^\/messenger\//, /\/read(-all)?\/$/, /\/preview\/$/, /\/render\/$/, /^\/profile\/interface\//, /^\/gps\/sync\//, /^\/gps\/refresh\//, /^\/company\/setup\/dismiss\//, /\/test\/$/]
 const WAIT_MS = 150
 /** Мутация может ждать обновления списков до показа своего уведомления - ждём её завершения, но не дольше. */
 const MUTATION_WAIT_MS = 4000

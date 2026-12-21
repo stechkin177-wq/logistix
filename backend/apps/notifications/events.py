@@ -49,6 +49,15 @@ EVENTS: dict[str, Event] = {
             body="{plate} · {stop_line}. Статус рейса не менялся, отметьте прибытие сами",
         ),
         Event(
+            "report.due_soon", "Напоминание водителю: завтра срок сдачи отчёта по рейсу", DRIVER,
+            title="Завтра срок отчёта по рейсу {number}",
+            body="Сфотографируйте отчётный лист в «Отчёте по рейсу»",
+        ),
+        Event(
+            "trip_report.overdue", "Водитель не сдал отчёт по рейсу в срок", OFFICE, "ocr.update",
+            title="Нет отчёта по рейсу {number}", body="{driver}: срок сдачи вышел",
+        ),
+        Event(
             "trip_report.submitted", "Водитель отправил отчёт по рейсу", OFFICE, "ocr.update",
             title="Отчёт по рейсу {number}", body="{driver}: отчёт ждёт проверки",
         ),
@@ -72,6 +81,19 @@ EVENTS: dict[str, Event] = {
         Event(
             "fleet.low_stock", "Запчасть заканчивается на складе", OFFICE, "fleet.update",
             title="Мало на складе: {part}", body="Остаток {stock} {unit}, минимум {min_stock}",
+        ),
+        Event(
+            "invoice.draft_ready", "Без меня: черновик счёта после рейса ждёт проверки", OFFICE,
+            "finance.create", title="Черновик счёта по заказу {order}",
+            body="{client} · {amount}. Проверьте и отправьте сами",
+        ),
+        Event(
+            "deadline.soon", "Без меня: напоминание о сроке ТО, документа или страховки", OFFICE,
+            "fleet.update", title="{subject}: {title}", body="{when}",
+        ),
+        Event(
+            "deadline.driver_soon", "Без меня: напоминание о сроке документа водителя", OFFICE,
+            "drivers.update", title="{subject}: {title}", body="{when}",
         ),
         Event(
             "board.still_free", "Доска: «Всё ещё свободен?» перед снятием публикации", DRIVER,

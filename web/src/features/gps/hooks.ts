@@ -1,12 +1,31 @@
+import { useEffect } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   autoLinkGpsUnits, createGeofence, deleteGeofence, getGpsAccount, getUnitTrack, linkGpsUnit, listGeofenceEvents, listGeofences, listGpsUnits,
-  saveGpsAccount, syncGps, testGpsAccount, unlinkGpsUnit, updateGeofence, type EventFilters, type UnitFilters,
+  refreshGps, saveGpsAccount, syncGps, testGpsAccount, unlinkGpsUnit, updateGeofence, type EventFilters, type UnitFilters,
 } from './api'
 
 export const useGpsAccount = () => useQuery({ queryKey: ['gps', 'account'], queryFn: ({ signal }) => getGpsAccount(signal) })
 export const useGpsUnits = (f: UnitFilters) =>
-  useQuery({ queryKey: ['gps', 'units', f], queryFn: ({ signal }) => listGpsUnits(f, signal), placeholderData: keepPreviousData })
+  useQuery({ queryKey: ['gps', 'units', f], queryFn: ({ signal }) => listGpsUnits(f, signal), placeholderData: keepPreviousData, refetchInterval: 60_000 })
+
+/**
+ * Пока открыта карта или список машин, раз в минуту просит сервер обновить позиции из Wialon.
+ * Сервер сам пропускает запрос, если данные свежее двух минут; ошибки Wialon не мешают странице.
+ */
+export function useGpsAutoRefresh() {
+  const qc = useQueryClient()
+  useEffect(() => {
+    let stopped = false
+    const run = () => {
+      if (document.visibilityState === 'hidden') return
+      refreshGps().then((r) => { if (!stopped && r.refreshed) void qc.invalidateQueries({ queryKey: ['gps'] }) }).catch(() => undefined)
+    }
+    run()
+    const timer = setInterval(run, 60_000)
+    return () => { stopped = true; clearInterval(timer) }
+  }, [qc])
+}
 export const useGeofences = (page: number, q: string) =>
   useQuery({ queryKey: ['gps', 'geofences', page, q], queryFn: ({ signal }) => listGeofences(page, q, signal), placeholderData: keepPreviousData })
 export const useGeofenceEvents = (f: EventFilters) =>

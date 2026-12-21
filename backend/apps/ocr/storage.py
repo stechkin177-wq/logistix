@@ -16,7 +16,7 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 TIMEOUT = 30
-EXT = {"image/jpeg": "jpg", "image/png": "png"}
+EXT = {"image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf"}
 
 
 class StorageError(Exception):

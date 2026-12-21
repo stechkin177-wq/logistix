@@ -150,4 +150,36 @@ describe('Клиенты', () => {
   })
 
 
+
+  it('вкладки «Все / Активные / С долгом» с числами и колонка «Долг» (с финансами)', async () => {
+    const summary = { total: 4, active: 3, inactive: 1, with_debt: 1, debts: { 7: '150000.00' } }
+    loggedIn([
+      ['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }],
+      ['GET', /^\/api\/clients\/summary\//, { body: summary }],
+      typesRoute,
+    ], { session: { modules: ['logistics', 'finance'], permissions: ALL_PERMISSIONS } })
+    const { router } = renderApp('/clients')
+    const user = userEvent.setup()
+    await screen.findByText('ТОО Ромашка')
+    const tabs = await screen.findByRole('toolbar', { name: 'Отбор по статусу и долгу' })
+    expect(within(tabs).getByRole('button', { name: 'Неактивные 1' })).toBeInTheDocument()
+    await user.click(within(tabs).getByRole('button', { name: 'С долгом 1' }))
+    await waitFor(() => { expect(router.state.location.search).toContain('hasDebt=1') })
+    const row = (await screen.findByText('ТОО Ромашка')).closest('tr')!
+    expect(within(row).getByText(/^150\s000,00\sKZT$/)).toBeInTheDocument()
+  })
+
+  it('колонка «Сумма заказов» в базовой валюте и звёздочка, если не хватило курса', async () => {
+    const summary = { total: 1, active: 1, inactive: 0, with_debt: 0, debts: {}, totals: { 7: '112000.00' }, totals_partial: [7], totals_currency: 'KZT' }
+    loggedIn([
+      ['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }],
+      ['GET', /^\/api\/clients\/summary\//, { body: summary }],
+      typesRoute,
+    ])
+    renderApp('/clients')
+    expect(await screen.findByRole('columnheader', { name: 'Сумма заказов' })).toBeInTheDocument()
+    const row = (await screen.findByText('ТОО Ромашка')).closest('tr')!
+    const cell = within(row).getByText(/^112\s000,00\sKZT$/).parentElement!
+    expect(cell).toHaveAttribute('title', expect.stringMatching(/нет курса/))
+  })
 })

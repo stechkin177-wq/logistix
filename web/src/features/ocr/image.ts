@@ -22,3 +22,28 @@ export async function shrinkImage(file: File): Promise<{ blob: Blob; name: strin
   }
   throw new Error('image_too_large')
 }
+
+/** Предел для PDF: его нельзя сжать на телефоне, а Vercel режет запросы выше 4,5 МБ. */
+export const MAX_PDF_BYTES = 4_000_000
+export const DOCUMENT_ACCEPT = 'image/jpeg,image/png,image/*,application/pdf'
+
+export function isPdf(file: Blob & { name?: string }): boolean {
+  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name ?? '')
+}
+
+/** Документ на распознавание: PDF уходит как есть (до 4 МБ), фото сжимается. */
+export async function prepareUpload(file: File): Promise<{ blob: Blob; name: string }> {
+  if (isPdf(file)) {
+    if (file.size > MAX_PDF_BYTES) throw new Error('pdf_too_large')
+    return { blob: file, name: /\.pdf$/i.test(file.name) ? file.name : `${file.name || 'document'}.pdf` }
+  }
+  return shrinkImage(file)
+}
+
+/** Текст ошибки подготовки файла: 'ocr.tooLarge' / 'ocr.pdfTooLarge' или undefined. */
+export function prepareErrorKey(e: unknown): string | undefined {
+  if (!(e instanceof Error)) return undefined
+  if (e.message === 'image_too_large') return 'ocr.tooLarge'
+  if (e.message === 'pdf_too_large') return 'ocr.pdfTooLarge'
+  return undefined
+}

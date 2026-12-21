@@ -25,14 +25,22 @@ import { useConsignmentList } from '../hooks'
 import type { Consignment } from '../types'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Boxes, Plus, X } from '../../../shared/ui/icons'
+import { Select } from '../../../shared/ui/Select'
+import { QuickTabs } from '../../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
+import { listConsignments } from '../api'
 import { SelectCheck } from '../../../shared/ui/SelectCheck'
 import { LinkButton } from '../../../shared/ui/LinkButton'
+
+const LOCATIONS = ['planned', 'in_transit', 'at_stop', 'in_storage', 'delivered'] as const
 
 const SCHEMA = {
   q: codecs.string(''),
   client: codecs.id(),
   withoutTrip: codecs.flag(),
   consolidated: codecs.flag(),
+  inTrip: codecs.flag(),
+  location: codecs.oneOf(['', ...LOCATIONS] as const, ''),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
 }
@@ -51,6 +59,16 @@ export function ConsignmentsPage() {
   const navigate = useNavigate()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const list = useConsignmentList(state)
+  // вкладки: «Все», «Ждут рейса», «В рейсах», «Консолидация» - числа с остальными фильтрами
+  const tabBase = { q: state.q, client: state.client, location: state.location, withoutTrip: false, consolidated: false, inTrip: false, page: 1, pageSize: 1 }
+  const tabCount = (key: string, extra: Partial<typeof tabBase>) => ({
+    queryKey: ['consignments', 'tab-count', key, tabBase],
+    queryFn: ({ signal }: { signal: AbortSignal }) => listConsignments({ ...tabBase, ...extra }, signal).then((r) => r.count),
+  })
+  const countAll = useQuery(tabCount('all', {})).data
+  const countQueue = useQuery(tabCount('queue', { withoutTrip: true })).data
+  const countInTrip = useQuery(tabCount('in', { inTrip: true })).data
+  const countCons = useQuery(tabCount('cons', { consolidated: true })).data
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const client = usePartyOption('clients', state.client)
   // выбор переживает смену страницы и фильтров: храним сами грузы, а не только id
@@ -58,7 +76,7 @@ export function ConsignmentsPage() {
   const [creating, setCreating] = useState(false)
   const [adding, setAdding] = useState(false)
   const rows = list.data?.results
-  const filtered = state.q !== '' || state.client !== null || state.withoutTrip || state.consolidated
+  const filtered = state.q !== '' || state.client !== null || state.withoutTrip || state.consolidated || state.inTrip || state.location !== ''
   const allOnPage = (rows ?? []).length > 0 && (rows ?? []).every((c) => selected.has(c.id))
 
   const lastPicked = useRef<number | null>(null)
@@ -92,7 +110,7 @@ export function ConsignmentsPage() {
       return next
     })
   }
-  const reset = () => { setState({ q: '', client: null, withoutTrip: false, consolidated: false }) }
+  const reset = () => { setState({ q: '', client: null, withoutTrip: false, consolidated: false, inTrip: false, location: '' }) }
 
   const columns: Column<Consignment>[] = [
     {
@@ -149,9 +167,29 @@ export function ConsignmentsPage() {
           </>
         }
       />
+      {countAll !== undefined ? (
+        <QuickTabs
+          label={t('consignments.listTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: countAll, active: !state.withoutTrip && !state.inTrip && !state.consolidated, onClick: () => { setState({ withoutTrip: false, inTrip: false, consolidated: false }) } },
+            { key: 'queue', label: t('consignments.tabQueue'), count: countQueue, warn: (countQueue ?? 0) > 0, active: state.withoutTrip, onClick: () => { setState({ withoutTrip: true, inTrip: false, consolidated: false }) } },
+            { key: 'in', label: t('consignments.tabInTrip'), count: countInTrip, active: state.inTrip, onClick: () => { setState({ withoutTrip: false, inTrip: true, consolidated: false }) } },
+            { key: 'cons', label: t('consignments.tabConsolidated'), count: countCons, active: state.consolidated, onClick: () => { setState({ withoutTrip: false, inTrip: false, consolidated: true }) } },
+          ]}
+        />
+      ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('consignments.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={reset}>
         <FilterItem className="w-56">
           <Combobox label={t('consignments.client')} placeholder={t('consignments.client')} hideLabel queryKey={['clients', 'search']} fetchOptions={searchClients} value={client} onChange={(o) => { setState({ client: o?.id ?? null }) }} />
+        </FilterItem>
+        <FilterItem className="w-44">
+          <Select
+            label={t('tracking.title')} hideLabel
+            value={state.location}
+            placeholder={t('consignments.anyLocation')}
+            options={LOCATIONS.map((l) => ({ value: l, label: t(`tracking.location.${l}`) }))}
+            onChange={(v) => { setState({ location: LOCATIONS.find((l) => l === v) ?? '' }) }}
+          />
         </FilterItem>
         <FilterItem className="w-auto">
           <Checkbox label={t('consignments.queue')} checked={state.withoutTrip} onChange={(e) => { setState({ withoutTrip: e.target.checked }) }} />

@@ -1,4 +1,5 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loggedIn } from '../../test/harness'
 import { ALL_PERMISSIONS } from '../../test/permissions'
@@ -9,10 +10,16 @@ afterEach(() => {
 })
 
 describe('/settings и финансы', () => {
-  it('/settings ведёт на первый доступный подраздел', async () => {
+  it('/settings - главная настроек: доступные разделы по группам и поиск', async () => {
     loggedIn([], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'company.view') } })
-    const { router } = renderApp('/settings')
-    await waitFor(() => { expect(router.state.location.pathname).toBe('/settings/users') })
+    renderApp('/settings')
+    const org = await screen.findByRole('region', { name: 'Организация' })
+    expect(within(org).getByRole('link', { name: 'Пользователи' })).toHaveAttribute('href', '/settings/users')
+    // без company.view нет «Компании»
+    expect(within(org).queryByRole('link', { name: 'Компания' })).not.toBeInTheDocument()
+    await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Найти настройку' }), 'роли')
+    await waitFor(() => { expect(screen.queryByRole('link', { name: 'Пользователи' })).not.toBeInTheDocument() })
+    expect(screen.getByRole('link', { name: 'Роли и права' })).toBeInTheDocument()
   })
 
   it('без прав на настройки /settings - 403', async () => {

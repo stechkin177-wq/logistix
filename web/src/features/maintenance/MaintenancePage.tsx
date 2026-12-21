@@ -1,3 +1,4 @@
+import { useNewFromUrl } from '../../shared/hooks/useNewFromUrl'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageHeader } from '../../shared/ui/PageHeader'
@@ -11,7 +12,8 @@ import { StockTab, SuppliersTab } from './Tabs2'
 /** Раздел «Техобслуживание»: обзор парка, регламенты ТО, ремонты и заявки, склад запчастей, поставщики. */
 export function MaintenancePage() {
   const { t } = useTranslation()
-  const [tab, setTab] = useState('overview')
+  const openNew = useNewFromUrl()
+  const [tab, setTab] = useState(openNew ? 'repairs' : 'overview')
   const tabs = ['overview', 'rules', 'repairs', 'inspections', 'checklist', 'tires', 'stock', 'suppliers'].map((key) => ({ key, label: t(`maintenance.tabs.${key}`) }))
   return (
     <div className="space-y-3">
@@ -19,7 +21,7 @@ export function MaintenancePage() {
       <Tabs label={t('maintenance.tabsLabel')} active={tab} onChange={setTab} tabs={tabs} />
       {tab === 'overview' ? <OverviewTab goTo={setTab} /> : null}
       {tab === 'rules' ? <RulesTab /> : null}
-      {tab === 'repairs' ? <RepairsTab /> : null}
+      {tab === 'repairs' ? <RepairsTab openNew={openNew} /> : null}
       {tab === 'inspections' ? <InspectionsTab /> : null}
       {tab === 'checklist' ? <ChecklistTab /> : null}
       {tab === 'tires' ? <TiresTab /> : null}

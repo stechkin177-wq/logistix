@@ -165,7 +165,10 @@ def clean_lines(lines) -> list[dict]:
         if category is None:
             raise err("выберите категорию")
         liters = None
-        if kind == ReportLine.FUEL:
+        raw_id = item.get("id")
+        if kind == ReportLine.FUEL and raw_id and item.get("liters") in (None, ""):
+            pass  # строка листа: литры могли не прочитаться, офис увидит это в сверке
+        elif kind == ReportLine.FUEL:
             try:
                 liters = Decimal(str(item.get("liters")).replace(",", "."))
             except InvalidOperation:
@@ -178,6 +181,7 @@ def clean_lines(lines) -> list[dict]:
             raise err("формат даты ГГГГ-ММ-ДД") from None
         out.append(
             {
+                "id": int(raw_id) if str(raw_id or "").isdigit() else None,
                 "kind": kind,
                 "category": category,
                 "amount": amount,
@@ -185,6 +189,7 @@ def clean_lines(lines) -> list[dict]:
                 "liters": liters,
                 "spent_on": spent_on,
                 "note": str(item.get("note") or "")[:255],
+                "driver_confirmed": item.get("confirmed") in (True, "true", 1, "1"),
             }  # fmt: skip
         )
     return out
@@ -197,8 +202,28 @@ def line_json(line: ReportLine) -> dict:
         "amount": str(line.amount), "currency": line.currency.code,
         "liters": str(line.liters) if line.liters is not None else None,
         "spent_on": line.spent_on.isoformat(), "note": line.note,
-        "transferred": line.expense_id is not None,
+        "transferred": line.expense_id is not None, "source": line.source,
+        "read_value": line.read_value or {}, "flags": line.flags or [],
+        "driver_edited": line.driver_edited, "driver_confirmed": line.driver_confirmed,
     }  # fmt: skip
+
+
+def _differs_from_read(line: ReportLine) -> bool:
+    """Правка водителя: значение строки листа отличается от прочитанного Gemini."""
+    read = line.read_value or {}
+
+    def num(v):
+        try:
+            return Decimal(str(v)) if v not in (None, "") else None
+        except InvalidOperation:
+            return None
+
+    return (
+        num(read.get("amount")) != line.amount
+        or num(read.get("liters")) != line.liters
+        or (read.get("spent_on") or None) != line.spent_on.isoformat()
+        or (read.get("currency") or None) != line.currency.code
+    )
 
 
 # --- жизненный цикл отчёта ---
@@ -212,7 +237,9 @@ def get_or_create_report(trip, driver) -> TripReport:
 
 
 @transaction.atomic
-def save_draft(report: TripReport, *, values=None, lines=None) -> TripReport:
+def save_draft(report: TripReport, *, values=None, lines=None, known_docs=None) -> TripReport:
+    """known_docs - документы отчёта, которые клиент видел, собирая строки. Строки листа, которого
+    клиент не видел (фото загрузилось позже, черновик из офлайн-очереди), не удаляются."""
     if report.status not in EDITABLE:
         raise ValidationError({"detail": "Отчёт уже отправлен на проверку"})
     if values is not None:
@@ -220,12 +247,34 @@ def save_draft(report: TripReport, *, values=None, lines=None) -> TripReport:
         report.save(update_fields=["values", "updated_at"])
     if lines is not None:
         cleaned = clean_lines(lines)
-        locked = list(report.lines.select_related("expense"))
-        if any(line.expense_id for line in locked):
+        existing = {line.pk: line for line in report.lines.select_related("currency")}
+        if any(line.expense_id for line in existing.values()):
             raise ValidationError({"lines": "Часть строк уже перенесена в учёт, правка закрыта"})
-        report.lines.all().delete()
+        kept: set[int] = set()
         for i, item in enumerate(cleaned):  # по одной: company ставит TenantModel.save
-            ReportLine.objects.create(report=report, position=i, **item)
+            line_id = item.pop("id")
+            line = existing.get(line_id) if line_id else None
+            if line is None or line_id in kept:
+                item["driver_confirmed"] = False  # «Верно» - только у строк листа
+                ReportLine.objects.create(report=report, position=i, **item)
+                continue
+            for key, value in item.items():
+                setattr(line, key, value)
+            line.position = i
+            line.driver_edited = line.source == ReportLine.SHEET and _differs_from_read(line)
+            line.driver_confirmed = line.source == ReportLine.SHEET and line.driver_confirmed
+            line.save()
+            kept.add(line.pk)
+        known = None
+        if isinstance(known_docs, list):
+            known = {int(x) for x in known_docs if str(x).isdigit()}
+        drop = [
+            pk for pk, line in existing.items()
+            if pk not in kept and (
+                known is None or line.source != ReportLine.SHEET or line.source_doc_id in known
+            )
+        ]  # fmt: skip
+        report.lines.filter(pk__in=drop).delete()
         report.save(update_fields=["updated_at"])
     return report
 
@@ -238,7 +287,10 @@ def submit(report: TripReport) -> TripReport:
     missing = [f.label for f in fields if f.required and f.code not in (report.values or {})]
     if missing:
         raise ValidationError({"values": "Заполните: " + ", ".join(missing)})
+    from . import checks
+
     report.schema = [f.as_schema() for f in fields]
+    report.checks = checks.run(report)
     report.status = TripReport.SUBMITTED
     report.submitted_at = timezone.now()
     report.review_note = ""
@@ -276,7 +328,8 @@ def transfer_to_expenses(report: TripReport, *, company, user, perms) -> list[in
                 continue
             title = line.note or line.category.name
             if line.kind == ReportLine.FUEL:
-                title = f"Топливо, {line.liters} л" + (f": {line.note}" if line.note else "")
+                liters = f", {line.liters:g} л" if line.liters else ""
+                title = f"Топливо{liters}" + (f": {line.note}" if line.note else "")
             expense = expense_service.create_expense(
                 company, title=title[:255], category=line.category, amount=line.amount,
                 currency=line.currency, expense_date=line.spent_on, user=user, perms=perms,
@@ -286,3 +339,26 @@ def transfer_to_expenses(report: TripReport, *, company, user, perms) -> list[in
             line.save(update_fields=["expense"])
             created.append(expense.pk)
     return created
+
+
+def auto_accept(report: TripReport, *, company) -> bool:
+    """Автоприёмка (настройка компании, по умолчанию выключена): отчёт без единого замечания
+    сверки принимается и переносится в учёт сам. Не вышло (закрыт период, нет модуля финансов) -
+    отчёт остаётся на проверке у офиса."""
+    from apps.finance.errors import FinanceError
+    from apps.forwarding.trips.resources import effective_modules
+
+    from .accounting import get_settings
+
+    if not get_settings().auto_accept or report.checks or report.status != TripReport.SUBMITTED:
+        return False
+    if "finance" not in effective_modules(company.pk):
+        return False
+    try:
+        with transaction.atomic():
+            review(report, accept=True, user=None, note="Принят автоматически: замечаний нет")
+            transfer_to_expenses(report, company=company, user=None, perms=())
+    except (ValidationError, FinanceError):
+        report.refresh_from_db()
+        return False
+    return True

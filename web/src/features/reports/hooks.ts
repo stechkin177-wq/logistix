@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getDriverReportForm, getReport, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
+import { deleteReportDocument, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { ReportField, ReportStatus } from './types'
 import { addAdvance, deleteAdvance, getAdvances, getPayroll, getRates, getRating, getTripCosts, saveRate, saveRatingSettings } from './api'
 import type { Period } from './types'
@@ -12,9 +12,37 @@ export function useSaveDriverReport(trip: number, submit: boolean) {
     meta: { toast: () => (submit ? 'toasts.reports.sent' : 'toasts.reports.draftSaved') },
     networkMode: 'always', // без связи не «пауза», а сразу ошибка сети: отчёт уходит в офлайн-очередь
     mutationFn: (body: ReportDraft) => (submit ? submitDriverReport(trip, body) : saveDriverReport(trip, body)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['driver', 'trip-report', trip] }),
+    onSuccess: () => refreshDriverReport(qc, trip),
   })
 }
+
+const refreshDriverReport = (qc: ReturnType<typeof useQueryClient>, trip: number) => Promise.all([
+  qc.invalidateQueries({ queryKey: ['driver', 'trip-report', trip] }),
+  qc.invalidateQueries({ queryKey: ['driver', 'trips'] }),
+  qc.invalidateQueries({ queryKey: ['driver', 'reports-pending'] }),
+])
+
+/** Фото листа или чека в отчёт по рейсу: лист читается сразу, строки приходят в ответе. */
+export function useUploadReportDocument(trip: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { toast: 'toasts.reports.photoAdded' },
+    networkMode: 'always',
+    mutationFn: ({ file, name, docType }: { file: Blob; name: string; docType: string }) => uploadReportDocument(trip, file, name, docType),
+    onSuccess: () => refreshDriverReport(qc, trip),
+  })
+}
+
+export function useDeleteReportDocument(trip: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { toast: 'toasts.reports.photoRemoved' },
+    mutationFn: (docId: number) => deleteReportDocument(trip, docId),
+    onSuccess: () => refreshDriverReport(qc, trip),
+  })
+}
+
+export const usePendingReports = (enabled = true) => useQuery({ queryKey: ['driver', 'reports-pending'], queryFn: ({ signal }) => getPendingReports(signal), enabled, staleTime: 60_000 })
 
 export const useReports = (status: ReportStatus | '') => useQuery({ queryKey: ['trip-reports', 'list', status], queryFn: ({ signal }) => listReports(status, signal) })
 export const useReport = (id: number | null) => useQuery({ queryKey: ['trip-reports', 'one', id], queryFn: ({ signal }) => getReport(id ?? 0, signal), enabled: id !== null })
@@ -22,7 +50,7 @@ function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
 }
-export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string }) => reviewReport(id, body), (_d, v: { decision: string }) => `toasts.reports.review.${v.decision}`)
+export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`)
 export const useToExpenses = () => useReportMutation((id: number) => reportToExpenses(id), 'toasts.reports.toExpenses')
 export const useReportForm = () => useQuery({ queryKey: ['trip-reports', 'form'], queryFn: ({ signal }) => getReportForm(signal) })
 export const useSaveReportForm = () => {

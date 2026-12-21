@@ -13,7 +13,7 @@ import { OrderForm } from './OrderForm'
  * Окно «Новый заказ» поверх списка заказов. Закрытие с несохранёнными данными требует подтверждения;
  * после создания окно закрывается и открывается карточка заказа. На телефоне - во весь экран.
  */
-export function NewOrderDialog({ onClose }: { onClose: () => void }) {
+export function NewOrderDialog({ onClose, initialClient }: { onClose: () => void; initialClient?: { id: number; label: string } | null }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const create = useCreateOrder()
@@ -45,6 +45,7 @@ export function NewOrderDialog({ onClose }: { onClose: () => void }) {
         <OrderForm
           mode="create"
           order={null}
+          initialClient={initialClient}
           formId={formId}
           submitting={create.isPending}
           error={create.error}

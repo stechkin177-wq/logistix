@@ -91,6 +91,8 @@ export interface Carrier extends PartyBase {
   permits: number[]
   permits_names: string[]
   vehicles_count: number
+  /** Рейсов у перевозчика (без удалённых). */
+  trips_count?: number
 }
 
 export type Party = Client | Carrier
@@ -102,6 +104,8 @@ export interface PartyListParams {
   /** Дата создания с-по (ГГГГ-ММ-ДД, включительно). */
   created_from?: string
   created_to?: string
+  /** только с долгом: клиент должен нам / мы должны перевозчику */
+  hasDebt?: boolean
   ordering: string
   page: number
   pageSize: number

@@ -2,15 +2,26 @@ import { api } from '../../shared/api/client'
 import type { DriverReportData, Report, ReportField, ReportLine, ReportList, ReportStatus, ReportValues } from './types'
 import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost } from './types'
 
-export interface ReportDraft { values: ReportValues; lines: ReportLine[] }
+/** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
+export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[] }
 
 export const getDriverReportForm = (trip: number, signal?: AbortSignal) => api.get<DriverReportData>(`/driver/trips/${String(trip)}/report/`, undefined, { signal })
 export const saveDriverReport = (trip: number, body: ReportDraft) => api.put<Report>(`/driver/trips/${String(trip)}/report/`, body)
 export const submitDriverReport = (trip: number, body: ReportDraft) => api.post<Report>(`/driver/trips/${String(trip)}/report/submit/`, body)
 
+export const uploadReportDocument = (trip: number, file: Blob, name: string, docType: string, clientId?: string) => {
+  const form = new FormData()
+  form.append('file', file, name)
+  form.append('doc_type', docType)
+  if (clientId) form.append('client_id', clientId)
+  return api.upload<Report>(`/driver/trips/${String(trip)}/report/documents/`, form)
+}
+export const deleteReportDocument = (trip: number, docId: number) => api.delete<Report>(`/driver/trips/${String(trip)}/report/documents/${String(docId)}/`)
+export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: number; trip_id: number | null; overdue?: number; overdue_number?: string; blocked?: boolean }>('/driver/reports/pending/', undefined, { signal })
+
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
-export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string }) => api.post<Report>(`/trip-reports/${String(id)}/review/`, body)
+export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)
 export const reportToExpenses = (id: number) => api.post<{ created: number[]; report: Report }>(`/trip-reports/${String(id)}/to-expenses/`)
 export const getReportForm = (signal?: AbortSignal) => api.get<{ fields: ReportField[] }>('/trip-reports/form/', undefined, { signal })
 export const saveReportForm = (fields: ReportField[]) => api.put<{ fields: ReportField[] }>('/trip-reports/form/', { fields })
@@ -24,4 +35,4 @@ export const getAdvances = (p: Period, signal?: AbortSignal) => api.get<{ result
 export const addAdvance = (body: { driver: number; trip?: number | null; amount: string; currency: string; given_on: string; note: string }) => api.post<Advance>('/driver-advances/', body)
 export const deleteAdvance = (id: number) => api.delete(`/driver-advances/${String(id)}/`)
 export const getRating = (p: Period, signal?: AbortSignal) => api.get<{ results: RatingRow[]; settings: RatingSettings }>('/driver-rating/', q(p), { signal })
-export const saveRatingSettings = (body: RatingSettings) => api.put<RatingSettings>('/driver-rating/settings/', body)
+export const saveRatingSettings = (body: Partial<RatingSettings>) => api.put<RatingSettings>('/driver-rating/settings/', body)

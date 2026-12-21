@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { flattenNav, visibleNav, type NavItem } from '../../layout/nav'
 import {
-  NAV_ICON_CHOICES, canNest, defaultNodes, editableNodes, moveNode, newDividerId, nodeId, pruneNodes, type DropTarget, type NavNode, type NavPrefs,
+  NAV_ICON_CHOICES, canNest, defaultNodes, groupOf, editableNodes, moveNode, newDividerId, nodeId, pruneNodes, type DropTarget, type NavNode, type NavPrefs,
 } from '../../layout/navPrefs'
 import { api } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/errors'
@@ -169,7 +169,9 @@ function MenuEditor({ onClose }: { onClose: () => void }) {
                 className={`flex items-center gap-2 rounded-control border border-dashed px-2 py-1 text-xs text-muted ${over === node.divider && dragId !== node.divider ? 'border-brand-500' : 'border-line'}`}
               >
                 <span aria-hidden="true" className="cursor-grab select-none">⋮⋮</span>
-                <span className="h-px flex-1 bg-line" aria-hidden="true" />
+                {groupOf(node.divider) && groupOf(node.divider) !== 'system'
+                  ? <span className="flex-1 font-semibold text-ink">{t(`nav.groups.${String(groupOf(node.divider))}`)}</span>
+                  : <span className="h-px flex-1 bg-line" aria-hidden="true" />}
                 <button type="button" onClick={() => { setNodes((cur) => cur.filter((n) => !('divider' in n && n.divider === node.divider))) }} className="inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 hover:bg-surface-2 hover:text-ink">
                   <X className="size-3" aria-hidden="true" />{t('interface.removeDivider')}
                 </button>

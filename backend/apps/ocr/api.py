@@ -49,7 +49,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             "has_file", "text", "fields", "sheet", "review", "error", "uploaded_by_name",
             "created_at", "processed_at", "source", "trip", "trip_number", "route", "driver",
             "driver_name", "vehicle", "vehicle_plate", "reviewed_at", "archived_at",
-            "driver_archived_at",
+            "driver_archived_at", "trip_report",
         ]  # fmt: skip
         read_only_fields = [f for f in fields if f not in ("doc_type", "fields")]
 
@@ -285,7 +285,9 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
             {
                 "trip": {"id": doc.trip_id, "number": doc.trip.number} if doc.trip_id else None,
                 "categories": expenses_transfer.categories(),
-                "lines": expenses_transfer.proposed_lines(doc),
+                # лист в отчёте по рейсу: расходы создаются из отчёта, здесь переносить нечего
+                "lines": [] if doc.trip_report_id else expenses_transfer.proposed_lines(doc),
+                "report_id": doc.trip_report_id,
             }
         )
 
@@ -302,6 +304,10 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         if "finance.create" not in periods.request_perms(request):
             raise PermissionDenied("Нет права вносить расходы")
         doc = self.get_object()
+        if doc.trip_report_id:
+            raise ValidationError(
+                {"detail": "Лист входит в отчёт по рейсу: расходы создаются из отчёта"}
+            )
         lines = request.data.get("lines")
         if not isinstance(lines, list) or not lines or len(lines) > MAX_REVIEW_ITEMS:
             raise ValidationError({"lines": "Выберите строки для переноса"})
@@ -351,14 +357,7 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         upload = request.FILES.get("file")
-        if upload is None:
-            raise ValidationError({"file": "Выберите файл"})
-        if upload.size > services.MAX_BYTES:
-            raise ValidationError({"file": "Файл больше 4 МБ: сожмите фото"})
-        data = upload.read()
-        content_type = services.sniff(data)
-        if content_type is None:
-            raise ValidationError({"file": "Нужна картинка JPEG или PNG"})
+        data, content_type = services.read_upload(upload)
         doc_type = request.data.get("doc_type") or ScannedDocument.OTHER
         if services.doc_type_or_none(doc_type) is None:
             raise ValidationError({"doc_type": "Неизвестный тип документа"})

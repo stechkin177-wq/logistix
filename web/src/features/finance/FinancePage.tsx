@@ -12,6 +12,7 @@ import { PaymentsTab } from './PaymentsTab'
 import { RatesTab } from './RatesTab'
 import { ReconcileTab } from './ReconcileTab'
 import { PageHeader } from '../../shared/ui/PageHeader'
+import { FinanceDebtTiles } from './FinanceDebtTiles'
 import { ClipboardCheck, ClipboardList, Coins, CreditCard, ReceiptText, Scale, TrendingDown, TrendingUp, Wallet, type LucideIcon } from '../../shared/ui/icons'
 
 const TAB_KEYS = ['invoices', 'payments', 'operations', 'debts', 'reconcile', 'rates', 'incomes', 'expenses'] as const
@@ -46,6 +47,7 @@ export function FinancePage() {
   return (
     <div className="space-y-3">
       <PageHeader icon={Wallet} title={t('nav.finance')} hint="finance" />
+      <FinanceDebtTiles />
       <Tabs
         label={t('finance.tabsLabel')}
         active={active}

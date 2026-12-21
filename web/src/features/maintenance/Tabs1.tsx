@@ -207,13 +207,13 @@ function RepairDialog({ vehicles, categories, onClose }: { vehicles: { id: numbe
   )
 }
 
-export function RepairsTab() {
+export function RepairsTab({ openNew = false }: { openNew?: boolean }) {
   const { t } = useTranslation()
   const { date } = useFormat()
   const [status, setStatus] = useState('open')
   const q = useRepairs(status)
   const update = useUpdateRepair()
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(openNew)
   const [warranty, setWarranty] = useState<Repair | null>(null)
   const [photos, setPhotos] = useState<Repair | null>(null)
   const columns: Column<Repair>[] = [

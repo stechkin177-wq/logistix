@@ -40,6 +40,10 @@ class VehicleViewSet(AuditedMixin, _FleetPermissions, viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Vehicle.objects.prefetch_related("documents__doc_type", "insurances")
+        if self.action == "retrieve":  # страница карточки: «Сейчас» - текущий рейс
+            from apps.forwarding.trips.current import annotate_current_trip
+
+            return annotate_current_trip(qs, "vehicle")
         if self.action != "list":
             return qs
         p = self.request.query_params
@@ -59,7 +63,9 @@ class VehicleViewSet(AuditedMixin, _FleetPermissions, viewsets.ModelViewSet):
             raise ValidationError({"ordering": f"Допустимо: {', '.join(sorted(allowed))}"})
         expr = F(ordering.lstrip("-"))
         expr = expr.desc(nulls_last=True) if ordering.startswith("-") else expr.asc(nulls_last=True)
-        return qs.order_by(expr, "id")
+        from apps.forwarding.trips.current import annotate_current_trip
+
+        return annotate_current_trip(qs, "vehicle").order_by(expr, "id")
 
     @action(detail=True, methods=["get"], url_path="mileage-check")
     def mileage_check(self, request, pk=None):

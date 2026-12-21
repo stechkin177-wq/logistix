@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useBranding } from '../branding/useBranding'
 import { createPortal } from 'react-dom'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { BarSlotContext, HeaderSlotContext, HintSlotContext } from './headerBleed'
+import { BarSlotContext, HeaderSlotContext, HintSlotContext, TitleSlotContext } from './headerBleed'
 import { useSession } from '../auth/useSession'
 import { currentSection } from '../../layout/TopBar'
 import { visibleNav } from '../../layout/nav'
@@ -18,6 +18,8 @@ interface Props {
   title: ReactNode
   icon?: LucideIcon
   subtitle?: ReactNode
+  /** Итог списка под названием на компьютере («5 заказов, двум нужен перевозчик»); не меняет вид шапки, как subtitle. */
+  summary?: ReactNode
   /** Ссылка «назад»: страница-карточка возвращает в список. */
   back?: { to: string; label: string }
   /** Рядом с названием: статус, метки. */
@@ -29,12 +31,13 @@ interface Props {
 }
 
 /** Единая шапка страницы: [← назад] [иконка] Название [статус] ........ [действия]. Единственный h1 страницы. */
-export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, hint }: Props) {
+export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, actions, hint }: Props) {
   const { t } = useTranslation()
   const { app_name: appName } = useBranding()
   const slot = useContext(HeaderSlotContext)
   const hintSlot = useContext(HintSlotContext)
   const barSlot = useContext(BarSlotContext)
+  const titleSlot = useContext(TitleSlotContext)
   const { session } = useSession()
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -88,6 +91,41 @@ export function PageHeader({ title, icon: Icon, subtitle, back, meta, actions, h
   )
   const hintNode = hint ? <PageHint hint={hint} /> : null
   if (slot === undefined) return <>{header}{hintNode}</>
+  // компьютер: название с подписью - слева в верхней полосе, кнопки - справа от него (или в строке фильтров списка)
+  if (!isMobile && titleSlot) {
+    const backLink = back ? (
+      <Link
+        to={back.to}
+        onClick={(e) => {
+          const steps = stepsBack(pathname)
+          if (steps === null || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+          e.preventDefault()
+          void navigate(-steps)
+        }}
+        aria-label={`${t('common.back')}: ${back.label}`}
+        title={back.label}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-control border border-line bg-surface text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+      </Link>
+    ) : null
+    const titleBlock = (
+      <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
+        {backLink}
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="line-clamp-1 break-words text-xl font-semibold leading-tight text-ink">{title}</h1>
+            {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
+          </div>
+          {subtitle ?? summary ? <p className="line-clamp-1 text-[13px] text-muted">{subtitle ?? summary}</p> : null}
+        </div>
+      </div>
+    )
+    const listPage = duplicate && filterSlot
+    // список: главные кнопки - в верхней строке справа (как в макете), иначе - в строке фильтров
+    const actionsNode = actions ? (barSlot ? createPortal(actions, barSlot) : listPage ? createPortal(actions, filterSlot) : null) : null
+    return <>{createPortal(titleBlock, titleSlot)}{actionsNode}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
+  }
   if (duplicate) {
     // единственный h1 остаётся для чтения с экрана и вкладки браузера
     const sr = <h1 className="sr-only">{title}</h1>

@@ -5,10 +5,11 @@ import ipaddress
 import logging
 import re
 import socket
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.fleet.models import Vehicle
@@ -253,16 +254,18 @@ def check_geofences(vehicle: Vehicle, lat, lon, at) -> int:
     return recorded
 
 
-def sync_account(account: WialonAccount) -> dict:
-    """Полная синхронизация: сначала геозоны (позиции проверяются по свежим зонам), затем юниты."""
+def sync_account(account: WialonAccount, *, geofences: bool = True) -> dict:
+    """Полная синхронизация: сначала геозоны (позиции проверяются по свежим зонам), затем юниты.
+    geofences=False - быстрое обновление одних позиций (зоны меняются редко)."""
     client = client_for(account)
     result = {}
     try:
-        try:
-            result["geofences"] = sync_geofences(account, client)
-        except Exception as exc:  # noqa: BLE001 - зоны не должны ломать синхронизацию юнитов
-            logger.warning("Wialon: геозоны: %s", type(exc).__name__)
-            result["geofences_error"] = type(exc).__name__
+        if geofences:
+            try:
+                result["geofences"] = sync_geofences(account, client)
+            except Exception as exc:  # noqa: BLE001 - зоны не должны ломать синхронизацию юнитов
+                logger.warning("Wialon: геозоны: %s", type(exc).__name__)
+                result["geofences_error"] = type(exc).__name__
         result["units"] = sync_units(account, client)
     except WialonAPIError as exc:
         account.last_sync_error = str(exc)[:500]
@@ -425,3 +428,20 @@ def unit_track(unit: GpsUnit, dt_from: datetime, dt_to: datetime, client=None) -
         ],
     )  # fmt: skip
     return result
+
+
+REFRESH_AFTER = timedelta(minutes=2)
+
+
+def refresh_if_stale(account: WialonAccount) -> bool:
+    """Обновляет позиции, если последняя синхронизация старше REFRESH_AFTER. Возвращает True, если
+    обновление выполнено. Одновременные запросы не дублируют работу: право на обновление
+    «занимается» атомарно (меняется last_synced_at), остальные получают False."""
+    now = timezone.now()
+    stale = Q(last_synced_at__isnull=True) | Q(last_synced_at__lte=now - REFRESH_AFTER)
+    claimed = WialonAccount.objects.filter(stale, pk=account.pk, is_active=True)
+    if not claimed.update(last_synced_at=now):
+        return False
+    account.refresh_from_db()
+    sync_account(account, geofences=False)
+    return True

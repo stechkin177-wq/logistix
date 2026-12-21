@@ -62,3 +62,31 @@ describe('editableNodes', () => {
     expect(nodes).toEqual(defaultNodes(NAV))
   })
 })
+
+describe('разделы меню по умолчанию', () => {
+  const g = (key: string, group?: NavItem['group']): NavItem => ({ key, labelKey: key, path: `/${key}`, group })
+  const GROUPED = [g('home'), g('orders', 'transport'), g('trips', 'transport'), g('clients', 'parties'), g('finance', 'money'), g('trash', 'system')]
+  const show = (entries: ReturnType<typeof applyNavPrefs>) => entries.map((e) => (isDivider(e) ? `[${e.group ?? '|'}]` : e.key))
+
+  it('без своей настройки меню разбито на разделы с заголовками', () => {
+    expect(show(applyNavPrefs(GROUPED, undefined))).toEqual(['home', '[transport]', 'orders', 'trips', '[parties]', 'clients', '[money]', 'finance', '[system]', 'trash'])
+  })
+
+  it('заголовок раздела без доступных пунктов не рисуется', () => {
+    const items = GROUPED.filter((i) => i.key !== 'clients')
+    expect(show(applyNavPrefs(items, undefined))).toEqual(['home', '[transport]', 'orders', 'trips', '[money]', 'finance', '[system]', 'trash'])
+    expect(show(applyNavPrefs(items.slice(1), { hidden: ['finance'] }))).toEqual(['[transport]', 'orders', 'trips', '[system]', 'trash'])
+  })
+
+  it('своя настройка сотрудника важнее разделов по умолчанию', () => {
+    expect(show(applyNavPrefs(GROUPED, { items: [{ key: 'finance' }, { divider: 'd1' }, { key: 'orders' }] }))).toEqual(['finance', '[|]', 'orders', 'home', 'trips', 'clients', 'trash'])
+  })
+
+  it('в настоящем меню грузы и рейсы - в разделе «Перевозки»', () => {
+    const nodes = defaultNodes(NAV)
+    const at = (id: string) => nodes.findIndex((n) => ('divider' in n ? n.divider : n.key) === id)
+    expect(at('grp-transport')).toBeLessThan(at('orders'))
+    expect(at('orders')).toBeLessThan(at('trips'))
+    expect(at('trips')).toBeLessThan(at('grp-parties'))
+  })
+})

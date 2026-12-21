@@ -164,6 +164,9 @@ class Company(models.Model):
     )
     # водитель обязан вводить пробег машины при завершении рейса (если есть автопарк и техника)
     require_odometer = models.BooleanField(default=True)
+    # «Что делать без меня»: система готовит черновик и зовёт проверить, сама ничего не отправляет
+    auto_invoice_after_trip = models.BooleanField(default=True)  # черновик счёта после рейса
+    auto_deadline_reminders = models.BooleanField(default=True)  # напомнить о сроках ТО/документов
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -685,6 +688,9 @@ class UserInterface(TenantModel):
     table_widths = models.JSONField(default=dict, blank=True)
     # скрытые колонки списков: {"orders": ["carrier", "manager"]}
     table_hidden = models.JSONField(default=dict, blank=True)
+    # дашборд-конструктор: {"cards": [id карточек по порядку], "sizes": {id: "S"|"M"|"W"}};
+    # пусто - набор по умолчанию по модулям компании
+    dashboard = models.JSONField(default=dict, blank=True)
     # сотрудник нажал «Всё готово, начать работу» в мастере «Настройка компании»
     setup_dismissed = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)

@@ -370,6 +370,10 @@ def test_unassigned_counts_only_open_orders_without_carrier_trip(admin_client, c
     svc_create(company, ids3, None)  # рейс без перевозчика не считается
     set_status(company, o4, "Завершён")  # финальный не считается
     assert summary(admin_client)["unassigned_orders"] == 2  # o1 и o3
+    # список по ссылке «Без перевозчика» и вкладка показывают столько же (завершённые не в счёт)
+    listed = admin_client.get("/api/orders/?unassigned=1").json()
+    assert listed["count"] == 2
+    assert admin_client.get("/api/orders/status-counts/").json()["unassigned"] == 2
     svc_create(company, ids1, carrier)
     assert summary(admin_client)["unassigned_orders"] == 1
     assert o1.pk and o2.pk and o3.pk

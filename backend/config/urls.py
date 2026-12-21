@@ -62,6 +62,8 @@ from apps.drivers import pocket
 from apps.drivers.api import DriverDocumentViewSet, DriverRemindersView, DriverViewSet
 from apps.drivers.mobile import MeView as DriverMeView
 from apps.drivers.mobile import ReportArchiveView as DriverReportArchiveView
+from apps.drivers.mobile import PendingReportsView as DriverPendingReportsView
+from apps.drivers.mobile import ReportDetailView as DriverReportDetailView
 from apps.drivers.mobile import ReportImageView as DriverReportImageView
 from apps.drivers.mobile import ReportListView as DriverReportListView
 from apps.drivers.mobile import ReportTypesView as DriverReportTypesView
@@ -116,6 +118,10 @@ from apps.forwarding.consignments.api import ConsignmentViewSet
 from apps.forwarding.contracts_api import ContractViewSet
 from apps.forwarding.order_documents_api import OrderDocumentViewSet
 from apps.forwarding.dashboard import DashboardSummaryView
+from apps.forwarding.dashboard_board import DashboardLogisticsView
+from apps.forwarding.loads_plan import DashboardLoadsPlanView
+from apps.forwarding.global_search import GlobalSearchView
+from apps.reports import dashboard_cards
 from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
 from apps.forwarding.orders.api import OrderViewSet
 from apps.forwarding.party_api import CarrierVehicleViewSet, ContactViewSet
@@ -127,6 +133,7 @@ from apps.gps.api import AccountView as GpsAccountView
 from apps.gps.api import EventViewSet as GpsEventViewSet
 from apps.gps.api import FuelCheckView as GpsFuelCheckView
 from apps.gps.api import GeofenceViewSet as GpsGeofenceViewSet
+from apps.gps.api import RefreshView as GpsRefreshView
 from apps.gps.api import SyncView as GpsSyncView
 from apps.gps.api import UnitViewSet as GpsUnitViewSet
 from apps.gps.api import WialonWebhookView as GpsWebhookView
@@ -205,6 +212,7 @@ router.register("finance/expenses", ExpenseViewSet, basename="finance-expense")
 router.register("documents/templates", TemplateViewSet, basename="document-template")
 router.register("documents/issued", IssuedViewSet, basename="document-issued")
 
+
 urlpatterns = [
     path("api/health/", health),
     path("api/notifications/", notifications_api.NotificationListView.as_view()),
@@ -224,6 +232,7 @@ urlpatterns = [
     path("api/gps/account/", GpsAccountView.as_view()),
     path("api/gps/account/test/", GpsAccountTestView.as_view()),
     path("api/gps/sync/", GpsSyncView.as_view()),
+    path("api/gps/refresh/", GpsRefreshView.as_view()),
     path("api/gps/fuel-check/", GpsFuelCheckView.as_view()),
     path("api/gps/wialon/webhook/<int:company_id>/<str:secret>/", GpsWebhookView.as_view()),
     path("api/mail/recipients/", MailRecipientsView.as_view()),
@@ -263,6 +272,7 @@ urlpatterns = [
         messenger_api.ThreadView.as_view(),
     ),
     path("api/messenger/search/", messenger_api.SearchView.as_view()),
+    path("api/search/", GlobalSearchView.as_view()),
     path("api/labels/subjects/<str:kind>/<int:pk>/", SubjectLabelsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/", SubjectCommentsView.as_view()),
     path("api/comments/<str:kind>/<int:pk>/<int:comment_id>/", CommentDetailView.as_view()),
@@ -270,6 +280,7 @@ urlpatterns = [
     path("api/drivers/reminders/", DriverRemindersView.as_view()),
     path("api/driver/me/", DriverMeView.as_view()),
     path("api/driver/reports/", DriverReportListView.as_view()),
+    path("api/driver/reports/pending/", DriverPendingReportsView.as_view()),
     path("api/driver/report-types/", DriverReportTypesView.as_view()),
     path("api/pocket/meta/", pocket.MetaView.as_view()),
     path("api/pocket/trips/", pocket.QuickTripView.as_view()),
@@ -280,12 +291,21 @@ urlpatterns = [
     path("api/pocket/vehicle/", pocket.VehicleView.as_view()),
     path("api/pocket/vehicle/service/", pocket.ServiceView.as_view()),
     path("api/pocket/summary/", pocket.SummaryView.as_view()),
+    path("api/driver/reports/<int:pk>/", DriverReportDetailView.as_view()),
     path("api/driver/reports/<int:pk>/archive/", DriverReportArchiveView.as_view()),
     path("api/driver/reports/<int:pk>/image/", DriverReportImageView.as_view()),
     path("api/driver/trips/", DriverTripListView.as_view()),
     path("api/driver/trips/<int:pk>/", DriverTripDetailView.as_view()),
     path("api/driver/trips/<int:pk>/report/", reports_api.DriverReportView.as_view()),
     path("api/driver/trips/<int:pk>/report/submit/", reports_api.DriverReportSubmitView.as_view()),
+    path(
+        "api/driver/trips/<int:pk>/report/documents/",
+        reports_api.DriverReportDocumentsView.as_view(),
+    ),
+    path(
+        "api/driver/trips/<int:pk>/report/documents/<int:doc_id>/",
+        reports_api.DriverReportDocumentView.as_view(),
+    ),
     path("api/trip-reports/", reports_api.ReportListView.as_view()),
     path("api/maintenance/overview/", maint_api.OverviewView.as_view()),
     path("api/maintenance/rules/", maint_api.RulesView.as_view()),
@@ -400,6 +420,11 @@ urlpatterns = [
     path("api/company/branding/", CompanyBrandingView.as_view()),
     path("api/branding/", PublicBrandingView.as_view()),
     path("api/dashboard/summary/", DashboardSummaryView.as_view()),
+    path("api/dashboard/logistics/", DashboardLogisticsView.as_view()),
+    path("api/dashboard/loads-plan/", DashboardLoadsPlanView.as_view()),
+    path("api/dashboard/fleet-money/", dashboard_cards.FleetMoneyView.as_view()),
+    path("api/dashboard/fuel/", dashboard_cards.FuelView.as_view()),
+    path("api/dashboard/docs/", dashboard_cards.DocsView.as_view()),
     path("api/trash/", TrashListView.as_view()),
     path("api/trash/<str:code>/<str:pk>/restore/", TrashRestoreView.as_view()),
     path("api/", include(router.urls)),

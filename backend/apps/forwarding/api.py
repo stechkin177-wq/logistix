@@ -1,12 +1,15 @@
 import re
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, ProtectedError, Q
 from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import APIException
+from rest_framework.response import Response
 
 from apps.billing.permissions import ModuleRequired
-from apps.core.api_permissions import SectionPermissionMixin
+from apps.core.api_permissions import SectionPermissionMixin, permission_required
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.handbooks.models import HandbookValue
 from apps.core.labels import serialize_labels
@@ -16,6 +19,7 @@ from . import requisites
 from .fields import ActiveHandbookField, CompanyUserField
 from .filters import filter_parties
 from .models import Carrier, Client, Contact, ContactChannel, Order
+from .orders.filters import flag_param
 from .requisites_api import BankAccountSerializer
 
 BIN_RE = re.compile(r"[0-9]{10,12}")  # только ASCII: \d принимает и арабо-индийские цифры
@@ -303,8 +307,13 @@ class CarrierSerializer(PartySerializer):
     geography_names = serializers.SerializerMethodField()
     permits_names = serializers.SerializerMethodField()
     vehicles_count = serializers.SerializerMethodField()
+    trips_count = serializers.SerializerMethodField()
     addresses_count = serializers.SerializerMethodField()
     documents_count = serializers.SerializerMethodField()
+
+    def get_trips_count(self, obj):
+        count = getattr(obj, "trips_count", None)
+        return obj.trips.filter(deleted_at__isnull=True).count() if count is None else count
 
     def get_documents_count(self, obj):
         count = getattr(obj, "documents_count", None)
@@ -340,6 +349,7 @@ class CarrierSerializer(PartySerializer):
             "permits",
             "permits_names",
             "vehicles_count",
+            "trips_count",
             "addresses_count",
             "documents_count",
             "notes",
@@ -366,15 +376,81 @@ class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     required_module = "logistics"  # общий слой; справочник перевозчиков - модуль forwarding
 
-    def get_permissions(self):
-        return [ModuleRequired(self.required_module)(), *super().get_permissions()]
-
     def get_queryset(self):
         qs = self.model.objects.select_related("type", "activity", "payment_delay_condition")
         qs = qs.prefetch_related("contacts", "accounts", "managers")
         if self.action == "list":
             qs = filter_parties(qs, self.request.query_params, self.ordering_fields)
+            if flag_param(self.request.query_params, "has_debt"):
+                qs = qs.filter(pk__in=list(self._debts()))
         return qs
+
+    def get_permissions(self):
+        if self.action == "summary":
+            return [
+                ModuleRequired(self.required_module)(),
+                permission_required(f"{self.permission_section}.view")(),
+            ]
+        return [ModuleRequired(self.required_module)(), *super().get_permissions()]
+
+    def _debts(self) -> dict[int, Decimal]:
+        """{id стороны: долг в тенге > 0}: клиент должен нам / мы должны перевозчику.
+        Только при модуле финансов и праве finance.view, иначе пусто."""
+        from apps.billing.permissions import company_enabled_modules
+
+        role = self.request.membership.role
+        if "finance" not in company_enabled_modules(self.request) or not (
+            role and "finance.view" in role.permissions
+        ):
+            return {}
+        from django.utils import timezone
+
+        from apps.finance import debts
+
+        rows = (debts.client_debts if self.model is Client else debts.carrier_debts)(
+            timezone.localdate()
+        )
+        return {r["id"]: r["balance_kzt"] for r in rows if r["balance_kzt"] > 0}
+
+    @action(detail=False, methods=["get"], url_path="summary")
+    def summary(self, request):
+        """Числа для вкладок списка (всего, активные, неактивные, с долгом) с теми же фильтрами,
+        кроме статуса и «с долгом», и долги по сторонам ({id: сумма в тенге})."""
+        params = request.query_params.copy()
+        for key in ("status", "has_debt", "page", "page_size", "ordering"):
+            params.pop(key, None)
+        qs = filter_parties(self.model.objects.all(), params, self.ordering_fields).order_by()
+        by_status = dict(
+            qs.values_list("status").annotate(n=Count("id")).values_list("status", "n")
+        )
+        owed = self._debts()
+        ids = set(qs.values_list("pk", flat=True))
+        totals, totals_currency = self._totals(ids)
+        return Response(
+            {
+                "total": sum(by_status.values()),
+                "active": by_status.get("active", 0),
+                "inactive": by_status.get("inactive", 0),
+                "with_debt": len(ids & set(owed)),
+                "debts": {str(k): str(v) for k, v in owed.items() if k in ids},
+                # сумма заказов клиента / рейсов перевозчика в базовой валюте (курс на дату заказа)
+                "totals": {str(k): str(v["amount"]) for k, v in totals.items()},
+                "totals_partial": sorted(k for k, v in totals.items() if v["partial"]),
+                "totals_currency": totals_currency,
+            }
+        )
+
+    def _totals(self, ids) -> tuple[dict, str]:
+        """Суммы сторон в базовой валюте; без права видеть заказы/рейсы - пусто."""
+        need = "orders.view" if self.model is Client else "trips.view"
+        role = self.request.membership.role
+        if not ids or not (role and need in role.permissions):
+            return {}, ""
+        from apps.finance import party_totals
+
+        if self.model is Client:
+            return party_totals.client_order_totals(ids)
+        return party_totals.carrier_trip_totals(ids)
 
     def audit_extra_changes(self, instance):
         # состав контактов (телефоны, почты) в аудит не пишем - только факт изменения
@@ -434,6 +510,7 @@ class CarrierViewSet(PartyViewSet):
         qs = super().get_queryset().prefetch_related("geography", "permits")
         return qs.annotate(
             vehicles_count=Count("vehicles", distinct=True),
+            trips_count=Count("trips", filter=Q(trips__deleted_at__isnull=True), distinct=True),
             addresses_count=Count("addresses", distinct=True),
             documents_count=Count(
                 "contracts", filter=Q(contracts__deleted_at__isnull=True), distinct=True

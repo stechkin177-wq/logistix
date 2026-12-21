@@ -20,6 +20,7 @@ const REMINDERS = {
 const base: MockRoutes = [
   ['GET', /^\/api\/vehicles\/\?/, { body: page([VEHICLE]) }],
   ['GET', '/api/fleet/reminders/', { body: REMINDERS }],
+  ['GET', '/api/vehicles/3/', { body: VEHICLE }],
 ]
 
 describe('Техника', () => {
@@ -46,7 +47,8 @@ describe('Техника', () => {
     )
     renderApp('/vehicles')
     await userEvent.click(await screen.findByRole('button', { name: '777AAA01' }))
-    const drawer = await screen.findByRole('dialog')
+    await screen.findByRole('tablist', { name: 'Разделы карточки техники' })
+    const drawer = screen.getByRole('main')
     const tabs = within(drawer).getAllByRole('tab').map((x) => x.textContent)
     // число предупреждений видно прямо на вкладках, а сами предупреждения - над вкладками карточки
     expect(tabs).toEqual(['Основное', 'Документы', 'Страхование (1)', 'Обслуживание и ремонты (1)', 'Заправки и расход', 'Пробег'])
@@ -83,7 +85,8 @@ describe('Техника', () => {
     )
     renderApp('/vehicles')
     await userEvent.click(await screen.findByRole('button', { name: '777AAA01' }))
-    const drawer = await screen.findByRole('dialog')
+    await screen.findByRole('tablist', { name: 'Разделы карточки техники' })
+    const drawer = screen.getByRole('main')
     const initial = within(drawer).getByLabelText('Начальный пробег, км')
     expect(initial).toHaveValue('500')
     await userEvent.clear(initial)
@@ -106,7 +109,8 @@ describe('Техника', () => {
     )
     renderApp('/vehicles')
     await userEvent.click(await screen.findByRole('button', { name: '777AAA01' }))
-    const drawer = await screen.findByRole('dialog')
+    await screen.findByRole('tablist', { name: 'Разделы карточки техники' })
+    const drawer = screen.getByRole('main')
     await userEvent.click(within(drawer).getByRole('tab', { name: 'Заправки и расход' }))
     expect(await within(drawer).findByText('28.75 л/100 км')).toBeInTheDocument()
     await userEvent.click(within(drawer).getByRole('button', { name: 'Добавить' }))
@@ -129,7 +133,8 @@ describe('Техника', () => {
     )
     renderApp('/vehicles')
     await userEvent.click(await screen.findByRole('button', { name: '777AAA01' }))
-    const drawer = await screen.findByRole('dialog')
+    await screen.findByRole('tablist', { name: 'Разделы карточки техники' })
+    const drawer = screen.getByRole('main')
     await userEvent.click(within(drawer).getByRole('tab', { name: 'Пробег' }))
     expect(await within(drawer).findByText(/Выезд в рейс · 100500 км/)).toBeInTheDocument()
     expect(within(drawer).getByText(/только при выезде в рейс и по завершении рейса/)).toBeInTheDocument()

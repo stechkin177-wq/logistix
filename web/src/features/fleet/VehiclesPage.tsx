@@ -1,4 +1,6 @@
+import { useNavigate } from 'react-router'
 import { useMemo, useState } from 'react'
+import { useNewFromUrl } from '../../shared/hooks/useNewFromUrl'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { usePageFallback } from '../../shared/hooks/usePageFallback'
@@ -14,11 +16,15 @@ import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useDeleteVehicle, useReminders, useVehicleList } from './hooks'
-import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle } from './types'
+import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle, type VehicleKind } from './types'
 import { VehicleDrawer } from './VehicleDrawer'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { CarFront, ChevronDown, TriangleAlert, Plus } from '../../shared/ui/icons'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
+import { NowCell } from '../../shared/ui/NowCell'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
+import { useQuery } from '@tanstack/react-query'
+import { listVehicles } from './api'
 
 const SCHEMA = {
   q: codecs.string(''),
@@ -33,13 +39,27 @@ const SCHEMA = {
 export function VehiclesPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
+  // вкладки по типу техники: числа с поиском и статусом
+  const kindCount = (kind: '' | VehicleKind) => ({
+    queryKey: ['vehicles', 'kind-count', kind, state.q, state.status],
+    queryFn: ({ signal }: { signal: AbortSignal }) => listVehicles({ q: state.q, kind, status: state.status, ordering: 'plate', page: 1, pageSize: 1 }, signal).then((r) => r.count),
+  })
+  const kindCounts: Record<'' | VehicleKind, number | undefined> = {
+    '': useQuery(kindCount('')).data,
+    tractor: useQuery(kindCount('tractor')).data,
+    trailer: useQuery(kindCount('trailer')).data,
+    truck: useQuery(kindCount('truck')).data,
+    other: useQuery(kindCount('other')).data,
+  }
   const list = useVehicleList(state)
+  const navigate = useNavigate()
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const reminders = useReminders()
   const remove = useDeleteVehicle()
   const canCreate = useCanWrite('fleet.create')
   const [warningsOpen, setWarningsOpen] = useState(false)
-  const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(null)
+  const openNew = useNewFromUrl()
+  const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(() => (openNew && canCreate ? { vehicle: null, nonce: 1 } : null))
   const [toDelete, setToDelete] = useState<Vehicle | null>(null)
   const filtered = state.q !== '' || state.kind !== '' || state.status !== ''
 
@@ -55,7 +75,7 @@ export function VehiclesPage() {
       header: t('fleet.plate'),
       sortKey: 'plate',
       cell: (v) => (
-        <button type="button" className="text-left name-link" onClick={() => { setEditor({ vehicle: v, nonce: Date.now() }) }}>
+        <button type="button" className="text-left name-link" onClick={() => { void navigate(`/vehicles/${String(v.id)}`) }}>
           {v.plate}
         </button>
       ),
@@ -63,6 +83,7 @@ export function VehiclesPage() {
     { key: 'kind', header: t('fleet.kind'), cell: (v) => t(`fleet.kinds.${v.kind}`) },
     { key: 'model', header: t('fleet.model'), cell: (v) => [v.make, v.model].filter(Boolean).join(' ') },
     { key: 'year', header: t('fleet.year'), sortKey: 'year', align: 'right', cell: (v) => v.year },
+    { key: 'now', header: t('common.now'), cell: (v) => <NowCell trip={v.current_trip} /> },
     {
       key: 'status',
       header: t('common.status'),
@@ -82,7 +103,7 @@ export function VehiclesPage() {
   const warnings = reminders.data?.results ?? []
   return (
     <div className="space-y-3">
-      <PageHeader icon={CarFront} title={t('nav.vehicles')} hint="vehicles"
+      <PageHeader icon={CarFront} title={t('nav.vehicles')} hint="vehicles" summary={list.data ? t('summary.vehicles', { count: list.data.count }) : undefined}
         actions={
           <>
             <WriteButton permission="fleet.create" variant="primary" icon={Plus} onClick={() => { setEditor({ vehicle: null, nonce: Date.now() }) }}>
@@ -108,8 +129,7 @@ export function VehiclesPage() {
             {warnings.slice(0, 50).map((r, i) => (
               <li key={`${String(r.vehicle)}-${String(i)}`}>
                 <button type="button" className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-left text-sm hover:bg-amber-100/70 dark:hover:bg-amber-900/30" onClick={() => {
-                  const v = list.data?.results.find((x) => x.id === r.vehicle)
-                  if (v) setEditor({ vehicle: v, nonce: Date.now() })
+                  void navigate(`/vehicles/${String(r.vehicle)}`)
                 }}>
                   <b className="font-semibold">{r.plate}</b>
                   <span className="text-muted">{r.title}
@@ -122,6 +142,17 @@ export function VehiclesPage() {
             ))}
           </ul> : null}
         </section>
+      ) : null}
+      {kindCounts[''] !== undefined ? (
+        <QuickTabs
+          label={t('fleet.kindTabs')}
+          tabs={[
+            { key: 'all', label: t('orders.tabAll'), count: kindCounts[''], active: state.kind === '', onClick: () => { setState({ kind: '' }) } },
+            ...VEHICLE_KINDS.filter((k) => (kindCounts[k] ?? 0) > 0 || state.kind === k).map((k) => ({
+              key: k, label: t(`fleet.kindsPlural.${k}`), count: kindCounts[k], active: state.kind === k, onClick: () => { setState({ kind: k }) },
+            })),
+          ]}
+        />
       ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('fleet.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>} canReset={filtered} onReset={() => { setState({ q: '', kind: '', status: '' }) }}>
         <FilterItem>
@@ -144,7 +175,7 @@ export function VehiclesPage() {
         </FilterItem>
       </FilterBar>
       <DataTable
-        onRowClick={(v) => { setEditor({ vehicle: v, nonce: Date.now() }) }}
+        onRowClick={(v) => { void navigate(`/vehicles/${String(v.id)}`) }}
         caption={t('nav.vehicles')}
         columns={columns}
         rows={list.data?.results}

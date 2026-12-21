@@ -1,4 +1,7 @@
 import { lazy, Suspense, type ReactElement } from 'react'
+import { DriverDetailPage } from '../features/drivers/DriverDetailPage'
+import { VehicleDetailPage } from '../features/fleet/VehicleDetailPage'
+import { SearchPage } from '../layout/SearchPage'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
 import { BoardPage } from '../features/board/BoardPage'
 import { CarriersPage } from '../features/carriers/CarriersPage'
@@ -37,7 +40,6 @@ import { GpsSettingsPage } from '../features/gps/GpsSettingsPage'
 import { DriverLayout } from '../features/driver/DriverLayout'
 import { DriverRedirect, RequireDriver } from '../features/driver/Gates'
 import { ProfilePage as DriverProfilePage } from '../features/driver/ProfilePage'
-import { ReportPage as DriverReportPage } from '../features/driver/ReportPage'
 import { TripReportPage as DriverTripReportPage } from '../features/driver/TripReportPage'
 import { TripPage as DriverTripPage } from '../features/driver/TripPage'
 import { TripsPage as DriverTripsPage } from '../features/driver/TripsPage'
@@ -156,6 +158,11 @@ export function createRoutes(): RouteObject[] {
   const tripPages: RouteObject[] = tripsItem
     ? [{ path: '/trips/:id', element: <RequireAccess item={tripsItem}><TripDetailPage /></RequireAccess> }]
     : []
+  // страницы машины и водителя (как в макете) живут под своими разделами
+  const vehiclesItem = flattenNav(NAV).find((item) => item.key === 'vehicles')
+  const vehiclePages: RouteObject[] = vehiclesItem ? [{ path: '/vehicles/:id', element: <RequireAccess item={vehiclesItem}><VehicleDetailPage /></RequireAccess> }] : []
+  const driversItem = flattenNav(NAV).find((item) => item.key === 'drivers')
+  const driverPages: RouteObject[] = driversItem ? [{ path: '/drivers/:id', element: <RequireAccess item={driversItem}><DriverDetailPage /></RequireAccess> }] : []
   const consignmentsItem = flattenNav(NAV).find((item) => item.key === 'consignments')
   const consignmentPages: RouteObject[] = consignmentsItem
     ? [{ path: '/consignments/:id', element: <RequireAccess item={consignmentsItem}><ConsignmentDetailPage /></RequireAccess> }]
@@ -226,7 +233,6 @@ export function createRoutes(): RouteObject[] {
                     { path: 'trips/:id', element: <DriverTripPage /> },
                     { path: 'trips/:id/report', element: <DriverTripReportPage /> },
                     { path: 'trips/:id/inspection', element: <DriverInspectionPage /> },
-                    { path: 'report', element: <DriverReportPage /> },
                     { path: 'new', element: <PocketNewTripPage /> },
                     { path: 'expenses', element: <PocketExpensesPage /> },
                     { path: 'vehicle', element: <PocketVehiclePage /> },
@@ -242,7 +248,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, ...vehiclePages, ...driverPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

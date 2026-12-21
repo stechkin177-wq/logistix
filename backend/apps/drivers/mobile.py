@@ -161,7 +161,62 @@ def trip_card(trip: Trip) -> dict:
         "engine_hours_required": engine_hours_required(trip),
         "current_engine_hours": _current_hours(trip),
         "reefer_plate": (refrigerated_units(trip)[0].plate if refrigerated_units(trip) else ""),
+        "report_status": report_status(trip),
     }
+
+
+def report_status(trip: Trip) -> str:
+    """Состояние отчёта водителя по рейсу: none (не начат) или статус отчёта."""
+    report = next(iter(trip.reports.all()), None)
+    return report.status if report is not None else "none"
+
+
+def pending_reports(driver: Driver):
+    """Завершённые за HISTORY_DAYS рейсы, по которым отчёт не подан или возвращён - самые ранние
+    первыми (водителю показывается, сколько отчётов ждут сдачи)."""
+    since = timezone.now() - timedelta(days=HISTORY_DAYS)
+    return (
+        my_trips(driver)
+        .filter(status__code="COMPLETED", completed_at__gte=since)
+        .exclude(reports__status__in=["submitted", "accepted"])
+        .order_by("completed_at", "id")
+    )
+
+
+def overdue_reports(driver: Driver) -> list[Trip]:
+    """Несданные отчёты, срок которых (настройки отчётности) уже вышел."""
+    from apps.reports.accounting import get_settings
+
+    limit = timezone.now() - timedelta(days=get_settings().report_due_days)
+    return [t for t in pending_reports(driver) if t.completed_at <= limit]
+
+
+def departure_blocked(driver: Driver) -> bool:
+    from apps.reports.accounting import get_settings
+
+    return (
+        get_settings().block_departure and not driver.report_block_off
+        and bool(overdue_reports(driver))
+    )  # fmt: skip
+
+
+class PendingReportsView(APIView):
+    """GET - сколько отчётов по рейсам ждут сдачи, первый такой рейс, сколько просрочено и
+    запрещён ли выезд в новый рейс (настройка компании, офис может снять запрет водителю)."""
+
+    def get_permissions(self):
+        return driver_permissions()
+
+    def get(self, request):
+        driver = current_driver(request)
+        trips = pending_reports(driver)
+        first = trips.first()
+        overdue = overdue_reports(driver)
+        return Response({
+            "count": trips.count(), "trip_id": first.pk if first else None,
+            "overdue": len(overdue), "overdue_number": overdue[0].number if overdue else "",
+            "blocked": departure_blocked(driver),
+        })  # fmt: skip
 
 
 class MeView(APIView):
@@ -200,7 +255,7 @@ class TripListView(APIView):
             qs = qs.filter(status__code__in=FINISHED_CODES).filter(
                 Q(completed_at__gte=since) | Q(completed_at__isnull=True, updated_at__gte=since)
             )
-        trips = list(qs.order_by("-created_at")[:50])
+        trips = list(qs.prefetch_related("reports").order_by("-created_at")[:50])
         return Response({"results": [trip_card(t) for t in trips]})
 
 
@@ -252,6 +307,11 @@ class TripActionView(APIView):
         code, allowed = ACTIONS[action]
         if trip.status.code not in allowed:
             raise serializers.ValidationError({"action": "Это действие сейчас недоступно"})
+        if action == "start" and departure_blocked(trip.driver):
+            first = overdue_reports(trip.driver)[0]
+            raise serializers.ValidationError(
+                {"action": f"Сдайте отчёт по рейсу {first.number}: выезд в новый рейс запрещён"}
+            )
         if action == "start" and _fleet_on(trip):
             from apps.fleet import inspections
 
@@ -316,7 +376,8 @@ def _route_of(trip: Trip | None) -> str:
 
 
 def _own_reports(driver: Driver):
-    return ScannedDocument.objects.filter(driver=driver).select_related("trip", "driver", "vehicle")
+    docs = ScannedDocument.objects.filter(driver=driver, driver_deleted_at__isnull=True)
+    return docs.select_related("trip", "driver", "vehicle")
 
 
 class ReportTypesView(APIView):
@@ -366,14 +427,7 @@ class ReportListView(APIView):
                 context = {"type_names": ocr_services.doc_type_names()}
                 return Response(DocumentSerializer(seen, context=context).data, status=200)
         upload = request.FILES.get("file")
-        if upload is None:
-            raise serializers.ValidationError({"file": "Выберите файл"})
-        if upload.size > ocr_services.MAX_BYTES:
-            raise serializers.ValidationError({"file": "Файл больше 4 МБ: сожмите фото"})
-        data = upload.read()
-        content_type = ocr_services.sniff(data)
-        if content_type is None:
-            raise serializers.ValidationError({"file": "Нужна картинка JPEG или PNG"})
+        data, content_type = ocr_services.read_upload(upload)
         doc_type = request.data.get("doc_type") or "other"
         if ocr_services.doc_type_or_none(doc_type, for_driver=True) is None:
             raise serializers.ValidationError({"doc_type": "Недопустимый тип документа"})
@@ -414,6 +468,24 @@ class ReportArchiveView(APIView):
         doc.save(update_fields=["driver_archived_at"])
         context = {"type_names": ocr_services.doc_type_names()}
         return Response(DocumentSerializer(doc, context=context).data)
+
+
+class ReportDetailView(APIView):
+    """DELETE - удалить свой документ из архива насовсем. Только из архива водителя; у водителя
+    документ исчезает безвозвратно, а офис видит его по-прежнему (данные офиса не трогаем)."""
+
+    def get_permissions(self):
+        return report_permissions()
+
+    def delete(self, request, pk):
+        doc = _own_reports(current_driver(request)).filter(pk=pk).first()
+        if doc is None:
+            raise NotFound()
+        if doc.driver_archived_at is None:
+            raise serializers.ValidationError({"detail": "Удалить можно только документ из архива"})
+        doc.driver_deleted_at = timezone.now()
+        doc.save(update_fields=["driver_deleted_at"])
+        return Response(status=204)
 
 
 class ReportImageView(APIView):

@@ -22,6 +22,9 @@ import { DOCUMENT_KINDS, type IssuedDocument, type IssuedFilters } from './types
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { FileText } from '../../shared/ui/icons'
 import { LinkButton } from '../../shared/ui/LinkButton'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
+import { useQueries } from '@tanstack/react-query'
+import { listIssued } from './api'
 
 const KIND_VALUES = ['', ...DOCUMENT_KINDS] as const
 
@@ -57,6 +60,13 @@ export function DocumentsPage() {
   const [state, setState] = useUrlState(ISSUED_SCHEMA, { pageKey: 'page' })
   const filters: IssuedFilters = state
   const list = useIssued(filters)
+  // вкладки по видам документов: числа с поиском и датами
+  const kindCounts = useQueries({
+    queries: KIND_VALUES.map((kind) => ({
+      queryKey: ['documents', 'kind-count', kind, state.search, state.date_from, state.date_to],
+      queryFn: ({ signal }: { signal: AbortSignal }) => listIssued({ ...filters, kind, page: 1, pageSize: 1 }, signal).then((r) => r.count),
+    })),
+  }).map((q) => q.data)
   const sends = useDocumentSends((list.data?.results ?? []).map((d) => d.id))
   const [letterOpen, setLetterOpen] = useState(false)
   const [issued, setIssued] = useState<IssuedDocument | null>(null)
@@ -87,6 +97,14 @@ export function DocumentsPage() {
           </>
         }
       />
+      {(kindCounts[0] ?? 0) > 0 ? (
+        <QuickTabs
+          label={t('documents.issued.kindTabs')}
+          tabs={KIND_VALUES.map((kind, i) => ({ kind, count: kindCounts[i] })).filter(({ kind, count }) => kind === '' || (count ?? 0) > 0 || state.kind === kind).map(({ kind, count }) => ({
+            key: kind || 'all', label: kind ? t(`documents.kind.${kind}`) : t('orders.tabAll'), count, active: state.kind === kind, onClick: () => { setState({ kind }) },
+          }))}
+        />
+      ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('documents.issued.searchPlaceholder')} value={state.search} onChange={(e) => { setState({ search: e.target.value }) }} /> </FilterItem>}>
         <FilterItem className="w-48">
           <Select

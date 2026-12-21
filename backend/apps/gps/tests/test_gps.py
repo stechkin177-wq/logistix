@@ -1,7 +1,7 @@
 """Модуль gps: аккаунт Wialon, юниты и привязка к технике, геозоны, события, вебхук, сверка."""
 
 import itertools
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from rest_framework.test import APIClient
@@ -684,3 +684,30 @@ def test_zone_far_from_stop_or_other_vehicle_does_not_notify(make_company):
         if n["event"] == "trip.arrived_zone"
     ]
     assert got == []
+
+
+def test_refresh_updates_only_when_data_is_stale(gco, fake):
+    company, _, api = gco
+    connect(api)
+    fake["client"] = FakeClient(units=[unit_item(1, "A")])
+    # данных ещё не было - обновляем
+    first = api.post(BASE + "refresh/").json()
+    assert first["ok"] and first["refreshed"] and first["last_synced_at"]
+    # сразу после обновления - не ходим в Wialon второй раз
+    assert api.post(BASE + "refresh/").json()["refreshed"] is False
+    # прошло больше двух минут - снова обновляем
+    from django.utils import timezone
+
+    from apps.gps.models import WialonAccount
+
+    with tenant_context(company):
+        WialonAccount.objects.update(last_synced_at=timezone.now() - timedelta(minutes=3))
+    assert api.post(BASE + "refresh/").json()["refreshed"] is True
+
+
+def test_refresh_reports_wialon_error_without_failing(gco, fake):
+    _, _, api = gco
+    connect(api)
+    fake["client"] = FakeClient(fail="Wialon недоступен: URLError")
+    r = api.post(BASE + "refresh/")
+    assert r.status_code == 200 and r.json()["ok"] is False and r.json()["refreshed"] is False

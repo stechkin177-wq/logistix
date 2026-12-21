@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { page } from '../../test/fixtures'
 import { loggedIn } from '../../test/harness'
 import { renderApp } from '../../test/renderApp'
-import { shrinkImage } from './image'
+import { MAX_PDF_BYTES, prepareErrorKey, prepareUpload, shrinkImage } from './image'
+import { ImageViewer } from './ImageViewer'
 
 const MODULES = { modules: ['documents', 'ocr'] }
 const ALL_OCR_AND_FINANCE = ['ocr.view', 'ocr.create', 'ocr.update', 'ocr.delete', 'ocr.manage', 'finance.view', 'finance.create']
@@ -81,6 +82,32 @@ describe('Распознавание документов', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'PUT')).toBe(true) })
     expect(m.calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ engine: 'google_vision', google_vision_key: 'GV-1', ocr_space_key: '' })
+  })
+
+  it('PDF уходит как есть, больше 4 МБ - понятная ошибка', async () => {
+    const pdf = new File(['%PDF-1.4'], 'list.pdf', { type: 'application/pdf' })
+    const out = await prepareUpload(pdf)
+    expect(out.blob).toBe(pdf)
+    expect(out.name).toBe('list.pdf')
+    const big = new File([new Uint8Array(MAX_PDF_BYTES + 1)], 'big.pdf', { type: 'application/pdf' })
+    await expect(prepareUpload(big)).rejects.toThrow('pdf_too_large')
+    expect(prepareErrorKey(new Error('pdf_too_large'))).toBe('ocr.pdfTooLarge')
+  })
+
+  it('офис: PDF загружается тем же полем', async () => {
+    const m = loggedIn(
+      [
+        TYPES_ROUTE,
+        ['GET', /^\/api\/ocr\/documents\//, { body: page([]) }],
+        ['POST', '/api/ocr/documents/', { status: 201, body: DOC }],
+      ],
+      { session: MODULES },
+    )
+    renderApp('/ocr?by=all')
+    expect(await screen.findByText('Документов пока нет')).toBeInTheDocument()
+    expect(screen.getByTestId('ocr-file')).toHaveAttribute('accept', expect.stringContaining('application/pdf'))
+    await userEvent.upload(screen.getByTestId('ocr-file'), new File(['%PDF-1.4'], 'list.pdf', { type: 'application/pdf' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/ocr/documents/')).toBe(true) })
   })
 
   it('малое фото идёт без пережатия', async () => {
@@ -266,5 +293,17 @@ describe('Рукописный лист', () => {
     await userEvent.type(amount, '37000')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Перенести (1)' }))
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/ocr/documents/9/to-expenses/')?.body).toEqual({ lines: [{ key: 'fuel_tractor[0]', title: 'Заправка тягача, 120 л', category: 'FUEL', amount: '37000', currency: 'KZT', date: '2026-11-20' }] }) })
+  })
+})
+
+describe('Просмотр PDF', () => {
+  it('PDF показывается встроенным окном со ссылками «Открыть» и «Скачать»', () => {
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf-1')
+    render(<ImageViewer blob={new Blob(['%PDF-1.4'], { type: 'application/pdf' })} name="list.pdf" />)
+    expect(screen.getByTestId('ocr-pdf')).toHaveAttribute('src', 'blob:pdf-1')
+    expect(screen.getByRole('link', { name: 'Открыть PDF' })).toHaveAttribute('href', 'blob:pdf-1')
+    expect(screen.getByRole('link', { name: 'Скачать' })).toHaveAttribute('download', 'list.pdf')
+    expect(screen.queryByTestId('ocr-photo')).not.toBeInTheDocument()
+    create.mockRestore()
   })
 })

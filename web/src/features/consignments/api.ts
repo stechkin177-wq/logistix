@@ -8,6 +8,8 @@ const query = (p: ConsignmentListParams) => ({
   client: p.client,
   without_trip: p.withoutTrip ? 1 : undefined,
   only_consolidated: p.consolidated ? 1 : undefined,
+  location_status: p.location || undefined,
+  in_trip: p.inTrip ? 1 : undefined,
 })
 
 export function listConsignments(p: ConsignmentListParams, signal?: AbortSignal) {

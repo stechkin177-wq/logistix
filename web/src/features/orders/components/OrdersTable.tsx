@@ -12,6 +12,7 @@ import { EmptyState } from '../../../shared/ui/EmptyState'
 import { Money } from '../../../shared/ui/Money'
 import { Pagination } from '../../../shared/ui/Pagination'
 import { useCurrencies, useOrderList } from '../hooks'
+import { NextStepLink, useOrderProgress } from '../progress'
 import type { Order, OrderListParams } from '../types'
 import { NewOrderLink } from './NewOrderLink'
 import { StatusControl } from './StatusControl'
@@ -47,8 +48,12 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
   usePageFallback(list.error, params.page, () => { onChange({ page: 1 }) })
   const { codeOf } = useCurrencies()
   const rows = list.data?.results
+  // этапы и следующий шаг - одним запросом на всю страницу списка
+  const progress = useOrderProgress((rows ?? []).map((o) => o.id)).data
   const showFinance = hasPermission('finance.view') && (rows ?? []).some((o) => o.cost !== null)
 
+  // кто везёт: перевозчики рейсов и свои машины («Своя 111ABC01»)
+  const executors = (o: Order) => [...(o.carrier_names ?? []), ...(o.own_vehicles ?? []).map((plate) => t('orders.ownVehicle', { plate }))]
   const columns: Column<Order>[] = [
     {
       key: 'number',
@@ -57,7 +62,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       cell: (o) => (
         <div className="space-y-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={`/orders/${String(o.id)}`} className="name-link">
+            <Link to={`/orders/${String(o.id)}`} className="name-link whitespace-nowrap">
               {o.number}
             </Link>
             <LabelChips labels={o.labels} />
@@ -71,10 +76,10 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
     {
       key: 'carrier',
       hideOnMobile: true,
-      header: t('orders.carrier'),
-      // у TransPRO в этой ячейке имя перевозчика, а не слово «Назначен»; без перевозчика - жёлтая пометка
+      header: t('orders.whoCarries'),
+      // кто везёт: перевозчики рейсов и свои машины («Своя 111ABC01»); никого - жёлтая пометка
       cell: (o) => {
-        const names = o.carrier_names ?? []
+        const names = executors(o)
         if (names.length > 0) return <span className="[overflow-wrap:anywhere]">{names.join(', ')}</span>
         return o.has_carrier ? <Badge tone="success">{t('orders.carrierAssigned')}</Badge> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>
       },
@@ -84,7 +89,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       header: t('common.status'),
       cell: (o) => <StatusControl orderId={o.id} number={o.number} statusId={o.status} statusName={o.status_name} bgColor={o.status_bg_color} textColor={o.status_text_color} />,
     },
-    { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} /> },
+    { key: 'loading', hideOnMobile: true, header: t('orders.loading'), cell: (o) => <DateTime value={loadingAt(o)} dateOnly /> },
     {
       key: 'rate',
       hideOnMobile: true,
@@ -94,9 +99,20 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
     },
     ...(showFinance
       ? ([
-          { key: 'profit', header: t('orders.profit'), align: 'right', cell: (o: Order) => <Money value={o.profit} /> },
+          {
+            key: 'profit', header: t('orders.profit'), align: 'right',
+            // расходов ещё нет - прибыль равна ставке и вводит в заблуждение: так и пишем
+            cell: (o: Order) => o.profit !== null && o.cost !== null && Number(o.cost) === 0 && Number(o.revenue ?? 0) > 0
+              ? <span className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-300" title={t('orders.noCostsHint')}>{t('orders.noCosts')}</span>
+              : <Money value={o.profit} />,
+          },
         ] satisfies Column<Order>[])
       : []),
+    {
+      key: 'next',
+      header: t('orders.progress.column'),
+      cell: (o) => <NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} />,
+    },
   ]
 
   return (
@@ -104,12 +120,20 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       <DataTable tableId="orders" fit
         onRowClick={(o) => { void navigate(`/orders/${String(o.id)}`) }}
         mobileRow={(o) => (
-          <div className="space-y-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <Link to={`/orders/${String(o.id)}`} className="shrink-0 whitespace-nowrap font-medium text-brand-700 dark:text-brand-300">{o.number}</Link>
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">{columns.find((c) => c.key === 'status')?.cell(o)}</span>
+          // карточка заказа на телефоне (как в макете): маршрут крупно и статус, номер и клиент,
+          // дата погрузки, кто везёт (или «нужна машина») и ставка; ниже - следующий шаг
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <Link to={`/orders/${String(o.id)}`} className="min-w-0 text-base font-semibold leading-snug text-ink">{o.route || o.number}</Link>
+              <span className="flex shrink-0 items-center gap-1.5">{columns.find((c) => c.key === 'status')?.cell(o)}</span>
             </div>
-            <p className="truncate text-xs text-muted">{[o.client_name, o.route].filter(Boolean).join(' · ')}</p>
+            <p className="truncate text-sm text-muted">{[o.route ? o.number.split('-').pop() : o.client_name, cargoNames(o)].filter(Boolean).join(', ')}</p>
+            <div className="flex items-baseline gap-2 text-sm">
+              <span className="shrink-0 text-muted"><DateTime value={loadingAt(o)} dateOnly /></span>
+              <span className="min-w-0 flex-1 truncate">{executors(o).length > 0 ? executors(o).join(', ') : <span className="font-medium text-amber-700 dark:text-amber-300">{t('orders.needVehicle')}</span>}</span>
+              <span className="shrink-0 font-semibold tabular-nums"><Money value={o.client_rate} currency={codeOf(o.currency)} /></span>
+            </div>
+            <div><NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} /></div>
           </div>
         )}
         caption={t('nav.orders')}

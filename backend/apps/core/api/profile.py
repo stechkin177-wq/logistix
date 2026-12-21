@@ -43,6 +43,7 @@ def interface_payload(user, company_id) -> dict:
         "nav": row.nav if row else {},
         "table_widths": row.table_widths if row else {},
         "table_hidden": row.table_hidden if row else {},
+        "dashboard": row.dashboard if row else {},
     }
 
 
@@ -169,10 +170,39 @@ def _check_hidden(value):
     return out
 
 
+DASHBOARD_CARD_RE = re.compile(r"^[a-z][a-z_]{0,31}$")
+DASHBOARD_SIZES = {"S", "M", "W"}
+DASHBOARD_MAX = 40
+
+
+def _check_dashboard(value):
+    """Набор карточек дашборда: id - короткие латинские ключи (какие карточки есть, знает
+    интерфейс: незнакомые он просто не показывает), без повторов; размеры S/M/W."""
+    if not isinstance(value, dict) or set(value) - {"cards", "sizes"}:
+        raise serializers.ValidationError("Ожидается {cards, sizes}")
+    cards = value.get("cards", [])
+    if not isinstance(cards, list) or len(cards) > DASHBOARD_MAX:
+        raise serializers.ValidationError(f"cards - список до {DASHBOARD_MAX} карточек")
+    if any(not isinstance(c, str) or not DASHBOARD_CARD_RE.match(c) for c in cards):
+        raise serializers.ValidationError("Неизвестная карточка")
+    if len(set(cards)) != len(cards):
+        raise serializers.ValidationError("Карточка повторяется")
+    sizes = value.get("sizes", {})
+    if not isinstance(sizes, dict) or any(
+        k not in cards or v not in DASHBOARD_SIZES for k, v in sizes.items()
+    ):
+        raise serializers.ValidationError("sizes - размер S, M или W для карточек из cards")
+    return {"cards": cards, "sizes": sizes}
+
+
 class InterfaceSerializer(serializers.Serializer):
     nav = serializers.JSONField(required=False)
     table_widths = serializers.JSONField(required=False)
     table_hidden = serializers.JSONField(required=False)
+    dashboard = serializers.JSONField(required=False)
+
+    def validate_dashboard(self, value):
+        return _check_dashboard(value) if value else {}
 
     def validate_table_hidden(self, value):
         return _check_hidden(value or {})
@@ -185,7 +215,8 @@ class InterfaceSerializer(serializers.Serializer):
 
 
 class InterfaceView(APIView):
-    """Личные настройки интерфейса: GET, PATCH (nav, table_widths, table_hidden; пустое - сброс)."""
+    """Личные настройки интерфейса: GET, PATCH (nav, table_widths, table_hidden, dashboard;
+    пустое - сброс)."""
 
     def get(self, request):
         return Response(interface_payload(request.user, request.membership.company_id))
@@ -197,7 +228,7 @@ class InterfaceView(APIView):
             row, _ = UserInterface.objects.get_or_create(
                 user=request.user, company_id=request.membership.company_id
             )
-            for field in ("nav", "table_widths", "table_hidden"):
+            for field in ("nav", "table_widths", "table_hidden", "dashboard"):
                 if field in ser.validated_data:
                     setattr(row, field, ser.validated_data[field])
             row.save()

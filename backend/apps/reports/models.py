@@ -70,6 +70,9 @@ class TripReport(TenantModel):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     returns_count = models.PositiveSmallIntegerField(default=0)  # сколько раз возвращался водителю
     review_note = models.CharField(max_length=500, blank=True)
+    # шапка отчётного листа (одометр, топливо, моточасы, наличные) и итог автосверок
+    sheet_header = models.JSONField(default=dict, blank=True)
+    checks = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -91,6 +94,8 @@ class ReportLine(TenantModel):
 
     EXPENSE, FUEL = "expense", "fuel"
     KINDS = [(EXPENSE, "Расход"), (FUEL, "Заправка")]
+    MANUAL, SHEET = "manual", "sheet"
+    SOURCES = [(MANUAL, "Вручную"), (SHEET, "Из отчётного листа")]
 
     report = models.ForeignKey(TripReport, on_delete=models.CASCADE, related_name="lines")
     kind = models.CharField(max_length=8, choices=KINDS, default=EXPENSE)
@@ -107,10 +112,24 @@ class ReportLine(TenantModel):
         "finance.Expense", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )  # создаётся при переносе в учёт
     position = models.PositiveSmallIntegerField(default=0)
+    # строка из листа: откуда (документ и путь в прочитанном JSON), что прочитал Gemini (не
+    # меняется правкой водителя), причины сомнения, правил ли водитель
+    source = models.CharField(max_length=8, choices=SOURCES, default=MANUAL)
+    source_doc = models.ForeignKey(
+        "ocr.ScannedDocument", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    source_path = models.CharField(max_length=120, blank=True)
+    read_value = models.JSONField(default=dict, blank=True)
+    flags = models.JSONField(default=list, blank=True)
+    driver_edited = models.BooleanField(default=False)
+    driver_confirmed = models.BooleanField(default=False)  # водитель сверил с листом: «Верно»
 
     class Meta:
         ordering = ["position", "id"]
         constraints = [
+            models.CheckConstraint(
+                condition=Q(source__in=["manual", "sheet"]), name="reportline_source_valid"
+            ),
             models.CheckConstraint(condition=Q(amount__gte=0), name="reportline_amount_gte_0"),
             models.CheckConstraint(
                 condition=Q(kind__in=["expense", "fuel"]), name="reportline_kind_valid"
@@ -124,6 +143,13 @@ class ReportingSettings(TenantModel):
     report_due_days = models.PositiveSmallIntegerField(default=3, help_text="Дней после рейса")
     weight_on_time = models.PositiveSmallIntegerField(default=50)
     weight_clean = models.PositiveSmallIntegerField(default=50)
+    # отчёт без замечаний сверки принимается и переносится в учёт сам
+    auto_accept = models.BooleanField(default=False)
+    # напоминания: водителю (на следующий день и за день до срока), офису - когда срок вышел
+    remind_driver = models.BooleanField(default=True)
+    notify_office_overdue = models.BooleanField(default=True)
+    # просроченный отчёт запрещает «Выехал» в новый рейс (иначе - только предупреждение)
+    block_departure = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["company"], name="reportingsettings_one")]

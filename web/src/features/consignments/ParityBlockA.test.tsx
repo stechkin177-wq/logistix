@@ -83,7 +83,7 @@ describe('Карточка груза', () => {
     const link = await screen.findByRole('link', { name: 'ORD-2026-00005-1' })
     expect(link).toHaveAttribute('href', '/trips/90')
     expect(within(link.closest('tr')!).getByText('ИП Быстров')).toBeInTheDocument()
-    expect(new URL(m.calls.find((c) => c.path.startsWith('/api/trips/'))!.path, 'http://x').searchParams.get('consignment')).toBe('31')
+    expect(new URL(m.calls.find((c) => c.path.startsWith('/api/trips/?'))!.path, 'http://x').searchParams.get('consignment')).toBe('31')
   })
 
   it('комментарий добавляется POST-ом и показывается в списке', async () => {

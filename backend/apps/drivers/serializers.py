@@ -44,10 +44,18 @@ class DriverDocumentSerializer(serializers.ModelSerializer):
 
 class DriverSerializer(serializers.ModelSerializer):
     documents = DriverDocumentSerializer(many=True, read_only=True)
+    # «Сейчас»: текущий рейс (только в списке, по аннотации)
+    current_trip = serializers.SerializerMethodField()
+
+    def get_current_trip(self, obj):
+        from apps.forwarding.trips.current import current_trip
+
+        return current_trip(obj)
 
     class Meta:
         model = Driver
         fields = [
+            "current_trip",
             "id",
             "full_name",
             "phone",
@@ -59,6 +67,7 @@ class DriverSerializer(serializers.ModelSerializer):
             "status",
             "user",
             "notes",
+            "report_block_off",
             "documents",
             "created_at",
             "updated_at",

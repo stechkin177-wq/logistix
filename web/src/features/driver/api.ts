@@ -14,6 +14,7 @@ export const listDriverReports = (archived: boolean, signal?: AbortSignal) =>
 export const listDriverReportTypes = (signal?: AbortSignal) =>
   api.get<{ results: { code: string; name: string; handler: string }[] }>('/driver/report-types/', undefined, { signal })
 export const archiveDriverReport = (id: number, archived: boolean) => api.post<OcrDocument>(`/driver/reports/${String(id)}/archive/`, { archived })
+export const deleteDriverReport = (id: number) => api.delete(`/driver/reports/${String(id)}/`)
 export const getDriverReportImage = async (id: number) => (await api.download(`/driver/reports/${String(id)}/image/`)).blob
 export const sendDriverReport = (file: Blob, name: string, docType: OcrDocType, trip: number | null, clientId?: string) => {
   const form = new FormData()

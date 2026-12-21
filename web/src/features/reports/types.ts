@@ -23,6 +23,38 @@ export interface ReportLine {
   spent_on: string
   note: string
   transferred?: boolean
+  /** manual - внесена водителем, sheet - прочитана с отчётного листа */
+  source?: 'manual' | 'sheet'
+  /** что прочитал Gemini (правка водителя это не меняет) */
+  read_value?: { amount?: string; liters?: string; spent_on?: string; currency?: string }
+  flags?: string[]
+  driver_edited?: boolean
+  driver_confirmed?: boolean
+  /** отправляется на сервер: водитель сверил сомнительное значение с листом */
+  confirmed?: boolean
+}
+
+export interface ReportDocument {
+  id: number
+  doc_type: string
+  doc_type_name: string
+  status: 'processing' | 'done' | 'failed'
+  error: string
+  created_at: string
+  has_file: boolean
+  flags_count: number
+}
+
+export interface ReportCheck { code: string; level: 'warning' | 'info'; message: string; path?: string }
+
+export interface SheetHeader {
+  start_odometer_km?: number | string
+  end_odometer_km?: number | string
+  remaining_fuel_tractor_l?: number | string
+  remaining_fuel_reefer_l?: number | string
+  reefer_engine_hours?: number | string
+  cash_received?: Record<string, number | string>
+  cash_remaining?: Record<string, number | string>
 }
 
 export type ReportValues = Record<string, string | boolean>
@@ -37,10 +69,17 @@ export interface Report {
   submitted_at: string | null
   reviewed_at: string | null
   review_note: string
+  updated_at?: string
+  /** замечания сверки на момент сдачи: обязательные к проверке и к сведению */
+  warnings?: number
+  notes?: number
   totals: { by_currency: Record<string, number>; liters: number }
   values?: ReportValues
   schema?: ReportField[]
   lines?: ReportLine[]
+  documents?: ReportDocument[]
+  sheet_header?: SheetHeader
+  checks?: ReportCheck[]
 }
 
 export interface HandbookOption { code: string; name: string }
@@ -72,4 +111,12 @@ export interface RatingRow {
   driver_id: number; driver_name: string; trips: number; km: number; evaluated: number; on_time: number; clean: number
   score: number | null; l_per_100km: number | null
 }
-export interface RatingSettings { report_due_days: number; weight_on_time: number; weight_clean: number }
+export interface RatingSettings {
+  report_due_days: number; weight_on_time: number; weight_clean: number
+  /** отчёт без замечаний сверки принимается и переносится в учёт сам */
+  auto_accept?: boolean
+  remind_driver?: boolean
+  notify_office_overdue?: boolean
+  /** просроченный отчёт запрещает водителю «Выехал» в новый рейс */
+  block_departure?: boolean
+}

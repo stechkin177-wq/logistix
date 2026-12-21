@@ -3,21 +3,21 @@ import { NavLink, Outlet } from 'react-router'
 import { useSession } from '../../shared/auth/useSession'
 import { NotificationBell } from '../notifications/NotificationBell'
 import { Toaster } from '../../shared/ui/Toaster'
-import { Camera, ChartColumn, Route, UserRound, Wallet, Wrench } from '../../shared/ui/icons'
+import { ChartColumn, Route, UserRound, Wallet, Wrench } from '../../shared/ui/icons'
 import { usePocket } from '../pocket/usePocket'
+import { usePendingReports } from '../reports/hooks'
 import { OfflineBanner } from './offline/OfflineBanner'
 import { OfflineProvider } from './offline/OfflineProvider'
 import { useDriverPwa } from './pwa'
 
 const TABS = [
   { to: '/driver', end: true, icon: Route, key: 'trips', show: () => true },
-  { to: '/driver/report', end: false, icon: Camera, key: 'report', show: (m: Modules) => m.ocr && !m.pocket },
   { to: '/driver/expenses', end: false, icon: Wallet, key: 'expenses', show: (m: Modules) => m.pocket },
   { to: '/driver/vehicle', end: false, icon: Wrench, key: 'vehicle', show: (m: Modules) => m.vehicle },
   { to: '/driver/summary', end: false, icon: ChartColumn, key: 'summary', show: (m: Modules) => m.pocket },
   { to: '/driver/profile', end: false, icon: UserRound, key: 'profile', show: () => true },
 ] as const
-interface Modules { ocr: boolean; pocket: boolean; vehicle: boolean }
+interface Modules { pocket: boolean; vehicle: boolean }
 
 /** Оболочка водителя: название компании сверху, содержимое, нижняя панель с крупными вкладками. */
 export function DriverLayout() {
@@ -25,7 +25,8 @@ export function DriverLayout() {
   const { session } = useSession()
   useDriverPwa()
   const pocket = usePocket()
-  const modules: Modules = { ocr: Boolean(session?.modules.includes('ocr')), pocket: pocket.pocket, vehicle: pocket.vehicle }
+  const modules: Modules = { pocket: pocket.pocket, vehicle: pocket.vehicle }
+  const pending = usePendingReports(!pocket.pocket).data?.count ?? 0
   return (
     <OfflineProvider>
     <div className="fixed inset-0 flex flex-col overscroll-none bg-canvas text-ink">
@@ -45,7 +46,12 @@ export function DriverLayout() {
             end={end}
             className={({ isActive }) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${isActive ? 'font-medium text-brand-700 dark:text-brand-200' : 'text-muted'}`}
           >
-            <Icon className="size-6" aria-hidden="true" />
+            <span className="relative">
+              <Icon className="size-6" aria-hidden="true" />
+              {key === 'trips' && pending > 0 ? (
+                <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] leading-4 font-semibold text-white" aria-label={t('driver.pendingReportsBadge', { count: pending })} data-testid="pending-reports-badge">{pending}</span>
+              ) : null}
+            </span>
             <span>{t(`driver.tabs.${key}`)}</span>
           </NavLink>
         ))}

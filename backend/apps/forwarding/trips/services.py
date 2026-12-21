@@ -687,4 +687,8 @@ def change_trip_status(
 
     notifications.trip_status_changed(locked, user)
     sync_order_statuses(locked, user, ip=ip, before=levels_before)
+    if status.code == COMPLETED_CODE:  # «Что делать без меня»: черновик счёта, не отправка
+        from apps.finance import auto_invoice
+
+        auto_invoice.after_trip_completed(locked, user)
     return locked

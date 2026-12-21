@@ -404,14 +404,7 @@ class ReceiptView(APIView):
     def post(self, request):
         driver = mobile.current_driver(request)
         upload = request.FILES.get("file")
-        if upload is None:
-            raise serializers.ValidationError({"file": "Выберите файл"})
-        if upload.size > ocr_services.MAX_BYTES:
-            raise serializers.ValidationError({"file": "Файл больше 4 МБ: сожмите фото"})
-        data = upload.read()
-        content_type = ocr_services.sniff(data)
-        if content_type is None:
-            raise serializers.ValidationError({"file": "Нужна картинка JPEG или PNG"})
+        data, content_type = ocr_services.read_upload(upload)
         trip = (
             mobile.my_trips(driver)
             .filter(status__code__in=mobile.ACTIVE_CODES)

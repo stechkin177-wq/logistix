@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { BarSlotContext, HeaderSlotContext, HintSlotContext } from '../shared/ui/headerBleed'
+import { BarSlotContext, HeaderSlotContext, HintSlotContext, TitleSlotContext } from '../shared/ui/headerBleed'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { MessengerWatcher } from '../features/messenger/MessengerWatcher'
@@ -34,17 +34,18 @@ export function AppLayout() {
   }, [])
   const [hintSlot, setHintSlot] = useState<HTMLElement | null>(null)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
 
   return (
     <TableWidthsProvider>
     <MessengerWatcher />
     <div className="fixed inset-0 flex overscroll-none bg-canvas text-ink">
-      <div className="hidden p-3 pr-0 md:block">
+      <div className="hidden md:block">
         <Sidebar />
       </div>
       {open ? (
         <div data-state="open" className="ui-overlay fixed inset-0 z-40 flex md:hidden">
-          <div className="ui-drawer-left w-72 max-w-[85vw] bg-surface shadow-pop">
+          <div className="ui-drawer-left w-[82%] max-w-xs bg-surface shadow-pop">
             <Sidebar
               flat
               onNavigate={() => {
@@ -63,7 +64,7 @@ export function AppLayout() {
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar actionsRef={setBarSlot} />
+        <TopBar actionsRef={setBarSlot} titleRef={setTitleSlot} />
         {/* шапка страницы живёт здесь, вне прокрутки: основной экран начинается строго под ней */}
         <div style={{ paddingRight: scrollbar }} className="shrink-0 touch-none empty:hidden">
           <div ref={setSlot} className="mx-auto flex w-full max-w-[1500px] flex-col px-3 pt-2 empty:hidden md:px-5 md:pt-2" />
@@ -79,7 +80,9 @@ export function AppLayout() {
             <HeaderSlotContext.Provider value={slot}>
               <HintSlotContext.Provider value={hintSlot}>
                 <BarSlotContext.Provider value={barSlot}>
-                  <Outlet key={session?.company.id} />
+                  <TitleSlotContext.Provider value={titleSlot}>
+                    <Outlet key={session?.company.id} />
+                  </TitleSlotContext.Provider>
                 </BarSlotContext.Provider>
               </HintSlotContext.Provider>
             </HeaderSlotContext.Provider>

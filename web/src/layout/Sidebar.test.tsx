@@ -34,6 +34,59 @@ describe('Sidebar', () => {
     expect(within(settings).queryByText('Пользователи')).not.toBeInTheDocument()
   })
 
+  it('счётчики у «Заказы» и «Рейсы» - активные, без завершённых и отменённых', async () => {
+    setTokens({ access: 'a', refresh: 'r' })
+    mockFetch([
+      ...base(),
+      ['GET', /^\/api\/orders\/status-counts\//, { body: { total: 7, unassigned: 1, by_status: [{ status_id: 1, code: 'in_progress', is_final: false, count: 4 }, { status_id: 2, code: 'completed', is_final: true, count: 3 }] } }],
+      ['GET', /^\/api\/trips\/status-counts\//, { body: { total: 5, consolidated: 0, by_status: [{ status_id: 9, code: 'IN_PROGRESS', count: 2 }, { status_id: 10, code: 'COMPLETED', count: 3 }] } }],
+      ['GET', /^\/api\//, { body: {} }],
+    ])
+    renderApp('/settings/company')
+    const nav = await screen.findByRole('navigation', { name: 'Основное меню' })
+    expect(await within(nav).findByLabelText('4 активных заказа')).toHaveTextContent('4')
+    expect(await within(nav).findByLabelText('2 рейса в работе')).toHaveTextContent('2')
+  })
+
+  it('«Найти всё»: результаты по группам вместо меню, переход по записи, очистка возвращает меню', async () => {
+    setTokens({ access: 'a', refresh: 'r' })
+    const found = {
+      q: 'ром',
+      groups: [
+        { key: 'orders', total: 7, items: [{ id: 5, title: 'З-0005', subtitle: 'ТОО Ромашка · Новый', url: '/orders/5' }] },
+        { key: 'clients', total: 1, items: [{ id: 3, title: 'ТОО Ромашка', subtitle: '123456789012', url: '/clients/3' }] },
+      ],
+    }
+    const m = mockFetch([...base(), ['GET', /^\/api\/search\//, { body: found }], ['GET', /^\/api\/orders\/5\//, { status: 404, body: { detail: 'x' } }]])
+    renderApp('/')
+    const user = userEvent.setup()
+    const field = await screen.findByRole('searchbox', { name: 'Найти всё' })
+    await user.type(field, 'р')
+    expect(screen.getByText(/хотя бы 2 символа/)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Основное меню' })).not.toBeInTheDocument()
+    await user.type(field, 'ом')
+    expect(await screen.findByText('ТОО Ромашка · Новый')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Заказы/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Все 7' })).toHaveAttribute('href', '/orders?q=%D1%80%D0%BE%D0%BC')
+    expect(m.calls.some((c) => c.path === '/api/search/?q=%D1%80%D0%BE%D0%BC')).toBe(true)
+    await user.click(screen.getByRole('link', { name: /З-0005/ }))
+    // после перехода поле очищено и меню снова на месте
+    expect(await screen.findByRole('navigation', { name: 'Основное меню' })).toBeInTheDocument()
+    expect(field).toHaveValue('')
+  })
+
+  it('на телефоне посередине нижней панели «+» открывает выбор, что создать (у кого есть право)', async () => {
+    setTokens({ access: 'a', refresh: 'r' })
+    mockFetch([...base(), ['GET', /^\/api\/orders\//, { body: { count: 0, next: null, previous: null, results: [] } }]])
+    const { router } = renderApp('/')
+    const bar = await screen.findByRole('navigation', { name: 'Быстрая навигация' })
+    const user = userEvent.setup()
+    await user.click(within(bar).getByRole('button', { name: 'Создать' }))
+    await user.click(await screen.findByRole('button', { name: 'Заказ' }))
+    await waitFor(() => { expect(router.state.location.pathname + router.state.location.search).toBe('/orders?new=1') })
+    expect(within(bar).queryByRole('link', { name: 'Финансы' })).not.toBeInTheDocument()
+  })
+
   it('корзина - обычный пункт меню', async () => {
     setTokens({ access: 'a', refresh: 'r' })
     mockFetch([...base(), ['GET', /^\/api\/trash\//, { body: { count: 0, next: null, previous: null, results: [] } }]])

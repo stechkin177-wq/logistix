@@ -45,7 +45,12 @@ export function ReportView({ report }: { report: Report }) {
           <ul className="divide-y divide-line rounded-card border border-line">
             {lines.map((l, i) => (
               <li key={l.id ?? i} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
-                <span>{date(l.spent_on)} · {l.kind === 'fuel' ? `${t('reports.lines.fuel')} ${l.liters ?? ''} л` : l.category_name}{l.note ? ` · ${l.note}` : ''}</span>
+                <span className="min-w-0">
+                  {date(l.spent_on)} · {l.kind === 'fuel' ? `${t('reports.lines.fuel')} ${l.liters ?? ''} л` : l.category_name}{l.note ? ` · ${l.note}` : ''}
+                  {l.source === 'sheet' ? <span className="ml-1 text-xs text-muted">({t('reports.driver.fromSheet')})</span> : null}
+                  {l.driver_edited ? <span className="block text-xs text-amber-800 dark:text-amber-300">{t('reports.office.edited', { value: l.read_value?.amount ?? '-' })}</span> : null}
+                  {(l.flags ?? []).length > 0 ? <span className="block text-xs text-muted">{t(l.driver_confirmed ? 'reports.office.confirmed' : 'reports.office.doubt', { reasons: (l.flags ?? []).join('; ') })}</span> : null}
+                </span>
                 <span className="flex items-center gap-2 font-medium">{l.amount} {l.currency}{l.transferred ? <Badge tone="success">{t('reports.lines.transferred')}</Badge> : null}</span>
               </li>
             ))}

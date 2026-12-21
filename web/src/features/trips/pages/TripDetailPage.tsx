@@ -30,6 +30,7 @@ import { ReassignDrawer } from '../components/ReassignDrawer'
 import { TripLegs } from '../components/TripLegs'
 import { TripMainForm } from '../components/TripMainForm'
 import { TripStatusControl } from '../components/TripStatusControl'
+import { TripProgressPanel } from '../components/TripTrack'
 import { useDeleteTrip, useTrip } from '../hooks'
 import type { Trip } from '../types'
 import { DeleteButton } from '../../../shared/ui/IconButton'
@@ -109,7 +110,7 @@ function Content({ trip }: { trip: Trip }) {
         title={trip.number}
         meta={
           <>
-            <TripStatusControl trip={trip} />
+            <TripStatusControl trip={trip} layout={({ select }) => select} />
             <SubjectLabels kind="trip" id={trip.id} labels={trip.labels} />
             {trip.is_consolidated ? <Badge tone="info">{t('trips.consolidatedShort')}</Badge> : null}
             {trip.consignments.length === 0 ? <Badge tone="warning">{t('trips.noCargoBadge')}</Badge> : null}
@@ -129,6 +130,7 @@ function Content({ trip }: { trip: Trip }) {
           </>
         }
       />
+      <TripProgressPanel trip={trip} />
       <Summary trip={trip} />
       <Tabs tabs={tabs} pinned active={active} label={t('trips.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'main' }, { replace: true }) }} />
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>

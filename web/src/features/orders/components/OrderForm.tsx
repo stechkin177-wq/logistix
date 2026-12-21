@@ -18,6 +18,7 @@ import { TextArea, TextField } from '../../../shared/ui/TextField'
 import { WriteButton } from '../../../shared/ui/WriteButton'
 import { getParty } from '../../parties/api'
 import { searchActiveClients, searchClients } from '../../clients/api'
+import { api } from '../../../shared/api/client'
 import { useQuery } from '@tanstack/react-query'
 import {
   ORDER_KNOWN_PATH, emptyConsignment, initialOrderState, type ConsignmentForm, orderPayload, validateOrder, type OrderFormState,
@@ -47,6 +48,8 @@ interface Props {
   /** Кнопки действий вынесены наружу (в подвал окна): id формы для `form=` и сообщение «есть несохранённые данные». */
   formId?: string
   onDirtyChange?: (dirty: boolean) => void
+  /** Клиент, подставленный заранее (новый заказ из карточки клиента). */
+  initialClient?: { id: number; label: string } | null
 }
 
 /** Поля блока «Дополнительно»: по ним проверяется, есть ли в блоке ошибка. */
@@ -104,7 +107,7 @@ function Collapsible({ title, hint, summary, defaultOpen, forceOpen, children }:
 }
 
 /** Форма заказа из четырёх блоков (создание) либо из двух (правка: грузы меняются на вкладке «Грузы»). */
-export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, formId, onDirtyChange }: Props) {
+export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, formId, onDirtyChange, initialClient }: Props) {
   const { t } = useTranslation()
   const { session, hasFeature } = useSession()
   const tz = session?.company.timezone
@@ -115,9 +118,10 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
   const labels = useLabels(true)
   const legal = useLegalEntities()
   const defaultCurrency = currency.values.find((v) => v.code === 'KZT')?.id
-  const [form, setForm] = useState<OrderFormState>(() =>
-    initialOrderState(order, { manager: session?.user.id, currency: undefined }),
-  )
+  const [form, setForm] = useState<OrderFormState>(() => {
+    const state = initialOrderState(order, { manager: session?.user.id, currency: undefined })
+    return initialClient && !order ? { ...state, client: initialClient } : state
+  })
   const [initialJson] = useState(() => JSON.stringify(form))
   const dirty = JSON.stringify(form) !== initialJson
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
@@ -129,6 +133,23 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
   useFocusInvalid(formRef, error)
 
   const clientId = form.client?.id ?? null
+  // «Недавние клиенты»: клиенты последних заказов - выбор в одно нажатие (только при создании)
+  const recent = useQuery({
+    queryKey: ['orders', 'recent-clients'],
+    queryFn: ({ signal }) => api.get<{ results: { client: number; client_name: string }[] }>('/orders/', { ordering: '-created_at', page_size: 30 }, { signal }),
+    enabled: mode === 'create',
+    staleTime: 60_000,
+  })
+  // недавние клиенты: по последним заказам, с числом их заказов среди последних (как в макете)
+  const recentClients = (() => {
+    const map = new Map<number, { id: number; label: string; count: number }>()
+    for (const o of recent.data?.results ?? []) {
+      const hit = map.get(o.client)
+      if (hit) hit.count += 1
+      else map.set(o.client, { id: o.client, label: o.client_name, count: 1 })
+    }
+    return [...map.values()].slice(0, 6)
+  })()
   const clientDetail = useQuery({
     queryKey: ['clients', 'detail', clientId],
     queryFn: ({ signal }) => getParty('clients', clientId ?? 0, signal),
@@ -292,6 +313,20 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
       <FormBanner message={server.banner} />
 
       <Block title={t('orders.blockContacts')}>
+        {isCreate && form.client === null && recentClients.length > 0 ? (
+          <div className="mb-3 space-y-1.5" aria-label={t('orders.recentClients')} role="group">
+            <p className="text-sm font-medium text-ink">{t('orders.recentClients')}</p>
+            <div className="flex flex-wrap gap-2">
+              {recentClients.map((c) => (
+                <button key={c.id} type="button" className="min-h-11 rounded-control border border-line bg-surface px-3 py-1.5 text-left shadow-sm hover:border-brand-400"
+                  onClick={() => { setForm((f) => ({ ...f, client: { id: c.id, label: c.label }, contact: '', contract: '' })); setLocal((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'client'))) }}>
+                  <span className="block text-sm font-semibold text-ink">{c.label}</span>
+                  <span className="block text-xs text-muted">{t('orders.recentCount', { count: c.count })}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Combobox
             label={t('orders.client')}

@@ -373,6 +373,32 @@ def test_driver_cannot_attach_foreign_trip_or_see_foreign_docs(make_company, fak
     assert drv_api.get(f"{REPORTS}{foreign['id']}/image/").status_code == 404
 
 
+def test_driver_sends_pdf_but_not_other_files(make_company, fake_ocr):
+    company, api, driver, drv_api = report_company(make_company)
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    pdf = drv_api.post(
+        REPORTS,
+        {
+            "file": SimpleUploadedFile(
+                "list.pdf", b"%PDF-1.4 scan", content_type="application/pdf"
+            ),
+            "doc_type": "fuel_receipt",
+        },
+        format="multipart",
+    )
+    assert pdf.status_code == 201, pdf.content  # PDF тоже принимается
+    gif = drv_api.post(
+        REPORTS,
+        {
+            "file": SimpleUploadedFile("x.gif", b"GIF89a", content_type="image/gif"),
+            "doc_type": "fuel_receipt",
+        },
+        format="multipart",
+    )
+    assert gif.status_code == 400 and "PDF" in str(gif.json()["file"])
+
+
 def test_driver_report_validation_archive_and_image(make_company, fake_ocr):
     company, api, driver, drv_api = report_company(make_company)
     assert drv_api.post(REPORTS, {}, format="multipart").status_code == 400
@@ -390,7 +416,14 @@ def test_driver_report_validation_archive_and_image(make_company, fake_ocr):
     assert api.get("/api/ocr/documents/").json()["count"] == 1
     back = drv_api.post(f"{REPORTS}{doc['id']}/archive/", {"archived": False}, format="json")
     assert back.json()["driver_archived_at"] is None
-    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code in (404, 405)  # удаления нет
+    # удаление насовсем - только из архива; офис документ сохраняет
+    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code == 400
+    drv_api.post(f"{REPORTS}{doc['id']}/archive/", {}, format="json")
+    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code == 204
+    assert drv_api.get(f"{REPORTS}?archived=true").json()["results"] == []
+    assert drv_api.get(f"{REPORTS}{doc['id']}/image/").status_code == 404
+    assert drv_api.delete(f"{REPORTS}{doc['id']}/").status_code == 404
+    assert api.get("/api/ocr/documents/").json()["count"] == 1
 
 
 def test_driver_report_types_follow_company_settings(make_company, fake_ocr):

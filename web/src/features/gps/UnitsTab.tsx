@@ -13,7 +13,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { Link2, RotateCcw } from '../../shared/ui/icons'
 import { useVehicleList } from '../fleet/hooks'
-import { useAutoLinkUnits, useGpsUnits, useLinkUnit, useSyncGps, useUnlinkUnit } from './hooks'
+import { useAutoLinkUnits, useGpsAutoRefresh, useGpsUnits, useLinkUnit, useSyncGps, useUnlinkUnit } from './hooks'
 import type { GpsUnit } from './types'
 
 const SCHEMA = { q: codecs.string(''), linked: codecs.oneOf(['', 'true', 'false'] as const, ''), page: codecs.positiveInt(1), pageSize: codecs.choiceInt(PAGE_SIZES, 50) }
@@ -25,6 +25,7 @@ export function UnitsTab() {
   const { t } = useTranslation()
   const { dateTime } = useFormat()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
+  useGpsAutoRefresh()
   const list = useGpsUnits({ page: state.page, q: state.q, linked: state.linked })
   const vehicles = useVehicleList({ q: '', kind: '', status: '', ordering: 'plate', page: 1, pageSize: 200 })
   const sync = useSyncGps()

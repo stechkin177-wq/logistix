@@ -9,6 +9,7 @@ import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
+import { Toggle } from '../../../shared/ui/Toggle'
 import { DateInput } from '../../../shared/ui/DateInput'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Spinner } from '../../../shared/ui/Spinner'
@@ -31,6 +32,10 @@ interface CompanySettings {
   accounting_start: string | null
   /** Водитель обязан вводить пробег при завершении рейса. */
   require_odometer: boolean
+  /** «Что делать без меня»: черновик счёта клиенту после завершения рейса. */
+  auto_invoice_after_trip?: boolean
+  /** «Что делать без меня»: напоминать о сроках ТО, документов и страховок. */
+  auto_deadline_reminders?: boolean
   /** Срок хранения событий входа, дней (30-1095). */
   login_audit_retention_days: number
 }
@@ -97,6 +102,47 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
   )
 }
 
+type AutoRule = 'auto_invoice_after_trip' | 'auto_deadline_reminders'
+const AUTO_RULES: { key: AutoRule; label: string; hint: string }[] = [
+  { key: 'auto_invoice_after_trip', label: 'company.autoInvoice', hint: 'company.autoInvoiceHint' },
+  { key: 'auto_deadline_reminders', label: 'company.autoDeadlines', hint: 'company.autoDeadlinesHint' },
+]
+
+/** «Что делать без меня»: система готовит черновики и напоминает; отправляет человек сам. */
+function AutomationBlock({ settings }: { settings: CompanySettings }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const canSave = useCanWrite('company.update')
+  const save = useMutation({
+    mutationFn: (body: Partial<Record<AutoRule, boolean>>) => api.patch<CompanySettings>('/company/settings/', body),
+    onSuccess: (data) => {
+      qc.setQueryData(['company', 'settings'], data)
+      pushToast('success', t('company.saved'))
+    },
+    onError: (error) => { pushToast('error', errorMessage(error, t)) },
+  })
+  return (
+    <Card aria-label={t('company.autoTitle')}>
+      <CardHeader title={t('company.autoTitle')} hint={t('company.autoHint')} />
+      <CardBody>
+        <ul className="divide-y divide-line">
+          {AUTO_RULES.map((rule) => (
+            <li key={rule.key} className="py-2 first:pt-0 last:pb-0">
+              <Toggle
+                label={t(rule.label)}
+                checked={settings[rule.key] ?? true}
+                disabled={!canSave || save.isPending}
+                onChange={(e) => { save.mutate({ [rule.key]: e.target.checked }) }}
+              />
+              <p className="ml-11 text-xs text-muted">{t(rule.hint)}</p>
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
+  )
+}
+
 /** Безопасность: смена собственного пароля (раньше была в меню профиля). */
 function SecurityBlock() {
   const { t } = useTranslation()
@@ -130,6 +176,7 @@ export function CompanyPage() {
           </>
         ) : query.data ? <CompanyForm settings={query.data} /> : <Spinner label={t('table.loading')} />}
       </section>
+      {query.data ? <AutomationBlock settings={query.data} /> : null}
       <SecurityBlock />
       {/* тариф, срок и лимиты видны только тем, кто управляет модулями (администратору компании) */}
       {canSeeLicense ? <SubscriptionBlock /> : null}

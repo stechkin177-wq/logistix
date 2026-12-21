@@ -90,6 +90,8 @@ export interface TripListParams {
   q: string
   order: number | null
   status: number | null
+  /** Этап: moving - в пути и на выгрузке, waiting - ждут погрузки (как «Сейчас» на дашборде). */
+  stage?: '' | 'moving' | 'waiting'
   carrier: number | null
   consolidated: boolean
   label?: number | null

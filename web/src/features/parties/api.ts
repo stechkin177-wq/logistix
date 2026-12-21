@@ -6,7 +6,7 @@ import type { Party, PartyKind, PartyListParams, PartyPayload } from './types'
 export function listParties(kind: PartyKind, p: PartyListParams, signal?: AbortSignal) {
   return api.get<Paginated<Party>>(
     `/${kind}/`,
-    { q: p.q, type: p.type, status: p.status, created_from: p.created_from, created_to: p.created_to, ordering: p.ordering, page: p.page, page_size: p.pageSize },
+    { q: p.q, type: p.type, status: p.status, created_from: p.created_from, created_to: p.created_to, has_debt: p.hasDebt ? 1 : undefined, ordering: p.ordering, page: p.page, page_size: p.pageSize },
     { signal },
   )
 }
@@ -31,3 +31,15 @@ export async function searchParties(kind: PartyKind, q: string, signal: AbortSig
 export function getParty(kind: PartyKind, id: number, signal?: AbortSignal) {
   return api.get<Party>(`/${kind}/${id}/`, undefined, { signal })
 }
+
+export interface PartySummary { total: number; active: number; inactive: number; with_debt: number; debts: Record<string, string>
+  /** Сумма заказов клиента / рейсов перевозчика в базовой валюте (курс на дату заказа). */
+  totals?: Record<string, string>
+  /** У кого часть сумм не пересчитана: нет курса на дату. */
+  totals_partial?: number[]
+  totals_currency?: string
+}
+
+/** Числа для вкладок списка и долги по сторонам (в тенге; без финансов - пусто). */
+export const partySummary = (kind: PartyKind, p: Pick<PartyListParams, 'q' | 'type' | 'created_from' | 'created_to'>, signal?: AbortSignal) =>
+  api.get<PartySummary>(`/${kind}/summary/`, { q: p.q, type: p.type, created_from: p.created_from, created_to: p.created_to }, { signal })

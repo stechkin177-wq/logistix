@@ -32,7 +32,7 @@ describe('Карточка клиента: адреса', () => {
 })
 
 describe('Карточка клиента', () => {
-  it('шапка: статус, ссылка «Заказы» со счётчиком, вкладки со счётчиками; вкладки «Заказы» нет', async () => {
+  it('шапка: статус, итоги «Заказов N» ссылкой, «Новый заказ» с клиентом, вкладки со счётчиками; вкладки «Заказы» нет', async () => {
     loggedIn([
       ['GET', '/api/clients/7/', { body: CLIENT }],
       ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
@@ -42,7 +42,8 @@ describe('Карточка клиента', () => {
     const main = document.body
     expect(within(main).getByRole('tab', { name: /Контакты\s*1/ })).toBeInTheDocument()
     expect(within(main).queryByRole('tab', { name: /Заказы/ })).not.toBeInTheDocument()
-    expect(within(main).getByRole('link', { name: /Заказы\s*2/ })).toHaveAttribute('href', '/orders?client=7')
+    expect(within(main).getByRole('link', { name: '2' })).toHaveAttribute('href', '/orders?client=7')
+    expect(within(main).getByRole('link', { name: 'Новый заказ' }).getAttribute('href')).toMatch(/^\/orders\?new=1&for=7&forName=/)
     expect(within(main).getByText('Активен')).toBeInTheDocument()
   })
 

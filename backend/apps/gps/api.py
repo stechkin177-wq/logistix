@@ -137,6 +137,28 @@ class SyncView(APIView):
 # --- юниты и привязка к технике -------------------------------------------------------------------
 
 
+class RefreshView(APIView):
+    """Автообновление позиций при просмотре карты, если данные старше двух минут.
+    Ошибки Wialon не роняют страницу - возвращаем ok=false."""
+
+    def get_permissions(self):
+        return [ModuleRequired("gps")(), permission_required("gps.view")()]
+
+    def post(self, request):
+        account = WialonAccount.objects.first()
+        if account is None or not account.token_enc or not account.is_active:
+            return Response({"ok": True, "refreshed": False, "last_synced_at": None})
+        try:
+            refreshed = services.refresh_if_stale(account)
+        except WialonAPIError as exc:
+            logger.warning("Wialon: автообновление: %s", type(exc).__name__)
+            return Response({"ok": False, "refreshed": False, "error": str(exc)[:200]})
+        account.refresh_from_db()
+        return Response(
+            {"ok": True, "refreshed": refreshed, "last_synced_at": account.last_synced_at}
+        )
+
+
 class UnitSerializer(serializers.ModelSerializer):
     vehicle_plate = serializers.CharField(source="vehicle.plate", read_only=True, default=None)
 

@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 
 from django.db import OperationalError, transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from rest_framework import status as http_status
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -54,15 +54,26 @@ def concurrency_guard():
 UPDATE_ACTIONS = ("reassign", "add_consignments", "change_status", "set_odometer")
 
 
+# этапы рейса для «Сейчас» на дашборде и одноимённых вкладок списка (несколько статусов сразу)
+TRIP_STAGES = {"moving": ("IN_PROGRESS", "UNLOADING"), "waiting": ("PLANNED", "ASSIGNED")}
+
+
 def filter_trips(qs, params):
-    """status (id), carrier (id), order (id заказа с грузом в рейсе), consignment (id груза),
-    only_consolidated (1),
+    """status (id), stage (moving - в пути и на выгрузке, waiting - ждут погрузки; как «Сейчас»
+    на дашборде), carrier (id), driver (id водителя), vehicle (id тягача),
+    order (id заказа с грузом в рейсе), consignment (id груза), only_consolidated (1),
     q (номер, перевозчик, название груза)."""
     qs = apply_label_filter(qs, params)
     if (status := int_param(params, "status")) is not None:
         qs = qs.filter(status_id=status)
+    if (stage := TRIP_STAGES.get(params.get("stage", ""))) is not None:
+        qs = qs.filter(status__code__in=stage)
     if (carrier := int_param(params, "carrier")) is not None:
         qs = qs.filter(carrier_id=carrier)
+    if (driver := int_param(params, "driver")) is not None:  # рейсы водителя (страница водителя)
+        qs = qs.filter(driver_id=driver)
+    if (vehicle := int_param(params, "vehicle")) is not None:
+        qs = qs.filter(vehicle_id=vehicle)
     if (order := int_param(params, "order")) is not None:
         carried = TripConsignment.objects.filter(
             trip=OuterRef("pk"),
@@ -103,7 +114,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         return TripCreateSerializer if self.action == "create" else TripSerializer
 
     def get_permissions(self):
-        if self.action == "export":
+        if self.action in ("export", "status_counts"):
             return [ModuleRequired("logistics")(), permission_required("trips.view")()]
         if self.action in UPDATE_ACTIONS:
             return [ModuleRequired("logistics")(), permission_required("trips.update")()]
@@ -132,6 +143,36 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         if self.action in ("list", "export"):
             qs = filter_trips(qs, self.request.query_params)
         return qs
+
+    @action(detail=False, methods=["get"], url_path="status-counts")
+    def status_counts(self, request):
+        """Числа для вкладок над списком рейсов: всего, по статусам и сборные - с теми же
+        фильтрами, что у списка, кроме статуса и «только сборные»."""
+        from apps.core.handbooks.models import HandbookValue
+
+        params = request.query_params.copy()
+        for key in ("status", "stage", "only_consolidated", "page", "page_size"):
+            params.pop(key, None)
+        qs = filter_trips(Trip.objects.all(), params).order_by()
+        counts = dict(
+            qs.values_list("status_id").annotate(n=Count("id")).values_list("status_id", "n")
+        )
+        statuses = HandbookValue.objects.filter(handbook__code="trip_status", is_active=True)
+        return Response(
+            {
+                "total": sum(counts.values()),
+                "consolidated": qs.filter(is_consolidated=True).count(),
+                "by_status": [
+                    {
+                        "status_id": v.pk,
+                        "name": v.name,
+                        "code": v.code,
+                        "count": counts.get(v.pk, 0),
+                    }
+                    for v in statuses.order_by("order", "id")
+                ],
+            }
+        )
 
     @action(
         detail=False,

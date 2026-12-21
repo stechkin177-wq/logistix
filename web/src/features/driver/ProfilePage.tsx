@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { useAuth } from '../../shared/auth/useAuth'
 import { useSession } from '../../shared/auth/useSession'
-import { useFormat } from '../../shared/format/useFormat'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
@@ -18,15 +17,12 @@ import { clearDriverCache } from './pwa'
 /** Профиль водителя: данные карточки, язык, тема, выход (с очисткой кэша на устройстве). */
 export function ProfilePage() {
   const { t } = useTranslation()
-  const { date } = useFormat()
   const { logout } = useAuth()
   const me = useDriverMe()
   const { session } = useSession()
   const rows = me.data
     ? [
         [t('driver.phone'), me.data.driver.phone],
-        [t('driver.license'), [me.data.driver.license_number, me.data.driver.license_categories].filter(Boolean).join(' · ')],
-        [t('driver.licenseExpires'), me.data.driver.license_expires ? date(me.data.driver.license_expires) : ''],
         [t('driver.company'), me.data.company.name],
       ]
     : []

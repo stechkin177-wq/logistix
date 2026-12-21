@@ -6,6 +6,8 @@ export const getGpsAccount = (signal?: AbortSignal) => api.get<GpsAccount>('/gps
 export const saveGpsAccount = (body: Partial<GpsAccountForm>) => api.put<GpsAccount>('/gps/account/', body)
 export const testGpsAccount = () => api.post<{ ok: boolean; user?: string; units?: number; error?: string }>('/gps/account/test/', {})
 export const syncGps = () => api.post<SyncResult>('/gps/sync/', {})
+/** Автообновление: сервер сам решает, нужно ли идти в Wialon (данные старше 2 минут). */
+export const refreshGps = () => api.post<{ ok: boolean; refreshed: boolean; last_synced_at: string | null }>('/gps/refresh/', {})
 
 export interface UnitFilters { page: number; q?: string; linked?: string }
 export const listGpsUnits = (f: UnitFilters, signal?: AbortSignal) =>

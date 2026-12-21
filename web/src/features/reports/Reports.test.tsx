@@ -58,6 +58,99 @@ describe('Отчётность', () => {
     expect(body?.lines?.[0]).toMatchObject({ kind: 'fuel', liters: '40', amount: '20000', currency: 'KZT' })
   })
 
+  it('водитель: фото листа даёт строки, сомнительное сверху, «Верно» уходит в черновике', async () => {
+    let put: { lines?: { id?: number; confirmed?: boolean }[] } | undefined
+    const sheetLine = { id: 11, kind: 'fuel', category: 'FUEL', category_name: 'Топливо', amount: '37355', currency: 'KZT', liters: '120', spent_on: '2026-11-18', note: 'Заправка тягача, 120 л', transferred: false, source: 'sheet', read_value: { amount: '37355.00' }, flags: ['цифра нечёткая'], driver_edited: false, driver_confirmed: false }
+    const base = {
+      fields: [], categories: [{ code: 'ROAD', name: 'Дороги и сборы' }, { code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }],
+      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' },
+    }
+    const after = { ...base.report, updated_at: '2', lines: [sheetLine], sheet_header: { end_odometer_km: 512300 }, documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }] }
+    let uploaded = false
+    const m = loggedIn([
+      ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Отчётный лист', handler: 'sheet' }] } }],
+      ['GET', '/api/driver/trips/3/report/', () => ({ body: uploaded ? { ...base, report: after } : base })],
+      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: after } }],
+      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: after } }],
+    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] } })
+    renderApp('/driver/trips/3/report?done=1')
+    expect(await screen.findByText(/Рейс завершён/)).toBeInTheDocument()
+    await userEvent.upload(await screen.findByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/driver/trips/3/report/documents/')).toBe(true) })
+    const doubts = await screen.findByTestId('report-doubts')
+    expect(doubts).toHaveTextContent('цифра нечёткая')
+    expect(screen.getByTestId('sheet-header')).toHaveTextContent('512300')
+    expect(screen.getByTestId('report-doc')).toHaveTextContent('Сомнительных значений: 1')
+    await userEvent.click(within(doubts).getByRole('button', { name: 'Верно, как на листе' }))
+    expect(screen.queryByTestId('report-doubts')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    await waitFor(() => { expect(put?.lines?.[0]).toMatchObject({ id: 11, confirmed: true }) })
+  })
+
+  it('водитель: набранное не теряется, когда приходят строки листа; ручная строка-повтор подсвечена; черновик несёт known_docs', async () => {
+    let put: { known_docs?: number[]; values?: Record<string, unknown> } | undefined
+    const sheetLine = { id: 11, kind: 'expense', category: 'ROAD', category_name: 'Дороги', amount: '2500', currency: 'KZT', liters: null, spent_on: '2026-11-19', note: 'Платная дорога', transferred: false, source: 'sheet', read_value: { amount: '2500.00' }, flags: [], driver_edited: false, driver_confirmed: false }
+    const field = { code: 'remarks', label: 'Замечания', kind: 'text', required: false, options: [] }
+    const base = {
+      fields: [field], categories: [{ code: 'ROAD', name: 'Дороги' }, { code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }],
+      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' },
+    }
+    const after = { ...base.report, updated_at: '2', lines: [sheetLine], documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 0 }] }
+    let uploaded = false
+    loggedIn([
+      ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Отчётный лист', handler: 'sheet' }] } }],
+      // сервер помнит сохранённые значения
+      ['GET', '/api/driver/trips/3/report/', () => ({ body: { ...base, report: { ...(uploaded ? after : base.report), values: put?.values ?? {} } } })],
+      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: after } }],
+      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: base.report } }],
+    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] } })
+    renderApp('/driver/trips/3/report')
+    await userEvent.type(await screen.findByLabelText('Замечания'), 'всё ок')
+    await userEvent.upload(screen.getByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
+    // перед фото набранное сохранено; после фото оно на месте, строка листа добавилась
+    await waitFor(() => { expect(put?.values).toEqual({ remarks: 'всё ок' }) })
+    // строка листа без сомнений - одной строкой; нажатие открывает форму
+    const row = await screen.findByRole('button', { name: 'Изменить: Платная дорога' })
+    expect(row.closest('[data-compact]')).toHaveTextContent('2500 KZT')
+    expect(screen.getByLabelText('Замечания')).toHaveValue('всё ок')
+    await userEvent.click(row)
+    expect(await screen.findByDisplayValue('Платная дорога')).toBeInTheDocument()
+    // ручная строка с той же датой и суммой - предупреждение о двойном расходе
+    await userEvent.click(screen.getByText('Добавить строку вручную'))
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить расход' }))
+    const manual = screen.getAllByTestId('report-line').at(-1) as HTMLElement
+    await userEvent.type(within(manual).getByLabelText('Сумма'), '2500')
+    await userEvent.clear(within(manual).getByLabelText('Дата'))
+    await userEvent.type(within(manual).getByLabelText('Дата'), '19.11.2026')
+    expect(await within(manual).findByTestId('line-duplicate')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    await waitFor(() => { expect(put?.known_docs).toEqual([5]) })
+  })
+
+  it('офис: фото слева, замечания сверки сверху, «Принять и перенести в расходы» одним шагом', async () => {
+    let body: unknown
+    const full = {
+      ...REPORT, warnings: 1, notes: 1,
+      documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }],
+      checks: [{ code: 'odometer', level: 'warning', message: 'Одометр: на листе 512300, при завершении рейса 512400' }, { code: 'confirmed', level: 'info', message: 'Водитель сверил с листом' }],
+      sheet_header: { end_odometer_km: 512300 },
+    }
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', '/api/trip-reports/7/', { body: full }],
+      ['GET', '/api/ocr/documents/5/image/', { body: 'x', headers: { 'content-type': 'image/jpeg' } }],
+      ['POST', '/api/trip-reports/7/review/', (call: { body?: unknown }) => { body = call.body; return { body: { ...full, status: 'accepted', created: [1] } } }],
+    ] as never, { session: { ...OFFICE, modules: [...OFFICE.modules, 'finance'], permissions: [...OFFICE.permissions, 'finance.create'] } })
+    renderApp('/reports')
+    const row = await screen.findByTestId('report-row')
+    expect(within(row).getByText('Замечаний: 1')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'Открыть' }))
+    expect(await screen.findByTestId('report-photos')).toBeInTheDocument()
+    expect(screen.getByTestId('report-checks')).toHaveTextContent('Одометр: на листе 512300')
+    await userEvent.click(screen.getByRole('button', { name: 'Принять и перенести в расходы' }))
+    await waitFor(() => { expect(body).toEqual({ decision: 'accept', transfer: true }) })
+  })
+
   it('бухгалтер видит зарплату к выплате и выдаёт аванс', async () => {
     let advance: unknown
     loggedIn([

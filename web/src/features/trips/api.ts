@@ -8,6 +8,7 @@ const query = (p: TripListParams) => ({
   q: p.q,
   order: p.order,
   status: p.status,
+  stage: p.stage || undefined,
   carrier: p.carrier,
   label: p.label ?? undefined,
   consignment: p.consignment ?? undefined,

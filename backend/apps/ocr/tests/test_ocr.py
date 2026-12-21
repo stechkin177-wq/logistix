@@ -223,7 +223,8 @@ def test_failed_recognition_is_saved_as_failed(oco, fake, monkeypatch):
 def test_upload_validation(oco):
     _, _, api = oco
     assert api.post(f"{BASE}documents/", {}, format="multipart").status_code == 400
-    assert upload(api, data=b"%PDF-1.4 not an image").status_code == 400
+    assert upload(api, data=b"GIF89a not a document").status_code == 400
+    assert upload(api, data=b"%PDF-1.4 scan", name="sheet.pdf").status_code == 201
     assert upload(api, data=JPEG + b"0" * 4_000_001).status_code == 400
     assert upload(api, doc_type="weird").status_code == 400
 
@@ -386,3 +387,74 @@ def test_google_error_shows_reason(monkeypatch):
     with pytest.raises(engines.OcrError) as exc:
         engines.GoogleVision("k").recognize(JPEG, "image/jpeg")
     assert "SERVICE_DISABLED" in str(exc.value) and "PERMISSION_DENIED" in str(exc.value)
+
+
+PDF = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n"
+
+
+def test_sniff_document_accepts_photo_and_pdf_only():
+    assert services.sniff_document(JPEG) == "image/jpeg"
+    assert services.sniff_document(engines.PROBE_PNG) == "image/png"
+    assert services.sniff_document(PDF) == "application/pdf"
+    assert services.sniff_document(b"\n\r" + PDF) == "application/pdf"
+    assert services.sniff_document(b"GIF89a") is None
+    assert services.sniff(PDF) is None  # фото техники и Telegram по-прежнему только картинки
+
+
+def test_pdf_upload_is_recognized_and_stored_as_pdf(oco, fake):
+    _, _, api = oco
+    seen = {}
+
+    class Engine(FakeEngine):
+        def recognize(self, data, content_type):
+            seen["type"] = content_type
+            return RECEIPT
+
+    fake(ocr_space=Engine(), tesseract=FakeEngine(is_available=False))
+    r = upload(api, data=PDF, name="check.pdf")
+    assert r.status_code == 201, r.content
+    body = r.json()
+    assert seen["type"] == "application/pdf" and body["status"] == "done"
+    assert body["fields"]["amount"] == "37355.00"
+    image = api.get(f"{BASE}documents/{body['id']}/image/")
+    assert image.status_code == 200 and image["Content-Type"] == "application/pdf"
+    assert image.content == PDF
+
+
+def test_ocr_space_sends_pdf_as_pdf(monkeypatch):
+    sent = {}
+
+    def http(request, name):
+        sent["body"] = request.data
+        return {"ParsedResults": [{"ParsedText": "стр 1"}, {"ParsedText": "стр 2"}]}
+
+    monkeypatch.setattr(engines, "_http", http)
+    assert engines.OcrSpace("k").recognize(PDF, "application/pdf") == "стр 1\nстр 2"
+    assert (
+        b'filename="page.pdf"' in sent["body"] and b"Content-Type: application/pdf" in sent["body"]
+    )
+    assert b'name="filetype"\r\n\r\nPDF' in sent["body"]
+
+
+def test_google_vision_reads_pdf_pages(monkeypatch):
+    sent = {}
+
+    def http(request, name):
+        sent["url"], sent["body"] = request.full_url, json.loads(request.data)
+        pages = [
+            {"fullTextAnnotation": {"text": "лист 1"}},
+            {"fullTextAnnotation": {"text": "лист 2"}},
+        ]
+        return {"responses": [{"responses": pages}]}
+
+    monkeypatch.setattr(engines, "_http", http)
+    assert engines.GoogleVision("k").recognize(PDF, "application/pdf") == "лист 1\nлист 2"
+    assert sent["url"].endswith("/v1/files:annotate")
+    req = sent["body"]["requests"][0]
+    assert req["inputConfig"]["mimeType"] == "application/pdf" and req["pages"] == [1, 2, 3]
+
+
+def test_tesseract_does_not_take_pdf(monkeypatch):
+    monkeypatch.setattr(engines.shutil, "which", lambda cmd: "/usr/bin/tesseract")
+    with pytest.raises(engines.OcrError, match="PDF"):
+        engines.Tesseract().recognize(PDF, "application/pdf")
