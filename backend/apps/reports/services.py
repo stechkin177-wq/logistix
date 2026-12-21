@@ -25,8 +25,16 @@ DEFAULT_FIELDS = [
 
 def ensure_fields() -> list[ReportField]:
     """Форма компании; при первом обращении создаётся набор по умолчанию."""
+    from .models import ReportingSettings
+
     rows = list(ReportField.objects.all())
-    if not rows:
+    cfg = ReportingSettings.objects.first()
+    if cfg is None:
+        cfg = ReportingSettings.objects.create()
+    if rows and not cfg.form_seeded:
+        ReportingSettings.objects.filter(pk=cfg.pk).update(form_seeded=True)
+    if not rows and not cfg.form_seeded:
+        ReportingSettings.objects.filter(pk=cfg.pk).update(form_seeded=True)
         for i, (code, label, kind, required) in enumerate(DEFAULT_FIELDS):
             rows.append(
                 ReportField.objects.create(
@@ -53,8 +61,8 @@ def field_json(f: ReportField) -> dict:
 @transaction.atomic
 def save_fields(items) -> list[ReportField]:
     """Полная замена формы списком полей [{code, label, kind, required, options, is_active}].
-    Поля из набора по умолчанию нельзя удалить, только отключить; остальные пропавшие удаляются
-    (старые отчёты хранят снимок формы, их это не затрагивает)."""
+    Пропавшие из списка поля удаляются, в том числе поля набора по умолчанию (старые отчёты хранят
+    снимок формы, их это не затрагивает); пустую форму заново не наполняют."""
     if not isinstance(items, list) or len(items) > MAX_FIELDS:
         raise ValidationError({"fields": f"Не больше {MAX_FIELDS} полей"})
     existing = {f.code: f for f in ensure_fields()}
@@ -92,10 +100,7 @@ def save_fields(items) -> list[ReportField]:
     for code, row in existing.items():
         if code in kept:
             continue
-        if row.is_system:
-            ReportField.objects.filter(pk=row.pk).update(is_active=False)
-        else:
-            row.delete()
+        row.delete()
     return ensure_fields()
 
 

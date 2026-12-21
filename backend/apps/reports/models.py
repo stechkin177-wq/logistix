@@ -150,6 +150,8 @@ class ReportingSettings(TenantModel):
     notify_office_overdue = models.BooleanField(default=True)
     # просроченный отчёт запрещает «Выехал» в новый рейс (иначе - только предупреждение)
     block_departure = models.BooleanField(default=False)
+    # набор полей формы по умолчанию создан (после этого форму можно очистить полностью)
+    form_seeded = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["company"], name="reportingsettings_one")]

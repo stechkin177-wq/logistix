@@ -125,8 +125,8 @@ def test_form_constructor_rules(rc):
     ]
     saved = api.put("/api/trip-reports/form/", {"fields": payload}, format="json").json()["fields"]
     by = {f["code"]: f for f in saved}
-    # поля по умолчанию нельзя удалить: downtime_hours и remarks отключены, а не стёрты
-    assert by["downtime_hours"]["is_active"] is False and by["remarks"]["is_active"] is False
+    # любое поле можно удалить, в том числе из набора по умолчанию
+    assert "downtime_hours" not in by and "remarks" not in by
     assert by["cargo_intact"]["label"] == "Груз цел" and by["weather"]["options"] == [
         "ясно",
         "снег",
@@ -134,6 +134,10 @@ def test_form_constructor_rules(rc):
     # водителю показываются только активные
     codes = [f["code"] for f in drv.get(url(trip)).json()["fields"]]
     assert codes == ["cargo_intact", "weather", "fuel_card"]
+    # пустую форму заново не наполняют
+    assert api.put("/api/trip-reports/form/", {"fields": []}, format="json").json()["fields"] == []
+    assert api.get("/api/trip-reports/form/").json()["fields"] == []
+    api.put("/api/trip-reports/form/", {"fields": payload}, format="json")
     # выбор требует варианты, повтор кода и неизвестный тип отклоняются
     for bad in (
         [{"code": "x", "label": "X", "kind": "choice", "options": ["один"]}],

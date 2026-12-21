@@ -59,7 +59,7 @@ function Builder({ initial, canWrite }: { initial: ReportField[]; canWrite: bool
             <div className="flex gap-2">
               <Button icon={ArrowUp} aria-label={t('reports.form.up')} disabled={i === 0} onClick={() => { move(i, -1) }} />
               <Button icon={ArrowDown} aria-label={t('reports.form.down')} disabled={i === fields.length - 1} onClick={() => { move(i, 1) }} />
-              {f.is_system ? null : <IconButton icon={Trash2} tone="danger" label={t('common.delete')} onClick={() => { setSaved(false); setFields(fields.filter((_, j) => j !== i)) }} />}
+              <IconButton icon={Trash2} tone="danger" label={t('common.delete')} onClick={() => { setSaved(false); setFields(fields.filter((_, j) => j !== i)) }} />
             </div>
           ) : null}
         </Card>
