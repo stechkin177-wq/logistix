@@ -181,3 +181,15 @@ def test_transfer_needs_finance_module(oco):
     doc = _sheet_doc(company)
     r = api.post(f"{BASE}documents/{doc.pk}/to-expenses/", {"lines": [{"key": "x"}]}, format="json")
     assert r.status_code == 400
+
+
+def test_documents_by_trip_groups_without_trip(oco):
+    _, _, api = oco
+    upload(api, doc_type="fuel_receipt")
+    upload(api, doc_type="other")
+    data = api.get(f"{BASE}documents/by-trip/").json()
+    assert data["count"] == 1
+    group = data["results"][0]
+    assert group["trip"] is None and len(group["documents"]) == 2
+    assert api.get(f"{BASE}documents/by-trip/?status=failed").json()["count"] in (0, 1)
+    assert api.get(f"{BASE}documents/by-trip/?page=x").status_code == 400

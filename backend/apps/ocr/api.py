@@ -152,6 +152,7 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         "save_review": "update",
         "image": "view",
         "groups": "view",
+        "by_trip": "view",
         "expense_lines": "update",
         "to_expenses": "update",
     }
@@ -239,6 +240,54 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
             for r in rows
         ]
         return Response({"results": out})
+
+    @action(detail=False, methods=["get"], url_path="by-trip")
+    def by_trip(self, request):
+        """Документы по рейсам (карточка на рейс), страницами по рейсам: ?page=, ?page_size=,
+        те же фильтры, что у списка. Документы без рейса - одной группой «без рейса» (trip=null)."""
+        from django.core.paginator import Paginator
+        from django.db.models import Max
+
+        qs = self._filtered(archived_filter=True)
+        groups = (
+            qs.values("trip_id")
+            .annotate(
+                last=Max("created_at"),
+                pending=Count("id", filter=Q(source="driver_app", reviewed_at__isnull=True)),
+            )
+            .order_by("-last", "-trip_id")
+        )
+        try:
+            size = min(max(int(request.query_params.get("page_size", 20)), 1), 100)
+            page = max(int(request.query_params.get("page", 1)), 1)
+        except ValueError:
+            raise ValidationError({"page": "Некорректная страница"}) from None
+        paginator = Paginator(groups, size)
+        chunk = paginator.get_page(page)
+        trip_ids = [g["trip_id"] for g in chunk]
+        docs = list(qs.filter(trip_id__in=[t for t in trip_ids if t is not None]).order_by("created_at", "id"))
+        if None in trip_ids:
+            docs += list(qs.filter(trip_id__isnull=True).order_by("created_at", "id")[:50])
+        context = self.get_serializer_context()
+        by: dict = {}
+        for d in docs:
+            by.setdefault(d.trip_id, []).append(d)
+        results = []
+        for g in chunk:
+            items = by.get(g["trip_id"], [])
+            first = items[0] if items else None
+            results.append({
+                "trip": g["trip_id"],
+                "trip_number": first.trip.number if first and first.trip_id else "",
+                "route": next((d.route for d in items if d.route), ""),
+                "driver": first.driver_id if first else None,
+                "driver_name": next((d.driver.full_name for d in items if d.driver_id), ""),
+                "vehicle": first.vehicle_id if first else None,
+                "vehicle_plate": next((d.vehicle.plate for d in items if d.vehicle_id), ""),
+                "pending": g["pending"],
+                "documents": DocumentSerializer(items, many=True, context=context).data,
+            })  # fmt: skip
+        return Response({"count": paginator.count, "results": results})
 
     @action(detail=True, methods=["get"], url_path="image")
     def image(self, request, pk=None):

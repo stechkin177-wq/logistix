@@ -1,33 +1,28 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
-import { Card, CardHeader } from '../../shared/ui/Card'
+import { Card } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
-import { DataTable, type Column } from '../../shared/ui/DataTable'
-import { DateTime } from '../../shared/ui/DateTime'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
-import { PageHeader } from '../../shared/ui/PageHeader'
+import { Spinner } from '../../shared/ui/Spinner'
 import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { Tabs } from '../../shared/ui/Tabs'
-import { Archive, ArchiveRestore, Eye, ScanText, Upload } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, Eye } from '../../shared/ui/icons'
 import { getOcrImage } from './api'
 import { PhotoDialog } from './ImageViewer'
 import { ReviewScreen } from './ReviewScreen'
 import { SheetView } from './SheetView'
-import { useArchiveOcr, useDeleteOcr, useOcrDocTypes, useOcrDocuments, useOcrGroups, useReviewOcr, useUpdateOcr, useUploadOcr } from './hooks'
-import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from './image'
-import { FUEL_TYPES, OCR_FIELD_KEYS, type OcrDocType, type OcrDocTypeRow, type OcrDocument, type OcrFieldKey, type OcrGroup, type OcrStatus } from './types'
+import { useArchiveOcr, useDeleteOcr, useOcrByTrip, useOcrDocTypes, useOcrGroups, useReviewOcr, useUpdateOcr } from './hooks'
+import { FUEL_TYPES, OCR_FIELD_KEYS, type OcrDocTypeRow, type OcrDocument, type OcrFieldKey, type OcrStatus, type OcrTripGroup } from './types'
 import { DeleteButton } from '../../shared/ui/IconButton'
 
 const STATUSES: OcrStatus[] = ['processing', 'done', 'failed']
@@ -36,56 +31,14 @@ const SCHEMA = {
   q: codecs.string(''),
   status: codecs.oneOf(['', ...STATUSES] as const, ''),
   doc_type: codecs.string(''),
-  tab: codecs.oneOf(['docs', 'archive'] as const, 'docs'),
-  by: codecs.oneOf(['driver', 'vehicle', 'all'] as const, 'driver'),
+  view: codecs.oneOf(['docs', 'archive'] as const, 'docs'),
   group: codecs.string(''),
   page: codecs.positiveInt(1),
-  pageSize: codecs.choiceInt(PAGE_SIZES, 50),
+  pageSize: codecs.choiceInt(PAGE_SIZES, 20),
 }
 /** Поля, показываемые в карточке: у чека АЗС расширенный набор, у остальных документов - дата, сумма, заметка. */
 const fieldsFor = (handler: string): OcrFieldKey[] =>
   handler === 'sheet' ? [] : handler === 'receipt' ? [...OCR_FIELD_KEYS] : OCR_FIELD_KEYS.filter((k) => k === 'date' || k === 'amount' || k === 'note')
-
-function UploadCard() {
-  const { t } = useTranslation()
-  const upload = useUploadOcr()
-  const input = useRef<HTMLInputElement>(null)
-  const types = useOcrDocTypes()
-  const options = (types.data ?? []).filter((x) => x.is_active)
-  const [docType, setDocType] = useState<OcrDocType>('')
-  const effective = options.some((o) => o.code === docType) ? docType : (options[0]?.code ?? '')
-  const [error, setError] = useState<string>()
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
-    setError(undefined)
-    try {
-      const { blob, name } = await prepareUpload(file)
-      await upload.mutateAsync({ file: blob, name, docType: effective })
-    } catch (e) {
-      const key = prepareErrorKey(e)
-      setError(key ? t(key) : errorMessage(e, t))
-    } finally {
-      if (input.current) input.current.value = ''
-    }
-  }
-  return (
-    <Card>
-      <CardHeader title={t('ocr.uploadTitle')} />
-      <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,16rem)_auto] sm:items-end">
-        <Select label={t('ocr.docType')} value={effective} options={options.map((o) => ({ value: o.code, label: o.name }))} onChange={setDocType} />
-        <div>
-          <input ref={input} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" data-testid="ocr-file" aria-label={t('ocr.chooseFile')} onChange={(e) => { void onFile(e.target.files?.[0]) }} />
-          <WriteButton permission="ocr.create" variant="primary" icon={Upload} disabled={upload.isPending || effective === ''} onClick={() => { input.current?.click() }}>
-            {upload.isPending ? t('ocr.recognizing') : t('ocr.chooseFile')}
-          </WriteButton>
-        </div>
-        <p className="text-xs text-muted sm:col-span-2">{t('ocr.uploadHint')}</p>
-        {error ? <div className="sm:col-span-2"><Banner kind="error">{error}</Banner></div> : null}
-        {upload.data?.status === 'failed' ? <div className="sm:col-span-2"><Banner kind="error">{t('ocr.failedBanner', { error: upload.data.error })}</Banner></div> : null}
-      </div>
-    </Card>
-  )
-}
 
 function DocumentDrawer({ doc, types, onClose }: { doc: OcrDocument; types: OcrDocTypeRow[]; onClose: () => void }) {
   const { t } = useTranslation()
@@ -170,113 +123,82 @@ function DocumentDrawer({ doc, types, onClose }: { doc: OcrDocument; types: OcrD
   )
 }
 
-/** Список групп (водители или машины) с числом документов и ожидающих проверки. */
-function GroupList({ by, groups, selected, onSelect }: { by: 'driver' | 'vehicle'; groups: OcrGroup[]; selected: number | null; onSelect: (id: number) => void }) {
+/** Чип документа в карточке рейса: тип и состояние проверки; нажатие открывает документ. */
+function DocChip({ doc, onOpen }: { doc: OcrDocument; onOpen: () => void }) {
   const { t } = useTranslation()
+  const failed = doc.status === 'failed'
+  const pending = doc.source === 'driver_app' && doc.reviewed_at === null && !doc.archived_at
+  const tone = failed ? 'danger' : pending ? 'warning' : 'success'
+  const state = failed ? t('ocr.statuses.failed') : doc.status === 'processing' ? t('ocr.statuses.processing') : pending ? t('ocr.toReview') : t('ocr.reviewed')
   return (
-    <nav aria-label={t(by === 'driver' ? 'ocr.groups.drivers' : 'ocr.groups.vehicles')} className="thin-scroll flex gap-1 overflow-x-auto md:max-h-[60vh] md:flex-col md:overflow-y-auto" data-testid="ocr-groups">
-      {groups.map((g) => (
-        <button
-          key={g.id}
-          type="button"
-          aria-current={selected === g.id}
-          onClick={() => { onSelect(g.id) }}
-          className={`flex shrink-0 items-center justify-between gap-2 rounded-control border px-3 py-2 text-left text-sm ${selected === g.id ? 'border-brand-600 bg-brand-50 font-medium dark:bg-white/10' : 'border-line bg-surface hover:bg-surface-2'}`}
-        >
-          <span className="truncate">{g.name || t(by === 'driver' ? 'ocr.groups.noDriver' : 'ocr.groups.noVehicle')}</span>
-          <span className="flex shrink-0 items-center gap-1">
-            {g.pending > 0 ? <Badge tone="warning">{g.pending}</Badge> : null}
-            <span className="text-xs text-muted">{g.total}</span>
-          </span>
-        </button>
-      ))}
-    </nav>
+    <button type="button" onClick={onOpen} className="flex min-h-11 items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 text-left text-sm hover:border-brand-600" data-testid="ocr-doc">
+      <span className="font-medium">{doc.doc_type_name || t('ocr.document')}</span>
+      <Badge tone={tone}>{state}</Badge>
+    </button>
   )
 }
 
-/** Распознавание документов: документы разделены по водителям или по машинам, вкладка «Архив»,
- * сверка рукописного листа с фото. */
-export function OcrPage() {
+/** Карточка рейса: водитель и машина, затем номер рейса и маршрут, ниже его документы. */
+function TripCard({ group, onOpen }: { group: OcrTripGroup; onOpen: (doc: OcrDocument) => void }) {
+  const { t } = useTranslation()
+  const who = [group.driver_name, group.vehicle_plate].filter(Boolean).join(' · ')
+  const where = group.trip ? [group.trip_number, group.route].filter(Boolean).join(' · ') : t('ocr.noTripHint')
+  return (
+    <Card className="space-y-3 p-4" data-testid="ocr-trip">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-base font-semibold">{who || t('ocr.noDriver')}</p>
+          <p className="text-sm text-muted">{where}</p>
+        </div>
+        {group.pending > 0 ? <Badge tone="warning">{t('ocr.pending', { count: group.pending })}</Badge> : null}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {group.documents.map((d) => <DocChip key={d.id} doc={d} onOpen={() => { onOpen(d) }} />)}
+      </div>
+    </Card>
+  )
+}
+
+/** Вкладка «Документы» раздела «Отчётность»: документы водителей по рейсам (лист, чеки, CMR),
+ * проверка офисом, архив. Загрузка идёт из приложения водителя. */
+export function OcrDocsTab() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
-  const archived = state.tab === 'archive'
-  const grouped = state.by !== 'all'
+  const archived = state.view === 'archive'
   const types = useOcrDocTypes()
-  const groups = useOcrGroups(state.by === 'vehicle' ? 'vehicle' : 'driver', archived, grouped)
-  const groupList = groups.data?.results ?? []
-  const picked = /^\d+$/.test(state.group) ? Number(state.group) : null
-  const selected = grouped ? (groupList.some((g) => g.id === picked) ? picked : (groupList[0]?.id ?? null)) : null
-  const ready = !grouped || (!groups.isPending && (selected !== null || groupList.length === 0))
-  const list = useOcrDocuments({
-    page: state.page, q: state.q, status: state.status, doc_type: state.doc_type, archived,
-    driver: state.by === 'driver' && selected !== null ? selected : undefined,
-    vehicle: state.by === 'vehicle' && selected !== null ? selected : undefined,
-  }, ready && !(grouped && selected === null))
+  const drivers = useOcrGroups('driver', archived)
+  const driver = /^\d+$/.test(state.group) ? Number(state.group) : undefined
+  const list = useOcrByTrip({ page: state.page, pageSize: state.pageSize, q: state.q, status: state.status, doc_type: state.doc_type, archived, driver })
   const [open, setOpen] = useState<{ doc: OcrDocument; nonce: number } | null>(null)
   const typeRows = types.data ?? []
-  const columns: Column<OcrDocument>[] = [
-    { key: 'when', header: t('ocr.when'), cell: (d) => <DateTime value={d.created_at} /> },
-    {
-      key: 'name',
-      header: t('ocr.docType'),
-      cell: (d) => <button type="button" className="text-left name-link" onClick={() => { setOpen({ doc: d, nonce: Date.now() }) }}>{d.doc_type_name || t('ocr.document')}</button>,
-    },
-    { key: 'status', header: t('common.status'), cell: (d) => <Badge tone={TONE[d.status]}>{t(`ocr.statuses.${d.status}`)}</Badge> },
-    { key: 'amount', header: t('ocr.fields.amount'), align: 'right', cell: (d) => d.fields.amount ?? '' },
-    { key: 'trip', header: t('ocr.trip'), cell: (d) => (d.trip_number ? <span>{d.trip_number}{d.route ? <span className="block text-xs text-muted">{d.route}</span> : null}</span> : null) },
-    ...(state.by === 'driver' ? [] : [{ key: 'driver', header: t('ocr.driver'), cell: (d: OcrDocument) => d.driver_name || d.uploaded_by_name }]),
-    ...(state.by === 'vehicle' ? [] : [{ key: 'vehicle', header: t('ocr.vehicle'), cell: (d: OcrDocument) => d.vehicle_plate }]),
-    { key: 'review', header: t('ocr.review'), cell: (d) => (d.source === 'driver_app' ? <Badge tone={d.reviewed_at ? 'success' : 'warning'}>{d.reviewed_at ? t('ocr.reviewed') : t('ocr.toReview')}</Badge> : null) },
-  ]
-  const filtered = state.q !== '' || state.status !== '' || state.doc_type !== ''
+  const filtered = state.q !== '' || state.status !== '' || state.doc_type !== '' || state.group !== ''
   return (
     <div className="space-y-3">
-      <PageHeader
-        icon={ScanText}
-        title={t('ocr.title')}
-        hint="ocr"
-        actions={<Link className="text-sm text-brand-700 hover:underline dark:text-brand-300" to="/settings/ocr">{t('ocr.settingsLink')}</Link>}
-      />
-      <Tabs variant="pills" label={t('ocr.title')} active={state.tab} onChange={(k) => { setState({ tab: k === 'archive' ? 'archive' : 'docs', group: '', page: 1 }) }} tabs={[{ key: 'docs', label: t('ocr.tabs.docs') }, { key: 'archive', label: t('ocr.tabs.archive'), icon: Archive }]} />
-      {archived ? <p className="text-xs text-muted">{t('ocr.archiveHint', { days: 180 })}</p> : <UploadCard />}
-      <div className="flex flex-wrap items-center gap-3">
-        <SegmentedControl label={t('ocr.groups.by')} value={state.by} options={[{ value: 'driver', label: t('ocr.groups.drivers') }, { value: 'vehicle', label: t('ocr.groups.vehicles') }, { value: 'all', label: t('ocr.groups.all') }]} onChange={(v) => { setState({ by: v === 'vehicle' ? 'vehicle' : v === 'all' ? 'all' : 'driver', group: '', page: 1 }) }} />
-      </div>
-      <div className={grouped ? 'grid gap-3 md:grid-cols-[16rem_minmax(0,1fr)]' : 'space-y-3'}>
-        {grouped ? (
-          <div>
-            {groups.isError ? <Banner kind="error">{errorMessage(groups.error, t)}</Banner> : null}
-            {groupList.length === 0 && !groups.isPending ? <p className="text-sm text-muted">{t('ocr.groups.empty')}</p> : null}
-            <GroupList by={state.by === 'vehicle' ? 'vehicle' : 'driver'} groups={groupList} selected={selected} onSelect={(id) => { setState({ group: String(id), page: 1 }) }} />
-          </div>
-        ) : null}
-        <div className="min-w-0 space-y-3">
-          <FilterBar
-            search={<FilterItem className="w-auto"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('ocr.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}
-            canReset={filtered}
-            onReset={() => { setState({ q: '', status: '', doc_type: '' }) }}
-          >
-            <FilterItem>
-              <Select label={t('common.status')} hideLabel value={state.status} placeholder={t('common.status')} options={STATUSES.map((v) => ({ value: v, label: t(`ocr.statuses.${v}`) }))} onChange={(v) => { setState({ status: STATUSES.find((s) => s === v) ?? '' }) }} />
-            </FilterItem>
-            <FilterItem>
-              <Select label={t('ocr.docType')} hideLabel value={state.doc_type} placeholder={t('ocr.docType')} options={typeRows.map((x) => ({ value: x.code, label: x.name }))} onChange={(v) => { setState({ doc_type: v }) }} />
-            </FilterItem>
-          </FilterBar>
-          <DataTable
-            caption={t('ocr.title')}
-            columns={columns}
-            rows={grouped && selected === null ? [] : list.data?.results}
-            rowKey={(d) => d.id}
-            loading={list.isFetching}
-            error={list.isError ? errorMessage(list.error, t) : undefined}
-            onRetry={() => void list.refetch()}
-            onRowClick={(d) => { setOpen({ doc: d, nonce: Date.now() }) }}
-            empty={<EmptyState title={archived ? t('ocr.archiveEmpty') : t('ocr.empty')} hint={archived ? undefined : t('ocr.emptyHint')} />}
-          />
-          <Pagination page={state.page} pageSize={state.pageSize} count={grouped && selected === null ? 0 : (list.data?.count ?? 0)} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
+      <Tabs variant="pills" label={t('ocr.title')} active={state.view} onChange={(k) => { setState({ view: k === 'archive' ? 'archive' : 'docs', page: 1 }) }} tabs={[{ key: 'docs', label: t('ocr.tabs.docs') }, { key: 'archive', label: t('ocr.tabs.archive') }]} />
+      {archived ? <p className="text-xs text-muted">{t('ocr.archiveHint', { days: 180 })}</p> : null}
+      <FilterBar
+        search={<FilterItem className="w-auto"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('ocr.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}
+        canReset={filtered}
+        onReset={() => { setState({ q: '', status: '', doc_type: '', group: '' }) }}
+      >
+        <FilterItem>
+          <Select label={t('ocr.driver')} hideLabel value={state.group} placeholder={t('ocr.driver')} options={(drivers.data?.results ?? []).map((g) => ({ value: String(g.id), label: g.name || t('ocr.groups.noDriver') }))} onChange={(v) => { setState({ group: v }) }} />
+        </FilterItem>
+        <FilterItem>
+          <Select label={t('common.status')} hideLabel value={state.status} placeholder={t('common.status')} options={STATUSES.map((v) => ({ value: v, label: t(`ocr.statuses.${v}`) }))} onChange={(v) => { setState({ status: v as OcrStatus | '' }) }} />
+        </FilterItem>
+        <FilterItem>
+          <Select label={t('ocr.docType')} hideLabel value={state.doc_type} placeholder={t('ocr.docType')} options={typeRows.map((x) => ({ value: x.code, label: x.name }))} onChange={(v) => { setState({ doc_type: v }) }} />
+        </FilterItem>
+      </FilterBar>
+      {list.isPending ? <Spinner /> : list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : list.data.results.length === 0 ? (
+        <EmptyState title={archived ? t('ocr.archiveEmpty') : t('ocr.empty')} hint={archived ? undefined : t('ocr.emptyHint')} />
+      ) : (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {list.data.results.map((g) => <TripCard key={g.trip ?? 'none'} group={g} onOpen={(doc) => { setOpen({ doc, nonce: Date.now() }) }} />)}
         </div>
-      </div>
+      )}
+      <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
       {open ? <DocumentDrawer key={open.nonce} doc={open.doc} types={typeRows} onClose={() => { setOpen(null) }} /> : null}
     </div>
   )

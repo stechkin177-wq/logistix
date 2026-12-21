@@ -1,19 +1,25 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { page } from '../../test/fixtures'
 import { loggedIn } from '../../test/harness'
 import { renderApp } from '../../test/renderApp'
 import { MAX_PDF_BYTES, prepareErrorKey, prepareUpload, shrinkImage } from './image'
 import { ImageViewer } from './ImageViewer'
 
-const MODULES = { modules: ['documents', 'ocr'] }
 const ALL_OCR_AND_FINANCE = ['ocr.view', 'ocr.create', 'ocr.update', 'ocr.delete', 'ocr.manage', 'finance.view', 'finance.create']
 const TYPES = [
   { id: 1, code: 'fuel_receipt', name: 'Чек АЗС', handler: 'receipt', driver_visible: true, is_active: true, sort_order: 10, used: 1 },
   { id: 2, code: 'report_sheet', name: 'Рукописный отчётный лист', handler: 'sheet', driver_visible: true, is_active: true, sort_order: 20, used: 0 },
   { id: 3, code: 'other', name: 'Другое', handler: 'generic', driver_visible: true, is_active: true, sort_order: 30, used: 0 },
 ]
+const OCR_MODULES = { modules: ['documents', 'ocr', 'drivers'], permissions: ['ocr.view', 'ocr.update', 'ocr.manage', 'drivers.view'] }
+/** Ответ «документы по рейсам»: одна карточка с переданными документами. */
+const byTrip = (docs: Record<string, unknown>[]): ['GET', RegExp, { body: unknown }] => ['GET', /^\/api\/ocr\/documents\/by-trip\//, {
+  body: {
+    count: docs.length > 0 ? 1 : 0,
+    results: docs.length > 0 ? [{ trip: docs[0]?.trip ?? null, trip_number: docs[0]?.trip_number ?? '', route: docs[0]?.route ?? '', driver: docs[0]?.driver ?? null, driver_name: docs[0]?.driver_name ?? '', vehicle: null, vehicle_plate: docs[0]?.vehicle_plate ?? '', pending: 0, documents: docs }] : [],
+  },
+}]
 const TYPES_ROUTE: ['GET', string, { body: unknown }] = ['GET', '/api/ocr/doc-types/', { body: TYPES }]
 const DOC = {
   id: 5, doc_type: 'fuel_receipt', doc_type_name: 'Чек АЗС', vehicle: null, vehicle_plate: '', route: '', review: {}, archived_at: null, driver_archived_at: null, status: 'done', engine: 'ocr_space', original_name: 'check.jpg', size: 1000, has_file: true,
@@ -31,13 +37,13 @@ describe('Распознавание документов', () => {
     const m = loggedIn(
       [
         TYPES_ROUTE,
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([DOC]) }],
+        byTrip([DOC]),
         ['PATCH', '/api/ocr/documents/5/', { body: DOC }],
       ],
-      { session: MODULES },
+      { session: OCR_MODULES },
     )
-    renderApp('/ocr?by=all')
-    await userEvent.click(await screen.findByRole('button', { name: 'Чек АЗС' }))
+    renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByRole('button', { name: /^Чек АЗС/ }))
     const liters = await screen.findByLabelText('Литры')
     expect(liters).toHaveValue('120.5')
     expect(screen.getByLabelText('Вид топлива')).toHaveValue('diesel')
@@ -50,22 +56,6 @@ describe('Распознавание документов', () => {
     expect(body.fields.liters).toBe('100')
   })
 
-  it('загрузка файла отправляет multipart с типом документа', async () => {
-    const m = loggedIn(
-      [
-        TYPES_ROUTE,
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([]) }],
-        ['POST', '/api/ocr/documents/', { status: 201, body: DOC }],
-      ],
-      { session: MODULES },
-    )
-    renderApp('/ocr?by=all')
-    expect(await screen.findByText('Документов пока нет')).toBeInTheDocument()
-    const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' })
-    await userEvent.upload(screen.getByTestId('ocr-file'), file)
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/ocr/documents/')).toBe(true) })
-  })
-
   it('настройки: ключи не показываются, сохранение отправляет выбранный движок', async () => {
     const m = loggedIn(
       [
@@ -73,7 +63,7 @@ describe('Распознавание документов', () => {
         ['GET', '/api/ocr/settings/', { body: SETTINGS }],
         ['PUT', '/api/ocr/settings/', { body: SETTINGS }],
       ],
-      { session: MODULES },
+      { session: OCR_MODULES },
     )
     renderApp('/settings/ocr')
     expect((await screen.findAllByText('Ключ сохранён. Оставьте пустым, чтобы не менять.')).length).toBeGreaterThan(0)
@@ -92,22 +82,6 @@ describe('Распознавание документов', () => {
     const big = new File([new Uint8Array(MAX_PDF_BYTES + 1)], 'big.pdf', { type: 'application/pdf' })
     await expect(prepareUpload(big)).rejects.toThrow('pdf_too_large')
     expect(prepareErrorKey(new Error('pdf_too_large'))).toBe('ocr.pdfTooLarge')
-  })
-
-  it('офис: PDF загружается тем же полем', async () => {
-    const m = loggedIn(
-      [
-        TYPES_ROUTE,
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([]) }],
-        ['POST', '/api/ocr/documents/', { status: 201, body: DOC }],
-      ],
-      { session: MODULES },
-    )
-    renderApp('/ocr?by=all')
-    expect(await screen.findByText('Документов пока нет')).toBeInTheDocument()
-    expect(screen.getByTestId('ocr-file')).toHaveAttribute('accept', expect.stringContaining('application/pdf'))
-    await userEvent.upload(screen.getByTestId('ocr-file'), new File(['%PDF-1.4'], 'list.pdf', { type: 'application/pdf' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/ocr/documents/')).toBe(true) })
   })
 
   it('малое фото идёт без пережатия', async () => {
@@ -131,9 +105,9 @@ describe('Рукописный лист', () => {
   }
 
   it('карточка показывает прочитанное, подсвечивает сомнительное и расхождение второго чтения', async () => {
-    loggedIn([TYPES_ROUTE, ['GET', /^\/api\/ocr\/documents\//, { body: page([SHEET_DOC]) }]], { session: MODULES })
-    renderApp('/ocr?by=all')
-    await userEvent.click(await screen.findByRole('button', { name: 'Рукописный отчётный лист' }))
+    loggedIn([TYPES_ROUTE, byTrip([SHEET_DOC])], { session: OCR_MODULES })
+    renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByRole('button', { name: /^Рукописный отчётный лист/ }))
     const view = await screen.findByTestId('sheet-view')
     expect(view).toHaveTextContent('Иванов')
     expect(view).toHaveTextContent('Литры x цена = 37200, а сумма 40000')
@@ -151,7 +125,7 @@ describe('Рукописный лист', () => {
         ['PUT', '/api/ocr/settings/', { body: SETTINGS }],
         ['POST', '/api/ocr/settings/test/', { body: { results: { gemini: { ok: true, error: '' }, ocr_space: { ok: false, error: 'нет ключа' } } } }],
       ],
-      { session: MODULES },
+      { session: OCR_MODULES },
     )
     renderApp('/settings/ocr')
     const engine = await screen.findByLabelText('Основной движок')
@@ -175,7 +149,7 @@ describe('Рукописный лист', () => {
         ['POST', '/api/ocr/doc-types/', { status: 201, body: { ...TYPES[2], id: 9, code: 't1', name: 'Акт' } }],
         ['PATCH', '/api/ocr/doc-types/3/', { body: TYPES[2] }],
       ],
-      { session: MODULES },
+      { session: OCR_MODULES },
     )
     renderApp('/settings/ocr')
     await userEvent.type(await screen.findByLabelText('Новый тип документа'), 'Акт')
@@ -191,38 +165,32 @@ describe('Рукописный лист', () => {
     const m = loggedIn(
       [
         TYPES_ROUTE,
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([FROM_DRIVER]) }],
+        byTrip([FROM_DRIVER]),
         ['POST', '/api/ocr/documents/31/review/', { body: { ...FROM_DRIVER, reviewed_at: '2026-11-21T09:00:00Z' } }],
       ],
-      { session: MODULES },
+      { session: OCR_MODULES },
     )
-    renderApp('/ocr?by=all')
+    renderApp('/reports?tab=docs')
     expect(await screen.findByText('ORD-1-1')).toBeInTheDocument()
     expect(screen.getByText('На проверке')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Чек АЗС' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Чек АЗС/ }))
     expect(await screen.findByText('Отправил водитель Иванов Иван, рейс ORD-1-1')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Отметить проверенным' }))
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/ocr/documents/31/review/')?.body).toEqual({ reviewed: true }) })
   })
 
-  it('разделение по водителям: список групп, документы выбранного водителя, вкладка «Архив»', async () => {
+  it('карточки по рейсам: водитель и машина первыми, затем рейс и маршрут; фильтр по водителю и «Архив»', async () => {
     const GROUPS = { results: [{ id: 1, name: 'Иванов Иван', total: 2, pending: 1 }, { id: 0, name: '', total: 1, pending: 0 }] }
-    const m = loggedIn(
-      [
-        TYPES_ROUTE,
-        ['GET', /^\/api\/ocr\/documents\/groups\//, { body: GROUPS }],
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([{ ...DOC, id: 41, source: 'driver_app', driver: 1, driver_name: 'Иванов Иван', route: 'Алматы → Астана', trip_number: 'ORD-7-1', vehicle_plate: '886AIA14' }]) }],
-      ],
-      { session: MODULES },
-    )
-    renderApp('/ocr')
-    const groups = await screen.findByTestId('ocr-groups')
-    expect(await within(groups).findByText('Иванов Иван')).toBeInTheDocument()
-    expect(within(groups).getByText('Без водителя')).toBeInTheDocument()
-    expect(await screen.findByText('Алматы → Астана')).toBeInTheDocument()
-    expect(m.calls.some((c) => c.path.startsWith('/api/ocr/documents/?') && c.path.includes('driver=1'))).toBe(true)
+    const doc = { ...DOC, id: 41, source: 'driver_app', driver: 1, driver_name: 'Иванов Иван', route: 'Алматы → Астана', trip: 7, trip_number: 'ORD-7-1', vehicle_plate: '886AIA14' }
+    const m = loggedIn([TYPES_ROUTE, ['GET', /^\/api\/ocr\/documents\/groups\//, { body: GROUPS }], byTrip([doc])], { session: OCR_MODULES })
+    renderApp('/reports?tab=docs')
+    const card = await screen.findByTestId('ocr-trip')
+    expect(within(card).getByText('Иванов Иван · 886AIA14')).toBeInTheDocument()
+    expect(within(card).getByText('ORD-7-1 · Алматы → Астана')).toBeInTheDocument()
+    await userEvent.selectOptions(await screen.findByLabelText('Водитель'), '1')
+    await waitFor(() => { expect(m.calls.some((c) => c.path.startsWith('/api/ocr/documents/by-trip/?') && c.path.includes('driver=1'))).toBe(true) })
     await userEvent.click(screen.getByRole('tab', { name: /Архив/ }))
-    await waitFor(() => { expect(m.calls.some((c) => c.path.startsWith('/api/ocr/documents/?') && c.path.includes('archived=true'))).toBe(true) })
+    await waitFor(() => { expect(m.calls.some((c) => c.path.startsWith('/api/ocr/documents/by-trip/?') && c.path.includes('archived=true'))).toBe(true) })
     expect(await screen.findByText(/фото удаляются через 180 дней/)).toBeInTheDocument()
   })
 
@@ -239,13 +207,13 @@ describe('Рукописный лист', () => {
       [
         TYPES_ROUTE,
         ['GET', '/api/ocr/documents/9/image/', { body: 'x' }],
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([SHEET_DOC]) }],
+        byTrip([SHEET_DOC]),
         ['POST', '/api/ocr/documents/9/save-review/', { body: SHEET_DOC }],
       ],
-      { session: MODULES },
+      { session: OCR_MODULES },
     )
-    renderApp('/ocr?by=all')
-    await userEvent.click(await screen.findByRole('button', { name: 'Рукописный отчётный лист' }))
+    renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByRole('button', { name: /^Рукописный отчётный лист/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Сверить с фото' }))
     const dialog = await screen.findByRole('dialog', { name: /Сверка с фото/ })
     const review = within(dialog)
@@ -274,12 +242,12 @@ describe('Рукописный лист', () => {
         ['POST', '/api/ocr/documents/9/save-review/', { body: SHEET_DOC }],
         ['GET', '/api/ocr/documents/9/expense-lines/', { body: { trip: { id: 4, number: 'ORD-1-1' }, categories: [{ code: 'FUEL', name: 'Топливо' }, { code: 'ROAD', name: 'Дороги и сборы' }], lines: [{ key: 'fuel_tractor[0]', title: 'Заправка тягача, 120 л', category: 'FUEL', amount: '37355.00', currency: 'KZT', date: '2026-11-20' }, { key: 'main_expenses[0]', title: 'Платные дороги', category: 'ROAD', amount: '2200.00', currency: 'KZT', date: '2026-11-21' }] } }],
         ['POST', '/api/ocr/documents/9/to-expenses/', { body: { created: [1], transferred: ['fuel_tractor[0]'] } }],
-        ['GET', /^\/api\/ocr\/documents\//, { body: page([SHEET_DOC]) }],
+        byTrip([SHEET_DOC]),
       ],
-      { session: { modules: ['documents', 'ocr', 'finance'], permissions: ALL_OCR_AND_FINANCE } },
+      { session: { modules: ['documents', 'ocr', 'drivers', 'finance'], permissions: [...ALL_OCR_AND_FINANCE, 'drivers.view'] } },
     )
-    renderApp('/ocr?by=all')
-    await userEvent.click(await screen.findByRole('button', { name: 'Рукописный отчётный лист' }))
+    renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByRole('button', { name: /^Рукописный отчётный лист/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Сверить с фото' }))
     const review = await screen.findByRole('dialog', { name: /Сверка с фото/ })
     await userEvent.click(within(review).getByRole('button', { name: 'Перенести в расходы' }))

@@ -51,7 +51,6 @@ export const NAV: NavItem[] = [
   { key: 'mail', labelKey: 'nav.mail', path: '/mail', permission: 'mail.view', icon: Mail, group: 'office' },
   { key: 'messenger', labelKey: 'nav.messenger', path: '/messenger', permission: 'messenger.use', module: 'messenger', badge: 'messenger', icon: MessageSquare, group: 'office' },
   { key: 'documents', labelKey: 'nav.documents', path: '/documents', permission: 'documents.view', module: 'documents', icon: FileText, group: 'office' },
-  { key: 'ocr', labelKey: 'nav.ocr', path: '/ocr', permission: 'ocr.view', module: 'ocr', icon: ScanText, group: 'office' },
   { key: 'knowledge', labelKey: 'nav.knowledge', path: '/knowledge', permission: 'knowledge.view', icon: Library, group: 'office' },
   { key: 'trash', labelKey: 'nav.trash', path: '/trash', permission: 'trash.view', icon: Trash2, group: 'system' },
   {

@@ -133,7 +133,7 @@ def report_uploaded(doc, doc_type_name: str) -> None:
             "number": doc.trip.number if doc.trip_id else "",
             "trip_line": f"Рейс {doc.trip.number}" if doc.trip_id else "",
         },
-        link="/ocr", actor=doc.uploaded_by,
+        link="/reports?tab=docs", actor=doc.uploaded_by,
     )  # fmt: skip
 
 

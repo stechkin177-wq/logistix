@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
@@ -14,6 +15,7 @@ import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { ClipboardList } from '../../shared/ui/icons'
+import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
 import { CostsTab, PayrollTab, RatingTab } from './MoneyTabs'
 import { QuickTabs } from '../../shared/ui/QuickTabs'
@@ -194,17 +196,21 @@ export function ReportsPage() {
   const finance = Boolean(session?.modules.includes('finance')) && has('finance.view')
   const tabs = [
     ...(has('ocr.view') ? [{ key: 'list', label: t('reports.tabs.list') }] : []),
+    ...(has('ocr.view') && session?.modules.includes('ocr') ? [{ key: 'docs', label: t('reports.tabs.docs') }] : []),
     ...(finance ? [{ key: 'costs', label: t('reports.tabs.costs') }, { key: 'payroll', label: t('reports.tabs.payroll') }] : []),
     ...(has('drivers.view') ? [{ key: 'rating', label: t('reports.tabs.rating') }] : []),
     ...(has('ocr.view') ? [{ key: 'form', label: t('reports.tabs.form') }] : []),
   ]
+  const [params] = useSearchParams()
   const [tab, setTab] = useState<string | null>(null)
-  const active = tab ?? tabs[0]?.key ?? 'list'
+  const wanted = tab ?? params.get('tab')
+  const active = tabs.some((x) => x.key === wanted) ? (wanted as string) : (tabs[0]?.key ?? 'list')
   return (
     <div className="space-y-3">
-      <PageHeader icon={ClipboardList} title={t('reports.title')} />
+      <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports" />
       <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />
       {active === 'list' ? <ReportsList /> : null}
+      {active === 'docs' ? <OcrDocsTab /> : null}
       {active === 'costs' ? <CostsTab /> : null}
       {active === 'payroll' ? <PayrollTab /> : null}
       {active === 'rating' ? <RatingTab /> : null}

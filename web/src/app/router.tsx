@@ -47,7 +47,6 @@ import { NotificationSettingsPage } from '../features/notifications/Notification
 import { InspectionPage as DriverInspectionPage } from '../features/maintenance/InspectionPage'
 import { MaintenancePage } from '../features/maintenance/MaintenancePage'
 import { ReportsPage } from '../features/reports/ReportsPage'
-import { OcrPage } from '../features/ocr/OcrPage'
 import { OcrSettingsPage } from '../features/ocr/OcrSettingsPage'
 import { MailPage } from '../features/mail/MailPage'
 import { KnowledgePage } from '../features/knowledge/KnowledgePage'
@@ -115,7 +114,6 @@ const PAGES: Record<string, () => ReactElement> = {
   '/settings/labels': LabelsPage,
   '/gps': GpsPage,
   '/settings/gps': GpsSettingsPage,
-  '/ocr': OcrPage,
   '/reports': ReportsPage,
   '/maintenance': MaintenancePage,
   '/settings/ocr': OcrSettingsPage,
@@ -248,7 +246,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, ...vehiclePages, ...driverPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, ...vehiclePages, ...driverPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, { path: '/ocr', element: <Navigate to="/reports?tab=docs" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

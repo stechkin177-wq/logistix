@@ -92,3 +92,16 @@ export type OcrTestResult = Record<string, { ok: boolean; error: string }>
 
 export interface ExpenseLine { key: string; title: string; category: string; amount: string; currency: string; date: string }
 export interface ExpenseLines { trip: { id: number; number: string } | null; categories: { code: string; name: string }[]; lines: ExpenseLine[] }
+
+/** Карточка рейса во вкладке «Документы»: документы одного рейса (trip=null - без рейса). */
+export interface OcrTripGroup {
+  trip: number | null
+  trip_number: string
+  route: string
+  driver: number | null
+  driver_name: string
+  vehicle: number | null
+  vehicle_plate: string
+  pending: number
+  documents: OcrDocument[]
+}

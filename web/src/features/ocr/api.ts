@@ -1,6 +1,6 @@
 import { api } from '../../shared/api/client'
 import type { Paginated } from '../../shared/ui/Pagination'
-import type { ExpenseLine, ExpenseLines, OcrDocType, OcrDocTypeRow, OcrDocument, OcrFieldKey, OcrGroup, OcrSettings, OcrSettingsForm, OcrTestResult, ReviewData } from './types'
+import type { ExpenseLine, ExpenseLines, OcrDocType, OcrDocTypeRow, OcrDocument, OcrFieldKey, OcrGroup, OcrSettings, OcrSettingsForm, OcrTestResult, OcrTripGroup, ReviewData } from './types'
 
 export interface OcrFilters {
   page: number
@@ -18,6 +18,11 @@ export const listOcrDocuments = (f: OcrFilters, signal?: AbortSignal) =>
     page: f.page, q: f.q || undefined, status: f.status || undefined, doc_type: f.doc_type || undefined,
     driver: f.driver, vehicle: f.vehicle, archived: f.archived ? 'true' : undefined,
     reviewed: f.reviewed === undefined ? undefined : String(f.reviewed),
+  }, { signal })
+export const listOcrByTrip = (f: OcrFilters & { pageSize: number }, signal?: AbortSignal) =>
+  api.get<{ count: number; results: OcrTripGroup[] }>('/ocr/documents/by-trip/', {
+    page: f.page, page_size: f.pageSize, q: f.q || undefined, status: f.status || undefined, doc_type: f.doc_type || undefined,
+    driver: f.driver, archived: f.archived ? 'true' : undefined,
   }, { signal })
 export const listOcrGroups = (by: 'driver' | 'vehicle', archived: boolean, signal?: AbortSignal) =>
   api.get<{ results: OcrGroup[] }>('/ocr/documents/groups/', { by, archived: archived ? 'true' : undefined }, { signal })

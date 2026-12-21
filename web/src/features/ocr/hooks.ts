@@ -1,12 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  getExpenseLines, transferToExpenses, archiveOcrDocument, createOcrDocType, deleteOcrDocType, deleteOcrDocument, getOcrImage, getOcrSettings, listOcrDocTypes, listOcrDocuments,
+  getExpenseLines, transferToExpenses, archiveOcrDocument, createOcrDocType, deleteOcrDocType, deleteOcrDocument, getOcrImage, getOcrSettings, listOcrByTrip, listOcrDocTypes, listOcrDocuments,
   listOcrGroups, reviewOcrDocument, saveOcrReview, saveOcrSettings, testOcrSettings, updateOcrDocType, updateOcrDocument, uploadOcrDocument, type OcrFilters,
 } from './api'
 import type { OcrDocType } from './types'
 
 export const useOcrDocuments = (f: OcrFilters, enabled = true) =>
   useQuery({ queryKey: ['ocr', 'documents', f], queryFn: ({ signal }) => listOcrDocuments(f, signal), placeholderData: keepPreviousData, enabled })
+export const useOcrByTrip = (f: OcrFilters & { pageSize: number }) =>
+  useQuery({ queryKey: ['ocr', 'by-trip', f], queryFn: ({ signal }) => listOcrByTrip(f, signal), placeholderData: keepPreviousData })
 export const useOcrGroups = (by: 'driver' | 'vehicle', archived: boolean, enabled = true) =>
   useQuery({ queryKey: ['ocr', 'groups', by, archived], queryFn: ({ signal }) => listOcrGroups(by, archived, signal), enabled })
 export const useOcrSettings = () => useQuery({ queryKey: ['ocr', 'settings'], queryFn: ({ signal }) => getOcrSettings(signal) })
