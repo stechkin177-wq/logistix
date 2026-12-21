@@ -154,13 +154,19 @@ class RatingView(DriversBase):
             {
                 "period": period,
                 "results": acc.rating(start, end),
-                "settings": {
-                    "report_due_days": cfg.report_due_days,
-                    "weight_on_time": cfg.weight_on_time,
-                    "weight_clean": cfg.weight_clean,
-                },
+                "settings": settings_json(cfg),
             }
         )
+
+
+FLAGS = ("auto_accept", "remind_driver", "notify_office_overdue", "block_departure")
+
+
+def settings_json(cfg) -> dict:
+    return {
+        "report_due_days": cfg.report_due_days, "weight_on_time": cfg.weight_on_time,
+        "weight_clean": cfg.weight_clean, **{k: getattr(cfg, k) for k in FLAGS},
+    }  # fmt: skip
 
 
 class ReportingSettingsView(DriversBase):
@@ -179,10 +185,12 @@ class ReportingSettingsView(DriversBase):
                 if not lo <= v <= hi:
                     raise ValidationError({key: f"От {lo} до {hi}"})
                 setattr(cfg, key, v)
+        for key in FLAGS:
+            if key in request.data:
+                if not isinstance(request.data[key], bool):
+                    raise ValidationError({key: "Нужно да или нет"})
+                setattr(cfg, key, request.data[key])
         if cfg.weight_on_time + cfg.weight_clean == 0:
             raise ValidationError({"weight_on_time": "Хотя бы один вес должен быть больше нуля"})
         cfg.save()
-        return Response(
-            {"report_due_days": cfg.report_due_days, "weight_on_time": cfg.weight_on_time,
-             "weight_clean": cfg.weight_clean}
-        )  # fmt: skip
+        return Response(settings_json(cfg))

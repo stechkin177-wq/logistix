@@ -145,6 +145,11 @@ class ReportingSettings(TenantModel):
     weight_clean = models.PositiveSmallIntegerField(default=50)
     # отчёт без замечаний сверки принимается и переносится в учёт сам
     auto_accept = models.BooleanField(default=False)
+    # напоминания: водителю (на следующий день и за день до срока), офису - когда срок вышел
+    remind_driver = models.BooleanField(default=True)
+    notify_office_overdue = models.BooleanField(default=True)
+    # просроченный отчёт запрещает «Выехал» в новый рейс (иначе - только предупреждение)
+    block_departure = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["company"], name="reportingsettings_one")]

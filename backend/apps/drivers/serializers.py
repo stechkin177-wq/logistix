@@ -67,6 +67,7 @@ class DriverSerializer(serializers.ModelSerializer):
             "status",
             "user",
             "notes",
+            "report_block_off",
             "documents",
             "created_at",
             "updated_at",

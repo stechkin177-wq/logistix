@@ -161,17 +161,18 @@ def mark_read(user, ids=None) -> int:
 
 # --- ежедневные напоминания (вызывает планировщик) ---------------------------------------------
 
-REMINDER_AFTER = timedelta(hours=6)  # рейс завершён не менее 6 часов назад
-REMINDER_WINDOW = timedelta(days=7)  # и не старше недели
+REMINDER_AFTER = timedelta(hours=20)  # первое напоминание - на следующий день после рейса
+REMINDER_WINDOW = timedelta(days=60)  # старые рейсы не тревожим
 
 
 def send_report_reminders(now=None) -> int:
-    """Водителям завершённых рейсов без отчёта: одно напоминание на рейс. Возвращает число
-    отправленных. Выполняется по всем компаниям, где включён модуль уведомлений."""
+    """Отчёты по рейсам (настройки отчётности компании): водителю - на следующий день после
+    завершения и за день до срока; офису - когда срок вышел. Каждое - один раз на рейс; сданный
+    или принятый отчёт не напоминается. Выполняется по компаниям с модулем уведомлений."""
     from apps.core.models import Company
     from apps.core.tenancy import tenant_context
     from apps.forwarding.models import Trip
-    from apps.ocr.models import ScannedDocument
+    from apps.reports.accounting import get_settings
 
     now = now or timezone.now()
     sent = 0
@@ -179,30 +180,39 @@ def send_report_reminders(now=None) -> int:
         with tenant_context(company_id):
             if not module_enabled(company_id):
                 continue
+            cfg = get_settings()
+            if not (cfg.remind_driver or cfg.notify_office_overdue):
+                continue
             trips = (
                 Trip.objects.filter(
                     status__code="COMPLETED",
                     completed_at__lte=now - REMINDER_AFTER,
                     completed_at__gte=now - REMINDER_WINDOW,
-                    driver__user__isnull=False,
+                    driver__isnull=False,
                 )
-                .select_related("driver__user", "status", "vehicle")
+                .exclude(reports__status__in=["submitted", "accepted"])
+                .select_related("driver__user")
                 .order_by("id")
             )
+            due = timedelta(days=cfg.report_due_days)
             for trip in trips:
-                key = f"report.reminder:{trip.pk}"
-                if SentMarker.objects.filter(key=key).exists():
-                    continue
-                has_report = ScannedDocument.objects.filter(
-                    trip=trip, source=ScannedDocument.DRIVER_APP
-                ).exists()
-                if has_report:
-                    continue
-                SentMarker.objects.create(key=key)
-                notify(
-                    "report.reminder", [trip.driver.user],
-                    {"number": trip.number, "trip_id": trip.pk},
-                    link=f"/driver/trips/{trip.pk}/report",
-                )  # fmt: skip
-                sent += 1
+                deadline = trip.completed_at + due
+                user = trip.driver.user
+                context = {"number": trip.number, "trip_id": trip.pk,
+                           "driver": trip.driver.full_name}  # fmt: skip
+                link = f"/driver/trips/{trip.pk}/report"
+                plan = []
+                if cfg.remind_driver and user is not None:
+                    plan.append(("report.reminder", [user], link))
+                    if deadline - timedelta(days=1) <= now < deadline:
+                        plan.append(("report.due_soon", [user], link))
+                if cfg.notify_office_overdue and now >= deadline:
+                    plan.append(("trip_report.overdue", office_users("ocr.update"), "/reports"))
+                for event, users, href in plan:
+                    key = f"{event}:{trip.pk}"
+                    if SentMarker.objects.filter(key=key).exists():
+                        continue
+                    SentMarker.objects.create(key=key)
+                    notify(event, users, context, link=href)
+                    sent += 1
     return sent

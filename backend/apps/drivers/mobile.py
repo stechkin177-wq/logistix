@@ -183,16 +183,40 @@ def pending_reports(driver: Driver):
     )
 
 
+def overdue_reports(driver: Driver) -> list[Trip]:
+    """Несданные отчёты, срок которых (настройки отчётности) уже вышел."""
+    from apps.reports.accounting import get_settings
+
+    limit = timezone.now() - timedelta(days=get_settings().report_due_days)
+    return [t for t in pending_reports(driver) if t.completed_at <= limit]
+
+
+def departure_blocked(driver: Driver) -> bool:
+    from apps.reports.accounting import get_settings
+
+    return (
+        get_settings().block_departure and not driver.report_block_off
+        and bool(overdue_reports(driver))
+    )  # fmt: skip
+
+
 class PendingReportsView(APIView):
-    """GET - сколько отчётов по рейсам ждут сдачи и первый такой рейс."""
+    """GET - сколько отчётов по рейсам ждут сдачи, первый такой рейс, сколько просрочено и
+    запрещён ли выезд в новый рейс (настройка компании, офис может снять запрет водителю)."""
 
     def get_permissions(self):
         return driver_permissions()
 
     def get(self, request):
-        trips = pending_reports(current_driver(request))
+        driver = current_driver(request)
+        trips = pending_reports(driver)
         first = trips.first()
-        return Response({"count": trips.count(), "trip_id": first.pk if first else None})
+        overdue = overdue_reports(driver)
+        return Response({
+            "count": trips.count(), "trip_id": first.pk if first else None,
+            "overdue": len(overdue), "overdue_number": overdue[0].number if overdue else "",
+            "blocked": departure_blocked(driver),
+        })  # fmt: skip
 
 
 class MeView(APIView):
@@ -283,6 +307,11 @@ class TripActionView(APIView):
         code, allowed = ACTIONS[action]
         if trip.status.code not in allowed:
             raise serializers.ValidationError({"action": "Это действие сейчас недоступно"})
+        if action == "start" and departure_blocked(trip.driver):
+            first = overdue_reports(trip.driver)[0]
+            raise serializers.ValidationError(
+                {"action": f"Сдайте отчёт по рейсу {first.number}: выезд в новый рейс запрещён"}
+            )
         if action == "start" and _fleet_on(trip):
             from apps.fleet import inspections
 

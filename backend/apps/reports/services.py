@@ -339,3 +339,26 @@ def transfer_to_expenses(report: TripReport, *, company, user, perms) -> list[in
             line.save(update_fields=["expense"])
             created.append(expense.pk)
     return created
+
+
+def auto_accept(report: TripReport, *, company) -> bool:
+    """Автоприёмка (настройка компании, по умолчанию выключена): отчёт без единого замечания
+    сверки принимается и переносится в учёт сам. Не вышло (закрыт период, нет модуля финансов) -
+    отчёт остаётся на проверке у офиса."""
+    from apps.finance.errors import FinanceError
+    from apps.forwarding.trips.resources import effective_modules
+
+    from .accounting import get_settings
+
+    if not get_settings().auto_accept or report.checks or report.status != TripReport.SUBMITTED:
+        return False
+    if "finance" not in effective_modules(company.pk):
+        return False
+    try:
+        with transaction.atomic():
+            review(report, accept=True, user=None, note="Принят автоматически: замечаний нет")
+            transfer_to_expenses(report, company=company, user=None, perms=())
+    except (ValidationError, FinanceError):
+        report.refresh_from_db()
+        return False
+    return True

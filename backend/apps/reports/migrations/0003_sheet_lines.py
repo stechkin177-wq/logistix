@@ -15,6 +15,21 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddField(
+            model_name="reportingsettings",
+            name="remind_driver",
+            field=models.BooleanField(default=True),
+        ),
+        migrations.AddField(
+            model_name="reportingsettings",
+            name="notify_office_overdue",
+            field=models.BooleanField(default=True),
+        ),
+        migrations.AddField(
+            model_name="reportingsettings",
+            name="block_departure",
+            field=models.BooleanField(default=False),
+        ),
+        migrations.AddField(
             model_name="reportline",
             name="driver_confirmed",
             field=models.BooleanField(default=False),

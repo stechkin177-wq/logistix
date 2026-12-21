@@ -49,6 +49,15 @@ EVENTS: dict[str, Event] = {
             body="{plate} · {stop_line}. Статус рейса не менялся, отметьте прибытие сами",
         ),
         Event(
+            "report.due_soon", "Напоминание водителю: завтра срок сдачи отчёта по рейсу", DRIVER,
+            title="Завтра срок отчёта по рейсу {number}",
+            body="Сфотографируйте отчётный лист в «Отчёте по рейсу»",
+        ),
+        Event(
+            "trip_report.overdue", "Водитель не сдал отчёт по рейсу в срок", OFFICE, "ocr.update",
+            title="Нет отчёта по рейсу {number}", body="{driver}: срок сдачи вышел",
+        ),
+        Event(
             "trip_report.submitted", "Водитель отправил отчёт по рейсу", OFFICE, "ocr.update",
             title="Отчёт по рейсу {number}", body="{driver}: отчёт ждёт проверки",
         ),

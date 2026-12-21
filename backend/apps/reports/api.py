@@ -132,6 +132,8 @@ class DriverReportSubmitView(DriverReportView):
         services.submit(report)
         from apps.notifications import services as ns
 
+        if services.auto_accept(report, company=request.membership.company):
+            return Response(report_json(report))
         ns.notify(
             "trip_report.submitted", ns.office_users("ocr.update"),
             {"number": trip.number, "driver": report.driver.full_name if report.driver_id else ""},

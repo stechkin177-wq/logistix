@@ -104,19 +104,21 @@ def test_daily_reminder_for_completed_trip_without_report(nc):
     api.post(status_url(trip["id"]), {"status": done}, format="json")
     with tenant_context(company.id):
         assert notifications.send_report_reminders() == 0  # завершён только что: рано
-        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now() - timedelta(hours=8))
-        assert notifications.send_report_reminders() == 1
+        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now() - timedelta(hours=21))
+        assert notifications.send_report_reminders() == 1  # на следующий день
         assert notifications.send_report_reminders() == 0  # одно напоминание на рейс
     assert "report.reminder" in events_of(drv_api)
     reminder = [n for n in drv_api.get(BASE).json()["results"] if n["event"] == "report.reminder"]
     assert reminder[0]["link"] == f"/driver/trips/{trip['id']}/report"
-    # рейс с отчётом напоминания не получает
+    # рейс со сданным отчётом напоминания не получает
+    from apps.reports.models import TripReport
+
     second = trip_for(api, company, driver)
     api.post(status_url(second["id"]), {"status": done}, format="json")
-    send(drv_api, trip=second["id"])
     with tenant_context(company.id):
+        TripReport.objects.create(trip_id=second["id"], driver=driver, status="submitted")
         Trip.objects.filter(pk=second["id"]).update(
-            completed_at=timezone.now() - timedelta(hours=8)
+            completed_at=timezone.now() - timedelta(hours=21)
         )
         assert notifications.send_report_reminders() == 0
 

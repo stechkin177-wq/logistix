@@ -429,9 +429,10 @@ def test_trip_card_report_status(rc):  # noqa: F811
 
 def test_pending_reports_count(rc):  # noqa: F811
     company, _, _, drv, trip = rc
-    assert drv.get("/api/driver/reports/pending/").json() == {"count": 0, "trip_id": None}
+    assert drv.get("/api/driver/reports/pending/").json()["count"] == 0
     _finish(company, trip)
-    assert drv.get("/api/driver/reports/pending/").json() == {"count": 1, "trip_id": trip["id"]}
+    pending = drv.get("/api/driver/reports/pending/").json()
+    assert pending["count"] == 1 and pending["trip_id"] == trip["id"] and pending["overdue"] == 0
     drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
     assert drv.get("/api/driver/reports/pending/").json()["count"] == 0
 
@@ -496,3 +497,144 @@ def test_accept_without_transfer_keeps_old_behaviour(rco):
     rid = sent.json()["id"]
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept"}, format="json")
     assert r.json()["status"] == "accepted" and r.json()["created"] == []
+
+
+# --- этап 4: автоприёмка ---
+
+
+def _settings(company, **values):
+    from apps.core.tenancy import tenant_context
+    from apps.reports.models import ReportingSettings
+
+    with tenant_context(company.id):
+        cfg, _ = ReportingSettings.objects.get_or_create()
+        for k, v in values.items():
+            setattr(cfg, k, v)
+        cfg.save()
+
+
+def test_auto_accept_clean_report_transfers(rco):
+    company, api, _, drv, trip = rco
+    _settings(company, auto_accept=True)
+    drv.put(url(trip), {"lines": [EXPENSE]}, format="json")  # без листа - сверке нечего сказать
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json").json()
+    assert sent["status"] == "accepted" and sent["checks"] == []
+    assert len(api.get("/api/finance/expenses/").json()["results"]) == 1
+
+
+def test_auto_accept_skips_report_with_checks(rco):
+    company, api, _, drv, trip = rco
+    _settings(company, auto_accept=True)
+    upload(drv, trip)  # лист с сомнением и наличными без авансов
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json").json()
+    assert sent["status"] == "submitted"
+
+
+def test_auto_accept_off_by_default(rco):
+    _, _, _, drv, trip = rco
+    drv.put(url(trip), {"lines": [EXPENSE]}, format="json")
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json").json()
+    assert sent["status"] == "submitted"
+
+
+def test_reporting_settings_toggles(rc):  # noqa: F811
+    _, api, _, _, _ = rc
+    s = api.get("/api/driver-rating/").json()["settings"]
+    assert s["auto_accept"] is False and s["remind_driver"] is True
+    assert s["notify_office_overdue"] is True and s["block_departure"] is False
+    r = api.put("/api/driver-rating/settings/", {"auto_accept": True, "block_departure": True},
+                format="json")  # fmt: skip
+    assert r.status_code == 200, r.content
+    s = api.get("/api/driver-rating/").json()["settings"]
+    assert s["auto_accept"] is True and s["block_departure"] is True
+
+
+# --- этап 5: напоминания и запрет выезда ---
+
+
+def _complete_days_ago(company, trip, days):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.core.handbooks.models import HandbookValue
+    from apps.core.tenancy import tenant_context
+    from apps.forwarding.models import Trip
+
+    with tenant_context(company.id):
+        done = HandbookValue.objects.get(handbook__code="trip_status", code="COMPLETED")
+        Trip.objects.filter(pk=trip["id"]).update(
+            status=done, completed_at=timezone.now() - timedelta(days=days)
+        )
+
+
+def _with_notifications(company):
+    from apps.billing.models import Plan
+    from apps.core.module_services import set_company_modules
+
+    plan = Plan.objects.get(code="start")
+    Plan.objects.filter(code="start").update(modules=[*{*plan.modules, "notifications"}])
+    modules = ["logistics", "drivers", "driver_app", "finance", "notifications"]
+    set_company_modules(company, modules)
+
+
+def _events(company):
+    from apps.core.tenancy import tenant_context
+    from apps.notifications.models import Notification
+
+    with tenant_context(company.id):
+        return list(Notification.objects.values_list("event", flat=True))
+
+
+def test_reminders_driver_next_day_due_and_office_overdue(rc):  # noqa: F811
+    from apps.notifications.services import send_report_reminders
+
+    company, api, _, drv, trip = rc
+    _with_notifications(company)
+    _complete_days_ago(company, trip, 1)
+    assert send_report_reminders() >= 1
+    _complete_days_ago(company, trip, 2.5)  # срок 3 дня: остался день
+    send_report_reminders()
+    _complete_days_ago(company, trip, 4)  # срок вышел - офису
+    send_report_reminders()
+    send_report_reminders()  # повтор ничего не шлёт
+    events = _events(company)
+    assert events.count("report.reminder") == 1
+    assert events.count("report.due_soon") == 1
+    assert events.count("trip_report.overdue") >= 1
+
+
+def test_reminders_respect_settings_and_submitted(rc):  # noqa: F811
+    from apps.notifications.services import send_report_reminders
+
+    company, _, _, drv, trip = rc
+    _with_notifications(company)
+    _settings(company, remind_driver=False, notify_office_overdue=False)
+    _complete_days_ago(company, trip, 4)
+    send_report_reminders()
+    assert not {"report.reminder", "trip_report.overdue"} & set(_events(company))
+    # отчёт сдан - не напоминаем, даже со включёнными напоминаниями
+    _settings(company, remind_driver=True, notify_office_overdue=True)
+    drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
+    send_report_reminders()
+    assert not {"report.reminder", "trip_report.overdue"} & set(_events(company))
+
+
+def test_departure_warning_and_block(rc):  # noqa: F811
+    from apps.drivers.tests.test_mobile import trip_for
+
+    company, api, driver, drv, trip = rc
+    _complete_days_ago(company, trip, 4)  # отчёт просрочен
+    pending = drv.get("/api/driver/reports/pending/").json()
+    assert pending["overdue"] == 1 and pending["blocked"] is False
+    # по умолчанию выезд разрешён (на телефоне - предупреждение); запрет включает компания
+    third = trip_for(api, company, driver)
+    _settings(company, block_departure=True)
+    assert drv.get("/api/driver/reports/pending/").json()["blocked"] is True
+    r = drv.post(f"/api/driver/trips/{third['id']}/action/", {"action": "start"}, format="json")
+    assert r.status_code == 400 and "отчёт" in str(r.json()).lower()
+    # офис снял запрет водителю
+    assert api.patch(f"/api/drivers/{driver.id}/", {"report_block_off": True},
+                     format="json").status_code == 200  # fmt: skip
+    ok = drv.post(f"/api/driver/trips/{third['id']}/action/", {"action": "start"}, format="json")
+    assert ok.status_code == 200

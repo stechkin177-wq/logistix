@@ -32,6 +32,8 @@ class Driver(TenantModel, SoftDeleteModel):
         "core.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     notes = models.TextField(blank=True)
+    # офис снял запрет выезда при просроченном отчёте (ReportingSettings.block_departure)
+    report_block_off = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
