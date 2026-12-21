@@ -48,7 +48,7 @@ describe('Sidebar', () => {
     expect(await within(nav).findByLabelText('2 рейса в работе')).toHaveTextContent('2')
   })
 
-  it('«Найти всё»: результаты по группам вместо меню, переход по записи, очистка возвращает меню', async () => {
+  it('«Найти всё»: лупа в шапке, результаты по группам, переход по записи закрывает поиск', async () => {
     setTokens({ access: 'a', refresh: 'r' })
     const found = {
       q: 'ром',
@@ -60,19 +60,18 @@ describe('Sidebar', () => {
     const m = mockFetch([...base(), ['GET', /^\/api\/search\//, { body: found }], ['GET', /^\/api\/orders\/5\//, { status: 404, body: { detail: 'x' } }]])
     renderApp('/')
     const user = userEvent.setup()
-    const field = await screen.findByRole('searchbox', { name: 'Найти всё' })
+    await user.click(await screen.findByRole('button', { name: 'Найти всё' }))
+    const field = await screen.findByRole('searchbox', { name: 'Что вы хотите найти?' })
     await user.type(field, 'р')
     expect(screen.getByText(/хотя бы 2 символа/)).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Основное меню' })).not.toBeInTheDocument()
     await user.type(field, 'ом')
     expect(await screen.findByText('ТОО Ромашка · Новый')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Заказы/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Все 7' })).toHaveAttribute('href', '/orders?q=%D1%80%D0%BE%D0%BC')
     expect(m.calls.some((c) => c.path === '/api/search/?q=%D1%80%D0%BE%D0%BC')).toBe(true)
     await user.click(screen.getByRole('link', { name: /З-0005/ }))
-    // после перехода поле очищено и меню снова на месте
-    expect(await screen.findByRole('navigation', { name: 'Основное меню' })).toBeInTheDocument()
-    expect(field).toHaveValue('')
+    // после перехода поиск закрыт
+    await waitFor(() => { expect(screen.queryByRole('searchbox')).not.toBeInTheDocument() })
   })
 
   it('на телефоне посередине нижней панели «+» открывает выбор, что создать (у кого есть право)', async () => {

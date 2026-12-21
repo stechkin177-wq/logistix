@@ -1,6 +1,6 @@
 {
   "search": {
-    "placeholder": "Найти всё",
+    "placeholder": "Что вы хотите найти?",
     "clear": "Очистить поиск",
     "minLength": "Введите хотя бы 2 символа: номер, клиента, машину, водителя…",
     "loading": "Ищем…",
@@ -15,7 +15,15 @@
       "carriers": "Перевозчики",
       "vehicles": "Техника",
       "drivers": "Водители",
-      "invoices": "Счета"
+      "invoices": "Счета",
+      "payments": "Платежи",
+      "expenses": "Расходы",
+      "contracts": "Договоры",
+      "reports": "Отчёты водителей",
+      "documents": "Документы",
+      "mail": "Письма",
+      "knowledge": "База знаний",
+      "users": "Сотрудники"
     }
   },
   "common": {
@@ -77,7 +85,7 @@
     "searchHint": "Ищет сразу во всех разделах, которые вам доступны. Попробуйте:",
     "openSearch": "Найти всё",
     "sectionHint": "Подсказка к разделу",
-    "quickTitle": "Создать", "quick": {"order": "Заказ", "trip": "Рейс", "invoice": "Счёт", "repair": "Запись в ТО", "client": "Клиент", "carrier": "Перевозчик", "vehicle": "Машина"},
+    "quickTitle": "Создать", "quick": { "advance": "Аванс водителю","order": "Заказ", "trip": "Рейс", "invoice": "Счёт", "repair": "Запись в ТО", "client": "Клиент", "carrier": "Перевозчик", "vehicle": "Машина"},
     "quickCreate": "Создать",
     "settingsSearch": "Найти настройку",
     "groups": {
@@ -3935,6 +3943,10 @@
     }
   },
   "reports": {
+    "fixedByDriver": "Исправлен водителем",
+    "docsOf": "Документы отчёта {{number}}",
+    "viewDocs": "Посмотреть документы",
+    "sub": {"sent": "сдан {{date}}", "returned": "возвращён: {{note}}", "accepted": "принял: {{name}}"},
     "statusPlural": {"submitted": "На проверке", "accepted": "Принятые", "rejected": "Возвращённые"},
     "title": "Отчётность",
     "tabsLabel": "Разделы отчётности",

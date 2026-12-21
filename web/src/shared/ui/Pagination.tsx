@@ -30,7 +30,7 @@ export function Pagination({ page, pageSize, count, onPage, onPageSize }: Props)
   return (
     <nav
       aria-label={t('pagination.label')}
-      className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-3 py-2 text-xs text-muted shadow-card"
+      className="sticky bottom-0 z-20 flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-3 py-2 text-xs text-muted shadow-card"
     >
       <span className="whitespace-nowrap tabular-nums">{t('pagination.range', { from, to, total: count })}</span>
       <div className="flex items-center gap-2">

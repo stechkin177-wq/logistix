@@ -175,15 +175,11 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
           </>
         }
       />
-      {summary ? (
+      {summary && withFinance ? (
+        // вкладок «все / активные / неактивные» нет: статус виден в строке и в фильтре; остался один быстрый фильтр «с долгом»
         <QuickTabs
           label={t('parties.listTabs')}
-          tabs={[
-            { key: 'all', label: t('orders.tabAll'), count: summary.total, active: state.status === '' && !state.hasDebt, onClick: () => { setState({ status: '', hasDebt: false }) } },
-            { key: 'active', label: t('parties.tabActive'), count: summary.active, active: state.status === 'active' && !state.hasDebt, onClick: () => { setState({ status: 'active', hasDebt: false }) } },
-            ...([{ key: 'inactive', label: t('parties.tabInactive'), count: summary.inactive, active: state.status === 'inactive' && !state.hasDebt, onClick: () => { setState({ status: 'inactive' as const, hasDebt: false }) } }]),
-            ...(withFinance ? [{ key: 'debt', label: t(kind === 'clients' ? 'parties.tabDebtClient' : 'parties.tabDebtCarrier'), count: summary.with_debt, warn: summary.with_debt > 0, active: state.hasDebt, onClick: () => { setState({ status: '', hasDebt: true }) } }] : []),
-          ]}
+          tabs={[{ key: 'debt', label: t(kind === 'clients' ? 'parties.tabDebtClient' : 'parties.tabDebtCarrier'), count: summary.with_debt, warn: summary.with_debt > 0, active: state.hasDebt, onClick: () => { setState({ status: '', hasDebt: !state.hasDebt }) } }]}
         />
       ) : null}
       <FilterBar search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('parties.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}

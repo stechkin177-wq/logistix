@@ -63,11 +63,14 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         "vehicle_plate": trip.vehicle.plate if trip.vehicle_id else trip.vehicle_plate,
         "submitted_at": report.submitted_at, "reviewed_at": report.reviewed_at,
         "review_note": report.review_note, "totals": _totals(report),
-        "updated_at": report.updated_at,
+        "updated_at": report.updated_at, "returns_count": report.returns_count,
+        "reviewed_by_name": (report.reviewed_by.full_name or report.reviewed_by.email or "") if report.reviewed_by_id else "",
         # замечания сверки на момент сдачи: warning - проверить обязательно, info - к сведению
         "warnings": sum(1 for c in report.checks or [] if c.get("level") == "warning"),
         "notes": sum(1 for c in report.checks or [] if c.get("level") != "warning"),
     }  # fmt: skip
+    if not detail:
+        base["documents"] = documents_json(report)  # вложения в строке списка: метки и просмотр
     if detail:
         schema = report.schema or [f.as_schema() for f in services.active_fields()]
         base.update(
@@ -222,7 +225,7 @@ class OfficeBase(APIView):
 
 class ReportListView(OfficeBase):
     def get(self, request):
-        qs = TripReport.objects.select_related("trip", "driver", "trip__vehicle")
+        qs = TripReport.objects.select_related("trip", "driver", "trip__vehicle", "reviewed_by")
         status = request.query_params.get("status")
         if status:
             if status not in {s for s, _ in TripReport.STATUSES}:

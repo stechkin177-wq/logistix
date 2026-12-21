@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import { matchPath, useLocation } from 'react-router'
 import { useSession } from '../shared/auth/useSession'
 import { MobileSearch } from './MobileSearch'
-import { ThemeToggle } from '../shared/ui/ThemeToggle'
 import { LanguageSwitch } from '../shared/ui/LanguageSwitch'
 import { flattenNav, visibleNav, type NavItem } from './nav'
 import { NotificationBell } from '../features/notifications/NotificationBell'
@@ -47,11 +46,11 @@ export function TopBar({ actionsRef, titleRef }: { actionsRef?: (el: HTMLDivElem
         <MobileSearch />
         <HintButton />
         <NotificationBell />
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center md:flex">
           <LanguageSwitch />
-          <ThemeToggle />
         </div>
-        <ProfileMenu />
+        {/* зазор, чтобы значки не слипались с кнопкой профиля */}
+        <ProfileMenu className="md:ml-3" />
       </div>
     </header>
   )

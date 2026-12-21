@@ -109,7 +109,12 @@ export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, a
         <ArrowLeft className="size-4" aria-hidden="true" />
       </Link>
     ) : null
-    const titleBlock = (
+    // название раздела уже есть в левом меню: на странице списка это тонкая плашка с обводкой цвета темы
+    const titleBlock = duplicate ? (
+      <div className="flex min-w-0 flex-1 items-center py-0.5">
+        <h1 className="line-clamp-1 rounded-full border border-brand-600/50 px-3 py-0.5 text-sm font-medium leading-tight text-brand-700 dark:text-brand-200">{title}</h1>
+      </div>
+    ) : (
       <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
         {backLink}
         <div className="min-w-0">
@@ -122,8 +127,8 @@ export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, a
       </div>
     )
     const listPage = duplicate && filterSlot
-    // список: главные кнопки - в верхней строке справа (как в макете), иначе - в строке фильтров
-    const actionsNode = actions ? (barSlot ? createPortal(actions, barSlot) : listPage ? createPortal(actions, filterSlot) : null) : null
+    // список: главные кнопки - в строке фильтров справа, на уровне «Сбросить»; иначе - в верхней полосе
+    const actionsNode = actions ? (listPage ? createPortal(actions, filterSlot) : barSlot ? createPortal(actions, barSlot) : null) : null
     return <>{createPortal(titleBlock, titleSlot)}{actionsNode}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
   }
   if (duplicate) {

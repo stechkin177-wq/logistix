@@ -4,7 +4,7 @@ import { SearchResults } from './GlobalSearch'
 import { Search, X } from '../shared/ui/icons'
 
 /**
- * Поиск в шапке на телефоне: по нажатию на лупу поле выезжает влево поверх шапки, результаты
+ * Поиск в шапке: по нажатию на лупу поле выезжает влево поверх шапки, результаты
  * раскрываются под ним небольшой панелью; закрывается крестиком, Escape или выбором результата.
  */
 export function MobileSearch() {
@@ -20,15 +20,15 @@ export function MobileSearch() {
     return () => { cancelAnimationFrame(frame) }
   }, [open])
   return (
-    <div className="md:hidden">
+    <div>
       <button type="button" aria-label={t('nav.openSearch')} title={t('nav.openSearch')} onClick={() => { setOpen(true) }}
         className="grid size-9 place-items-center rounded-control text-ink hover:bg-surface-2">
         <Search className="size-5" aria-hidden="true" />
       </button>
       {open ? (
         <>
-          <button type="button" tabIndex={-1} aria-hidden="true" className="fixed inset-0 top-12 z-40 bg-slate-900/20" onClick={close} />
-          <div className="absolute inset-y-0 right-0 z-50 flex w-full items-center justify-end bg-surface px-2">
+          <button type="button" tabIndex={-1} aria-hidden="true" className="fixed inset-0 top-12 z-40 bg-slate-900/20 md:top-0 md:bg-transparent" onClick={close} />
+          <div className="absolute inset-y-0 right-0 z-50 flex w-full items-center justify-end bg-surface px-2 md:w-[32rem] md:max-w-full md:bg-transparent md:px-5">
             <div className={`relative h-9 origin-right transition-[width] duration-200 ease-out ${shown ? 'w-full' : 'w-9'}`}>
               <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
               <input ref={input} type="search" value={query} onChange={(e) => { setQuery(e.target.value) }}
@@ -41,7 +41,7 @@ export function MobileSearch() {
             </div>
           </div>
           {query.trim() !== '' ? (
-            <div className="thin-scroll fixed inset-x-2 top-13 z-50 max-h-[60vh] overflow-y-auto rounded-card border border-line bg-surface p-2 shadow-pop">
+            <div className="thin-scroll fixed inset-x-2 top-13 z-50 max-h-[60vh] md:inset-x-auto md:right-5 md:top-12 md:w-[32rem] md:max-h-[70vh] overflow-y-auto rounded-card border border-line bg-surface p-2 shadow-pop">
               <SearchResults query={query} onPick={close} />
             </div>
           ) : null}

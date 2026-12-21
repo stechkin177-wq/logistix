@@ -13,16 +13,15 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Banknote, Check, ClipboardList, Undo2 } from '../../shared/ui/icons'
+import { Check, ClipboardList, Eye, Undo2 } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
 import { AdvanceDialog } from './AdvanceDialog'
 import { ReportRules } from './ReportRules'
-import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
 import { ReportChecks, remarks } from './ReportChecks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
-import type { Report, ReportDocument, ReportStatus } from './types'
+import type { Report, ReportDocument } from './types'
 import { Badge } from '../../shared/ui/Badge'
 import { RemoteImage } from '../ocr/ImageViewer'
 import { getOcrImage } from '../ocr/api'
@@ -140,37 +139,68 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
   )
 }
 
+/** Метки приложенных документов: «Лист», «CMR», «Чек ×3». */
+function docLabels(docs: ReportDocument[]): string[] {
+  const counts = new Map<string, number>()
+  for (const d of docs) counts.set(d.doc_type_name, (counts.get(d.doc_type_name) ?? 0) + 1)
+  return [...counts].map(([name, n]) => (n > 1 ? `${name} ×${String(n)}` : name))
+}
+
+/** Просмотр приложенных к отчёту файлов без решения по отчёту. */
+function DocsViewer({ report, onClose }: { report: Report; onClose: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Dialog open fullOnMobile width="max-w-4xl" title={t('reports.docsOf', { number: report.trip_number })} onClose={onClose}>
+      <ReportPhotos docs={report.documents ?? []} />
+    </Dialog>
+  )
+}
+
 function ReportsList() {
   const { t } = useTranslation()
   const { dateTime } = useFormat()
-  const [status, setStatus] = useState<ReportStatus | ''>('')
-  const [open, setOpen] = useState<number | null>(null)
-  const query = useReports(status)
-  const counts = query.data?.counts ?? {}
-  const pending = counts.submitted ?? 0
-  const tabs = [{ key: 'submitted', label: t('reports.statusPlural.submitted'), count: pending, active: status === 'submitted', onClick: () => { setStatus(status === 'submitted' ? '' : 'submitted') } }]
+  const [open, setOpen] = useState<number | null>(() => { const v = Number(new URLSearchParams(window.location.search).get('open')); return Number.isInteger(v) && v > 0 ? v : null })
+  const [viewing, setViewing] = useState<Report | null>(null)
+  const query = useReports('')
   const rows = [...(query.data?.results ?? [])].sort((x, y) => Number(y.status === 'submitted') - Number(x.status === 'submitted'))
+  const sub = (r: Report): string => {
+    if (r.status === 'rejected' && r.review_note) return t('reports.sub.returned', { note: r.review_note })
+    if (r.status === 'accepted' && r.reviewed_by_name) return t('reports.sub.accepted', { name: r.reviewed_by_name })
+    if (r.submitted_at) return t('reports.sub.sent', { date: dateTime(r.submitted_at) })
+    return ''
+  }
   return (
     <div className="space-y-3">
-      <QuickTabs label={t('reports.statusTabs')} tabs={tabs} />
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : rows.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
         <div className="grid gap-2">
-          {rows.map((r: Report) => (
-            <button key={r.id} type="button" onClick={() => { setOpen(r.id) }} data-testid="report-row"
-              className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-line bg-surface px-4 py-3 text-left hover:border-brand-600">
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{[r.driver_name, r.vehicle_plate].filter(Boolean).join(' · ') || r.trip_number}</span>
-                <span className="block truncate text-sm text-muted">{r.trip_number}{r.submitted_at ? ` · ${dateTime(r.submitted_at)}` : ''}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
-              </span>
-              <span className="flex items-center gap-2">
-                {r.status === 'submitted' && (r.warnings ?? 0) > 0 ? <Badge tone="warning">{t('reports.office.warningsShort', { count: r.warnings })}</Badge> : null}
-                <StatusBadge status={r.status} />
-              </span>
-            </button>
-          ))}
+          {rows.map((r: Report) => {
+            const docs = r.documents ?? []
+            return (
+              <div key={r.id} data-testid="report-row" onClick={() => { setOpen(r.id) }} className="flex cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card border border-line bg-surface px-4 py-3 hover:border-brand-600">
+                <button type="button" className="min-w-0 flex-1 cursor-pointer text-left">
+                  <span className="block truncate font-semibold">{[r.driver_name, r.vehicle_plate].filter(Boolean).join(' · ') || r.trip_number}</span>
+                  <span className="block truncate text-sm text-muted">{r.trip_number}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
+                  {sub(r) ? <span className="block truncate text-xs text-muted">{sub(r)}</span> : null}
+                </button>
+                <span className="flex flex-wrap items-center justify-end gap-1.5 max-md:w-full max-md:justify-start">
+                  {docLabels(docs).map((label) => <Badge key={label} tone="neutral">{label}</Badge>)}
+                  {docs.some((d) => d.has_file) ? (
+                    <button type="button" aria-label={t('reports.viewDocs')} title={t('reports.viewDocs')} onClick={(e) => { e.stopPropagation(); setViewing(r) }}
+                      className="grid size-8 cursor-pointer place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-ink">
+                      <Eye className="size-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {r.status === 'submitted' && (r.warnings ?? 0) > 0 ? <Badge tone="warning">{t('reports.office.warningsShort', { count: r.warnings })}</Badge> : null}
+                  <StatusBadge status={r.status} />
+                  {r.status === 'submitted' && (r.returns_count ?? 0) > 0 ? <Badge tone="accent">{t('reports.fixedByDriver')}</Badge> : null}
+                </span>
+              </div>
+            )
+          })}
         </div>
       )}
       {open !== null ? <ReportDialog id={open} onClose={() => { setOpen(null) }} /> : null}
+      {viewing ? <DocsViewer report={viewing} onClose={() => { setViewing(null) }} /> : null}
     </div>
   )
 }
@@ -183,18 +213,19 @@ export function ReportsPage() {
   const canAdvance = Boolean(session?.modules.includes('finance')) && has('finance.create') && has('drivers.view')
   const tabs = [
     ...(has('ocr.view') ? [{ key: 'list', label: t('reports.tabs.list') }] : []),
-    ...(has('ocr.view') && session?.modules.includes('ocr') ? [{ key: 'docs', label: t('reports.tabs.docs') }] : []),
     ...(has('ocr.view') ? [{ key: 'form', label: t('reports.tabs.form') }] : []),
   ]
   const [params] = useSearchParams()
   const [tab, setTab] = useState<string | null>(null)
-  const [advancing, setAdvancing] = useState(false)
+  // «Выдать аванс» открывается из «+» на телефоне (/reports?advance=1)
+  const [advancing, setAdvancing] = useState(params.get('advance') === '1' && canAdvance)
   const wanted = tab ?? params.get('tab')
-  const active = tabs.some((x) => x.key === wanted) ? (wanted as string) : (tabs[0]?.key ?? 'list')
+  // вкладки «Документы рейсов» в шапке нет (файлы смотрятся из строки отчёта), но прямая ссылка ?tab=docs по-прежнему открывает журнал сканов
+  const docsOpen = wanted === 'docs' && has('ocr.view') && Boolean(session?.modules.includes('ocr'))
+  const active = docsOpen ? 'docs' : tabs.some((x) => x.key === wanted) ? (wanted as string) : (tabs[0]?.key ?? 'list')
   return (
     <div className="space-y-3">
-      <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports"
-        actions={canAdvance ? <Button icon={Banknote} aria-label={t('reports.money.advanceTitle')} title={t('reports.money.advanceTitle')} onClick={() => { setAdvancing(true) }} /> : undefined} />
+      <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports" />
       <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />
       {active === 'list' ? <ReportsList /> : null}
       {active === 'docs' ? <OcrDocsTab /> : null}

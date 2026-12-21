@@ -10,7 +10,7 @@ import { useSession } from '../../shared/auth/useSession'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { ArrowDown, ArrowUp, LayoutDashboard, Plus, SlidersHorizontal, X } from '../../shared/ui/icons'
+import { ArrowDown, ArrowUp, Check, LayoutDashboard, Plus, RotateCcw, SlidersHorizontal, X } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Spinner } from '../../shared/ui/Spinner'
 import { pushToast } from '../../shared/ui/toast'
@@ -147,21 +147,21 @@ export function DashboardPage() {
     })
   }
 
+  // кнопки без подписей, только значки; стоят над карточками справа, а не в верхней полосе
   const actions = editing ? (
     <>
-      <Button variant="ghost" onClick={() => { setDraft(null) }}>{t('common.cancel')}</Button>
-      <Button variant="secondary" title={t('dashboard.board.resetHint', { name: t(`dashboard.board.preset.${presetFor(access)}`) })} onClick={reset} disabled={save.isPending}>{t('dashboard.board.reset')}</Button>
-      <Button variant="primary" onClick={finish} disabled={save.isPending}>{t('common.save')}</Button>
+      <Button variant="ghost" icon={X} aria-label={t('common.cancel')} title={t('common.cancel')} onClick={() => { setDraft(null) }} />
+      <Button variant="secondary" icon={RotateCcw} aria-label={t('dashboard.board.reset')} title={t('dashboard.board.resetHint', { name: t(`dashboard.board.preset.${presetFor(access)}`) })} onClick={reset} disabled={save.isPending} />
+      <Button variant="primary" icon={Check} aria-label={t('common.save')} title={t('common.save')} onClick={finish} disabled={save.isPending} />
     </>
   ) : (
-    <Button variant="secondary" onClick={() => { setDraft(saved) }}>
-      <SlidersHorizontal className="size-4" aria-hidden="true" /> {t('dashboard.board.edit')}
-    </Button>
+    <Button variant="secondary" icon={SlidersHorizontal} aria-label={t('dashboard.board.edit')} title={t('dashboard.board.edit')} onClick={() => { setDraft(saved) }} />
   )
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={LayoutDashboard} title={t('nav.dashboard')} actions={actions} />
+      <PageHeader icon={LayoutDashboard} title={t('nav.dashboard')} />
+      <div className="flex justify-end gap-2">{actions}</div>
       <SetupPrompt />
       {canSummary && query.isPending ? <Spinner label={t('common.loading')} /> : null}
       {query.isError ? (

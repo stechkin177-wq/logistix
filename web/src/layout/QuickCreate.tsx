@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { useCanWrite } from '../shared/auth/useCanWrite'
 import { useSession } from '../shared/auth/useSession'
 import { Dialog } from '../shared/ui/Dialog'
-import { Building2, CarFront, Package, ReceiptText, Route, Truck, Wrench, type LucideIcon } from '../shared/ui/icons'
+import { Banknote, Building2, CarFront, Package, ReceiptText, Route, Truck, Wrench, type LucideIcon } from '../shared/ui/icons'
 
 interface Item { key: string; icon: LucideIcon; to: string; permission: string; module: string; tone: string }
 
@@ -13,6 +13,7 @@ const ITEMS: Item[] = [
   { key: 'trip', icon: Route, to: '/trips?new=1', permission: 'trips.create', module: 'logistics', tone: 'bg-sky-600 text-white' },
   { key: 'invoice', icon: ReceiptText, to: '/finance/invoices/new', permission: 'finance.create', module: 'finance', tone: 'bg-emerald-600 text-white' },
   { key: 'repair', icon: Wrench, to: '/maintenance?new=1', permission: 'fleet.create', module: 'fleet', tone: 'bg-amber-500 text-white' },
+  { key: 'advance', icon: Banknote, to: '/reports?advance=1', permission: 'finance.create', module: 'finance', tone: 'bg-teal-600 text-white' },
   { key: 'client', icon: Building2, to: '/clients?new=1', permission: 'clients.create', module: 'logistics', tone: 'bg-violet-600 text-white' },
   { key: 'carrier', icon: Truck, to: '/carriers?new=1', permission: 'carriers.create', module: 'forwarding', tone: 'bg-rose-600 text-white' },
   { key: 'vehicle', icon: CarFront, to: '/vehicles?new=1', permission: 'fleet.create', module: 'fleet', tone: 'bg-slate-600 text-white' },

@@ -85,3 +85,21 @@ def test_finds_trip_by_plate_and_cargo(make_company):
     found = groups(api, "887 hhh")["trips"]["items"][0]
     assert found["url"] == f"/trips/{trip.pk}" and "Иван Петров" in found["subtitle"]
     assert "trips" in groups(api, order.number)  # рейс - по номеру заказа его груза
+
+
+def test_finds_knowledge_mail_contracts_and_employees(make_company):
+    from datetime import date
+
+    from apps.forwarding.models import Contract
+    from apps.knowledge.models import Article
+    from apps.mail.models import MailMessage
+
+    company, _, api = make_company("Всё")
+    client = make_client(company, "ТОО Орион")
+    with tenant_context(company.id):
+        Article.objects.create(title="Как оформить CMR", body="Регламент таможни")
+        MailMessage.objects.create(subject="Счёт на оплату Орион", to=["a@b.kz"])
+        Contract.objects.create(client=client, number="Д-77", date=date(2026, 1, 5))
+    assert groups(api, "таможни")["knowledge"]["items"][0]["title"] == "Как оформить CMR"
+    assert groups(api, "оплату")["mail"]["total"] == 1
+    assert groups(api, "Д-77")["contracts"]["items"][0]["url"] == f"/clients/{client.pk}"

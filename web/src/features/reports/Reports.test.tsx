@@ -151,15 +151,35 @@ describe('Отчётность', () => {
     await waitFor(() => { expect(body).toEqual({ decision: 'accept', transfer: true }) })
   })
 
-  it('аванс выдаётся одной кнопкой в шапке и уходит записью', async () => {
+  it('строка списка: метки документов, глаз открывает просмотр, «Исправлен водителем» после возврата', async () => {
+    const docs = [
+      { id: 1, doc_type: 'report_sheet', doc_type_name: 'Лист', status: 'done', error: '', created_at: '2026-12-02T10:00:00Z', has_file: true, flags_count: 0 },
+      { id: 2, doc_type: 'fuel_receipt', doc_type_name: 'Чек', status: 'done', error: '', created_at: '2026-12-02T10:00:00Z', has_file: true, flags_count: 0 },
+      { id: 3, doc_type: 'fuel_receipt', doc_type_name: 'Чек', status: 'done', error: '', created_at: '2026-12-02T10:00:00Z', has_file: true, flags_count: 0 },
+    ]
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [{ ...REPORT, returns_count: 1, documents: docs }], counts: { submitted: 1 } } }],
+      ['GET', /^\/api\/ocr\/documents\/\d+\/image\//, { status: 404, body: { detail: 'x' } }],
+    ] as never, { session: OFFICE })
+    renderApp('/reports')
+    const row = await screen.findByTestId('report-row')
+    expect(within(row).getByText('Лист')).toBeInTheDocument()
+    expect(within(row).getByText('Чек ×2')).toBeInTheDocument()
+    expect(within(row).getByText('На проверке')).toBeInTheDocument()
+    expect(within(row).getByText('Исправлен водителем')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'Посмотреть документы' }))
+    expect(await screen.findByRole('dialog', { name: /Документы отчёта TR-3/ })).toBeInTheDocument()
+  })
+
+  it('аванс выдаётся из «+» (адрес ?advance=1) и уходит записью', async () => {
     let advance: unknown
     loggedIn([
       ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [], counts: {} } }],
       ['GET', '/api/driver-rates/', { body: { results: [{ driver_id: 1, driver_name: 'Иван', per_km: '50', per_day: '3000', per_trip: '0', currency: 'KZT' }], currencies: [{ code: 'KZT', name: 'Тенге' }] } }],
       ['POST', '/api/driver-advances/', (call: { body?: unknown }) => { advance = call.body; return { status: 201, body: {} } }],
     ] as never, { session: { modules: ['drivers', 'finance'], permissions: ['finance.view', 'finance.create', 'drivers.view'] } })
-    renderApp('/reports')
-    await userEvent.click(await screen.findByRole('button', { name: 'Аванс водителю' }))
+    renderApp('/reports?advance=1')
+    expect(screen.queryByRole('button', { name: 'Аванс водителю' })).not.toBeInTheDocument()
     await userEvent.type(await screen.findByLabelText(/Сумма/), '15000')
     await userEvent.click(screen.getByRole('button', { name: 'Записать аванс' }))
     await waitFor(() => { expect(advance).toMatchObject({ driver: 1, amount: '15000', currency: 'KZT' }) })

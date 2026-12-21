@@ -1,6 +1,6 @@
 {
   "search": {
-    "placeholder": "Бәрін табу",
+    "placeholder": "Нені іздегіңіз келеді?",
     "clear": "Іздеуді тазарту",
     "minLength": "Кемінде 2 таңба енгізіңіз: нөмір, клиент, көлік, жүргізуші…",
     "loading": "Іздеп жатырмыз…",
@@ -15,7 +15,15 @@
       "carriers": "Тасымалдаушылар",
       "vehicles": "Техника",
       "drivers": "Жүргізушілер",
-      "invoices": "Шоттар"
+      "invoices": "Шоттар",
+      "payments": "Төлемдер",
+      "expenses": "Шығындар",
+      "contracts": "Шарттар",
+      "reports": "Жүргізуші есептері",
+      "documents": "Құжаттар",
+      "mail": "Хаттар",
+      "knowledge": "Білім қоры",
+      "users": "Қызметкерлер"
     }
   },
   "common": {
@@ -77,7 +85,7 @@
     "searchHint": "Сізге қолжетімді барлық бөлімдерден бірден іздейді. Байқап көріңіз:",
     "openSearch": "Бәрін табу",
     "sectionHint": "Бөлім бойынша кеңес",
-    "quickTitle": "Жасау", "quick": {"order": "Тапсырыс", "trip": "Рейс", "invoice": "Шот", "repair": "ТО жазбасы", "client": "Клиент", "carrier": "Тасымалдаушы", "vehicle": "Көлік"},
+    "quickTitle": "Жасау", "quick": { "advance": "Жүргізушіге аванс","order": "Тапсырыс", "trip": "Рейс", "invoice": "Шот", "repair": "ТО жазбасы", "client": "Клиент", "carrier": "Тасымалдаушы", "vehicle": "Көлік"},
     "quickCreate": "Жасау",
     "settingsSearch": "Баптауды табу",
     "groups": {
@@ -3935,6 +3943,10 @@
     }
   },
   "reports": {
+    "fixedByDriver": "Жүргізуші түзетті",
+    "docsOf": "{{number}} есебінің құжаттары",
+    "viewDocs": "Құжаттарды қарау",
+    "sub": {"sent": "тапсырылды {{date}}", "returned": "қайтарылды: {{note}}", "accepted": "қабылдады: {{name}}"},
     "statusPlural": {"submitted": "Тексеруде", "accepted": "Қабылданғандар", "rejected": "Қайтарылғандар"},
     "title": "Есептілік",
     "tabsLabel": "Есептілік бөлімдері",
@@ -4428,6 +4440,8 @@
     "settingsLink": "Тану баптаулары",
     "pending": "Тексеруді күтуде: {{count}}",
     "docsCount_one": "{{count}} құжат",
+    "docsCount_few": "{{count}} құжат",
+    "docsCount_many": "{{count}} құжат",
     "docsCount_other": "{{count}} құжат",
     "noTripHint": "Рейссіз құжаттар",
     "noDriver": "Жүргізушісіз",

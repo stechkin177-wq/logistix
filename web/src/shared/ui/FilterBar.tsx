@@ -25,7 +25,7 @@ export function FilterBar({
       onSubmit={(event: SyntheticEvent) => {
         event.preventDefault()
       }}
-      className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3 shadow-card"
+      className="md:sticky md:top-0 md:z-20 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3 shadow-card"
     >
       {search}
       <Button className="h-8! gap-1! px-2.5! text-xs! md:hidden" icon={SlidersHorizontal} aria-expanded={open} onClick={() => { setOpen(!open) }}>
@@ -43,7 +43,7 @@ export function FilterBar({
         ref={(el) => {
           if (el) { slotRef.current = el; registerFilterActionsSlot(el) } else { registerFilterActionsSlot(null, slotRef.current); slotRef.current = null }
         }}
-        className="ml-auto flex flex-wrap items-end justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1"
+        className="ml-auto flex shrink-0 flex-wrap items-end justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1"
       >
         {actions}
       </div>
@@ -56,6 +56,6 @@ export function FilterBar({
  * className задаёт лишь порядок величины: w-auto - поиск, остальное - обычное поле.
  */
 export function FilterItem({ children, className = 'w-44' }: { children: ReactNode; className?: string }) {
-  const grow = className.includes('w-auto') ? 'flex-[2_1_14rem]' : 'flex-[1_1_9rem]'
+  const grow = className.includes('w-auto') ? 'flex-[2_1_12rem]' : 'flex-[1_1_7rem]'
   return <div className={`min-w-0 ${grow} max-sm:w-full max-sm:flex-none [&_[data-search]]:w-full!`}>{children}</div>
 }

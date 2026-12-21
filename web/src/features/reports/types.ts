@@ -85,6 +85,9 @@ export interface Report {
   submitted_at: string | null
   reviewed_at: string | null
   review_note: string
+  /** сколько раз отчёт возвращали водителю; >0 и «на проверке» - водитель исправил и сдал снова */
+  returns_count?: number
+  reviewed_by_name?: string
   updated_at?: string
   /** замечания сверки на момент сдачи: обязательные к проверке и к сведению */
   warnings?: number

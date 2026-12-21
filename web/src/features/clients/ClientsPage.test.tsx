@@ -151,7 +151,7 @@ describe('Клиенты', () => {
 
 
 
-  it('вкладки «Все / Активные / С долгом» с числами и колонка «Долг» (с финансами)', async () => {
+  it('быстрый фильтр «С долгом» (без вкладок статусов) и колонка «Долг» (с финансами)', async () => {
     const summary = { total: 4, active: 3, inactive: 1, with_debt: 1, debts: { 7: '150000.00' } }
     loggedIn([
       ['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }],
@@ -162,7 +162,7 @@ describe('Клиенты', () => {
     const user = userEvent.setup()
     await screen.findByText('ТОО Ромашка')
     const tabs = await screen.findByRole('toolbar', { name: 'Отбор по статусу и долгу' })
-    expect(within(tabs).getByRole('button', { name: 'Неактивные 1' })).toBeInTheDocument()
+    expect(within(tabs).queryByRole('button', { name: /Неактивные/ })).not.toBeInTheDocument()
     await user.click(within(tabs).getByRole('button', { name: 'С долгом 1' }))
     await waitFor(() => { expect(router.state.location.search).toContain('hasDebt=1') })
     const row = (await screen.findByText('ТОО Ромашка')).closest('tr')!

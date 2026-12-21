@@ -1,5 +1,6 @@
 """Поиск «Найти всё»: одна строка ищет сразу по заказам, грузам, рейсам, клиентам, перевозчикам,
-технике, водителям и счетам. Каждая группа видна только при включённом модуле и праве на её список
+технике, водителям, счетам, платежам, расходам, договорам, отчётам водителей, документам, письмам,
+статьям базы знаний и сотрудникам. Каждая группа видна только при включённом модуле и праве на её список
 (как и сам раздел меню), заказы и грузы - с учётом «видеть по своим отделам». Слова ищутся так же,
 как в поиске самих списков (apps.core.search)."""
 
@@ -154,6 +155,138 @@ def _invoices(request, q):
     }
 
 
+def _payments(request, q):
+    from apps.finance.models import Payment
+
+    qs = search(
+        Payment.objects.select_related("invoice"), q,
+        fields=("payment_ref", "invoice__number", "invoice__external_number"),
+    ).order_by("-date", "-id")  # fmt: skip
+    return qs, lambda p: {
+        "id": p.pk,
+        "title": f"{p.date:%d.%m.%Y} · {p.amount}",
+        "subtitle": " · ".join(x for x in (str(p.invoice), p.payment_ref) if x),
+        "url": f"/finance/invoices/{p.invoice_id}",
+    }
+
+
+def _expenses(request, q):
+    from apps.finance.models import Expense
+
+    qs = search(
+        Expense.objects.select_related("carrier", "trip"), q,
+        fields=("title", "carrier__name", "trip__number"),
+    ).order_by("-expense_date", "-id")  # fmt: skip
+    return qs, lambda e: {
+        "id": e.pk,
+        "title": e.title,
+        "subtitle": " · ".join(
+            x for x in (f"{e.expense_date:%d.%m.%Y}", str(e.amount), e.carrier.name if e.carrier else "") if x
+        ),
+        "url": "/finance?tab=expenses",
+    }
+
+
+def _contracts(request, q):
+    from apps.forwarding.models import Contract
+
+    qs = search(
+        Contract.objects.select_related("client", "carrier"), q,
+        fields=("number", "title", "comment", "client__name", "carrier__name"),
+    ).order_by("-date", "-id")  # fmt: skip
+
+    def row(c):
+        party = c.client or c.carrier
+        base = "clients" if c.client_id else "carriers"
+        return {
+            "id": c.pk,
+            "title": f"№ {c.number} · {c.date:%d.%m.%Y}",
+            "subtitle": party.name if party else "",
+            "url": f"/{base}/{party.pk}" if party else f"/{base}",
+        }
+
+    return qs, row
+
+
+def _reports(request, q):
+    from apps.reports.models import TripReport
+
+    qs = search(
+        TripReport.objects.select_related("trip", "driver"), q,
+        fields=("trip__number", "driver__full_name", "review_note"),
+    ).order_by("-updated_at", "-id")  # fmt: skip
+    return qs, lambda r: {
+        "id": r.pk,
+        "title": r.trip.number,
+        "subtitle": " · ".join(
+            x for x in (r.driver.full_name if r.driver else "", r.get_status_display()) if x
+        ),
+        "url": f"/reports?open={r.pk}",
+    }
+
+
+def _documents(request, q):
+    from urllib.parse import quote
+
+    from apps.documents.models import IssuedDocument
+
+    qs = search(
+        IssuedDocument.objects.select_related("client", "order", "trip"), q,
+        fields=("number", "client__name", "order__number", "trip__number"),
+    ).order_by("-issue_date", "-id")  # fmt: skip
+    return qs, lambda d: {
+        "id": d.pk,
+        "title": d.number or f"{d.get_kind_display()} {d.issue_date:%d.%m.%Y}",
+        "subtitle": " · ".join(
+            x for x in (d.get_kind_display(), d.client.name if d.client else "") if x
+        ),
+        "url": f"/documents?search={quote(d.number)}" if d.number else "/documents",
+    }
+
+
+def _mail(request, q):
+    from apps.mail.models import MailMessage
+
+    qs = search(MailMessage.objects.all(), q, fields=("subject", "body", "error")).order_by(
+        "-created_at", "-id"
+    )
+    return qs, lambda m: {
+        "id": m.pk,
+        "title": m.subject,
+        "subtitle": ", ".join(m.to or []),
+        "url": "/mail",
+    }
+
+
+def _knowledge(request, q):
+    from urllib.parse import quote
+
+    from apps.knowledge.models import Article
+
+    qs = search(Article.objects.all(), q, fields=("title", "category", "body")).order_by("title", "id")
+    return qs, lambda a: {
+        "id": a.pk,
+        "title": a.title,
+        "subtitle": a.category,
+        "url": f"/knowledge?q={quote(a.title)}",
+    }
+
+
+def _users(request, q):
+    from apps.core.models import Membership
+
+    qs = search(
+        Membership.objects.filter(company_id=request.membership.company_id, is_active=True).select_related("user"), q,
+        fields=("user__full_name", "user__email", "user__phone"),
+    ).order_by("user__full_name", "id")  # fmt: skip
+    return qs, lambda m: {
+        "id": m.pk,
+        "title": m.user.full_name or m.user.email or m.user.phone or "",
+        "subtitle": m.user.email or m.user.phone or "",
+        "url": "/settings/users",
+    }
+
+
 # (группа, модуль, право, построитель) - в порядке показа
 GROUPS = [
     ("orders", "logistics", "orders.view", _orders),
@@ -164,6 +297,14 @@ GROUPS = [
     ("vehicles", "fleet", "fleet.view", _vehicles),
     ("drivers", "drivers", "drivers.view", _drivers),
     ("invoices", "finance", "finance.view", _invoices),
+    ("payments", "finance", "finance.view", _payments),
+    ("expenses", "finance", "finance.view", _expenses),
+    ("contracts", "logistics", "clients.view", _contracts),
+    ("reports", "drivers", "ocr.view", _reports),
+    ("documents", "documents", "documents.view", _documents),
+    ("mail", None, "mail.view", _mail),
+    ("knowledge", None, "knowledge.view", _knowledge),
+    ("users", None, "users.view", _users),
 ]
 
 
@@ -184,7 +325,7 @@ class GlobalSearchView(APIView):
         perms = request_perms(request)
         groups = []
         for key, module, perm, build in GROUPS:
-            if module not in modules or perm not in perms:
+            if (module and module not in modules) or perm not in perms:
                 continue
             qs, row = build(request, q)
             items = list(qs[:PER_GROUP])
