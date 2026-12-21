@@ -113,7 +113,7 @@ def ensure_web():
         run(["npm", "ci"], cwd=WEB, shell=IS_WIN)
 
 
-def prepare(pg: Pg, fresh: bool):
+def prepare(pg: Pg, fresh: bool, minimal: bool = False):
     pg.up()
     if fresh and pg.exists():
         pg.drop()
@@ -126,7 +126,7 @@ def prepare(pg: Pg, fresh: bool):
     manage("migrate", "-v", "0", url=OWNER_URL)
     if created:
         say("Тестовые данные (вымышленные)")
-        manage("seed_demo")
+        manage("seed_demo", *(["--minimal"] if minimal else []))
     else:
         say("База уже существует: тестовые данные не пересоздаются (python local/run.py reset - начать заново)")
 
@@ -171,6 +171,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("command", choices=["start", "totp", "reset", "stop"])
     parser.add_argument("--no-docker", action="store_true", help="использовать свой локальный PostgreSQL 16")
+    parser.add_argument("--minimal", action="store_true", help="reset: только компания и сотрудники, без тестовых данных")
     args = parser.parse_args()
     if not args.no_docker:
         need("docker", "Установите Docker Desktop либо запустите с ключом --no-docker (свой PostgreSQL 16).")
@@ -180,7 +181,7 @@ def main():
     if args.command == "start":
         start(pg)
     elif args.command == "reset":
-        prepare(pg, fresh=True)
+        prepare(pg, fresh=True, minimal=args.minimal)
         say("Готово. Запуск: python local/run.py start")
     elif args.command == "totp":
         ensure_venv()

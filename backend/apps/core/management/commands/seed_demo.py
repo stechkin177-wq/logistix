@@ -88,6 +88,11 @@ class Command(BaseCommand):
             "--password", default="Demo-pass-2026!", help="Учебный пароль всех аккаунтов"
         )
         parser.add_argument(
+            "--minimal",
+            action="store_true",
+            help="Только компания, владелец и сотрудники: без клиентов, техники, заказов и второй компании",
+        )
+        parser.add_argument(
             "--remote-demo",
             action="store_true",
             help="Демо на внешней бесплатной БД: владелец без пароля и TOTP (одноразовая ссылка), "
@@ -106,7 +111,7 @@ class Command(BaseCommand):
         if not os.environ.get("DEMO_BASE_URL", "").startswith("https://"):
             raise CommandError("Для --remote-demo задайте DEMO_BASE_URL=https://<адрес интерфейса>")
 
-    def handle(self, *args, password, remote_demo=False, **options):
+    def handle(self, *args, password, remote_demo=False, minimal=False, **options):
         host = connection.settings_dict.get("HOST") or ""
         if remote_demo:
             self._check_remote()
@@ -120,6 +125,7 @@ class Command(BaseCommand):
                 "(docs/ops/LOCAL.md, раздел «Начать заново»)"
             )
         self.remote = remote_demo
+        self.minimal = minimal
         self.generated: dict[str, str] = {}  # логин -> случайный пароль (демо-режим)
         with transaction.atomic():  # при любой ошибке в базе не остаётся полуготовых данных
             secret = self._build(password)
@@ -141,16 +147,18 @@ class Command(BaseCommand):
                 email=OWNER_EMAIL, password=password, full_name="Демо Владелец",
                 platform_role="owner", totp_secret=secret, totp_enabled=True,
             )  # fmt: skip
+        company_a = create_company_with_defaults(COMPANY_A, owner, modules_of("forwarder_carrier"))
+        self._staff(company_a, password)
+        if self.minimal:
+            return secret
         admin_b = User.objects.create_user(
             email=f"admin@b.{DEMO_DOMAIN}",
             password=self._pw(f"admin@b.{DEMO_DOMAIN}", password),
             full_name="Демо Админ Б",
         )
-        company_a = create_company_with_defaults(COMPANY_A, owner, modules_of("forwarder_carrier"))
         company_b = create_company_with_defaults(
             COMPANY_B, admin_b, modules_of("forwarder_carrier")
         )
-        self._staff(company_a, password)
         self._company_a(owner, company_a)
         self._company_b(admin_b, company_b)
         return secret
