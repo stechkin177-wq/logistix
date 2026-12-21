@@ -20,6 +20,7 @@ import { AdvanceDialog } from './AdvanceDialog'
 import { ReportRules } from './ReportRules'
 import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
+import { ReportChecks, remarks } from './ReportChecks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
 import type { Report, ReportDocument, ReportStatus } from './types'
 import { Badge } from '../../shared/ui/Badge'
@@ -27,32 +28,6 @@ import { RemoteImage } from '../ocr/ImageViewer'
 import { getOcrImage } from '../ocr/api'
 
 const STATUSES: ReportStatus[] = ['submitted', 'accepted', 'rejected']
-
-/** Сводка автосверок: сначала то, что нужно проверить, затем к сведению. */
-function ChecksSummary({ report }: { report: Report }) {
-  const { t } = useTranslation()
-  const checks = report.checks ?? []
-  if (report.status === 'draft') return null
-  if (checks.length === 0) return <Banner kind="info">{t('reports.office.noChecks')}</Banner>
-  const warn = checks.filter((c) => c.level === 'warning')
-  const info = checks.filter((c) => c.level !== 'warning')
-  return (
-    <div className="space-y-2" data-testid="report-checks">
-      {warn.length > 0 ? (
-        <Banner kind="warning">
-          <p className="font-medium">{t('reports.office.warnings', { count: warn.length })}</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">{warn.map((c, i) => <li key={`${c.code}-${String(i)}`}>{c.message}</li>)}</ul>
-        </Banner>
-      ) : null}
-      {info.length > 0 ? (
-        <details className="rounded-card border border-line p-2 text-sm">
-          <summary className="cursor-pointer font-medium">{t('reports.office.notes', { count: info.length })}</summary>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted">{info.map((c, i) => <li key={`${c.code}-${String(i)}`}>{c.message}</li>)}</ul>
-        </details>
-      ) : null}
-    </div>
-  )
-}
 
 /** Фото листа и чеков: вкладки по документам, просмотр с увеличением. */
 function ReportPhotos({ docs }: { docs: ReportDocument[] }) {
@@ -62,8 +37,7 @@ function ReportPhotos({ docs }: { docs: ReportDocument[] }) {
   const current = withFile.find((d) => d.id === active) ?? withFile[0]
   if (!current) return <p className="text-sm text-muted">{t('reports.office.noPhotos')}</p>
   return (
-    // на телефоне фото - после замечаний и строк, на широком экране - слева
-    <div className="order-last flex h-[60vh] flex-col gap-2 lg:order-first lg:h-full lg:min-h-[50vh]" data-testid="report-photos">
+    <div className="flex h-[60vh] flex-col gap-2 lg:h-full lg:min-h-[50vh]">
       {withFile.length > 1 ? (
         <div className="flex flex-wrap gap-1" role="tablist" aria-label={t('reports.office.photos')}>
           {withFile.map((d, i) => (
@@ -116,13 +90,15 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const error = review.isError ? review.error : toExpenses.isError ? toExpenses.error : null
   const docs = report?.documents ?? []
   const created = review.data?.created.length ?? (toExpenses.isSuccess ? toExpenses.data.created.length : 0)
+  const unresolved = report ? remarks(report).filter((c) => !c.resolved).length : 0
   const accept = () => { review.mutate({ id, decision: 'accept', transfer: canFinance && pending }) }
   return (
     <Dialog open fullOnMobile width={docs.length > 0 ? 'max-w-6xl' : undefined} title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
       footer={report?.status === 'submitted' && !rejecting ? (
         <>
+          {unresolved > 0 ? <span className="mr-auto hidden text-xs text-muted sm:inline">{t('reports.fix.needAll')}</span> : null}
           <WriteButton permission="ocr.update" icon={Undo2} aria-label={t('reports.review.reject')} title={t('reports.review.reject')} disabled={review.isPending} onClick={() => { setRejecting(true) }} />
-          <WriteButton permission="ocr.update" variant="primary" icon={Check} aria-label={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} title={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} disabled={review.isPending} onClick={accept} />
+          <WriteButton permission="ocr.update" variant="primary" icon={Check} aria-label={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} title={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} disabled={review.isPending || unresolved > 0} onClick={accept} />
         </>
       ) : rejecting ? (
         <>
@@ -134,16 +110,21 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
       ) : undefined}
     >
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : report ? (
-        <div className={docs.length > 0 ? 'grid gap-4 lg:grid-cols-2' : ''}>
-          {docs.length > 0 ? <ReportPhotos docs={docs} /> : null}
-          <div className="space-y-3">
+        <div className={docs.length > 0 ? 'grid grid-cols-1 gap-4 lg:grid-cols-2' : ''}>
+          {docs.length > 0 ? (
+            <div data-testid="report-photos" className="min-w-0">
+              <details className="rounded-card border border-line p-2 lg:hidden"><summary className="cursor-pointer text-sm font-semibold">{t('reports.office.photos')}</summary><div className="mt-2"><ReportPhotos docs={docs} /></div></details>
+              <div className="hidden h-full lg:block"><ReportPhotos docs={docs} /></div>
+            </div>
+          ) : null}
+          <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-sm"><StatusBadge status={report.status} /><span className="text-muted">{[report.driver_name, report.vehicle_plate].filter(Boolean).join(' · ')}</span></div>
             {error ? <Banner kind="error">{errorMessage(error, t)}</Banner> : null}
             {created > 0 ? <Banner kind="info">{t('reports.review.transferred', { count: created })}</Banner> : null}
             {report.status === 'rejected' && report.review_note ? <Banner kind="warning">{t('reports.review.note', { note: report.review_note })}</Banner> : null}
-            <ChecksSummary report={report} />
-            <SheetHeaderView report={report} />
-            <ReportView report={report} />
+            <ReportChecks report={report} />
+            <details className="rounded-card border border-line p-2"><summary className="cursor-pointer text-sm font-semibold">{t('reports.driver.header.title')}</summary><div className="mt-2"><SheetHeaderView report={report} /></div></details>
+            <details className="rounded-card border border-line p-2" open={remarks(report).length === 0}><summary className="cursor-pointer text-sm font-semibold">{t('reports.lines.title')}</summary><div className="mt-2"><ReportView report={report} /></div></details>
             {(report.advances ?? []).length > 0 ? (
               <section data-testid="report-advances">
                 <h3 className="mb-1 text-sm font-semibold">{t('reports.office.advances')}</h3>

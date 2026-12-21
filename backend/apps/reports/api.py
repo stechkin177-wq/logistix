@@ -246,7 +246,20 @@ class ReportDetailView(OfficeBase):
         report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
         body = report_json(report)
         if report.status != TripReport.ACCEPTED:  # офис видит сверку по текущим данным
-            body["checks"] = checks.run(report)
+            body["checks"] = services.checks_for_office(report)
+        return Response(body)
+
+
+class ReportFixView(OfficeBase):
+    """Офис правит замечание сверки: значение шапки/строки, удаление строки или «принять как есть»."""
+
+    write = True
+
+    def post(self, request, pk):
+        report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
+        services.apply_fix(report, request.data)
+        body = report_json(report)
+        body["checks"] = services.checks_for_office(report)
         return Response(body)
 
 

@@ -43,8 +43,15 @@ def _odometer(report: TripReport, header: dict) -> list[dict]:
     if end is None or abs(sheet_km - end.odometer_km) <= ODOMETER_TOLERANCE_KM:
         return []
     return [{
-        "code": "odometer", "level": "warning",
+        "code": "odometer", "level": "warning", "key": "odometer",
         "message": f"Одометр: на листе {_fmt(sheet_km)}, при завершении рейса {end.odometer_km}",
+        "title": "Одометр не совпал",
+        "options": [
+            {"label": f"{_fmt(sheet_km)} · как на листе", "resolve": True},
+            {"label": f"{end.odometer_km} · как в рейсе", "resolve": True,
+             "set": {"target": "header", "key": "end_odometer_km", "value": str(end.odometer_km)}},
+        ],
+        "edit": {"target": "header", "key": "end_odometer_km"},
     }]  # fmt: skip
 
 
@@ -65,7 +72,8 @@ def _cash(report: TripReport, header: dict, lines: list[ReportLine]) -> list[dic
             if v is not None and abs(v - advances.get(cur, Decimal(0))) > CASH_TOLERANCE
         ]
         if diff:
-            out.append({"code": "cash_received", "level": "warning",
+            out.append({"code": "cash_received", "level": "warning", "key": "cash_received",
+                        "title": "Наличные: получено не совпало с авансами",
                         "message": "Получено наличными - " + "; ".join(diff)})  # fmt: skip
     spent: dict[str, Decimal] = defaultdict(Decimal)
     for line in lines:
@@ -79,7 +87,8 @@ def _cash(report: TripReport, header: dict, lines: list[ReportLine]) -> list[dic
         if abs(expected - rest) > CASH_TOLERANCE:
             diff.append(f"{cur}: на листе {_fmt(rest)}, по расчёту {_fmt(expected)}")
     if diff:
-        out.append({"code": "cash_remaining", "level": "warning",
+        out.append({"code": "cash_remaining", "level": "warning", "key": "cash_remaining",
+                    "title": "Остаток денег не сходится",
                     "message": "Остаток денег - " + "; ".join(diff)})  # fmt: skip
     return out
 
@@ -95,12 +104,23 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
             if abs(expected - line.amount) > line.amount * PRICE_TOLERANCE:
                 out.append({
                     "code": "fuel_price", "level": "warning", "path": line.source_path,
+                    "key": f"fuel_price:{line.pk}", "line": line.pk, "title": "Топливо: сумма не сходится с ценой",
+                    "options": [{
+                        "label": f"{_fmt(expected.quantize(Decimal('0.01')))} · по цене за литр",
+                        "resolve": True,
+                        "set": {"target": "line", "line": line.pk, "field": "amount",
+                                "value": _fmt(expected.quantize(Decimal('0.01')))},
+                    }],
+                    "edit": {"target": "line", "line": line.pk, "field": "amount"},
                     "message": f"{line.note}: {_fmt(line.liters)} л x {_fmt(price)} = "
                                f"{_fmt(expected.quantize(Decimal('0.01')))}, "
                                f"а сумма {_fmt(line.amount)}",
                 })  # fmt: skip
         if line.flags and not line.driver_confirmed:
             out.append({"code": "flagged", "level": "info", "path": line.source_path,
+                        "key": f"flagged:{line.pk}", "line": line.pk, "actionable": True,
+                        "title": f"Сомнительно прочитано: {line.note or 'строка'}",
+                        "edit": {"target": "line", "line": line.pk, "field": "amount"},
                         "message": f"{line.note}: {'; '.join(line.flags)}"})  # fmt: skip
         elif line.flags:
             out.append({"code": "confirmed", "level": "info", "path": line.source_path,
@@ -124,7 +144,12 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
             continue
         if line.source == ReportLine.MANUAL or first_doc[key] != line.source_doc_id:
             out.append({
-                "code": "duplicate", "level": "warning",
+                "code": "duplicate", "level": "warning", "key": f"duplicate:{line.pk}",
+                "line": line.pk, "title": "Похоже на повтор строки",
+                "options": [
+                    {"label": "Это не повтор", "resolve": True},
+                    {"label": "Удалить строку", "resolve": True, "delete_line": line.pk},
+                ],
                 "message": f"Похоже на повтор строки листа: {line.spent_on:%d.%m} "
                            f"{_fmt(line.amount)} {line.currency.code}"
                            f"{f' ({line.note})' if line.note else ''}",
@@ -146,6 +171,7 @@ def _removed(report: TripReport, lines: list[ReportLine]) -> list[dict]:
             if item["currency"] in currencies and (doc.pk, item["key"]) not in present:
                 out.append({
                     "code": "removed", "level": "warning", "path": item["key"],
+                    "key": f"removed:{doc.pk}:{item['key']}", "title": "Водитель убрал строку листа",
                     "message": f"Водитель убрал строку листа: {item['title']}, "
                                f"{_fmt(Decimal(item['amount']))} {item['currency']}",
                 })  # fmt: skip

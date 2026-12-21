@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deleteReportDocument, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
-import type { ReportField, ReportStatus } from './types'
+import { deleteReportDocument, fixReport, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
+import type { CheckFix, ReportField, ReportStatus } from './types'
 import { addAdvance, deleteAdvance, getAdvances, getRates, getReportSettings, saveRatingSettings } from './api'
 import type { Period } from './types'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
@@ -51,6 +51,7 @@ function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
   return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
 }
 export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`)
+export const useFixReport = () => useReportMutation(({ id, ...body }: { id: number; set?: CheckFix; delete_line?: number; resolve?: string }) => fixReport(id, body))
 export const useToExpenses = () => useReportMutation((id: number) => reportToExpenses(id), 'toasts.reports.toExpenses')
 export const useReportForm = () => useQuery({ queryKey: ['trip-reports', 'form'], queryFn: ({ signal }) => getReportForm(signal) })
 export const useSaveReportForm = () => {

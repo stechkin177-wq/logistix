@@ -1,5 +1,5 @@
 import { api } from '../../shared/api/client'
-import type { DriverReportData, Report, ReportField, ReportLine, ReportList, ReportStatus, ReportValues } from './types'
+import type { CheckFix, DriverReportData, Report, ReportField, ReportLine, ReportList, ReportStatus, ReportValues } from './types'
 import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost } from './types'
 
 /** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
@@ -22,6 +22,7 @@ export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: numb
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
 export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)
+export const fixReport = (id: number, body: { set?: CheckFix; delete_line?: number; resolve?: string }) => api.post<Report>(`/trip-reports/${String(id)}/fix/`, body)
 export const reportToExpenses = (id: number) => api.post<{ created: number[]; report: Report }>(`/trip-reports/${String(id)}/to-expenses/`)
 export const getReportForm = (signal?: AbortSignal) => api.get<{ fields: ReportField[] }>('/trip-reports/form/', undefined, { signal })
 export const saveReportForm = (fields: ReportField[]) => api.put<{ fields: ReportField[] }>('/trip-reports/form/', { fields })

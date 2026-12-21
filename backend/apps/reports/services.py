@@ -299,6 +299,7 @@ def submit(report: TripReport) -> TripReport:
     report.status = TripReport.SUBMITTED
     report.submitted_at = timezone.now()
     report.review_note = ""
+    report.resolved = []
     report.save()
     return report
 
@@ -367,3 +368,60 @@ def auto_accept(report: TripReport, *, company) -> bool:
         report.refresh_from_db()
         return False
     return True
+
+
+def checks_for_office(report: TripReport) -> list[dict]:
+    """Сверка по текущим данным; замечания, принятые офисом «как есть», помечены resolved."""
+    from . import checks
+
+    done = set(report.resolved or [])
+    return [{**c, "resolved": c.get("key") in done} for c in checks.run(report)]
+
+
+def _number(value):
+    try:
+        d = Decimal(str(value).replace(" ", "").replace(",", "."))
+    except InvalidOperation:
+        raise ValidationError({"value": "Введите число"}) from None
+    return int(d) if d == d.to_integral_value() else float(d)
+
+
+@transaction.atomic
+def apply_fix(report: TripReport, data) -> None:
+    """Правка офисом: set {target: header|line, ...value}, delete_line, resolve (ключ замечания)."""
+    if report.status != TripReport.SUBMITTED:
+        raise ValidationError({"detail": "Править можно только отчёт на проверке"})
+    fix = data.get("set")
+    if fix:
+        if fix.get("target") == "header":
+            key = fix.get("key")
+            if key not in ("start_odometer_km", "end_odometer_km", "remaining_fuel_tractor_l",
+                           "remaining_fuel_reefer_l", "reefer_engine_hours"):
+                raise ValidationError({"set": "Это поле шапки править нельзя"})
+            header = dict(report.sheet_header or {})
+            header[key] = _number(fix.get("value"))
+            report.sheet_header = header
+        elif fix.get("target") == "line":
+            line = report.lines.filter(pk=fix.get("line")).first()
+            if line is None or line.expense_id:
+                raise ValidationError({"set": "Строка не найдена или уже в учёте"})
+            field = fix.get("field")
+            if field == "amount":
+                line.amount = Decimal(str(_number(fix.get("value"))))
+                if line.amount < 0:
+                    raise ValidationError({"value": "Сумма не может быть отрицательной"})
+            elif field == "liters":
+                line.liters = Decimal(str(_number(fix.get("value"))))
+            else:
+                raise ValidationError({"set": "Это поле строки править нельзя"})
+            line.save()
+        else:
+            raise ValidationError({"set": "Неизвестная цель правки"})
+    if data.get("delete_line"):
+        line = report.lines.filter(pk=data["delete_line"]).first()
+        if line is not None and not line.expense_id:
+            line.delete()
+    key = data.get("resolve")
+    if key:
+        report.resolved = sorted({*(report.resolved or []), str(key)})
+    report.save()

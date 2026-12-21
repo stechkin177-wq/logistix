@@ -132,7 +132,7 @@ describe('Отчётность', () => {
     const full = {
       ...REPORT, warnings: 1, notes: 1,
       documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }],
-      checks: [{ code: 'odometer', level: 'warning', message: 'Одометр: на листе 512300, при завершении рейса 512400' }, { code: 'confirmed', level: 'info', message: 'Водитель сверил с листом' }],
+      checks: [{ code: 'odometer', level: 'warning', resolved: true, message: 'Одометр: на листе 512300, при завершении рейса 512400' }, { code: 'confirmed', level: 'info', message: 'Водитель сверил с листом' }],
       sheet_header: { end_odometer_km: 512300 },
     }
     loggedIn([
@@ -179,5 +179,24 @@ describe('Отчётность', () => {
     await userEvent.type(input, '5')
     await userEvent.tab()
     await waitFor(() => { expect(saved).toEqual({ report_due_days: 5 }) })
+  })
+  it('замечания: ответ готовой кнопкой и своё значение, принять закрыто, пока не всё разобрано', async () => {
+    const bodies: unknown[] = []
+    const check = { code: 'odometer', level: 'warning', key: 'odometer', title: 'Одометр не совпал', message: 'на листе 512300, в рейсе 512400', options: [{ label: '512400 · как в рейсе', resolve: true, set: { target: 'header', key: 'end_odometer_km', value: '512400' } }], edit: { target: 'header', key: 'end_odometer_km' } }
+    const full = { ...REPORT, checks: [check, { code: 'duplicate', level: 'warning', key: 'duplicate:1', title: 'Повтор', message: 'Платон', resolved: false }] }
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/\?/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', '/api/trip-reports/7/', { body: full }],
+      ['POST', '/api/trip-reports/7/fix/', (call: { body?: unknown }) => { bodies.push(call.body); return { body: full } }],
+    ] as never, { session: OFFICE })
+    renderApp('/reports')
+    await userEvent.click(await screen.findByTestId('report-row'))
+    expect(await screen.findByText('Разобрано 0 из 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Принять и перенести в расходы' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: '512400 · как в рейсе' }))
+    await waitFor(() => { expect(bodies[0]).toEqual({ set: { target: 'header', key: 'end_odometer_km', value: '512400' }, resolve: 'odometer' }) })
+    await userEvent.type(screen.getByLabelText('Своё значение'), '512 350')
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить значение' }))
+    await waitFor(() => { expect(bodies[1]).toEqual({ set: { target: 'header', key: 'end_odometer_km', value: '512 350' }, resolve: 'odometer' }) })
   })
 })

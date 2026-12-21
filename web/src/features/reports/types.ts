@@ -45,7 +45,21 @@ export interface ReportDocument {
   flags_count: number
 }
 
-export interface ReportCheck { code: string; level: 'warning' | 'info'; message: string; path?: string }
+export interface CheckFix {
+  /** Значение шапки листа или строки отчёта, которое надо записать. */
+  target: 'header' | 'line'
+  key?: string
+  line?: number
+  field?: 'amount' | 'liters'
+  value?: string
+}
+export interface CheckOption { label: string; resolve?: boolean; set?: CheckFix; delete_line?: number }
+export interface ReportCheck {
+  code: string; level: 'warning' | 'info'; message: string; path?: string
+  key?: string; title?: string; line?: number; actionable?: boolean; resolved?: boolean
+  options?: CheckOption[]
+  edit?: { target: 'header' | 'line'; key?: string; line?: number; field?: 'amount' | 'liters' }
+}
 
 export interface SheetHeader {
   start_odometer_km?: number | string

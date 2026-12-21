@@ -73,6 +73,7 @@ class TripReport(TenantModel):
     # шапка отчётного листа (одометр, топливо, моточасы, наличные) и итог автосверок
     sheet_header = models.JSONField(default=dict, blank=True)
     checks = models.JSONField(default=list, blank=True)
+    resolved = models.JSONField(default=list, blank=True)  # ключи замечаний, принятых офисом «как есть»
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

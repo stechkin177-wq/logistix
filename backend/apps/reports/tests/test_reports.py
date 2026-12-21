@@ -274,3 +274,30 @@ def test_advance_goes_to_driver_trip_report(rc):
     assert r.json()["trip_id"] == trip["id"]  # рейс не указан - последний рейс водителя
     report = drv.get(url(trip)).json()["report"]
     assert [a["amount"] for a in report["advances"]] == ["50000.00"]
+
+
+def test_office_fix_line_and_resolve_check(rc):
+    company, api, _, drv, trip = rc
+    drv.put(url(trip), {"values": {"cargo_intact": True}, "lines": [EXPENSE]}, format="json")
+    drv.post(url(trip, "submit/"), {}, format="json")
+    from apps.core.tenancy import tenant_context
+
+    with tenant_context(company.id):
+        rid = TripReport.objects.get().pk
+        line = ReportLine.objects.get()
+        ReportLine.objects.filter(pk=line.pk).update(source="sheet", flags=["нечётко"], source_path="a.b")
+    body = api.get(f"/api/trip-reports/{rid}/").json()
+    item = next(c for c in body["checks"] if c["code"] == "flagged")
+    assert item["key"] == f"flagged:{line.pk}" and item["resolved"] is False
+    fixed = api.post(
+        f"/api/trip-reports/{rid}/fix/",
+        {"set": {"target": "line", "line": line.pk, "field": "amount", "value": "2 600"}, "resolve": item["key"]},
+        format="json",
+    )
+    assert fixed.status_code == 200, fixed.content
+    assert fixed.json()["lines"][0]["amount"] == "2600.00"
+    assert next(c for c in fixed.json()["checks"] if c["code"] == "flagged")["resolved"] is True
+    bad = api.post(f"/api/trip-reports/{rid}/fix/", {"set": {"target": "header", "key": "x", "value": "1"}}, format="json")
+    assert bad.status_code == 400
+    gone = api.post(f"/api/trip-reports/{rid}/fix/", {"delete_line": line.pk}, format="json")
+    assert gone.json()["lines"] == []

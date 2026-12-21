@@ -342,6 +342,7 @@ urlpatterns = [
     path("api/trip-reports/form/", reports_api.ReportFormView.as_view()),
     path("api/trip-reports/<int:pk>/", reports_api.ReportDetailView.as_view()),
     path("api/trip-reports/<int:pk>/review/", reports_api.ReportReviewView.as_view()),
+    path("api/trip-reports/<int:pk>/fix/", reports_api.ReportFixView.as_view()),
     path("api/trip-reports/<int:pk>/to-expenses/", reports_api.ReportToExpensesView.as_view()),
     path("api/driver/trips/<int:pk>/action/", DriverTripActionView.as_view()),
     path("api/fleet/settings/", FleetSettingsView.as_view()),
