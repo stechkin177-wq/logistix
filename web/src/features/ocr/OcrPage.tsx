@@ -5,7 +5,6 @@ import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
-import { Card } from '../../shared/ui/Card'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
@@ -123,39 +122,53 @@ function DocumentDrawer({ doc, types, onClose }: { doc: OcrDocument; types: OcrD
   )
 }
 
-/** Чип документа в карточке рейса: тип и состояние проверки; нажатие открывает документ. */
-function DocChip({ doc, onOpen }: { doc: OcrDocument; onOpen: () => void }) {
-  const { t } = useTranslation()
-  const failed = doc.status === 'failed'
-  const pending = doc.source === 'driver_app' && doc.reviewed_at === null && !doc.archived_at
-  const tone = failed ? 'danger' : pending ? 'warning' : 'success'
-  const state = failed ? t('ocr.statuses.failed') : doc.status === 'processing' ? t('ocr.statuses.processing') : pending ? t('ocr.toReview') : t('ocr.reviewed')
-  return (
-    <button type="button" onClick={onOpen} className="flex min-h-11 items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 text-left text-sm hover:border-brand-600" data-testid="ocr-doc">
-      <span className="font-medium">{doc.doc_type_name || t('ocr.document')}</span>
-      <Badge tone={tone}>{state}</Badge>
-    </button>
-  )
-}
-
-/** Карточка рейса: водитель и машина, затем номер рейса и маршрут, ниже его документы. */
-function TripCard({ group, onOpen }: { group: OcrTripGroup; onOpen: (doc: OcrDocument) => void }) {
+/** Узкая строка рейса: водитель и машина жирно, мелко - рейс и маршрут; справа - сколько документов ждёт проверки. */
+function TripRow({ group, onOpen }: { group: OcrTripGroup; onOpen: () => void }) {
   const { t } = useTranslation()
   const who = [group.driver_name, group.vehicle_plate].filter(Boolean).join(' · ')
   const where = group.trip ? [group.trip_number, group.route].filter(Boolean).join(' · ') : t('ocr.noTripHint')
   return (
-    <Card className="space-y-3 p-4" data-testid="ocr-trip">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-base font-semibold">{who || t('ocr.noDriver')}</p>
-          <p className="text-sm text-muted">{where}</p>
-        </div>
-        {group.pending > 0 ? <Badge tone="warning">{t('ocr.pending', { count: group.pending })}</Badge> : null}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {group.documents.map((d) => <DocChip key={d.id} doc={d} onOpen={() => { onOpen(d) }} />)}
-      </div>
-    </Card>
+    <button type="button" onClick={onOpen} data-testid="ocr-trip" className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2 text-left hover:border-brand-600">
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold">{who || t('ocr.noDriver')}</span>
+        <span className="block truncate text-xs text-muted">{where}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2">
+        <span className="text-xs text-muted">{t('ocr.docsCount', { count: group.documents.length })}</span>
+        {group.pending > 0 ? <Badge tone="warning">{t('ocr.pending', { count: group.pending })}</Badge> : <Badge tone="success">{t('ocr.reviewed')}</Badge>}
+      </span>
+    </button>
+  )
+}
+
+/** Окно рейса: все приложенные документы со статусами; нажатие открывает документ. */
+function TripDocsDialog({ group, onOpen, onClose }: { group: OcrTripGroup; onOpen: (doc: OcrDocument) => void; onClose: () => void }) {
+  const { t } = useTranslation()
+  const who = [group.driver_name, group.vehicle_plate].filter(Boolean).join(' · ')
+  const where = group.trip ? [group.trip_number, group.route].filter(Boolean).join(' · ') : t('ocr.noTripHint')
+  return (
+    <Dialog open fullOnMobile width="max-w-xl" title={who || t('ocr.noDriver')} onClose={onClose}>
+      <p className="mb-3 text-sm text-muted">{where}</p>
+      <ul className="divide-y divide-line rounded-card border border-line">
+        {group.documents.map((d) => {
+          const failed = d.status === 'failed'
+          const pending = d.source === 'driver_app' && d.reviewed_at === null && !d.archived_at
+          const tone = failed ? 'danger' : pending ? 'warning' : 'success'
+          const state = failed ? t('ocr.statuses.failed') : d.status === 'processing' ? t('ocr.statuses.processing') : pending ? t('ocr.toReview') : t('ocr.reviewed')
+          return (
+            <li key={d.id}>
+              <button type="button" onClick={() => { onOpen(d) }} data-testid="ocr-doc" className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{d.doc_type_name || t('ocr.document')}</span>
+                  <span className="block truncate text-xs text-muted">{d.original_name}</span>
+                </span>
+                <Badge tone={tone}>{state}</Badge>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Dialog>
   )
 }
 
@@ -170,7 +183,9 @@ export function OcrDocsTab() {
   const driver = /^\d+$/.test(state.group) ? Number(state.group) : undefined
   const list = useOcrByTrip({ page: state.page, pageSize: state.pageSize, q: state.q, status: state.status, doc_type: state.doc_type, archived, driver })
   const [open, setOpen] = useState<{ doc: OcrDocument; nonce: number } | null>(null)
+  const [tripKey, setTripKey] = useState<number | 'none' | null>(null)
   const typeRows = types.data ?? []
+  const tripGroup = tripKey === null ? undefined : list.data?.results.find((g) => (g.trip ?? 'none') === tripKey)
   const filtered = state.q !== '' || state.status !== '' || state.doc_type !== '' || state.group !== ''
   return (
     <div className="space-y-3">
@@ -194,11 +209,12 @@ export function OcrDocsTab() {
       {list.isPending ? <Spinner /> : list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : list.data.results.length === 0 ? (
         <EmptyState title={archived ? t('ocr.archiveEmpty') : t('ocr.empty')} hint={archived ? undefined : t('ocr.emptyHint')} />
       ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
-          {list.data.results.map((g) => <TripCard key={g.trip ?? 'none'} group={g} onOpen={(doc) => { setOpen({ doc, nonce: Date.now() }) }} />)}
+        <div className="space-y-2">
+          {list.data.results.map((g) => <TripRow key={g.trip ?? 'none'} group={g} onOpen={() => { setTripKey(g.trip ?? 'none') }} />)}
         </div>
       )}
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
+      {tripGroup ? <TripDocsDialog group={tripGroup} onOpen={(doc) => { setOpen({ doc, nonce: Date.now() }) }} onClose={() => { setTripKey(null) }} /> : null}
       {open ? <DocumentDrawer key={open.nonce} doc={open.doc} types={typeRows} onClose={() => { setOpen(null) }} /> : null}
     </div>
   )

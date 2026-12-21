@@ -4426,6 +4426,8 @@
     "title": "Құжаттарды тану",
     "settingsLink": "Тану баптаулары",
     "pending": "Тексеруді күтуде: {{count}}",
+    "docsCount_one": "{{count}} құжат",
+    "docsCount_other": "{{count}} құжат",
     "noTripHint": "Рейссіз құжаттар",
     "noDriver": "Жүргізушісіз",
     "settingsTitle": "Тану баптаулары",

@@ -17,7 +17,7 @@ const OCR_MODULES = { modules: ['documents', 'ocr', 'drivers'], permissions: ['o
 const byTrip = (docs: Record<string, unknown>[]): ['GET', RegExp, { body: unknown }] => ['GET', /^\/api\/ocr\/documents\/by-trip\//, {
   body: {
     count: docs.length > 0 ? 1 : 0,
-    results: docs.length > 0 ? [{ trip: docs[0]?.trip ?? null, trip_number: docs[0]?.trip_number ?? '', route: docs[0]?.route ?? '', driver: docs[0]?.driver ?? null, driver_name: docs[0]?.driver_name ?? '', vehicle: null, vehicle_plate: docs[0]?.vehicle_plate ?? '', pending: 0, documents: docs }] : [],
+    results: docs.length > 0 ? [{ trip: docs[0]?.trip ?? null, trip_number: docs[0]?.trip_number ?? '', route: docs[0]?.route ?? '', driver: docs[0]?.driver ?? null, driver_name: docs[0]?.driver_name ?? '', vehicle: null, vehicle_plate: docs[0]?.vehicle_plate ?? '', pending: docs.filter((d) => d.source === 'driver_app' && d.reviewed_at == null).length, documents: docs }] : [],
   },
 }]
 const TYPES_ROUTE: ['GET', string, { body: unknown }] = ['GET', '/api/ocr/doc-types/', { body: TYPES }]
@@ -43,6 +43,7 @@ describe('Распознавание документов', () => {
       { session: OCR_MODULES },
     )
     renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByTestId('ocr-trip'))
     await userEvent.click(await screen.findByRole('button', { name: /^Чек АЗС/ }))
     const liters = await screen.findByLabelText('Литры')
     expect(liters).toHaveValue('120.5')
@@ -107,6 +108,7 @@ describe('Рукописный лист', () => {
   it('карточка показывает прочитанное, подсвечивает сомнительное и расхождение второго чтения', async () => {
     loggedIn([TYPES_ROUTE, byTrip([SHEET_DOC])], { session: OCR_MODULES })
     renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByTestId('ocr-trip'))
     await userEvent.click(await screen.findByRole('button', { name: /^Рукописный отчётный лист/ }))
     const view = await screen.findByTestId('sheet-view')
     expect(view).toHaveTextContent('Иванов')
@@ -172,8 +174,9 @@ describe('Рукописный лист', () => {
     )
     renderApp('/reports?tab=docs')
     expect(await screen.findByText('ORD-1-1')).toBeInTheDocument()
-    expect(screen.getByText('На проверке')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /^Чек АЗС/ }))
+    expect(screen.getByText('Ждут проверки: 1')).toBeInTheDocument()
+    await userEvent.click(await screen.findByTestId('ocr-trip'))
+    await userEvent.click(await screen.findByRole('button', { name: /^Чек АЗС/ }))
     expect(await screen.findByText('Отправил водитель Иванов Иван, рейс ORD-1-1')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Отметить проверенным' }))
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/ocr/documents/31/review/')?.body).toEqual({ reviewed: true }) })
@@ -213,6 +216,7 @@ describe('Рукописный лист', () => {
       { session: OCR_MODULES },
     )
     renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByTestId('ocr-trip'))
     await userEvent.click(await screen.findByRole('button', { name: /^Рукописный отчётный лист/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Сверить с фото' }))
     const dialog = await screen.findByRole('dialog', { name: /Сверка с фото/ })
@@ -247,6 +251,7 @@ describe('Рукописный лист', () => {
       { session: { modules: ['documents', 'ocr', 'drivers', 'finance'], permissions: [...ALL_OCR_AND_FINANCE, 'drivers.view'] } },
     )
     renderApp('/reports?tab=docs')
+    await userEvent.click(await screen.findByTestId('ocr-trip'))
     await userEvent.click(await screen.findByRole('button', { name: /^Рукописный отчётный лист/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Сверить с фото' }))
     const review = await screen.findByRole('dialog', { name: /Сверка с фото/ })
