@@ -270,23 +270,32 @@ describe('Отчётность', () => {
     const rate = { driver_id: 4, driver_name: 'Иван Петров', per_km: '0', per_day: '0', per_trip: '300000.00', currency: 'KZT' }
     const row = {
       driver_id: 4, driver_name: 'Иван Петров', trips: 1, km: 0, days: 1, currency: 'KZT', rate, accrued: 300000, to_pay: 244000,
-      advances: { RUB: 10000 }, shortages: {}, own: {}, advances_total: 56000, shortages_total: 0, own_total: 0, no_rate_for: {}, issues: 1,
+      advances: { RUB: 10000 }, shortages: {}, own: {}, advances_total: 56000, shortages_total: 0, own_total: 0, carry_total: 0, left: 244000, payout: null, no_rate_for: {}, issues: 1,
       trip_rows: [{ trip_id: 3, trip_number: 'TR-3', completed_on: '2026-12-03', km: 0, days: 1, amount: 300000, issues: ['no_report'] }],
       held: [{ kind: 'advance', id: 9, date: '2026-12-02', amount: 10000, currency: 'RUB', note: 'на карту', trip_number: 'TR-3', converted: 56000, rate: '5.6' }],
     }
     const bodies: unknown[] = []
+    const payouts: unknown[] = []
     loggedIn([
       ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [], counts: {} } }],
       ['GET', /^\/api\/payroll\//, { body: { results: [row] } }],
       ['GET', '/api/driver-rates/', { body: { results: [rate], currencies: [{ code: 'KZT', name: 'Тенге' }] } }],
+      ['POST', '/api/driver-payouts/', (call: { body?: unknown }) => { payouts.push(call.body); return { status: 201, body: { id: 1 } } }],
       ['PUT', '/api/driver-rates/', (call: { body?: unknown }) => { bodies.push(call.body); return { body: rate } }],
-    ] as never, { session: { ...OFFICE, permissions: [...OFFICE.permissions, 'finance.view', 'finance.update'] } })
+    ] as never, { session: { ...OFFICE, permissions: [...OFFICE.permissions, 'finance.view', 'finance.update', 'finance.create'] } })
     renderApp('/reports?tab=payroll')
     await userEvent.click(await screen.findByRole('button', { name: 'Иван Петров' }))
     const dialog = await screen.findByTestId('payroll-dialog')
     expect(dialog).toHaveTextContent('Аванс')
     expect(dialog).toHaveTextContent(/244.000/)
     expect(dialog).toHaveTextContent('отчёт не принят')
+    // частичная выплата: видно, что перейдёт дальше, и сервер получает сумму с экрана для сверки
+    const amount = screen.getByLabelText('Сумма, KZT')
+    await userEvent.clear(amount)
+    await userEvent.type(amount, '200000')
+    expect(dialog).toHaveTextContent(/перейдёт недоплата: 44.000/)
+    await userEvent.click(screen.getByRole('button', { name: 'Отметить выплаченным' }))
+    await waitFor(() => { expect(payouts[0]).toMatchObject({ driver: 4, amount: '200000', expected: '244000' }) })
     await userEvent.click(screen.getByRole('button', { name: 'Изменить ставку' }))
     await userEvent.type(screen.getByLabelText('За километр'), '12,5')
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить ставку' }))

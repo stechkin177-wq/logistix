@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteReportDocument, fixReport, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { FixBody, ReportField, ReportStatus } from './types'
-import { addAdvance, deleteAdvance, getAdvances, getPayroll, getRates, getReportSettings, saveRate, saveRatingSettings } from './api'
+import { addAdvance, addPayout, deleteAdvance, deletePayout, getAdvances, getPayroll, getRates, getReportSettings, saveRate, saveRatingSettings } from './api'
 import type { Period } from './types'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
 
@@ -66,5 +66,11 @@ export const useAddAdvance = () => useReportMutation(addAdvance, 'toasts.reports
 export const useDeleteAdvance = () => useReportMutation(deleteAdvance, 'toasts.reports.advanceDeleted')
 export const useSaveRatingSettings = () => useReportMutation(saveRatingSettings, 'toasts.reports.ratingSaved')
 
-export const usePayroll = (p: Period) => useQuery({ queryKey: ['trip-reports', 'payroll', p], queryFn: ({ signal }) => getPayroll(p, signal) })
+export const usePayroll = (month: string) => useQuery({ queryKey: ['trip-reports', 'payroll', month], queryFn: ({ signal }) => getPayroll(month, signal) })
+export function useAddPayout() {
+  const qc = useQueryClient()
+  // и после отказа: расчёт мог измениться, показываем свежий
+  return useMutation({ mutationFn: addPayout, meta: { toast: 'toasts.reports.payoutAdded' }, onSettled: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
+}
+export const useDeletePayout = () => useReportMutation(deletePayout, 'toasts.reports.payoutDeleted')
 export const useSaveRate = () => useReportMutation(saveRate, 'toasts.reports.rateSaved')

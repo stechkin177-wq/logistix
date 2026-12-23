@@ -144,12 +144,17 @@ export interface TripCost {
 }
 export interface PayrollTrip { trip_id: number; trip_number: string; completed_on: string; km: number; days: number; amount?: number; issues: ('no_km' | 'no_start' | 'no_report')[] }
 /** Аванс, недостача или свои деньги водителя; converted - в валюте ставки (null - нет курса, в расчёт не вошло). */
-export interface PayrollHeld { kind: 'advance' | 'shortage' | 'own'; id: number; date: string; amount: number; currency: string; note: string; trip_number: string; converted: number | null; rate: string | null }
+export interface PayrollHeld { kind: 'advance' | 'shortage' | 'own' | 'carry'; id: number; date: string; amount: number; currency: string; note: string; trip_number: string; converted: number | null; rate: string | null }
 export interface PayrollRow {
   driver_id: number; driver_name: string; trips: number; km: number; days: number
   currency: string | null; rate: DriverRate; accrued: number | null; to_pay: number | null
   advances: Money; shortages: Money; own: Money
   advances_total: number | null; shortages_total: number | null; own_total: number | null
+  /** Перенос с прошлого месяца: минус - долг водителя, плюс - недоплата ему. */
+  carry_total: number | null
+  /** Что остаётся после выплаты (без выплаты - то же, что to_pay). */
+  left: number | null
+  payout: { id: number; amount: number; paid_on: string } | null
   no_rate_for: Money; trip_rows: PayrollTrip[]; held: PayrollHeld[]; issues: number
 }
 export interface DriverRate { driver_id: number; driver_name: string; per_km: string; per_day: string; per_trip: string; currency: string }

@@ -209,7 +209,7 @@ def test_payroll_rates_advances_and_permissions(rc):
         "/api/trip-costs/",
     ):
         assert drv.get(path).status_code == 403
-    assert api.get("/api/payroll/?from=2026-12-05&to=2026-12-01").status_code == 400
+    assert api.get("/api/payroll/?month=2026-13").status_code == 400
 
 
 def test_rating_uses_deadline_returns_and_weights(rc):

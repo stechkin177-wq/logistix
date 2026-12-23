@@ -29,7 +29,10 @@ export const saveReportForm = (fields: ReportField[]) => api.put<{ fields: Repor
 
 const q = (p: Period) => ({ from: p.from, to: p.to })
 export const getTripCosts = (p: Period, signal?: AbortSignal) => api.get<{ results: TripCost[] }>('/trip-costs/', q(p), { signal })
-export const getPayroll = (p: Period, signal?: AbortSignal) => api.get<{ results: PayrollRow[] }>('/payroll/', q(p), { signal })
+export const getPayroll = (month: string, signal?: AbortSignal) => api.get<{ results: PayrollRow[] }>('/payroll/', { month }, { signal })
+/** expected - «к выплате» на экране: если расчёт успел измениться, сервер откажет. */
+export const addPayout = (body: { driver: number; month: string; amount: string; expected: string; paid_on: string }) => api.post<{ id: number }>('/driver-payouts/', body)
+export const deletePayout = (id: number) => api.delete(`/driver-payouts/${String(id)}/`)
 export const getRates = (signal?: AbortSignal) => api.get<{ results: DriverRate[]; currencies: { code: string; name: string }[] }>('/driver-rates/', undefined, { signal })
 export const saveRate = (body: { driver: number; currency: string; per_km: string; per_day: string; per_trip: string }) => api.put<DriverRate>('/driver-rates/', body)
 export const getAdvances = (p: Period, signal?: AbortSignal) => api.get<{ results: Advance[] }>('/driver-advances/', q(p), { signal })

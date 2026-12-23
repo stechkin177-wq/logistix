@@ -7,7 +7,7 @@ import pytest
 
 from apps.core.tenancy import tenant_context
 from apps.finance.models import ExchangeRate
-from apps.reports import accounting, cash, services
+from apps.reports import cash, payroll, services
 from apps.reports.models import ReportCashEntry, ReportLine, TripReport
 from apps.reports.tests.test_reports import _complete, rc, url  # noqa: F401
 from apps.reports.tests.test_sheet_report import _hb
@@ -171,12 +171,12 @@ def test_shortage_and_own_money_change_salary_after_accept(ctx):
     assert decide(api, report, "own", "400", "KZT").status_code == 200
     _complete(company, trip)
     day = TripReport.objects.get().trip.completed_at.date()
-    assert accounting.payroll(day, day)[0]["shortages"] == {}  # отчёт ещё не принят
+    assert payroll.payroll(day)[0]["shortages"] == {}  # отчёт ещё не принят
     api.put("/api/driver-rates/", {"driver": report.driver_id, "currency": "KZT",
                                    "per_trip": "1000"}, format="json")  # fmt: skip
     report.refresh_from_db()
     services.review(report, accept=True, user=None)
-    row = accounting.payroll(day, day)[0]
+    row = payroll.payroll(day)[0]
     assert row["shortages"] == {"RUB": 32000.0} and row["own"] == {"KZT": 400.0}
     assert row["shortages_total"] == 179200.0  # 32 000 RUB по курсу 5,6
     assert row["to_pay"] == 1000 - 179200 + 400

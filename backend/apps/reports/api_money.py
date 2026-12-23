@@ -14,7 +14,8 @@ from apps.drivers.models import Driver
 from apps.forwarding.models import Trip
 
 from . import accounting as acc
-from .models import DriverAdvance, DriverRate
+from . import payroll as pay
+from .models import DriverAdvance, DriverPayout, DriverRate
 
 
 class FinanceBase(APIView):
@@ -75,8 +76,40 @@ class TripCostsView(FinanceBase):
 
 class PayrollView(FinanceBase):
     def get(self, request):
-        period, start, end = _period(request)
-        return Response({"period": period, "results": acc.payroll(start, end)})
+        # from - запросы ещё не обновлённых вкладок сайта
+        month = pay.parse_month(
+            request.query_params.get("month") or request.query_params.get("from")
+        )
+        return Response({"month": month.isoformat()[:7], "results": pay.payroll(month)})
+
+
+class PayoutsView(FinanceBase):
+    """Отметить зарплату водителя за месяц выплаченной."""
+
+    write_permission = "finance.create"
+
+    def post(self, request):
+        driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        if not request.data.get("month"):
+            raise ValidationError({"month": "Укажите месяц"})
+        try:
+            paid_on = date.fromisoformat(str(request.data.get("paid_on") or ""))
+        except ValueError:
+            raise ValidationError({"paid_on": "Формат даты ГГГГ-ММ-ДД"}) from None
+        payout = pay.pay(
+            driver, pay.parse_month(request.data["month"]),
+            _decimal(request.data, "amount", positive=True).quantize(pay.CENT), paid_on,
+            _decimal(request.data, "expected"), request.user,
+        )  # fmt: skip
+        return Response({"id": payout.pk}, status=201)
+
+
+class PayoutDetailView(FinanceBase):
+    write_permission = "finance.create"
+
+    def delete(self, request, pk):
+        pay.undo(get_object_or_404(DriverPayout, pk=pk), request.user)
+        return Response(status=204)
 
 
 class RatesView(FinanceBase):

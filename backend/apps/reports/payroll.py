@@ -1,0 +1,269 @@
+"""Зарплата водителей по месяцам: начислено - авансы - недостачи + свои деньги - выплаты.
+
+Остаток переходит из месяца в месяц:
+- выплаченный месяц передаёт дальше разницу «к выплате - выплачено» (и долг, и недоплату);
+- невыплаченный передаёт только долг водителя, а плюс ждёт выплаты в своём месяце.
+Месяцы всегда считаются заново, поэтому недостача или аванс, внесённые в уже выплаченный месяц,
+сами попадают в следующий. Ставка выплаченного месяца заморожена в выплате."""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.core.audit import services as audit
+from apps.drivers.models import Driver
+from apps.forwarding.models import Trip
+
+from . import cash
+from .accounting import _money, rate_json, trips_km
+from .models import DriverAdvance, DriverPayout, DriverRate, TripReport
+
+CENT = Decimal("0.01")
+ZERO = Decimal(0)
+KINDS = ("advance", "shortage", "own", "carry")
+
+
+def parse_month(value) -> date:
+    """ГГГГ-ММ (или дата в месяце) -> первое число; пусто - текущий месяц."""
+    if not value:
+        return timezone.localdate().replace(day=1)
+    try:
+        return date.fromisoformat(f"{str(value)[:7]}-01")
+    except ValueError:
+        raise ValidationError({"month": "Формат месяца ГГГГ-ММ"}) from None
+
+
+def next_month(month: date) -> date:
+    return (month + timedelta(days=32)).replace(day=1)
+
+
+class _Rates:
+    """Курсы компании на дату; одинаковые запросы не повторяются."""
+
+    def __init__(self):
+        self._seen: dict = {}
+
+    def convert(self, company, amount: Decimal, currency, target, on: date):
+        """(сумма в валюте ставки, курс); нет курса - (None, None), сумма в расчёт не входит."""
+        from apps.finance.errors import FinanceError
+        from apps.finance.fx import resolve_rate
+
+        key = (currency.pk, target.pk, on)
+        if key not in self._seen:
+            try:
+                self._seen[key] = resolve_rate(company, currency, target, on)[0]
+            except FinanceError:
+                self._seen[key] = None
+        rate = self._seen[key]
+        if rate is None:
+            return None, None
+        return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP), rate
+
+
+def _local_day(moment) -> date:
+    return timezone.localtime(moment).date()
+
+
+def payroll(month: date, driver_id: int | None = None) -> list[dict]:
+    """Расчёт за месяц по водителям: с начала истории, чтобы долг дошёл до этого месяца."""
+    month = month.replace(day=1)
+    last = next_month(month) - timedelta(days=1)
+    only = {} if driver_id is None else {"driver_id": driver_id}
+    rates = {r.driver_id: r for r in DriverRate.objects.filter(**only).select_related("currency")}
+    trips = list(
+        Trip.objects.filter(driver__isnull=False, completed_at__date__lte=last, **only)
+        .select_related("driver", "vehicle")
+        .order_by("completed_at", "pk")
+    )  # fmt: skip
+    km = trips_km(trips)
+    accepted = set(
+        TripReport.objects.filter(trip__in=trips, status=TripReport.ACCEPTED)
+        .values_list("trip_id", flat=True)
+    )  # fmt: skip
+    drivers: dict[int, Driver] = {}
+    # водитель -> месяц -> рейсы / удержания / выплата
+    done: dict = defaultdict(lambda: defaultdict(list))
+    held: dict = defaultdict(lambda: defaultdict(list))
+    paid: dict = defaultdict(dict)
+    for t in trips:
+        drivers[t.driver_id] = t.driver
+        done[t.driver_id][_local_day(t.completed_at).replace(day=1)].append(t)
+    for a in DriverAdvance.objects.filter(given_on__lte=last, **only).select_related(
+        "driver", "currency", "trip"
+    ):
+        drivers[a.driver_id] = a.driver
+        held[a.driver_id][a.given_on.replace(day=1)].append({
+            "kind": "advance", "id": a.pk, "date": a.given_on, "amount": a.amount,
+            "currency": a.currency, "note": a.note,
+            "trip_number": a.trip.number if a.trip_id else "",
+        })  # fmt: skip
+    for e in cash.salary_entries(trips):
+        trip = e.report.trip
+        day = _local_day(trip.completed_at)
+        held[trip.driver_id][day.replace(day=1)].append({
+            "kind": e.kind, "id": e.pk, "amount": e.amount, "currency": e.currency, "note": "",
+            "date": day, "trip_number": trip.number,
+        })  # fmt: skip
+    for p in DriverPayout.objects.filter(month__lte=month, **only).select_related(
+        "driver", "currency"
+    ):
+        drivers[p.driver_id] = p.driver
+        paid[p.driver_id][p.month] = p
+
+    fx = _Rates()
+    out = []
+    for pk, driver in drivers.items():
+        months = sorted({*done[pk], *held[pk], *paid[pk]} - {month})
+        days: set[date] = set()  # оплаченные дни: стык двух рейсов - один раз, и на стыке месяцев
+        carry, missing = None, {}
+        for m in [*months, month]:
+            payout = paid[pk].get(m)
+            rate = payout or rates.get(pk)  # у выплаты та же четвёрка полей, что у ставки
+            items = list(held[pk][m])
+            if carry:
+                items.append(carry)
+            row, left = _month_row(
+                driver, _trip_rows(done[pk][m], rate, km, accepted, days), rate, items, payout, fx,
+                missing,
+            )  # fmt: skip
+            shown = bool(row["trip_rows"] or items or payout)
+            carry = _carry(left, rate, payout, m) or (carry if rate is None else None)
+        if shown:
+            out.append(row)
+    return sorted(out, key=lambda r: (r["driver_name"], r["driver_id"]))
+
+
+def _carry(left: Decimal | None, rate, payout, month: date) -> dict | None:
+    """Что уходит в следующий месяц: после выплаты - вся разница, без неё - только долг."""
+    if not left or (payout is None and left > 0):
+        return None
+    return {
+        "kind": "carry", "id": 0, "date": next_month(month) - timedelta(days=1),
+        "amount": left, "currency": rate.currency, "note": "", "trip_number": "",
+    }  # fmt: skip
+
+
+def _trip_rows(trips, rate, km: dict, accepted: set, paid_days: set) -> list[dict]:
+    """Рейсы месяца; дни - календарные, каждый день водителя оплачивается один раз."""
+    rows = []
+    for t in trips:
+        info = km[t.pk]
+        done = _local_day(t.completed_at)
+        began = _local_day(info["started_at"]) if info["started_at"] else done
+        days = {began + timedelta(days=i) for i in range(max(0, (done - began).days) + 1)} | {done}
+        issues = []
+        if rate and rate.per_km and not info["km"]:
+            issues.append("no_km")
+        if rate and rate.per_day and not info["started_at"]:
+            issues.append("no_start")
+        if t.pk not in accepted:
+            issues.append("no_report")
+        rows.append({
+            "trip_id": t.pk, "trip_number": t.number, "completed_on": done.isoformat(),
+            "km": info["km"], "days": len(days - paid_days), "issues": issues,
+        })  # fmt: skip
+        paid_days |= days
+    return rows
+
+
+def _month_row(driver, rows, rate, held, payout, fx: _Rates, missing: dict) -> tuple[dict, Decimal | None]:
+    """(строка расчёта, остаток после выплаты).
+
+    missing - суммы без курса, не вошедшие в расчёт: копятся по месяцам, потому что от них
+    зависит и перенесённый остаток."""
+    accrued = ZERO
+    if rate:
+        for row in rows:
+            amount = rate.per_km * row["km"] + rate.per_day * row["days"] + rate.per_trip
+            accrued += amount
+            row["amount"] = _money(amount)
+    sums = dict.fromkeys(KINDS, ZERO)
+    by_currency: dict[str, dict[str, Decimal]] = {k: defaultdict(Decimal) for k in KINDS}
+    items = []
+    for h in sorted(held, key=lambda x: (x["date"], x["kind"], x["id"])):
+        code = h["currency"].code
+        by_currency[h["kind"]][code] += h["amount"]
+        value = used = None
+        if rate:
+            value, used = fx.convert(
+                driver.company, h["amount"], h["currency"], rate.currency, h["date"]
+            )
+            if value is None:
+                missing[code] = missing.get(code, ZERO) + abs(h["amount"])
+            else:
+                sums[h["kind"]] += value
+        items.append({
+            **h, "date": h["date"].isoformat(), "amount": _money(h["amount"]), "currency": code,
+            "converted": None if value is None else _money(value),
+            "rate": None if used is None or used == 1 else str(used.normalize()),
+        })  # fmt: skip
+    to_pay = accrued - sums["advance"] - sums["shortage"] + sums["own"] + sums["carry"]
+    left = to_pay - payout.amount if payout else to_pay
+    money = lambda x: _money(x) if rate else None  # noqa: E731
+    return {
+        "driver_id": driver.pk, "driver_name": driver.full_name,
+        "trips": len(rows), "km": sum(r["km"] for r in rows), "days": sum(r["days"] for r in rows),
+        "currency": rate.currency.code if rate else None, "rate": rate_json(driver, rate),
+        "accrued": money(accrued),
+        "advances": {c: _money(v) for c, v in by_currency["advance"].items()},
+        "shortages": {c: _money(v) for c, v in by_currency["shortage"].items()},
+        "own": {c: _money(v) for c, v in by_currency["own"].items()},
+        "advances_total": money(sums["advance"]), "shortages_total": money(sums["shortage"]),
+        "own_total": money(sums["own"]), "carry_total": money(sums["carry"]),
+        "to_pay": money(to_pay), "left": money(left),
+        "payout": payout and {
+            "id": payout.pk, "amount": _money(payout.amount), "paid_on": payout.paid_on.isoformat(),
+        },
+        "no_rate_for": {c: _money(v) for c, v in missing.items()},
+        "trip_rows": rows, "held": items,
+        "issues": sum(1 for r in rows if r["issues"]) + (1 if missing else 0),
+    }, left if rate else None  # fmt: skip
+
+
+@transaction.atomic
+def pay(driver: Driver, month: date, amount: Decimal, paid_on: date, expected, user) -> DriverPayout:
+    """Отметить месяц выплаченным. expected - «к выплате», которое видел человек: расчёт мог
+    измениться, пока окно было открыто, и платить по старой сумме нельзя."""
+    today = timezone.localdate()
+    if month > today:
+        raise ValidationError({"month": "Этот месяц ещё не начался"})
+    if paid_on > today:
+        raise ValidationError({"paid_on": "Дата выплаты ещё не наступила"})
+    if paid_on < month:
+        raise ValidationError({"paid_on": "Дата выплаты раньше начала месяца"})
+    Driver.objects.select_for_update().get(pk=driver.pk)
+    rate = DriverRate.objects.select_for_update().filter(driver=driver).first()
+    row = next(iter(payroll(month, driver.pk)), None)
+    if row and row["payout"]:
+        raise ValidationError({"detail": "Этот месяц уже выплачен"})
+    if row is None or row["to_pay"] is None or row["to_pay"] <= 0:
+        raise ValidationError({"detail": "За этот месяц нечего выплачивать"})
+    if row["no_rate_for"]:
+        codes = ", ".join(sorted(row["no_rate_for"]))
+        raise ValidationError({"detail": f"Нет курса {codes}: удержание не вычтено. Укажите курс"})
+    if Decimal(str(row["to_pay"])) != expected:
+        total = cash.money(Decimal(str(row["to_pay"])))
+        raise ValidationError(
+            {"detail": f"Расчёт изменился: к выплате {total} {row['currency']}. Проверьте ещё раз"}
+        )
+    try:
+        with transaction.atomic():
+            payout = DriverPayout.objects.create(
+                driver=driver, month=month, amount=amount, paid_on=paid_on, calculated=expected,
+                per_km=rate.per_km, per_day=rate.per_day, per_trip=rate.per_trip,
+                currency=rate.currency, created_by=user,
+            )  # fmt: skip
+    except IntegrityError:
+        raise ValidationError({"detail": "Этот месяц уже выплачен"}) from None
+    audit.log("create", payout, user, audit.diff({}, audit.snapshot(payout)))
+    return payout
+
+
+@transaction.atomic
+def undo(payout: DriverPayout, user) -> None:
+    audit.log("delete", payout, user, audit.diff(audit.snapshot(payout), {}))
+    payout.delete()

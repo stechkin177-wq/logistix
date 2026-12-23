@@ -334,6 +334,8 @@ urlpatterns = [
     path("api/driver/breakdown/", maint_api.BreakdownView.as_view()),
     path("api/trip-costs/", money_api.TripCostsView.as_view()),
     path("api/payroll/", money_api.PayrollView.as_view()),
+    path("api/driver-payouts/", money_api.PayoutsView.as_view()),
+    path("api/driver-payouts/<int:pk>/", money_api.PayoutDetailView.as_view()),
     path("api/driver-rates/", money_api.RatesView.as_view()),
     path("api/driver-advances/", money_api.AdvancesView.as_view()),
     path("api/driver-advances/<int:pk>/", money_api.AdvanceDetailView.as_view()),

@@ -242,3 +242,33 @@ class DriverAdvance(TenantModel):
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="driveradvance_amount_gt_0")
         ]
+
+
+class DriverPayout(TenantModel):
+    """Выплата зарплаты за месяц: одна на водителя и месяц, со снимком ставки, по которой
+    считали. Что не выплачено или выплачено сверх, переходит в следующий месяц."""
+
+    driver = models.ForeignKey("drivers.Driver", on_delete=models.PROTECT, related_name="+")
+    month = models.DateField()  # первое число месяца
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    calculated = models.DecimalField(max_digits=14, decimal_places=2)  # «к выплате» в тот момент
+    per_km = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    per_day = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    per_trip = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    currency = models.ForeignKey("core.HandbookValue", on_delete=models.PROTECT, related_name="+")
+    paid_on = models.DateField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-month", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "driver", "month"], name="driverpayout_driver_month"
+            ),
+            models.CheckConstraint(
+                condition=Q(amount__gt=0, month__day=1), name="driverpayout_valid"
+            ),
+        ]
