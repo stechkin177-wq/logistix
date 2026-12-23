@@ -129,7 +129,9 @@ def test_month_from_the_mockup(firm):
         ("insurances", v123, 60, {"kind": "osago", "paid_on": "2026-11-03"}),
     ):  # fmt: skip
         r = firm.api.post(
-            f"/api/{path}/", {"vehicle": vehicle.pk, "cost": f"{cost} 000,00", **extra}, format="json"
+            f"/api/{path}/",
+            {"vehicle": vehicle.pk, "cost": f"{cost} 000,00", **extra},
+            format="json",
         )
         assert r.status_code == 201, r.content
         assert Decimal(r.json()["cost"]) == k(cost)
@@ -361,7 +363,9 @@ def test_cost_edit_and_removal_change_month(firm):
         f"/api/insurances/{pk}/", {"cost": "700", "paid_on": "2026-11-05"}, format="json"
     )
     assert r.status_code == 200 and firm.month() == -700
-    assert firm.api.patch(f"/api/insurances/{pk}/", {"notes": "x"}, format="json").status_code == 200
+    assert (
+        firm.api.patch(f"/api/insurances/{pk}/", {"notes": "x"}, format="json").status_code == 200
+    )
     assert firm.month() == -700
     assert firm.api.delete(f"/api/insurances/{pk}/").status_code == 204
     assert firm.month() == 0

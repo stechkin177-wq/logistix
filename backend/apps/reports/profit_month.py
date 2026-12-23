@@ -25,9 +25,9 @@ from apps.forwarding.dashboard import month_bounds, parse_profit_period
 from apps.forwarding.finance_lines.models import OrderService
 from apps.forwarding.finance_lines.services import margin_pct
 from apps.forwarding.models import Order
+from apps.forwarding.orders.services import COMPLETED_CODE
 
 from .profit import (
-    COMPLETED_CODE,
     COST,
     HIRED,
     INCOME,
@@ -147,8 +147,8 @@ class Month:
         sheet, found = self.book.sheet, []  # (заказ, рейс строки, Item)
         if self.new:
             period = {"recognized_on__gte": self.first, "recognized_on__lte": self.last}
-            for r in Income.objects.filter(**period).exclude(status="void").select_related(
-                "currency"
+            for r in (
+                Income.objects.filter(**period).exclude(status="void").select_related("currency")
             ):
                 found.append((r.order_id, None, Item(
                     INCOME, "income", r.title, sheet.snapshot(r, r.amount, r.recognized_on),
@@ -229,9 +229,11 @@ class Month:
     # --- расходы без рейса ---
 
     def _no_trip(self) -> list[dict]:
-        rows = Expense.objects.filter(
-            status="active", expense_date__range=(self.first, self.last)
-        ).select_related("category", "currency", "trip").prefetch_related("allocations")
+        rows = (
+            Expense.objects.filter(status="active", expense_date__range=(self.first, self.last))
+            .select_related("category", "currency", "trip")
+            .prefetch_related("allocations")
+        )
         if not self.new:  # зеркало строк заказа: сами строки уже посчитаны
             rows = rows.exclude(source="migrated")
         rows = list(rows.order_by("expense_date", "pk"))
@@ -361,7 +363,9 @@ def _rows_json(month: Month, membership) -> dict:
     if colleague_ids(membership) is not None:
         ids = {pk for r in every for pk in r["orders"]}
         visible = set(
-            restrict_orders(Order.objects.filter(pk__in=ids), membership).values_list("pk", flat=True)
+            restrict_orders(Order.objects.filter(pk__in=ids), membership).values_list(
+                "pk", flat=True
+            )
         )
     shown, hidden = [], {"count": 0, "income": ZERO, "cost": ZERO}
     for r in every:

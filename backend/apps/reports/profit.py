@@ -13,7 +13,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q
@@ -26,7 +26,6 @@ from apps.finance.operations import CANCELLED_CODE
 from apps.finance.reports_new import base_currency_code
 from apps.forwarding.finance_lines.models import OrderService
 from apps.forwarding.models import Order, Trip, TripConsignment
-from apps.forwarding.orders.services import COMPLETED_CODE
 
 from . import payroll
 from .accounting import get_settings
@@ -368,9 +367,7 @@ class Book:
             return {"state": "no_rate"}
         amount, row = q(found["amount"]), found["row"]
         value = self.sheet.convert(amount, rate.currency, s.done)
-        s.items.append(
-            Item(COST, "salary", "", value, amount, rate.currency.code, day=s.done)
-        )
+        s.items.append(Item(COST, "salary", "", value, amount, rate.currency.code, day=s.done))
         return {
             "state": "ok", "amount": str(amount), "currency": rate.currency.code,
             "value": None if value is None else str(q(value)), "km": row["km"],
@@ -406,7 +403,9 @@ def _is_full(done: date | None, start: date, today: date) -> bool:
 
 
 def _trip_rows(ids):
-    return Trip.objects.filter(pk__in=ids).select_related("currency", "vehicle", "driver", "carrier")
+    return Trip.objects.filter(pk__in=ids).select_related(
+        "currency", "vehicle", "driver", "carrier"
+    )
 
 
 def _extra(s: TripSum, order, sheet: Sheet) -> list[tuple[Item, Decimal]]:
