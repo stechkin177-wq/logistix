@@ -157,6 +157,19 @@ export interface PayrollRow {
   payout: { id: number; amount: number; paid_on: string } | null
   no_rate_for: Money; trip_rows: PayrollTrip[]; held: PayrollHeld[]; issues: number
 }
+/** Деньги рейса в базовой валюте компании; суммы - строки с двумя знаками. */
+export type TripSalary =
+  | { state: 'later' | 'no_rate' | 'off' }
+  | { state: 'ok'; amount: string; currency: string; /** null - нет курса */ value: string | null; km: number; days: number; per_km: string; per_day: string; per_trip: string; issues: string[] }
+export interface TripMoney {
+  currency: string; completed: boolean
+  income: { order_id: number; order_number: string; /** на сколько рейсов поделён заказ */ parts: number; value: string }[]
+  income_total: string
+  costs: { kind: 'carrier' | 'expense' | 'orders'; title: string; value: string }[]
+  salary: TripSalary | null
+  costs_total: string; profit: string | null; margin_pct: string | null
+  issues: { code: 'pending' | 'no_report' | 'no_fx' | 'double_salary' | 'hidden'; sums?: Record<string, string> }[]
+}
 export interface DriverRate { driver_id: number; driver_name: string; per_km: string; per_day: string; per_trip: string; currency: string }
 export interface Advance { id: number; driver_id: number; driver_name: string; trip_id: number | null; trip_number: string; amount: string; currency: string; given_on: string; note: string }
 export interface RatingRow {
@@ -171,4 +184,6 @@ export interface RatingSettings {
   notify_office_overdue?: boolean
   /** просроченный отчёт запрещает водителю «Выехал» в новый рейс */
   block_departure?: boolean
+  /** начисленная зарплата водителя входит в расходы и прибыль рейса */
+  salary_in_trip?: boolean
 }

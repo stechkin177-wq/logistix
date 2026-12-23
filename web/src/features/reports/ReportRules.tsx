@@ -9,7 +9,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { useReportSettings, useSaveRatingSettings } from './hooks'
 
-const FLAGS = ['auto_accept', 'remind_driver', 'notify_office_overdue', 'block_departure'] as const
+const FLAGS = ['auto_accept', 'remind_driver', 'notify_office_overdue', 'block_departure', 'salary_in_trip'] as const
 
 /** Правила сдачи отчёта: срок, автоприёмка, напоминания, запрет выезда. Изменения сохраняются сразу. */
 export function ReportRules() {

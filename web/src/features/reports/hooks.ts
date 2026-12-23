@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteReportDocument, fixReport, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { FixBody, ReportField, ReportStatus } from './types'
-import { addAdvance, addPayout, deleteAdvance, deletePayout, getAdvances, getPayroll, getRates, getReportSettings, saveRate, saveRatingSettings } from './api'
+import { addAdvance, addPayout, deleteAdvance, deletePayout, getAdvances, getPayroll, getRates, getReportSettings, getTripMoney, saveRate, saveRatingSettings } from './api'
 import type { Period } from './types'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
 
@@ -66,6 +66,8 @@ export const useAddAdvance = () => useReportMutation(addAdvance, 'toasts.reports
 export const useDeleteAdvance = () => useReportMutation(deleteAdvance, 'toasts.reports.advanceDeleted')
 export const useSaveRatingSettings = () => useReportMutation(saveRatingSettings, 'toasts.reports.ratingSaved')
 
+/** Складывается из заказов, расходов, пробега и ставок: при каждом открытии считается заново. */
+export const useTripMoney = (trip: number) => useQuery({ queryKey: ['trip-reports', 'trip-money', trip], queryFn: ({ signal }) => getTripMoney(trip, signal), refetchOnMount: 'always' })
 export const usePayroll = (month: string) => useQuery({ queryKey: ['trip-reports', 'payroll', month], queryFn: ({ signal }) => getPayroll(month, signal) })
 export function useAddPayout() {
   const qc = useQueryClient()

@@ -11,10 +11,11 @@ import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { AdvanceDialog } from '../../reports/AdvanceDialog'
+import { TripMoneyBlock } from '../../reports/TripMoneyBlock'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../../shared/ui/EmptyState'
-import { Banknote, Boxes, FileText, History, MapPin, MessageSquare, Paperclip, Route, Wallet } from '../../../shared/ui/icons'
+import { Banknote, Boxes, History, MapPin, MessageSquare, Paperclip, Route, Wallet } from '../../../shared/ui/icons'
 import { Money } from '../../../shared/ui/Money'
 import { SubjectLabels } from '../../labels/SubjectLabels'
 import { PageHeader } from '../../../shared/ui/PageHeader'
@@ -168,13 +169,10 @@ function Content({ trip }: { trip: Trip }) {
           )
         ) : null}
         {active === 'finance' ? (
-          engine === 'new' ? (
-            <TripFinanceBlock tripId={trip.id} />
-          ) : (
-            <Banner kind="info">
-              <span className="inline-flex items-center gap-1.5"><FileText className="size-4" aria-hidden="true" />{t('trips.financeLegacyHint')}</span>
-            </Banner>
-          )
+          <>
+            <TripMoneyBlock tripId={trip.id} />
+            {engine === 'new' ? <TripFinanceBlock tripId={trip.id} /> : null}
+          </>
         ) : null}
         {active === 'documents' ? (
           <EntityDocuments

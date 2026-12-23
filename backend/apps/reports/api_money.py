@@ -16,6 +16,7 @@ from apps.forwarding.models import Trip
 from . import accounting as acc
 from . import payroll as pay
 from .models import DriverAdvance, DriverPayout, DriverRate
+from .trip_money import trip_money
 
 
 class FinanceBase(APIView):
@@ -72,6 +73,16 @@ class TripCostsView(FinanceBase):
     def get(self, request):
         period, start, end = _period(request)
         return Response({"period": period, "results": acc.trip_costs(start, end)})
+
+
+class TripMoneyView(FinanceBase):
+    """Доход, расходы с зарплатой водителя и прибыль одного рейса."""
+
+    def get(self, request, pk):
+        trip = get_object_or_404(
+            Trip.objects.select_related("company", "currency", "driver"), pk=pk
+        )
+        return Response(trip_money(trip, request.membership))
 
 
 class PayrollView(FinanceBase):
@@ -194,7 +205,7 @@ class RatingView(DriversBase):
         )
 
 
-FLAGS = ("auto_accept", "remind_driver", "notify_office_overdue", "block_departure")
+FLAGS = ("auto_accept", "remind_driver", "notify_office_overdue", "block_departure", "salary_in_trip")
 
 
 def settings_json(cfg) -> dict:

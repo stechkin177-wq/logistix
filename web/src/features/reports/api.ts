@@ -1,6 +1,6 @@
 import { api } from '../../shared/api/client'
 import type { FixBody, DriverReportData, Report, ReportField, ReportLine, ReportList, ReportStatus, ReportValues } from './types'
-import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost } from './types'
+import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost, TripMoney } from './types'
 
 /** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
 export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[] }
@@ -29,6 +29,7 @@ export const saveReportForm = (fields: ReportField[]) => api.put<{ fields: Repor
 
 const q = (p: Period) => ({ from: p.from, to: p.to })
 export const getTripCosts = (p: Period, signal?: AbortSignal) => api.get<{ results: TripCost[] }>('/trip-costs/', q(p), { signal })
+export const getTripMoney = (trip: number, signal?: AbortSignal) => api.get<TripMoney>(`/trips/${String(trip)}/money/`, undefined, { signal })
 export const getPayroll = (month: string, signal?: AbortSignal) => api.get<{ results: PayrollRow[] }>('/payroll/', { month }, { signal })
 /** expected - «к выплате» на экране: если расчёт успел измениться, сервер откажет. */
 export const addPayout = (body: { driver: number; month: string; amount: string; expected: string; paid_on: string }) => api.post<{ id: number }>('/driver-payouts/', body)

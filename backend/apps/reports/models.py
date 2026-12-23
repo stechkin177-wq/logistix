@@ -194,6 +194,8 @@ class ReportingSettings(TenantModel):
     notify_office_overdue = models.BooleanField(default=True)
     # просроченный отчёт запрещает «Выехал» в новый рейс (иначе - только предупреждение)
     block_departure = models.BooleanField(default=False)
+    # начисленная зарплата водителя входит в расходы и прибыль рейса
+    salary_in_trip = models.BooleanField(default=True)
     # набор полей формы по умолчанию создан (после этого форму можно очистить полностью)
     form_seeded = models.BooleanField(default=False)
 
