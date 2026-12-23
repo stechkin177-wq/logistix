@@ -25,7 +25,7 @@ from rest_framework.negotiation import DefaultContentNegotiation
 
 from apps.core.visibility import restrict_orders
 
-from ..finance_lines.services import annotate_order_totals, margin_pct
+from ..finance_lines.services import add_full, annotate_order_totals, margin_pct
 from ..models import Order
 from .board import carrier_names, routed
 from .filters import apply_filters, apply_ordering, loading_at_subquery
@@ -101,7 +101,7 @@ def _row(ws, order, carriers, zone, with_finance):
 
 
 def export_orders(params, zone, *, with_finance: bool, membership=None) -> HttpResponse:
-    qs = Order.objects.select_related("client", "status", "currency").annotate(
+    qs = Order.objects.select_related("client", "status", "currency", "company").annotate(
         loading_at=loading_at_subquery()
     )
     if membership is not None:
@@ -115,6 +115,8 @@ def export_orders(params, zone, *, with_finance: bool, membership=None) -> HttpR
             "сузьте фильтр (период, клиент, статус) и повторите".replace(",", " ")
         )
     orders = list(routed(qs[:EXPORT_LIMIT]))
+    if with_finance:
+        add_full(orders)
     names, own = carrier_names([o.pk for o in orders])
     # в колонке «Перевозчик» - и свои машины («Своя 111ABC01»)
     carriers = {

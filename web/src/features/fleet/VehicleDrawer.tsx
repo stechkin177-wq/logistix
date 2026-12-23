@@ -242,6 +242,7 @@ function VehicleTab({ tab, vehicle }: { tab: Exclude<TabKey, 'main'>; vehicle: V
     return (
       <ChildTab
         path="insurances"
+        withCost
         vehicle={vehicle.id}
         emptyText={t('fleet.noInsurances')}
         fields={[
@@ -258,6 +259,7 @@ function VehicleTab({ tab, vehicle }: { tab: Exclude<TabKey, 'main'>; vehicle: V
     return (
       <ChildTab
         path="service-records"
+        withCost
         vehicle={vehicle.id}
         emptyText={t('fleet.noServices')}
         fields={[

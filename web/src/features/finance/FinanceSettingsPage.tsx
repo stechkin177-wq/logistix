@@ -14,6 +14,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { FieldsDialog } from './FieldsDialog'
+import { FullProfitSection } from './FullProfitSection'
 import { ServiceTemplatesSection } from './ServiceTemplatesSection'
 import {
   useClosePeriod, useFinanceSettings, useMapStatus, useMigration, usePatchFinanceSettings, usePeriods,
@@ -291,6 +292,7 @@ export function FinanceSettingsPage() {
           </>
         }
       />
+      <FullProfitSection />
       <BaseCurrency settings={s} />
       <Flags settings={s} />
       <ServiceTemplatesSection />

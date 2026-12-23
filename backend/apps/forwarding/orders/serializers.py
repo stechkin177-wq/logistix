@@ -142,6 +142,8 @@ class OrderSerializer(serializers.ModelSerializer):
     )
     history = serializers.SerializerMethodField()
     labels = serializers.SerializerMethodField()
+    # почему прибыль ещё не окончательная: open - рейс идёт, report - отчёт водителя не принят
+    preliminary = serializers.SerializerMethodField()
     trips_cost = serializers.SerializerMethodField()
     extra_cost = serializers.SerializerMethodField()
     trips_cost_partial = serializers.SerializerMethodField()
@@ -154,6 +156,9 @@ class OrderSerializer(serializers.ModelSerializer):
         if obj.pk not in cache:
             cache[obj.pk] = order_cost_split(obj)
         return cache[obj.pk]
+
+    def get_preliminary(self, obj):
+        return getattr(obj, "preliminary", None) if self.context.get("with_finance") else None
 
     def get_trips_cost(self, obj):
         data = self._cost_split(obj)
@@ -208,6 +213,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "cost",
             "profit",
             "margin_pct",
+            "preliminary",
             "trips_cost",
             "extra_cost",
             "trips_cost_partial",

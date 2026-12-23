@@ -12,6 +12,7 @@ import { ExcludedHint } from '../../shared/ui/ExcludedHint'
 import { ChevronRight } from '../../shared/ui/icons'
 import { FinanceSummaryCards, ProfitHero } from '../finance/FinanceSummaryCards'
 import { useFinanceSummary } from '../finance/hooks'
+import { useShortMoney } from '../finance/profit'
 import { useReminders } from '../fleet/hooks'
 import { listDrivers } from '../drivers/api'
 import { DRIVER_STATUSES } from '../drivers/types'
@@ -606,7 +607,7 @@ function DrvCard() {
 
 interface FleetMoney {
   currency: string; period_from: string; period_to: string; skipped: number
-  vehicles: { vehicle: number; plate: string; trips: number; profit: string }[]; vehicles_total: number
+  vehicles: { vehicle: number; plate: string; trips: number; profit: string; parts?: { trips: string; other: { title: string; value: string }[] } | null }[]; vehicles_total: number
   own: { trips: number; profit: string }; hired: { trips: number; profit: string }
 }
 
@@ -628,6 +629,14 @@ const periodLabel = (d: FleetMoney) => `${ruDate(d.period_from)} – ${ruDate(d.
 function VehCard() {
   const { t } = useTranslation()
   const { money } = useFormat()
+  const short = useShortMoney()
+  // «рейсы 383 000 − ремонт 180 000»: только если части дают всю прибыль машины (период целиком по-новому)
+  const formula = (v: FleetMoney['vehicles'][number]) => {
+    if (!v.parts || v.parts.other.length === 0) return null
+    const left = v.parts.other.reduce((a, o) => a - Number(o.value), Number(v.parts.trips))
+    if (Math.abs(left - Number(v.profit)) >= 0.01) return null
+    return [t('dashboard.cards.veh.trips', { value: short(v.parts.trips) }), ...v.parts.other.map((o) => `${o.title.toLowerCase()} ${short(o.value)}`)].join(' − ')
+  }
   const q = useFleetMoney()
   const d = q.data
   const max = Math.max(0, ...(d?.vehicles ?? []).map((v) => Math.abs(Number(v.profit))))
@@ -647,6 +656,7 @@ function VehCard() {
                       <span className={`block h-2 rounded ${value < 0 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: max > 0 ? `${String((Math.abs(value) / max) * 100)}%` : '0%' }} />
                     </span>
                     <span className={`text-right tabular-nums ${value < 0 ? 'text-red-600 dark:text-red-400' : ''}`}>{money(v.profit, d.currency)}</span>
+                    {formula(v) ? <span className="col-span-3 -mt-1.5 text-xs text-muted">{formula(v)}</span> : null}
                   </Link>
                 </li>
               )

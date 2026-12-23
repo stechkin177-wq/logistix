@@ -15,6 +15,7 @@ import { Stat } from '../../shared/ui/Stat'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { Camera, Check, Plus } from '../../shared/ui/icons'
+import { CostFields, costBody, NO_COST, useCanCost } from '../fleet/CostFields'
 import { PhotoPanel } from './Photos'
 import { useCompleteRule, useCreateRepair, useDeleteRule, useOverview, useRepairs, useRules, useSaveRule, useUpdateRepair } from './hooks'
 import type { Repair, RepairStatus, Rule, RuleState, RuleStatus } from './types'
@@ -47,13 +48,16 @@ function CompleteDialog({ row, onClose }: { row: RuleStatus; onClose: () => void
   const done = useCompleteRule()
   const [km, setKm] = useState(row.current_km === null ? '' : String(row.current_km))
   const [note, setNote] = useState('')
+  const canCost = useCanCost()
+  const [cost, setCost] = useState(NO_COST)
   return (
     <Dialog open title={t('maintenance.completeTitle', { rule: row.title, plate: row.plate })} onClose={onClose} busy={done.isPending}
-      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={done.isPending} onClick={() => { done.mutate({ id: row.rule_id, vehicle: row.vehicle, odometer_km: km === '' ? null : Number(km), note }, { onSuccess: onClose }) }}>{t('maintenance.done')}</Button></>}>
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={done.isPending} onClick={() => { done.mutate({ id: row.rule_id, vehicle: row.vehicle, odometer_km: km === '' ? null : Number(km), note, ...costBody(cost) }, { onSuccess: onClose }) }}>{t('maintenance.done')}</Button></>}>
       <div className="space-y-2">
         {done.isError ? <Banner kind="error">{errorMessage(done.error, t)}</Banner> : null}
         <TextField label={t('maintenance.odometer')} inputMode="numeric" value={km} onChange={(e) => { setKm(int(e.target.value)) }} />
         <TextField label={t('maintenance.note')} value={note} onChange={(e) => { setNote(e.target.value) }} />
+        {canCost ? <CostFields value={cost} onChange={setCost} /> : null}
       </div>
     </Dialog>
   )
@@ -209,7 +213,8 @@ function RepairDialog({ vehicles, categories, onClose }: { vehicles: { id: numbe
 
 export function RepairsTab({ openNew = false }: { openNew?: boolean }) {
   const { t } = useTranslation()
-  const { date } = useFormat()
+  const { date, money } = useFormat()
+  const canCost = useCanCost()
   const [status, setStatus] = useState('open')
   const q = useRepairs(status)
   const update = useUpdateRepair()
@@ -222,6 +227,7 @@ export function RepairsTab({ openNew = false }: { openNew?: boolean }) {
     { key: 'cat', header: t('maintenance.category'), cell: (r) => r.category_name || '-' },
     { key: 'status', header: t('maintenance.state'), cell: (r) => <Badge tone={REPAIR_TONE[r.status]}>{t(`maintenance.repairStatus.${r.status}`)}</Badge> },
     { key: 'date', header: t('maintenance.date'), cell: (r) => { const d = r.done_date ?? r.planned_date; return d ? date(d) : '-' } },
+    ...(canCost ? [{ key: 'cost', header: t('finance.profit.cost'), align: 'right' as const, cell: (r: Repair) => <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">{r.cost ? money(r.cost, r.cost_currency ?? undefined) : '-'}{r.status === 'done' ? <EditButton permission="fleet.update" label={t('maintenance.resultTitle', { title: r.title })} onClick={() => { setWarranty(r) }} /> : null}</span> }] : []),
     { key: 'photos', header: '', align: 'right', cell: (r) => <Button icon={Camera} aria-label={t('maintenance.photos.title')} onClick={() => { setPhotos(r) }} /> },
     { key: 'act', header: '', align: 'right', cell: (r) => { const next = REPAIR_NEXT[r.status]; return next ? <WriteButton permission="fleet.update" disabled={update.isPending} onClick={() => { update.mutate({ id: r.id, body: { status: next } }, { onSuccess: () => { if (next === 'done') setWarranty(r) } }) }}>{t(`maintenance.to.${next}`)}</WriteButton> : null } },
   ]
@@ -243,11 +249,18 @@ export function RepairsTab({ openNew = false }: { openNew?: boolean }) {
 function WarrantyDialog({ repair, onClose }: { repair: Repair; onClose: () => void }) {
   const { t } = useTranslation()
   const update = useUpdateRepair()
-  const [until, setUntil] = useState('')
+  const [until, setUntil] = useState(repair.warranty_until ?? '')
+  const canCost = useCanCost()
+  const [cost, setCost] = useState({ cost: repair.cost ?? '', cost_currency: repair.cost_currency ?? NO_COST.cost_currency, paid_on: repair.paid_on ?? '' })
+  const body = { ...(until !== (repair.warranty_until ?? '') ? { warranty_until: until || null } : {}), ...(canCost ? costBody(cost, Boolean(repair.cost)) : {}) }
   return (
-    <Dialog open title={t('maintenance.warrantyTitle', { title: repair.title })} onClose={onClose} busy={update.isPending}
-      footer={<><Button onClick={onClose}>{t('maintenance.skip')}</Button><Button variant="primary" disabled={!until || update.isPending} onClick={() => { update.mutate({ id: repair.id, body: { warranty_until: until } }, { onSuccess: onClose }) }}>{t('common.save')}</Button></>}>
-      <DateInput label={t('maintenance.warrantyUntil')} value={until} onChange={setUntil} />
+    <Dialog open title={t(canCost ? 'maintenance.resultTitle' : 'maintenance.warrantyTitle', { title: repair.title })} onClose={onClose} busy={update.isPending}
+      footer={<><Button onClick={onClose}>{t(repair.status === 'done' ? 'common.cancel' : 'maintenance.skip')}</Button><Button variant="primary" disabled={Object.keys(body).length === 0 || update.isPending} onClick={() => { update.mutate({ id: repair.id, body }, { onSuccess: onClose }) }}>{t('common.save')}</Button></>}>
+      <div className="space-y-2">
+        {update.isError ? <Banner kind="error">{errorMessage(update.error, t)}</Banner> : null}
+        {canCost ? <CostFields value={cost} onChange={setCost} /> : null}
+        <DateInput label={t('maintenance.warrantyUntil')} value={until} onChange={setUntil} />
+      </div>
     </Dialog>
   )
 }

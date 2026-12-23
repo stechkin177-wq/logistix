@@ -137,6 +137,45 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
     return sorted(out, key=lambda r: (r["driver_name"], r["driver_id"]))
 
 
+def _accrual(rate, row: dict) -> Decimal:
+    return rate.per_km * row["km"] + rate.per_day * row["days"] + rate.per_trip
+
+
+def trip_accruals(driver_ids) -> dict[int, dict]:
+    """{рейс: {rate, amount, row}} - начисление за каждый завершённый рейс водителей.
+
+    Те же строки, ставки и общие дни, что в payroll(): прибыль рейса и «Зарплата» не расходятся."""
+    ids = {pk for pk in driver_ids if pk}
+    if not ids:
+        return {}
+    trips = list(
+        Trip.objects.filter(driver_id__in=ids, completed_at__isnull=False)
+        .only("pk", "number", "driver_id", "vehicle_id", "completed_at", "company_id")
+        .order_by("completed_at", "pk")
+    )  # fmt: skip
+    rates = {
+        r.driver_id: r for r in DriverRate.objects.filter(driver_id__in=ids).select_related("currency")
+    }  # fmt: skip
+    paid = {
+        (p.driver_id, p.month): p
+        for p in DriverPayout.objects.filter(driver_id__in=ids).select_related("currency")
+    }
+    km = trips_km(trips)
+    done: dict = defaultdict(lambda: defaultdict(list))
+    for t in trips:
+        done[t.driver_id][_local_day(t.completed_at).replace(day=1)].append(t)
+    out = {}
+    for driver_id, months in done.items():
+        days: set[date] = set()
+        for month in sorted(months):
+            rate = paid.get((driver_id, month)) or rates.get(driver_id)
+            for row in _trip_rows(months[month], rate, km, set(), days):
+                out[row["trip_id"]] = {
+                    "rate": rate, "row": row, "amount": _accrual(rate, row) if rate else None,
+                }  # fmt: skip
+    return out
+
+
 def _carry(left: Decimal | None, rate, payout, month: date) -> dict | None:
     """Что уходит в следующий месяц: после выплаты - вся разница, без неё - только долг."""
     if not left or (payout is None and left > 0):
@@ -178,7 +217,7 @@ def _month_row(driver, rows, rate, held, payout, fx: _Rates, missing: dict) -> t
     accrued = ZERO
     if rate:
         for row in rows:
-            amount = rate.per_km * row["km"] + rate.per_day * row["days"] + rate.per_trip
+            amount = _accrual(rate, row)
             accrued += amount
             row["amount"] = _money(amount)
     sums = dict.fromkeys(KINDS, ZERO)

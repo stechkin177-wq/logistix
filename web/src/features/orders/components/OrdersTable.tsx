@@ -106,7 +106,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
             // расходов ещё нет - прибыль равна ставке и вводит в заблуждение: так и пишем
             cell: (o: Order) => o.profit !== null && o.cost !== null && Number(o.cost) === 0 && Number(o.revenue ?? 0) > 0
               ? <span className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-300" title={t('orders.noCostsHint')}>{t('orders.noCosts')}</span>
-              : <Money value={o.profit} />,
+              : <span className="whitespace-nowrap" title={o.preliminary ? t(`orders.orderMoney.preliminary.${o.preliminary}`) : undefined}>{o.preliminary ? '≈ ' : ''}<Money value={o.profit} /></span>,
           },
         ] satisfies Column<Order>[])
       : []),

@@ -152,6 +152,8 @@ export interface Order {
   cost: string | null
   profit: string | null
   margin_pct: string | null
+  /** Прибыль ещё может измениться: свой рейс не завершён (open) или отчёт водителя не принят (report). */
+  preliminary?: 'open' | 'report' | null
   /** Сводка заказа (карточка, право на финансы): цены рейсов в валюте заказа, доп. расходы, неполная ли сумма рейсов. */
   trips_cost?: string | null
   extra_cost?: string | null
@@ -299,4 +301,14 @@ export interface TripRef {
   vehicle_plate: string
   driver_name: string
   orders: { id: number; number: string }[]
+}
+
+/** Деньги заказа по строкам. У своих рейсов старого расчёта (full: false) прибыль рейса не показана. */
+export interface OrderMoney {
+  revenue: string
+  cost: string
+  costs: { kind: 'carrier' | 'expense' | 'salary'; title: string; value: string }[]
+  trips: { id: number; full: boolean; income: string | null; cost: string | null; profit: string | null; orders: number; preliminary: 'open' | 'report' | null }[]
+  preliminary: 'open' | 'report' | null
+  no_fx: Record<string, string>
 }

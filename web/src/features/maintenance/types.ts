@@ -26,13 +26,16 @@ export interface Repair {
   category: string; category_name: string; supplier: number | null; supplier_name: string
   planned_date: string | null; done_date: string | null; odometer_km: number | null; warranty_until: string | null
   reported_by: string; created_at: string
+  /** Стоимость из финансов; null - не внесена или нет права. */
+  cost?: string | null; cost_currency?: string | null; paid_on?: string | null
 }
 export interface RepairsData {
   results: Repair[]
   categories: { code: string; name: string }[]
   vehicles: { id: number; plate: string }[]
 }
-export interface RepairPayload {
+export interface CostPayload { cost?: string; cost_currency?: string; paid_on?: string }
+export interface RepairPayload extends CostPayload {
   vehicle?: number; title?: string; description?: string; category?: string; supplier?: number | null
   status?: RepairStatus; planned_date?: string | null; done_date?: string | null; warranty_until?: string | null
 }

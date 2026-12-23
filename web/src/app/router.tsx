@@ -34,6 +34,7 @@ import { FinancePage } from '../features/finance/FinancePage'
 import { InvoiceDetailPage } from '../features/finance/InvoiceDetailPage'
 import { InvoiceFormPage } from '../features/finance/InvoiceFormPage'
 import { FinanceSettingsPage } from '../features/finance/FinanceSettingsPage'
+import { ProfitPage } from '../features/finance/ProfitPage'
 import { LabelsPage } from '../features/labels/LabelsPage'
 import { GpsPage } from '../features/gps/GpsPage'
 import { GpsSettingsPage } from '../features/gps/GpsSettingsPage'
@@ -172,6 +173,7 @@ export function createRoutes(): RouteObject[] {
   const financeItem = flattenNav(NAV).find((item) => item.key === 'finance')
   const financePages: RouteObject[] = financeItem
     ? [
+        { path: '/finance/profit', element: <RequireAccess item={financeItem}><ProfitPage /></RequireAccess> },
         { path: '/finance/invoices/new', element: <RequireAccess item={financeItem}><InvoiceFormPage /></RequireAccess> },
         { path: '/finance/invoices/:id/edit', element: <RequireAccess item={financeItem}><InvoiceFormPage /></RequireAccess> },
         { path: '/finance/invoices/:id', element: <RequireAccess item={financeItem}><InvoiceDetailPage /></RequireAccess> },

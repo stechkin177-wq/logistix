@@ -43,7 +43,8 @@ def totals_from(revenue: Decimal, cost: Decimal) -> dict:
 def order_totals(order) -> dict:
     """{'revenue','cost','profit','margin_pct'} заказа (Decimal; margin_pct None при revenue 0).
 
-    engine == 'new': из Income / долей расходов (finance.reports_new); иначе - по строкам заказа."""
+    engine == 'new': из Income / долей расходов (finance.reports_new); иначе - по строкам заказа.
+    Расходы рейсов и зарплата водителя (полная прибыль) сюда не входят: их добавляет add_full."""
     if _new_engine(order.company_id):
         from apps.finance import reports_new
 
@@ -94,17 +95,28 @@ def annotate_order_totals_legacy(queryset):
     return queryset.annotate(revenue=total("income"), cost=total("expense"))
 
 
+def add_full(orders) -> None:
+    """Полная прибыль: к расходам заказов добавляются расходы их рейсов и зарплата водителей
+    (reports.profit). Одним набором запросов на все заказы; повторный вызов ничего не меняет."""
+    from apps.reports import profit
+
+    orders = [o for o in orders if not getattr(o, "full_done", False)]
+    if orders:
+        profit.add_full(orders[0].company, orders)
+
+
 def attach_totals(order) -> None:
     """Выставляет заказу revenue/cost/profit/margin_pct (аннотация списка либо запрос)."""
     if not hasattr(order, "revenue") or not hasattr(order, "cost"):
         order.revenue, order.cost = (order_totals(order)[k] for k in ("revenue", "cost"))
+    add_full([order])
     order.profit = order.revenue - order.cost
     order.margin_pct = margin_pct(order.revenue, order.profit)
 
 
 def forget_totals(order) -> None:
     """Сбрасывает закэшированные на объекте итоги (после правки строк или ставки)."""
-    for name in ("revenue", "cost", "profit", "margin_pct"):
+    for name in ("revenue", "cost", "profit", "margin_pct", "full_done", "preliminary"):
         order.__dict__.pop(name, None)
 
 

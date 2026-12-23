@@ -123,7 +123,7 @@ from apps.forwarding.dashboard import DashboardSummaryView
 from apps.forwarding.dashboard_board import DashboardLogisticsView
 from apps.forwarding.loads_plan import DashboardLoadsPlanView
 from apps.forwarding.global_search import GlobalSearchView
-from apps.reports import dashboard_cards
+from apps.reports import dashboard_cards, profit_month
 from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
 from apps.forwarding.orders.api import OrderViewSet
 from apps.forwarding.party_api import CarrierVehicleViewSet, ContactViewSet
@@ -430,6 +430,7 @@ urlpatterns = [
     path("api/dashboard/summary/", DashboardSummaryView.as_view()),
     path("api/dashboard/logistics/", DashboardLogisticsView.as_view()),
     path("api/dashboard/loads-plan/", DashboardLoadsPlanView.as_view()),
+    path("api/dashboard/profit/", profit_month.ProfitView.as_view()),
     path("api/dashboard/fleet-money/", dashboard_cards.FleetMoneyView.as_view()),
     path("api/dashboard/fuel/", dashboard_cards.FuelView.as_view()),
     path("api/dashboard/docs/", dashboard_cards.DocsView.as_view()),

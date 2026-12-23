@@ -150,6 +150,10 @@ class Insurance(_Dated):
     starts_at = models.DateField(null=True, blank=True)
     expires_at = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True)
+    # стоимость полиса - расход Finance (fleet.costs): вычитается целиком в месяц оплаты
+    expense = models.ForeignKey(
+        "finance.Expense", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     class Meta:
         ordering = ["id"]

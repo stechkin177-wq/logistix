@@ -46,9 +46,9 @@ export type Preset = 'car' | 'fwd' | 'mix'
 
 export const PRESETS: Record<Preset, CardId[]> = {
   // сначала деньги и работа во всю ширину, ниже карточки парами
-  car: ['pulse', 'map', 'todo', 'plan', 'money', 'auto', 'now', 'drv', 'veh', 'fuel', 'insp', 'chat'],
+  car: ['pulse', 'map', 'todo', 'plan', 'money', 'veh', 'auto', 'now', 'drv', 'fuel', 'insp', 'chat'],
   fwd: ['pulse', 'todo', 'money', 'auto', 'cargo', 'docs', 'top', 'chat'],
-  mix: ['pulse', 'map', 'todo', 'plan', 'money', 'auto', 'cargo', 'own', 'veh', 'top', 'docs', 'insp', 'chat'],
+  mix: ['pulse', 'map', 'todo', 'plan', 'money', 'veh', 'auto', 'cargo', 'own', 'top', 'docs', 'insp', 'chat'],
 }
 
 export interface Access {

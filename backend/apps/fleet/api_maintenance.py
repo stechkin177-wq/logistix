@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -14,6 +15,7 @@ from apps.core.handbooks.models import HandbookValue
 
 from . import maintenance as m
 from . import photos, services
+from .costs import cost_data, save_cost
 from .models import MaintenanceRule, Part, ServiceRecord, StockMovement, Supplier, Vehicle
 
 
@@ -148,6 +150,7 @@ class RuleDetailView(Base):
 class RuleCompleteView(Base):
     """«Выполнено»: создаёт запись ТО по регламенту и сдвигает следующий срок."""
 
+    @transaction.atomic
     def post(self, request, pk):
         rule = get_object_or_404(MaintenanceRule, pk=pk)
         vehicle = get_object_or_404(Vehicle, pk=request.data.get("vehicle"))
@@ -162,14 +165,16 @@ class RuleCompleteView(Base):
             supplier=_opt(Supplier, request.data.get("supplier"), "supplier"),
             note=str(request.data.get("note") or ""),
         )
-        return Response(repair_json(record), status=201)
+        save_cost(record, request.data, request)
+        return Response(repair_json(record, request), status=201)
 
 
 # --- ремонты и заявки ---
 
 
-def repair_json(r: ServiceRecord) -> dict:
+def repair_json(r: ServiceRecord, request=None) -> dict:
     return {
+        **cost_data(r, request),
         "id": r.pk,
         "vehicle": r.vehicle_id,
         "plate": r.vehicle.plate,
@@ -240,7 +245,7 @@ class RepairsView(Base):
 
     def get(self, request):
         qs = ServiceRecord.objects.filter(kind=ServiceRecord.REPAIR).select_related(
-            "vehicle", "repair_category", "supplier", "reported_by"
+            "vehicle", "repair_category", "supplier", "reported_by", "expense__currency"
         )
         status = request.query_params.get("status")
         if status == "open":
@@ -259,7 +264,7 @@ class RepairsView(Base):
         ]
         return Response(
             {
-                "results": [repair_json(r) for r in qs.order_by("-id")[:200]],
+                "results": [repair_json(r, request) for r in qs.order_by("-id")[:200]],
                 "categories": cats,
                 "vehicles": list(
                     Vehicle.objects.exclude(status=Vehicle.INACTIVE)
@@ -269,6 +274,7 @@ class RepairsView(Base):
             }
         )
 
+    @transaction.atomic
     def post(self, request):
         vehicle = get_object_or_404(Vehicle, pk=request.data.get("vehicle"))
         r = ServiceRecord(
@@ -277,7 +283,8 @@ class RepairsView(Base):
         _fill_repair(
             r, {"status": "planned", **{k: v for k, v in request.data.items() if k != "vehicle"}}
         )
-        return Response(repair_json(r), status=201)
+        save_cost(r, request.data, request)
+        return Response(repair_json(r, request), status=201)
 
 
 class RepairDetailView(Base):
@@ -295,7 +302,7 @@ class RepairDetailView(Base):
         used = StockMovement.objects.filter(service=r).select_related("part")
         return Response(
             {
-                **repair_json(r),
+                **repair_json(r, request),
                 "photos": [photos.photo_json(p) for p in r.photos.all()],
                 "parts": [
                     {
@@ -309,8 +316,11 @@ class RepairDetailView(Base):
             }
         )
 
+    @transaction.atomic
     def patch(self, request, pk):
-        return Response(repair_json(_fill_repair(self._get(pk), request.data)))
+        r = _fill_repair(self._get(pk), request.data)
+        save_cost(r, request.data, request)
+        return Response(repair_json(r, request))
 
 
 class RepairPartsView(Base):

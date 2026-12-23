@@ -8,6 +8,7 @@ import { Card } from '../../shared/ui/Card'
 import { Spinner } from '../../shared/ui/Spinner'
 import { useTripMoney } from './hooks'
 import type { TripSalary } from './types'
+import { pct } from '../finance/profit'
 
 const WARN = 'text-amber-800 dark:text-amber-300'
 
@@ -66,7 +67,7 @@ export function TripMoneyBlock({ tripId, hired = false }: { tripId: number; hire
         {empty ? <p className="text-muted">{t('reports.tripMoney.none')}</p> : null}
         {d.profit !== null ? (
           <div className="border-t border-line pt-2 text-base">
-            <Row strong label={t('reports.tripMoney.profit')} note={d.margin_pct !== null ? t('reports.tripMoney.margin', { pct: d.margin_pct.replace('.', ',').replace(/,00$/, '') }) : undefined}
+            <Row strong label={t('reports.tripMoney.profit')} note={d.margin_pct !== null ? t('reports.tripMoney.margin', { pct: pct(d.margin_pct) }) : undefined}
               value={<span className={Number(d.profit) < 0 ? 'text-red-700 dark:text-red-300' : ''}>{money(d.profit)}</span>} />
           </div>
         ) : null}

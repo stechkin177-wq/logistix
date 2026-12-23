@@ -48,7 +48,29 @@ class VehicleDocumentSerializer(_DatedValidationMixin, serializers.ModelSerializ
         return validate_with_type(attrs, self.instance, vehicle_subject(vehicle), "starts_at")
 
 
-class InsuranceSerializer(_DatedValidationMixin, serializers.ModelSerializer):
+class _CostMixin(serializers.Serializer):
+    """Стоимость записи (fleet.costs): читается из расхода, пишется отдельно во вьюсете."""
+
+    cost = serializers.SerializerMethodField()
+    cost_currency = serializers.SerializerMethodField()
+    paid_on = serializers.SerializerMethodField()
+
+    def _cost(self, obj, key):
+        from .costs import cost_data
+
+        return cost_data(obj, self.context.get("request"))[key]
+
+    def get_cost(self, obj):
+        return self._cost(obj, "cost")
+
+    def get_cost_currency(self, obj):
+        return self._cost(obj, "cost_currency")
+
+    def get_paid_on(self, obj):
+        return self._cost(obj, "paid_on")
+
+
+class InsuranceSerializer(_DatedValidationMixin, _CostMixin, serializers.ModelSerializer):
     vehicle = _VehicleField()
 
     class Meta:
@@ -62,6 +84,9 @@ class InsuranceSerializer(_DatedValidationMixin, serializers.ModelSerializer):
             "starts_at",
             "expires_at",
             "notes",
+            "cost",
+            "cost_currency",
+            "paid_on",
         ]
 
 
@@ -183,7 +208,7 @@ class MileageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class ServiceRecordSerializer(serializers.ModelSerializer):
+class ServiceRecordSerializer(_CostMixin, serializers.ModelSerializer):
     vehicle = _VehicleField()
     expense = _ExpenseField(allow_null=True, required=False)
 
@@ -202,6 +227,9 @@ class ServiceRecordSerializer(serializers.ModelSerializer):
             "next_due_date",
             "next_due_km",
             "expense",
+            "cost",
+            "cost_currency",
+            "paid_on",
             "created_at",
             "updated_at",
         ]

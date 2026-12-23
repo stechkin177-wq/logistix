@@ -18,6 +18,7 @@ FIELDS = (
     "name",
     "activity",
     "accounting_start",
+    "full_profit_from",
     "timezone",
     "language",
     "require_odometer",

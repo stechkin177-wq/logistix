@@ -86,7 +86,10 @@ def order_profits(company, first, last) -> tuple[dict[int, Decimal], str, int]:
 def fleet_money(company, first, last, membership) -> dict:
     from apps.forwarding.models import Order, TripConsignment
 
-    profits, currency, skipped = order_profits(company, first, last)
+    from .profit_month import period_totals, split_period
+
+    old, _ = split_period(company, first, last)
+    profits, currency, skipped = order_profits(company, *old) if old else ({}, "", 0)
     visible = set(
         restrict_orders(Order.objects.filter(pk__in=profits), membership).values_list(
             "pk", flat=True
@@ -120,6 +123,26 @@ def fleet_money(company, first, last, membership) -> dict:
                 )
                 v["trips"].add(trip_id)
                 v["profit"] += share
+    full = period_totals(company, first, last)
+    if full is not None:  # полная прибыль: рейсы периода и расходы без рейса (reports.profit)
+        currency, skipped = full["currency"], skipped + len(full["no_fx"])
+        for key, box in (("own", own), ("hired", hired)):
+            part = full["summary"]["parts"][key]
+            box["extra"] = part["trips"]
+            box["profit"] += part["income"] - part["cost"] - part["other"]
+        for v in full["summary"]["vehicles"]:
+            row = vehicles.setdefault(
+                v["vehicle"], {"plate": v["plate"], "trips": set(), "profit": ZERO}
+            )
+            row["extra"] = v["count"]
+            row["profit"] += v["trips"] - sum(v["other"].values(), ZERO)
+            row["full"] = {
+                "trips": _money(v["trips"]),
+                "other": [
+                    {"title": k, "value": _money(x)}
+                    for k, x in sorted(v["other"].items(), key=lambda kv: -kv[1])
+                ],
+            }
     rows = sorted(vehicles.items(), key=lambda kv: kv[1]["profit"], reverse=True)
     return {
         "currency": currency,
@@ -130,14 +153,16 @@ def fleet_money(company, first, last, membership) -> dict:
             {
                 "vehicle": pk,
                 "plate": v["plate"],
-                "trips": len(v["trips"]),
+                "trips": len(v["trips"]) + v.get("extra", 0),
                 "profit": _money(v["profit"]),
+                # из чего сложилась: прибыль рейсов и расходы машины без рейса
+                "parts": v.get("full"),
             }
             for pk, v in rows[:VEHICLES_LIMIT]
         ],
         "vehicles_total": len(rows),
-        "own": {"trips": len(own["trips"]), "profit": _money(own["profit"])},
-        "hired": {"trips": len(hired["trips"]), "profit": _money(hired["profit"])},
+        "own": {"trips": len(own["trips"]) + own.get("extra", 0), "profit": _money(own["profit"])},
+        "hired": {"trips": len(hired["trips"]) + hired.get("extra", 0), "profit": _money(hired["profit"])},
     }
 
 

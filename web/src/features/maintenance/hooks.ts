@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addMovement, completeRule, createRepair, deleteRule, getMovements, getOverview, getParts, getRepairs, getRules, getSuppliers, reportBreakdown, saveRule, savePart, saveSupplier, updateRepair } from './api'
-import type { MovementPayload, PartPayload, RepairPayload, RulePayload, Supplier } from './types'
+import type { CostPayload, MovementPayload, PartPayload, RepairPayload, RulePayload, Supplier } from './types'
 
 const KEY = ['maintenance']
 export const useOverview = () => useQuery({ queryKey: [...KEY, 'overview'], queryFn: ({ signal }) => getOverview(signal) })
@@ -12,11 +12,15 @@ export const useMovements = (id: number | null) => useQuery({ queryKey: [...KEY,
 
 function useM<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: KEY }) })
+  return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => {
+    // стоимость ремонта - это расход: он меняет прибыль и карточку машины
+    for (const key of ['dashboard', 'finance', 'fleet']) void qc.invalidateQueries({ queryKey: [key] })
+    return qc.invalidateQueries({ queryKey: KEY })
+  } })
 }
 export const useSaveRule = () => useM(({ id, body }: { id: number | null; body: RulePayload }) => saveRule(id, body), (_d, v: { id: number | null }) => (v.id === null ? 'toasts.maintenance.ruleCreated' : 'toasts.maintenance.ruleSaved'))
 export const useDeleteRule = () => useM(deleteRule, 'toasts.maintenance.ruleDeleted')
-export const useCompleteRule = () => useM(({ id, ...body }: { id: number; vehicle: number; odometer_km?: number | null; note?: string }) => completeRule(id, body), 'toasts.maintenance.ruleCompleted')
+export const useCompleteRule = () => useM(({ id, ...body }: { id: number; vehicle: number; odometer_km?: number | null; note?: string } & CostPayload) => completeRule(id, body), 'toasts.maintenance.ruleCompleted')
 export const useCreateRepair = () => useM(createRepair, 'toasts.maintenance.repairCreated')
 export const useUpdateRepair = () => useM(({ id, body }: { id: number; body: RepairPayload }) => updateRepair(id, body), 'toasts.maintenance.repairSaved')
 export const useSaveSupplier = () => useM(({ id, body }: { id: number | null; body: Partial<Supplier> }) => saveSupplier(id, body), (_d, v: { id: number | null }) => (v.id === null ? 'toasts.maintenance.supplierCreated' : 'toasts.maintenance.supplierSaved'))

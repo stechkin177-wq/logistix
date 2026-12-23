@@ -2,6 +2,7 @@ from django.db import transaction
 from django.db.models import Count, Exists, Prefetch
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from apps.billing.permissions import ModuleRequired
@@ -12,7 +13,7 @@ from apps.core.pagination import StandardPagination
 from apps.core.visibility import restrict_orders
 
 from ..finance_lines.models import zone_from_name
-from ..finance_lines.services import annotate_order_totals
+from ..finance_lines.services import add_full, annotate_order_totals, attach_totals
 from ..models import Order, OrderStatusHistory
 from .board import build_board, limit_param
 from .export import AnyAcceptNegotiation, export_orders
@@ -34,6 +35,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
             "export",
             "status_counts",
             "progress",
+            "money",
         ):  # читают то же, что и список
             return [ModuleRequired("logistics")(), permission_required("orders.view")()]
         return [ModuleRequired("logistics")(), *super().get_permissions()]
@@ -51,7 +53,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = (
-            Order.objects.select_related("client", "status", "manager")
+            Order.objects.select_related("client", "status", "manager", "company")
             .prefetch_related("extra_managers", consignments_prefetch(self.action != "list"))
             .annotate(has_carrier=Exists(carried_with_carrier()))
         )
@@ -69,6 +71,23 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         else:
             qs = filter_orders(qs, self.request.query_params, self.company_zone())
         return qs
+
+    def paginate_queryset(self, queryset):
+        page = super().paginate_queryset(queryset)
+        if page and self.with_finance():
+            add_full(page)  # расходы рейсов и зарплата - одним набором запросов на страницу
+        return page
+
+    @action(detail=True, methods=["get"], url_path="money")
+    def money(self, request, pk=None):
+        """Деньги заказа по статьям и рейсам (полная прибыль): GET /api/orders/<id>/money/."""
+        if not self.with_finance():
+            raise PermissionDenied()
+        from apps.reports.profit import order_money
+
+        order = self.get_object()
+        attach_totals(order)
+        return Response(order_money(order.company, order))
 
     def company_zone(self):
         # компания уже загружена вместе с членством: без лишнего запроса

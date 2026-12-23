@@ -63,7 +63,28 @@ MAX_PROFIT_PERIOD_DAYS = 3 * 366
 
 
 def _month_finance(company, today, bounds=None) -> dict:
-    """Прибыль месяца (или выбранного периода bounds = [первый день, день после последнего));
+    """Прибыль периода: дни до Company.full_profit_from - прежний расчёт, дальше - полная прибыль
+    (reports.profit_month): рейсы, завершённые в периоде, минус расходы без рейса."""
+    from apps.reports.profit_month import period_totals, split_period
+
+    first, nxt = bounds or month_bounds(today)
+    old, new = split_period(company, first, nxt - timedelta(days=1))
+    if new is None:
+        return _month_finance_lines(company, today, (first, nxt))
+    out = {"excluded_orders": 0, "excluded": None}
+    full = period_totals(company, first, nxt - timedelta(days=1))
+    income, profit = full["income"], full["profit"]
+    if old:
+        out |= _month_finance_lines(company, today, (old[0], old[1] + timedelta(days=1)))
+        income, profit = income + out["revenue"], profit + out["month_profit"]
+    return {
+        **out, "month_profit": profit, "month_margin_pct": margin_pct(income, profit),
+        "currency": full["currency"],
+    }  # fmt: skip
+
+
+def _month_finance_lines(company, today, bounds=None) -> dict:
+    """Прежний расчёт. Прибыль месяца (или выбранного периода bounds = [первый день, день после последнего));
     engine == 'new' читает из Income / долей расходов (finance.reports_new)."""
     from apps.finance import reports_new
     from apps.finance.engine import use_new_engine
@@ -73,7 +94,10 @@ def _month_finance(company, today, bounds=None) -> dict:
         new = reports_new.month_totals_new(company, first, nxt)
         return {
             k: new[k]
-            for k in ("month_profit", "month_margin_pct", "currency", "excluded_orders", "excluded")
+            for k in (
+                "month_profit", "month_margin_pct", "currency", "excluded_orders", "excluded",
+                "revenue",
+            )
         }
     return _month_finance_legacy(company, today, bounds)
 
@@ -99,6 +123,7 @@ def _month_finance_legacy(company, today, bounds=None) -> dict:
         "month_margin_pct": margin_pct(revenue, profit),
         "currency": BASE_CURRENCY_CODE,
         "excluded_orders": sums["excluded"],
+        "revenue": revenue,
     }
 
 
@@ -196,7 +221,9 @@ def dashboard_summary(
         result["top_carriers_currency"] = top_currency
     if with_finance:
         bounds = (period[0], period[1] + timedelta(days=1)) if period else month_bounds(today)
-        result.update(_month_finance(company, today, bounds))
+        finance = _month_finance(company, today, bounds)
+        finance.pop("revenue", None)
+        result.update(finance)
         result["profit_from"] = bounds[0].isoformat()
         result["profit_to"] = (bounds[1] - timedelta(days=1)).isoformat()
     return result

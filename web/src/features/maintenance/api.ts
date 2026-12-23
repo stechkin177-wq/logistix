@@ -1,12 +1,12 @@
 import { api } from '../../shared/api/client'
-import type { Movement, MovementPayload, Overview, Part, PartPayload, Repair, RepairPayload, RepairsData, RulePayload, RulesData, Supplier } from './types'
+import type { CostPayload, Movement, MovementPayload, Overview, Part, PartPayload, Repair, RepairPayload, RepairsData, RulePayload, RulesData, Supplier } from './types'
 
 const B = '/maintenance'
 export const getOverview = (signal?: AbortSignal) => api.get<Overview>(`${B}/overview/`, undefined, { signal })
 export const getRules = (signal?: AbortSignal) => api.get<RulesData>(`${B}/rules/`, undefined, { signal })
 export const saveRule = (id: number | null, body: RulePayload) => (id === null ? api.post<unknown>(`${B}/rules/`, body) : api.patch<unknown>(`${B}/rules/${String(id)}/`, body))
 export const deleteRule = (id: number) => api.delete(`${B}/rules/${String(id)}/`)
-export const completeRule = (id: number, body: { vehicle: number; odometer_km?: number | null; note?: string }) => api.post<Repair>(`${B}/rules/${String(id)}/complete/`, body)
+export const completeRule = (id: number, body: { vehicle: number; odometer_km?: number | null; note?: string } & CostPayload) => api.post<Repair>(`${B}/rules/${String(id)}/complete/`, body)
 
 export const getRepairs = (status: string, signal?: AbortSignal) => api.get<RepairsData>(`${B}/repairs/`, status ? { status } : undefined, { signal })
 export const createRepair = (body: RepairPayload) => api.post<Repair>(`${B}/repairs/`, body)

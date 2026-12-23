@@ -35,6 +35,26 @@ def finance_summary(today, period=None) -> dict:
         date_to=nxt - timedelta(days=1),
         accounting_start=company.accounting_start,
     )
+    from apps.reports.profit_month import period_totals, split_period
+
+    full = period_totals(company, first, last)
+    if full is not None:  # с Company.full_profit_from - полная прибыль, раньше - прежний расчёт
+        old, _ = split_period(company, first, last)
+        before = (
+            operations.journal_summary(
+                company.pk, date_from=old[0], date_to=old[1],
+                accounting_start=company.accounting_start,
+            )
+            if old
+            else {"income_kzt": ZERO, "expense_kzt": ZERO, "diff_kzt": ZERO, "unconverted": 0}
+        )  # fmt: skip
+        month = {
+            "currency": full["currency"], "excluded": before.get("excluded"),
+            "income_kzt": before["income_kzt"] + full["income"],
+            "expense_kzt": before["expense_kzt"] + full["cost"],
+            "diff_kzt": before["diff_kzt"] + full["profit"],
+            "unconverted": before["unconverted"] + len(full["no_fx"]),
+        }  # fmt: skip
     fx = ZERO
     for payment in Payment.objects.filter(
         invoice__status="issued", date__gte=first, date__lt=nxt

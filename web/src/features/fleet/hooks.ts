@@ -28,7 +28,11 @@ export function useChildList<T>(path: string, vehicle: number) {
 
 function useInvalidate() {
   const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: ['fleet'] })
+  return () => {
+    // стоимость страховки и ремонта - это расход: он меняет прибыль и список расходов
+    for (const key of ['dashboard', 'finance']) void qc.invalidateQueries({ queryKey: [key] })
+    return qc.invalidateQueries({ queryKey: ['fleet'] })
+  }
 }
 
 export function useSaveVehicle() {

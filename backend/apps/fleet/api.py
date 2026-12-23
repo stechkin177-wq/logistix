@@ -12,7 +12,7 @@ from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
 
-from . import services
+from . import costs, services
 from .models import FuelFill, Insurance, MileageReading, ServiceRecord, Vehicle, VehicleDocument
 from .serializers import (
     FuelFillSerializer,
@@ -39,7 +39,9 @@ class VehicleViewSet(AuditedMixin, _FleetPermissions, viewsets.ModelViewSet):
     pagination_class = StandardPagination
 
     def get_queryset(self):
-        qs = Vehicle.objects.prefetch_related("documents__doc_type", "insurances")
+        qs = Vehicle.objects.prefetch_related(
+            "documents__doc_type", "insurances__expense__currency"
+        )
         if self.action == "retrieve":  # страница карточки: «Сейчас» - текущий рейс
             from apps.forwarding.trips.current import annotate_current_trip
 
@@ -121,12 +123,34 @@ class _ChildViewSet(AuditedMixin, _FleetPermissions, viewsets.ModelViewSet):
         return qs.order_by("id")
 
 
+class _CostViewSet:
+    """Запись со стоимостью (cost, cost_currency, paid_on): вместе с ней ведётся расход."""
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("vehicle", "expense__currency")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        costs.save_cost(serializer.instance, self.request.data, self.request)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        costs.save_cost(serializer.instance, self.request.data, self.request)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        costs.drop_cost(instance, self.request)
+        super().perform_destroy(instance)
+
+
 class VehicleDocumentViewSet(_ChildViewSet):
     model = VehicleDocument
     serializer_class = VehicleDocumentSerializer
 
 
-class InsuranceViewSet(_ChildViewSet):
+class InsuranceViewSet(_CostViewSet, _ChildViewSet):
     model = Insurance
     serializer_class = InsuranceSerializer
 
@@ -162,7 +186,7 @@ class MileageViewSet(_FleetPermissions, viewsets.ReadOnlyModelViewSet):
         return qs.order_by("-recorded_at", "-id")
 
 
-class ServiceRecordViewSet(_OperationsViewSet):
+class ServiceRecordViewSet(_CostViewSet, _OperationsViewSet):
     model = ServiceRecord
     serializer_class = ServiceRecordSerializer
     filter_fields = ("status", "kind")

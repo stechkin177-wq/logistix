@@ -41,6 +41,7 @@ def test_get_shape_and_defaults(admin_client, company):
         "name": "Fixture Co",
         "activity": company.activity,
         "accounting_start": None,
+        "full_profit_from": "2027-01-01",
         "timezone": "Asia/Almaty",
         "language": "ru",
         "require_odometer": True,

@@ -6,6 +6,8 @@ import { DateInput } from '../../shared/ui/DateInput'
 import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
+import { CostFields, costBody, NO_COST, useCanCost } from './CostFields'
+import { useFormat } from '../../shared/format/useFormat'
 import { useChildList, useCreateChild, useDeleteChild } from './hooks'
 import { Plus } from '../../shared/ui/icons'
 import { DeleteButton } from '../../shared/ui/IconButton'
@@ -30,14 +32,19 @@ interface Props {
   header?: React.ReactNode
   /** Нет формы добавления (только чтение). */
   readOnly?: boolean
+  /** Поля стоимости (с финансами): сумма сразу становится расходом машины. */
+  withCost?: boolean
 }
 
 const initialValues = (fields: FieldDef[]) =>
   Object.fromEntries(fields.map((f) => [f.key, f.initial ?? (f.type === 'checkbox' ? false : f.type === 'select' ? f.options?.[0]?.value ?? '' : '')]))
 
 /** Универсальная вкладка карточки техники: список записей по технике + короткая форма добавления. */
-export function ChildTab({ path, vehicle, fields, summary, emptyText, header, readOnly }: Props) {
+export function ChildTab({ path, vehicle, fields, summary, emptyText, header, readOnly, withCost }: Props) {
   const { t } = useTranslation()
+  const { money } = useFormat()
+  const canCost = useCanCost() && Boolean(withCost)
+  const [cost, setCost] = useState(NO_COST)
   const list = useChildList<Record<string, unknown> & { id: number }>(path, vehicle)
   const create = useCreateChild(path)
   const remove = useDeleteChild(path)
@@ -48,14 +55,14 @@ export function ChildTab({ path, vehicle, fields, summary, emptyText, header, re
     const missing = fields.find((f) => f.required && !values[f.key])
     if (missing) { setError(`${missing.label}: ${t('errors.requiredField')}`); return }
     setError(undefined)
-    const body: Record<string, unknown> = { vehicle }
+    const body: Record<string, unknown> = { vehicle, ...(canCost ? costBody(cost) : {}) }
     for (const f of fields) {
       const v = values[f.key]
       if (f.type === 'checkbox') body[f.key] = v
       else if (v !== '' && v !== undefined) body[f.key] = f.type === 'number' ? Number(v) : v
     }
     create.mutate(body, {
-      onSuccess: () => { setValues(initialValues(fields)) },
+      onSuccess: () => { setValues(initialValues(fields)); setCost(NO_COST) },
       onError: (e) => { setError(errorMessage(e, t)) },
     })
   }
@@ -68,7 +75,7 @@ export function ChildTab({ path, vehicle, fields, summary, emptyText, header, re
       <ul className="divide-y divide-slate-200 text-sm">
         {list.data?.results.map((row) => (
           <li key={row.id} className="flex items-center justify-between gap-2 py-1.5">
-            <span>{summary(row)}</span>
+            <span>{summary(row)}{typeof row.cost === 'string' ? <span className="block text-xs text-muted">{[money(row.cost, String(row.cost_currency)), typeof row.paid_on === 'string' ? `${t('finance.profit.paidOn').toLowerCase()} ${row.paid_on.split('-').reverse().join('.')}` : ''].filter(Boolean).join(' · ')}</span> : null}</span>
             {readOnly ? null : (
               <DeleteButton permission="fleet.delete" label={t('fleet.deleteRecord')} onClick={() => { remove.mutate(row.id) }} />
             )}
@@ -93,6 +100,7 @@ export function ChildTab({ path, vehicle, fields, summary, emptyText, header, re
               <TextField {...common} inputMode={f.type === 'number' ? 'decimal' : undefined} value={String(v)} onChange={(e) => { setValues((s) => ({ ...s, [f.key]: e.target.value })) }} />
             )
           })}
+          {canCost ? <div className="col-span-2"><CostFields value={cost} onChange={setCost} /></div> : null}
           <div className="col-span-2">
             <WriteButton icon={Plus} permission="fleet.create" onClick={submit} disabled={create.isPending}>{t('fleet.add')}</WriteButton>
           </div>

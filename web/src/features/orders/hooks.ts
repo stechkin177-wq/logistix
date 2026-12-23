@@ -9,7 +9,7 @@ import {
   deleteOrderLine, fetchBoard, getOrder, listOrderLines, listOrders, tripsOfOrder, updateConsignment, updateOrder,
   updateOrderLine, listServiceTemplates, createServiceTemplate, updateServiceTemplate, deleteServiceTemplate,
 } from './api'
-import type { Order, OrderLinePayload, ServiceTemplate, OrderListFilters, OrderListParams } from './types'
+import type { Order, OrderMoney, OrderLinePayload, ServiceTemplate, OrderListFilters, OrderListParams } from './types'
 import { useDashboardSummary } from '../dashboard/hooks'
 
 export function useOrderList(params: OrderListParams) {
@@ -114,6 +114,15 @@ export function useTripsOfOrder(order: Pick<Order, 'id' | 'number'>, enabled: bo
     queryKey: ['trips', 'of-order', order.id],
     queryFn: ({ signal }) => tripsOfOrder(order, signal),
     enabled,
+  })
+}
+
+/** Деньги заказа: строки расходов и прибыль каждого рейса; считает сервер. */
+export function useOrderMoney(id: number) {
+  return useQuery({
+    queryKey: ['orders', 'money', id],
+    queryFn: ({ signal }) => api.get<OrderMoney>(`/orders/${String(id)}/money/`, undefined, { signal }),
+    staleTime: 0,
   })
 }
 

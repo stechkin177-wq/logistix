@@ -7,6 +7,8 @@ import { PeriodPicker } from '../dashboard/PeriodPicker'
 import { financePeriodQuery, usePeriod } from '../dashboard/profitPeriod'
 import { DebtsExcludedHint } from './DebtsExcludedHint'
 import { useFinanceSummary } from './hooks'
+import { ProfitSummary } from './ProfitSummary'
+import { useProfit } from './profit'
 
 /** Доля дохода в сумме «доход + расход» для полоски под прибылью. */
 const incomeShare = (income: string, expense: string) => {
@@ -55,7 +57,9 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
   const { session, hasModule } = useSession()
   const [period] = usePeriod()
   const finance = useFinanceSummary(true, financePeriodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined).data
-  if (!finance) return null
+  const profit = useProfit()
+  // вид карточки зависит от даты начала полной прибыли: ждём ответ, чтобы цифра не менялась на глазах
+  if (!finance || profit.isLoading) return null
   const base = finance.base_currency
   const debtsCur = base ?? finance.debts_currency ?? finance.currency
   const debt = base ? finance.client_debt_base : finance.client_debt_kzt
@@ -72,7 +76,7 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
         <PeriodPicker labelAlways />
       </div>
       <div className="grid items-stretch gap-3 md:gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,28rem)]">
-        <ProfitHero
+        {profit.data?.full ? <ProfitSummary data={profit.data} /> : <ProfitHero
           value={money(finance.month_profit_kzt, finance.currency)}
           negative={Number(finance.month_profit_kzt) < 0}
           margin={finance.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: money(finance.month_margin_pct) })}
@@ -93,7 +97,7 @@ export function FinanceSummaryCards({ withFx = false, className = '' }: { withFx
               </div>
             </div>
           ) : null}
-        </ProfitHero>
+        </ProfitHero>}
         <div className="flex flex-col divide-y divide-line rounded-card border border-line bg-surface px-4 shadow-card">
           <Row label={t('finance.dashboard.overdue')} value={money(overdue, debtsCur)} to="/finance?tab=invoices&status=overdue&direction=out" />
           <Row label={t('finance.dashboard.clientDebt')} value={money(debt, debtsCur)} to="/finance?tab=debts" />
