@@ -126,7 +126,7 @@ def set_company_modules(
             if code not in wanted and row.enabled:
                 _write(locked, code, False, user, reason, now, audit_log=audit_changes)
         codes = sync_projection(locked)
-    company.modules = codes
+    company.modules, company.activity = codes, locked.activity
     return codes
 
 
@@ -303,7 +303,7 @@ def enable_module(company: Company, code: str, user=None, reason: str = "") -> l
             raise ModuleConfigError(problem[0], problem[1], problem[2], status_code=problem[3])
         _write(locked, code, True, user, reason, timezone.now())
         codes = sync_projection(locked)
-    company.modules = codes
+    company.modules, company.activity = codes, locked.activity
     return codes
 
 
@@ -327,7 +327,7 @@ def disable_module(
             suffix = "" if target == code else f" (каскадно вместе с «{catalog[code].name}»)"
             _write(locked, target, False, user, f"{reason}{suffix}".strip(), now)
         codes = sync_projection(locked)
-    company.modules = codes
+    company.modules, company.activity = codes, locked.activity
     return codes
 
 
@@ -460,5 +460,5 @@ def apply_profile(company: Company, profile, user=None, reason: str = "", replac
                     _write(locked, victim, False, user, note, timezone.now())
                     disabled_now.append(victim)
         codes = sync_projection(locked)
-    company.modules = codes
+    company.modules, company.activity = codes, locked.activity
     return {"enabled": enabled_now, "disabled": disabled_now, "skipped": skipped}
