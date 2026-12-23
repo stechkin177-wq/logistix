@@ -6,7 +6,6 @@
 Решение офиса - запись ReportCashEntry; «расход без чека» - ещё и обычная строка отчёта.
 Авансы здесь не участвуют: они вычитаются при расчёте зарплаты."""
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
@@ -203,8 +202,10 @@ def _suggest(row: Balance, bal, lines, rate_of) -> list[dict]:
             "Похоже, водитель менял деньги."
         )
     else:
+        got = bal[other].received
+        cash_note = f"получено {money(got)}" if got is not None else "наличных на листе нет"
         text = (
-            f"В отчёте расходы {money(bal[other].spent)} {other}, а наличных {other} на листе нет. "
+            f"В отчёте расходы {money(bal[other].spent)} {other}, а {cash_note}. "
             f"Похоже, часть оплачена из {row.code}: {mine} ≈ {theirs}."
         )
     swap = f"{mine} → {theirs}" if row.diff > 0 else f"{theirs} → {mine}"
@@ -215,12 +216,32 @@ def _suggest(row: Balance, bal, lines, rate_of) -> list[dict]:
     }]  # fmt: skip
 
 
+def _ask_remaining(row: Balance) -> dict:
+    """Деньги получены, а остаток на листе пуст: без него недостача прошла бы незаметно."""
+    code, left = row.code, row.diff
+    message = f"Получено {money(row.received)} − расходы {money(row.spent)}"
+    if row.adjust:
+        message += f" {'+' if row.adjust > 0 else '−'} учтено ниже {money(abs(row.adjust))}"
+    return {
+        "code": "cash_empty", "level": "warning", "key": f"cash:{code}", "resolved": False,
+        "title": f"Какой остаток {code}?",
+        "message": f"{message} = {money(left)} {code}. На листе остаток не указан.",
+        "cash": {
+            "currency": code, "diff": str(left.quantize(CENT)), "received": str(row.received),
+            "remaining": None, "entries": [entry_json(e) for e in row.entries], "hints": [],
+        },
+    }  # fmt: skip
+
+
 def checks(report: TripReport, lines) -> list[dict]:
     """Замечание на каждую валюту, где остаток не сошёлся или разница уже объяснена."""
     bal = balances(report, lines)
     out: list[dict] = []
     rate_of = None
     for code, row in bal.items():
+        if row.received is not None and row.remaining is None and abs(row.diff) > TOLERANCE:
+            out.append(_ask_remaining(row))
+            continue
         if not row.known:
             continue
         open_ = abs(row.diff) > TOLERANCE
@@ -359,13 +380,11 @@ def set_header(report: TripReport, key: str, currency: str, value) -> None:
     report.sheet_header = header
 
 
-def salary_effect(trips) -> dict[int, dict[str, Decimal]]:
-    """По водителям: недостачи (плюс - удержать) минус свои деньги водителя (вернуть)."""
-    out: dict[int, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
-    rows = E.objects.filter(
-        report__trip__in=trips, report__status=TripReport.ACCEPTED, kind__in=[E.SHORTAGE, E.OWN]
-    ).select_related("currency", "report__trip")
-    for e in rows:
-        sign = 1 if e.kind == E.SHORTAGE else -1
-        out[e.report.trip.driver_id][e.currency.code] += sign * e.amount
-    return out
+def salary_entries(trips) -> list[ReportCashEntry]:
+    """Недостачи (удержать) и свои деньги водителя (вернуть) из принятых отчётов этих рейсов."""
+    return list(
+        E.objects.filter(
+            report__trip__in=trips, report__status=TripReport.ACCEPTED,
+            kind__in=[E.SHORTAGE, E.OWN],
+        ).select_related("currency", "report__trip")
+    )  # fmt: skip

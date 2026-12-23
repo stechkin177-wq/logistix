@@ -478,8 +478,8 @@ def test_accept_with_transfer_creates_expenses_once(rco):
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
     rid = sent.json()["id"]
     listed = api.get("/api/trip-reports/?status=submitted").json()["results"][0]
-    # получено наличными с авансами не сверяется; сомнение чтения - к сведению
-    assert listed["warnings"] == 0 and listed["notes"] >= 1
+    # на листе есть «получено», но нет остатка - офис должен его указать
+    assert listed["warnings"] == 1 and listed["notes"] >= 1
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept", "transfer": True},
                  format="json")  # fmt: skip
     assert r.status_code == 200, r.content

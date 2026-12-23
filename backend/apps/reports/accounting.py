@@ -5,7 +5,7 @@
 
 from collections import defaultdict
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Sum
 from django.utils import timezone
@@ -16,6 +16,8 @@ from apps.forwarding.models import Trip
 
 from . import cash
 from .models import DriverAdvance, DriverRate, ReportingSettings, ReportLine, TripReport
+
+CENT = Decimal("0.01")
 
 
 def get_settings() -> ReportingSettings:
@@ -118,48 +120,125 @@ def _cost_row(trip) -> dict:
 # --- зарплата и авансы ---
 
 
+def _convert(company, amount: Decimal, currency, target, on: date):
+    """(сумма в валюте ставки, курс на дату); нет курса - (None, None), сумма не вычитается."""
+    from apps.finance.errors import FinanceError
+    from apps.finance.fx import resolve_rate
+
+    try:
+        rate = resolve_rate(company, currency, target, on)[0]
+    except FinanceError:
+        return None, None
+    return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP), rate
+
+
+def _trip_rows(trips, rate: DriverRate | None) -> tuple[list[dict], set[date], int]:
+    """Рейсы водителя с начислением; дни - календарные: день на стыке двух рейсов один раз."""
+    km = trips_km(trips)
+    accepted = set(
+        TripReport.objects.filter(trip__in=trips, status=TripReport.ACCEPTED)
+        .values_list("trip_id", flat=True)
+    )  # fmt: skip
+    rows, all_days, total = [], set(), 0
+    for t in sorted(trips, key=lambda x: (x.completed_at, x.pk)):
+        info = km[t.pk]
+        done = timezone.localtime(t.completed_at).date()
+        began = timezone.localtime(info["started_at"]).date() if info["started_at"] else done
+        days = {began + timedelta(days=i) for i in range(max(0, (done - began).days) + 1)} | {done}
+        issues = []
+        if rate and rate.per_km and not info["km"]:
+            issues.append("no_km")
+        if rate and rate.per_day and not info["started_at"]:
+            issues.append("no_start")
+        if t.pk not in accepted:
+            issues.append("no_report")
+        rows.append({
+            "trip_id": t.pk, "trip_number": t.number, "completed_on": done.isoformat(),
+            "km": info["km"], "days": len(days - all_days), "issues": issues,
+        })  # fmt: skip
+        all_days |= days
+        total += info["km"]
+    return rows, all_days, total
+
+
 def payroll(start: date, end: date) -> list[dict]:
+    """Зарплата за период: начислено по ставкам - авансы - недостачи + свои деньги водителя.
+
+    Удержания в другой валюте пересчитываются в валюту ставки по курсу компании на их дату."""
     rates = {r.driver_id: r for r in DriverRate.objects.select_related("currency")}
     trips = _completed_trips(start, end)
-    km = trips_km(trips)
-    stats: dict[int, dict] = defaultdict(lambda: {"trips": 0, "km": 0, "days": 0})
+    by_driver: dict[int, list] = defaultdict(list)
     drivers = {}
     for t in trips:
-        s = stats[t.driver_id]
-        info = km[t.pk]
-        s["trips"] += 1
-        s["km"] += info["km"]
-        began = info["started_at"].date() if info["started_at"] else t.completed_at.date()
-        s["days"] += max(1, (t.completed_at.date() - began).days + 1)
+        by_driver[t.driver_id].append(t)
         drivers[t.driver_id] = t.driver
-    advances: dict[int, dict[str, float]] = defaultdict(dict)
+    held: dict[int, list[dict]] = defaultdict(list)
     for a in DriverAdvance.objects.filter(given_on__gte=start, given_on__lte=end).select_related(
-        "driver", "currency"
+        "driver", "currency", "trip"
     ):
         drivers[a.driver_id] = a.driver
-        cur = a.currency.code
-        advances[a.driver_id][cur] = advances[a.driver_id].get(cur, 0) + _money(a.amount)
-    # недостачи и свои деньги водителя - из решений офиса по принятым отчётам этих рейсов
-    cash_effect = cash.salary_effect(trips)
-    out = []
-    for did, driver in drivers.items():
-        s = stats[did]
-        rate = rates.get(did)
-        accrued = None
-        currency = None
-        if rate:
-            currency = rate.currency.code
-            accrued = _money(
-                rate.per_km * s["km"] + rate.per_day * s["days"] + rate.per_trip * s["trips"]
-            )
-        adv = advances.get(did, {})
-        short = {c: _money(v) for c, v in cash_effect.get(did, {}).items() if v}
-        out.append({
-            "driver_id": did, "driver_name": driver.full_name, **s, "currency": currency,
-            "accrued": accrued, "advances": adv, "shortages": short,
-            "to_pay": round(accrued - adv.get(currency, 0) - short.get(currency, 0), 2) if rate else None,
+        held[a.driver_id].append({
+            "kind": "advance", "id": a.pk, "date": a.given_on, "amount": a.amount,
+            "currency": a.currency, "note": a.note,
+            "trip_number": a.trip.number if a.trip_id else "",
         })  # fmt: skip
-    return sorted(out, key=lambda r: r["driver_name"])
+    for e in cash.salary_entries(trips):
+        trip = e.report.trip
+        held[trip.driver_id].append({
+            "kind": e.kind, "id": e.pk, "amount": e.amount, "currency": e.currency, "note": "",
+            "date": timezone.localtime(trip.completed_at).date(), "trip_number": trip.number,
+        })  # fmt: skip
+    return sorted(
+        (_payroll_row(d, by_driver[pk], rates.get(pk), held[pk]) for pk, d in drivers.items()),
+        key=lambda r: r["driver_name"],
+    )
+
+
+def _payroll_row(driver, trips, rate: DriverRate | None, held: list[dict]) -> dict:
+    rows, days, km = _trip_rows(trips, rate)
+    accrued = None
+    if rate:
+        accrued = rate.per_km * km + rate.per_day * len(days) + rate.per_trip * len(rows)
+        accrued = accrued.quantize(CENT, rounding=ROUND_HALF_UP)
+        for row in rows:
+            row["amount"] = _money(
+                rate.per_km * row["km"] + rate.per_day * row["days"] + rate.per_trip
+            )
+    sums = {"advance": Decimal(0), "shortage": Decimal(0), "own": Decimal(0)}
+    by_currency: dict[str, dict[str, Decimal]] = {k: defaultdict(Decimal) for k in sums}
+    missing: dict[str, Decimal] = defaultdict(Decimal)  # нет курса: в расчёт не вошло
+    items = []
+    for h in sorted(held, key=lambda x: (x["date"], x["kind"], x["id"])):
+        code = h["currency"].code
+        by_currency[h["kind"]][code] += h["amount"]
+        value = fx = None
+        if rate:
+            value, fx = _convert(driver.company, h["amount"], h["currency"], rate.currency, h["date"])
+            if value is None:
+                missing[code] += h["amount"]
+            else:
+                sums[h["kind"]] += value
+        items.append({
+            **h, "date": h["date"].isoformat(), "amount": _money(h["amount"]), "currency": code,
+            "converted": None if value is None else _money(value),
+            "rate": None if fx is None or fx == 1 else str(fx.normalize()),
+        })  # fmt: skip
+    to_pay = accrued - sums["advance"] - sums["shortage"] + sums["own"] if rate else None
+    money = lambda x: _money(x) if rate else None  # noqa: E731
+    return {
+        "driver_id": driver.pk, "driver_name": driver.full_name,
+        "trips": len(rows), "km": km, "days": len(days),
+        "currency": rate.currency.code if rate else None, "rate": rate_json(driver, rate),
+        "accrued": money(accrued),
+        "advances": {c: _money(v) for c, v in by_currency["advance"].items()},
+        "shortages": {c: _money(v) for c, v in by_currency["shortage"].items()},
+        "own": {c: _money(v) for c, v in by_currency["own"].items()},
+        "advances_total": money(sums["advance"]), "shortages_total": money(sums["shortage"]),
+        "own_total": money(sums["own"]), "to_pay": money(to_pay),
+        "no_rate_for": {c: _money(v) for c, v in missing.items()},
+        "trip_rows": rows, "held": items,
+        "issues": sum(1 for r in rows if r["issues"]) + (1 if missing else 0),
+    }  # fmt: skip
 
 
 def rate_json(driver, rate: DriverRate | None) -> dict:

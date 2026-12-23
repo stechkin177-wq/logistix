@@ -17,6 +17,7 @@ import { Check, ClipboardList, Eye, Undo2 } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
 import { AdvanceDialog } from './AdvanceDialog'
+import { PayrollTab } from './PayrollTab'
 import { ReportRules } from './ReportRules'
 import { useReport, useReports, useReview, useToExpenses } from './hooks'
 import { ReportChecks, remarks } from './ReportChecks'
@@ -213,6 +214,7 @@ export function ReportsPage() {
   const canAdvance = Boolean(session?.modules.includes('finance')) && has('finance.create') && has('drivers.view')
   const tabs = [
     ...(has('ocr.view') ? [{ key: 'list', label: t('reports.tabs.list') }] : []),
+    ...(session?.modules.includes('finance') && has('finance.view') ? [{ key: 'payroll', label: t('reports.tabs.payroll') }] : []),
     ...(has('ocr.view') ? [{ key: 'form', label: t('reports.tabs.form') }] : []),
   ]
   const [params] = useSearchParams()
@@ -228,6 +230,7 @@ export function ReportsPage() {
       <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports" />
       <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />
       {active === 'list' ? <ReportsList /> : null}
+      {active === 'payroll' ? <PayrollTab /> : null}
       {active === 'docs' ? <OcrDocsTab /> : null}
       {active === 'form' ? <div className="space-y-4"><FormBuilder canWrite={has('ocr.update')} /><ReportRules /></div> : null}
       {advancing ? <AdvanceDialog onClose={() => { setAdvancing(false) }} /> : null}

@@ -15,14 +15,15 @@ export function CashRemark({ gap, busy, onFix }: { gap: CashGap; busy: boolean; 
   const { t } = useTranslation()
   const diff = Number(gap.diff)
   const size = String(Math.abs(diff))
-  const open = Math.abs(diff) > 1
+  const asked = gap.remaining === null
+  const open = !asked && Math.abs(diff) > 1
   const [amount, setAmount] = useState(size)
   const [manual, setManual] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
   const [other, setOther] = useState(gap.currency === 'KZT' ? 'RUB' : 'KZT')
   const [otherAmount, setOtherAmount] = useState('')
   const [received, setReceived] = useState(String(Number(gap.received)))
-  const [remaining, setRemaining] = useState(String(Number(gap.remaining)))
+  const [remaining, setRemaining] = useState(gap.remaining === null ? '' : String(Number(gap.remaining)))
   const decide = (kind: CashKind, extra?: { other_currency: string; other_amount: string }) => { onFix({ cash: { kind, currency: gap.currency, amount, ...extra } }) }
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next) }
   const saveHeader = (key: 'cash_received' | 'cash_remaining', value: string) => { onFix({ set: { target: 'cash', key, currency: gap.currency, value } }) }
@@ -37,6 +38,18 @@ export function CashRemark({ gap, busy, onFix }: { gap: CashGap; busy: boolean; 
             </li>
           ))}
         </ul>
+      ) : null}
+      {asked ? (
+        <>
+          <div className="grid gap-2">
+            {diff > 0 ? <Button disabled={busy} onClick={() => { saveHeader('cash_remaining', gap.diff) }}>{t('reports.cash.asExpected', { sum: `${diff.toLocaleString('ru-RU')} ${gap.currency}` })}</Button> : null}
+            <Button disabled={busy} onClick={() => { saveHeader('cash_remaining', '0') }}>{t('reports.cash.zero')}</Button>
+          </div>
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1"><TextField label={t('reports.cash.remaining', { currency: gap.currency })} inputMode="decimal" value={remaining} onChange={(e) => { setRemaining(e.target.value) }} /></div>
+            <Button variant="primary" icon={Check} aria-label={t('reports.cash.remainingSave')} title={t('reports.cash.remainingSave')} disabled={busy || remaining.trim() === ''} onClick={() => { saveHeader('cash_remaining', remaining) }} />
+          </div>
+        </>
       ) : null}
       {open && gap.hints.length > 0 ? gap.hints.map((h) => (
         <div key={h.label} className="space-y-2 rounded-card border border-line bg-surface p-3 text-sm" data-testid="cash-hint">

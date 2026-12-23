@@ -66,7 +66,9 @@ export interface FixBody {
 }
 /** Разница наличных по валюте: diff больше нуля - денег не хватает, меньше - лишние. */
 export interface CashGap {
-  currency: string; diff: string; received: string; remaining: string
+  currency: string; diff: string; received: string
+  /** null - остаток на листе не указан: офис вводит его сам, diff - сколько должно остаться. */
+  remaining: string | null
   entries: CashEntry[]
   hints: { text: string; label: string; body: FixBody }[]
 }
@@ -140,9 +142,15 @@ export interface TripCost {
   expenses: Money; pending: Money; categories: Money; km: number
   per_km: { currency: string; value: number } | null
 }
+export interface PayrollTrip { trip_id: number; trip_number: string; completed_on: string; km: number; days: number; amount?: number; issues: ('no_km' | 'no_start' | 'no_report')[] }
+/** Аванс, недостача или свои деньги водителя; converted - в валюте ставки (null - нет курса, в расчёт не вошло). */
+export interface PayrollHeld { kind: 'advance' | 'shortage' | 'own'; id: number; date: string; amount: number; currency: string; note: string; trip_number: string; converted: number | null; rate: string | null }
 export interface PayrollRow {
   driver_id: number; driver_name: string; trips: number; km: number; days: number
-  currency: string | null; accrued: number | null; advances: Money; to_pay: number | null
+  currency: string | null; rate: DriverRate; accrued: number | null; to_pay: number | null
+  advances: Money; shortages: Money; own: Money
+  advances_total: number | null; shortages_total: number | null; own_total: number | null
+  no_rate_for: Money; trip_rows: PayrollTrip[]; held: PayrollHeld[]; issues: number
 }
 export interface DriverRate { driver_id: number; driver_name: string; per_km: string; per_day: string; per_trip: string; currency: string }
 export interface Advance { id: number; driver_id: number; driver_name: string; trip_id: number | null; trip_number: string; amount: string; currency: string; given_on: string; note: string }

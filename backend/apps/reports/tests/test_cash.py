@@ -177,8 +177,9 @@ def test_shortage_and_own_money_change_salary_after_accept(ctx):
     report.refresh_from_db()
     services.review(report, accept=True, user=None)
     row = accounting.payroll(day, day)[0]
-    assert row["shortages"] == {"RUB": 32000.0, "KZT": -400.0}
-    assert row["to_pay"] == 1400.0
+    assert row["shortages"] == {"RUB": 32000.0} and row["own"] == {"KZT": 400.0}
+    assert row["shortages_total"] == 179200.0  # 32 000 RUB по курсу 5,6
+    assert row["to_pay"] == 1000 - 179200 + 400
     assert all(c["resolved"] for c in report.checks if c["level"] == "warning")
     assert decide(api, report, "shortage").status_code == 400  # принятый отчёт закрыт
 
@@ -188,3 +189,34 @@ def test_money_format():
 
     assert cash.money(Decimal("12500.50")) == "12\u00a0500,5" and cash.money(Decimal(0)) == "0"
     assert ReportCashEntry.KINDS[3][1] == "Недостача водителя"
+
+
+def test_empty_remaining_is_asked(ctx):
+    _, api, _, report = ctx
+    sheet(report, {"RUB": 60000}, {}, (32000, "RUB"))
+    item = remark(report)
+    assert item["title"] == "Какой остаток RUB?" and item["cash"]["remaining"] is None
+    assert "Получено 60 000 − расходы 32 000 = 28 000 RUB" in item["message"]
+    fix(api, report, {"resolve": "cash:RUB"})
+    report.refresh_from_db()
+    assert remark(report)["resolved"] is False  # «как есть» не принимается
+    body = {"target": "cash", "key": "cash_remaining", "currency": "RUB"}
+    assert fix(api, report, {"set": {**body, "value": "0"}}).status_code == 200
+    report.refresh_from_db()
+    assert remark(report)["title"] == "Куда ушли 28 000 RUB?"
+    fix(api, report, {"set": {**body, "value": "28000"}})
+    report.refresh_from_db()
+    assert remark(report) is None
+
+
+def test_empty_remaining_is_silent_when_all_spent(ctx):
+    _, _, _, report = ctx
+    sheet(report, {"RUB": 60000}, {}, (60000, "RUB"))
+    assert remark(report) is None
+
+
+def test_zero_remaining_is_kept_from_sheet():
+    from apps.reports.sheet import _header_of
+
+    raw = {"cash_received": {"KZT": 0, "RUB": 60000}, "cash_remaining": {"RUB": 0, "KZT": None}}
+    assert _header_of(raw) == {"cash_received": {"RUB": 60000}, "cash_remaining": {"RUB": 0}}

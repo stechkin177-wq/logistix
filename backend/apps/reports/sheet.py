@@ -73,7 +73,9 @@ def _header_of(raw: dict) -> dict:
             continue
         cash = {
             str(c): v for c, v in value.items()
-            if v not in (None, "", 0) and not isinstance(v, dict | list)
+            # «остаток 0» - это ответ водителя, его надо сверить; «получено 0» - пустая клетка
+            if v not in (None, "") and not isinstance(v, dict | list)
+            and (key == "cash_remaining" or _decimal(v) != 0)
         }  # fmt: skip
         if cash:
             out[key] = cash
@@ -132,7 +134,11 @@ def rebuild_header(report: TripReport) -> None:
     header: dict = {}
     for doc in active_documents(report):
         for key, value in _header_of((doc.sheet or {}).get("raw") or {}).items():
-            header[key] = {**header.get(key, {}), **value} if isinstance(value, dict) else value
+            if isinstance(value, dict):
+                # ноль со второй страницы не затирает сумму, прочитанную на первой
+                old = header.get(key, {})
+                value = {**old, **{c: v for c, v in value.items() if _decimal(v) != 0 or c not in old}}
+            header[key] = value
     report.sheet_header = header
     report.save(update_fields=["sheet_header", "updated_at"])
 
