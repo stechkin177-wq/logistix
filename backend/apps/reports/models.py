@@ -138,6 +138,49 @@ class ReportLine(TenantModel):
         ]
 
 
+class ReportCashEntry(TenantModel):
+    """Чем объяснена разница наличных по отчёту (решение офиса или найденный системой обмен)."""
+
+    EXPENSE, EXCHANGE, HANDOVER = "expense", "exchange", "handover"
+    SHORTAGE, OWN = "shortage", "own"
+    KINDS = [
+        (EXPENSE, "Расход без чека"), (EXCHANGE, "Обмен валюты"), (HANDOVER, "Сдано в кассу"),
+        (SHORTAGE, "Недостача водителя"), (OWN, "Водитель доплатил своими"),
+    ]  # fmt: skip
+
+    report = models.ForeignKey(TripReport, on_delete=models.CASCADE, related_name="cash_entries")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.ForeignKey("core.HandbookValue", on_delete=models.PROTECT, related_name="+")
+    # только у обмена: сколько и какой валюты водитель получил взамен
+    to_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    to_currency = models.ForeignKey(
+        "core.HandbookValue", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # только у «расхода без чека»: созданная строка отчёта
+    line = models.OneToOneField(
+        ReportLine, null=True, blank=True, on_delete=models.CASCADE, related_name="cash_entry"
+    )
+    auto = models.BooleanField(default=False)  # нашла система при сдаче отчёта
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="reportcash_amount_gt_0"),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="exchange", to_amount__gt=0, to_currency__isnull=False)
+                    | (~Q(kind="exchange") & Q(to_amount__isnull=True, to_currency__isnull=True))
+                ),
+                name="reportcash_exchange_pair",
+            ),
+        ]
+
+
 class ReportingSettings(TenantModel):
     """Настройки отчётности компании (одна запись): срок сдачи отчёта и веса рейтинга водителей."""
 

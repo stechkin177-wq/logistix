@@ -292,8 +292,10 @@ def submit(report: TripReport) -> TripReport:
     missing = [f.label for f in fields if f.required and f.code not in (report.values or {})]
     if missing:
         raise ValidationError({"values": "Заполните: " + ", ".join(missing)})
-    from . import checks
+    from . import cash, checks
 
+    cash.clear(report)
+    cash.auto_match(report)
     report.schema = [f.as_schema() for f in fields]
     report.checks = checks.run(report)
     report.status = TripReport.SUBMITTED
@@ -312,7 +314,12 @@ def review(report: TripReport, *, accept: bool, user, note: str = "") -> TripRep
     if not accept and not note:
         raise ValidationError({"note": "Укажите, что исправить"})
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
-    if not accept:
+    if accept:
+        report.checks = checks_for_office(report)  # принятый отчёт хранит разобранные замечания
+    else:
+        from . import cash
+
+        cash.clear(report)
         report.returns_count += 1
     report.reviewed_by, report.reviewed_at, report.review_note = user, timezone.now(), note
     report.save()
@@ -375,7 +382,7 @@ def checks_for_office(report: TripReport) -> list[dict]:
     from . import checks
 
     done = set(report.resolved or [])
-    return [{**c, "resolved": c.get("key") in done} for c in checks.run(report)]
+    return [{**c, "resolved": c.get("resolved", False) or c.get("key") in done} for c in checks.run(report)]
 
 
 def _number(value):
@@ -387,8 +394,14 @@ def _number(value):
 
 
 @transaction.atomic
-def apply_fix(report: TripReport, data) -> None:
-    """Правка офисом: set {target: header|line, ...value}, delete_line, resolve (ключ замечания)."""
+def apply_fix(report: TripReport, data, user=None) -> None:
+    """Правка офисом: set {target: header|line|cash, ...value}, cash (чем объяснена разница
+    наличных), undo_cash, delete_line, resolve (ключ замечания)."""
+    from . import cash
+
+    # два одновременных решения по одной разнице не должны объяснить её дважды
+    TripReport.objects.select_for_update().get(pk=report.pk)
+    report.refresh_from_db()
     if report.status != TripReport.SUBMITTED:
         raise ValidationError({"detail": "Править можно только отчёт на проверке"})
     fix = data.get("set")
@@ -412,16 +425,28 @@ def apply_fix(report: TripReport, data) -> None:
                     raise ValidationError({"value": "Сумма не может быть отрицательной"})
             elif field == "liters":
                 line.liters = Decimal(str(_number(fix.get("value"))))
+            elif field == "currency":
+                line.currency = _handbook("currency", fix.get("value"))
+                if line.currency is None:
+                    raise ValidationError({"value": "Выберите валюту"})
             else:
                 raise ValidationError({"set": "Это поле строки править нельзя"})
             line.save()
+        elif fix.get("target") == "cash":
+            if fix.get("key") not in cash.KEYS:
+                raise ValidationError({"set": "Это поле шапки править нельзя"})
+            cash.set_header(report, fix["key"], fix.get("currency"), fix.get("value"))
         else:
             raise ValidationError({"set": "Неизвестная цель правки"})
+    if data.get("undo_cash"):
+        cash.remove_entry(report, data["undo_cash"])
+    if data.get("cash"):
+        cash.add_entry(report, data["cash"], user)
     if data.get("delete_line"):
         line = report.lines.filter(pk=data["delete_line"]).first()
         if line is not None and not line.expense_id:
             line.delete()
     key = data.get("resolve")
-    if key:
+    if key and not str(key).startswith("cash:"):  # разница денег закрывается только решением
         report.resolved = sorted({*(report.resolved or []), str(key)})
     report.save()

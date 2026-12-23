@@ -57,6 +57,12 @@ export function ReportView({ report }: { report: Report }) {
           </ul>
         )}
       </section>
+      {(report.cash_entries ?? []).length > 0 ? (
+        <section data-testid="report-cash">
+          <h3 className="mb-1 text-sm font-semibold">{t('reports.cash.title')}</h3>
+          <ul className="divide-y divide-line rounded-card border border-line text-sm">{(report.cash_entries ?? []).map((e) => <li key={e.id} className="p-2">{e.text}</li>)}</ul>
+        </section>
+      ) : null}
     </div>
   )
 }

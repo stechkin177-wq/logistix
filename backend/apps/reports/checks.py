@@ -3,16 +3,15 @@
 Чистая функция над данными отчёта; нет данных для сверки - сверка молчит. Элемент:
 {"code", "level": "warning"|"info", "message", "path"?}."""
 
-from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
 from apps.core.handbooks.models import HandbookValue
 
-from .models import DriverAdvance, ReportLine, TripReport
+from . import cash
+from .models import ReportLine, TripReport
 from .sheet import active_documents, expected_lines, value_at
 
 ODOMETER_TOLERANCE_KM = 5
-CASH_TOLERANCE = Decimal("1")
 PRICE_TOLERANCE = Decimal("0.01")  # 1 %
 
 
@@ -55,36 +54,7 @@ def _odometer(report: TripReport, header: dict) -> list[dict]:
     }]  # fmt: skip
 
 
-def _cash(report: TripReport, header: dict, lines: list[ReportLine]) -> list[dict]:
-    out: list[dict] = []
-    def cash(key):
-        value = header.get(key)
-        return {c: _num(v) for c, v in value.items()} if isinstance(value, dict) else {}
-
-    received, remaining = cash("cash_received"), cash("cash_remaining")
-    # авансы водителю с «получено наличными» не сверяются: аванс - это зарплатная выдача, он вычитается при расчёте зарплаты
-    spent: dict[str, Decimal] = defaultdict(Decimal)
-    for line in lines:
-        spent[line.currency.code] += line.amount
-    diff = []
-    for cur, rest in remaining.items():
-        got = received.get(cur)
-        if rest is None or got is None:
-            continue
-        expected = got - spent.get(cur, Decimal(0))
-        if abs(expected - rest) > CASH_TOLERANCE:
-            diff.append(
-                f"{cur}: получено {_fmt(got)} − расходы в отчёте {_fmt(spent.get(cur, Decimal(0)))} = {_fmt(expected)}, "
-                f"а на листе остаток {_fmt(rest)} (не подтверждено расходов на {_fmt(expected - rest)})"
-            )
-    if diff:
-        out.append({"code": "cash_remaining", "level": "warning", "key": "cash_remaining",
-                    "title": "Остаток денег не сходится",
-                    "message": "Остаток денег - " + "; ".join(diff)})  # fmt: skip
-    return out
-
-
-def _lines(lines: list[ReportLine]) -> list[dict]:
+def _lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
     out: list[dict] = []
     sheet_lines = [x for x in lines if x.source == ReportLine.SHEET]
     for line in sheet_lines:
@@ -129,9 +99,10 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
     first_doc: dict[tuple, int | None] = {}
     for line in sheet_lines:
         first_doc.setdefault((line.spent_on, line.amount, line.currency_id), line.source_doc_id)
+    office = set(report.cash_entries.filter(line__isnull=False).values_list("line_id", flat=True))
     for line in lines:
         key = (line.spent_on, line.amount, line.currency_id)
-        if key not in first_doc:
+        if key not in first_doc or line.pk in office:
             continue
         if line.source == ReportLine.MANUAL or first_doc[key] != line.source_doc_id:
             out.append({
@@ -148,9 +119,9 @@ def _lines(lines: list[ReportLine]) -> list[dict]:
     return out
 
 
-def _removed(report: TripReport, lines: list[ReportLine]) -> list[dict]:
-    """Строки листа, которые водитель убрал из отчёта: прочитанное остаётся видно офису."""
-    present = {(x.source_doc_id, x.source_path) for x in lines if x.source == ReportLine.SHEET}
+def _sheet_lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
+    """Строки отчёта против листа: убранные водителем и записанные не в той валюте."""
+    present = {(x.source_doc_id, x.source_path): x for x in lines if x.source == ReportLine.SHEET}
     currencies = set(
         HandbookValue.objects.filter(handbook__code="currency", is_active=True).values_list(
             "code", flat=True
@@ -159,7 +130,27 @@ def _removed(report: TripReport, lines: list[ReportLine]) -> list[dict]:
     out = []
     for doc in active_documents(report):
         for item in expected_lines(doc):
-            if item["currency"] in currencies and (doc.pk, item["key"]) not in present:
+            if item["currency"] not in currencies:
+                continue
+            line = present.get((doc.pk, item["key"]))
+            if line is not None:
+                was = (line.read_value or {}).get("currency")
+                # валюту строки никто не менял, а лист даёт другую (отчёт сдан до исправления чтения)
+                if item["currency"] != line.currency.code == was and not line.expense_id:
+                    out.append({
+                        "code": "currency", "level": "warning", "path": item["key"],
+                        "key": f"currency:{line.pk}", "line": line.pk,
+                        "title": "Валюта строки не как на листе",
+                        "options": [
+                            {"label": f"{_fmt(line.amount)} {code}", "resolve": True,
+                             "set": {"target": "line", "line": line.pk, "field": "currency",
+                                     "value": code}}
+                            for code in (item["currency"], line.currency.code)
+                        ],
+                        "message": f"{line.note}: записано {_fmt(line.amount)} {was}, "
+                                   f"а на листе колонка {item['currency']}",
+                    })  # fmt: skip
+            else:
                 out.append({
                     "code": "removed", "level": "warning", "path": item["key"],
                     "key": f"removed:{doc.pk}:{item['key']}", "title": "Водитель убрал строку листа",
@@ -171,8 +162,8 @@ def _removed(report: TripReport, lines: list[ReportLine]) -> list[dict]:
 
 def run(report: TripReport) -> list[dict]:
     header = report.sheet_header or {}
-    lines = list(report.lines.select_related("currency", "source_doc"))
+    lines = list(report.lines.select_related("currency", "category", "source_doc"))
     return [
-        *_odometer(report, header), *_cash(report, header, lines), *_lines(lines),
-        *_removed(report, lines),
+        *_odometer(report, header), *cash.checks(report, lines), *_lines(report, lines),
+        *_sheet_lines(report, lines),
     ]  # fmt: skip

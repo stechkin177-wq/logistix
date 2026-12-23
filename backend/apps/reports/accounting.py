@@ -14,6 +14,7 @@ from rest_framework.exceptions import ValidationError
 from apps.fleet.models import MileageReading
 from apps.forwarding.models import Trip
 
+from . import cash
 from .models import DriverAdvance, DriverRate, ReportingSettings, ReportLine, TripReport
 
 
@@ -138,6 +139,8 @@ def payroll(start: date, end: date) -> list[dict]:
         drivers[a.driver_id] = a.driver
         cur = a.currency.code
         advances[a.driver_id][cur] = advances[a.driver_id].get(cur, 0) + _money(a.amount)
+    # недостачи и свои деньги водителя - из решений офиса по принятым отчётам этих рейсов
+    cash_effect = cash.salary_effect(trips)
     out = []
     for did, driver in drivers.items():
         s = stats[did]
@@ -150,10 +153,11 @@ def payroll(start: date, end: date) -> list[dict]:
                 rate.per_km * s["km"] + rate.per_day * s["days"] + rate.per_trip * s["trips"]
             )
         adv = advances.get(did, {})
+        short = {c: _money(v) for c, v in cash_effect.get(did, {}).items() if v}
         out.append({
             "driver_id": did, "driver_name": driver.full_name, **s, "currency": currency,
-            "accrued": accrued, "advances": adv,
-            "to_pay": round(accrued - adv.get(currency, 0), 2) if rate else None,
+            "accrued": accrued, "advances": adv, "shortages": short,
+            "to_pay": round(accrued - adv.get(currency, 0) - short.get(currency, 0), 2) if rate else None,
         })  # fmt: skip
     return sorted(out, key=lambda r: r["driver_name"])
 

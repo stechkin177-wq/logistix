@@ -47,17 +47,35 @@ export interface ReportDocument {
 
 export interface CheckFix {
   /** Значение шапки листа или строки отчёта, которое надо записать. */
-  target: 'header' | 'line'
+  target: 'header' | 'line' | 'cash'
   key?: string
   line?: number
-  field?: 'amount' | 'liters'
+  field?: 'amount' | 'liters' | 'currency'
+  /** Только у target cash: чью сумму «получено»/«остаток» правим. */
+  currency?: string
   value?: string
+}
+export type CashKind = 'expense' | 'exchange' | 'handover' | 'shortage' | 'own'
+export interface CashEntry { id: number; kind: CashKind; text: string; auto: boolean; amount: string; currency: string }
+export interface FixBody {
+  set?: CheckFix
+  delete_line?: number
+  resolve?: string
+  undo_cash?: number
+  cash?: { kind: CashKind; currency: string; amount: string; other_currency?: string; other_amount?: string }
+}
+/** Разница наличных по валюте: diff больше нуля - денег не хватает, меньше - лишние. */
+export interface CashGap {
+  currency: string; diff: string; received: string; remaining: string
+  entries: CashEntry[]
+  hints: { text: string; label: string; body: FixBody }[]
 }
 export interface CheckOption { label: string; resolve?: boolean; set?: CheckFix; delete_line?: number }
 export interface ReportCheck {
   code: string; level: 'warning' | 'info'; message: string; path?: string
   key?: string; title?: string; line?: number; actionable?: boolean; resolved?: boolean
   options?: CheckOption[]
+  cash?: CashGap
   edit?: { target: 'header' | 'line'; key?: string; line?: number; field?: 'amount' | 'liters' }
 }
 
@@ -77,6 +95,8 @@ export interface Report {
   id: number
   /** выданные водителю авансы по рейсу (в карточке отчёта) */
   advances?: Advance[]
+  /** Чем объяснена разница наличных. */
+  cash_entries?: CashEntry[]
   status: ReportStatus
   trip_id: number
   trip_number: string

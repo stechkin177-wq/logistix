@@ -219,4 +219,33 @@ describe('Отчётность', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить значение' }))
     await waitFor(() => { expect(bodies[1]).toEqual({ set: { target: 'header', key: 'end_odometer_km', value: '512 350' }, resolve: 'odometer' }) })
   })
+
+  it('остаток денег: подсказка системы, своя причина и отмена решения', async () => {
+    const bodies: unknown[] = []
+    const cash = { currency: 'RUB', diff: '32000.00', received: '60000', remaining: '28000', entries: [], hints: [{ text: 'Похоже, водитель менял деньги.', label: 'Да, обмен', body: { cash: { kind: 'exchange', currency: 'RUB', amount: '32000', other_currency: 'KZT', other_amount: '179200' } } }] }
+    const done = { ...cash, currency: 'CNY', diff: '0.00', hints: [], entries: [{ id: 5, kind: 'shortage', text: 'Недостача водителя: 100 CNY', auto: false, amount: '100.00', currency: 'CNY' }] }
+    const full = { ...REPORT, checks: [
+      { code: 'cash_remaining', level: 'warning', key: 'cash:RUB', title: 'Куда ушли 32 000 RUB?', message: 'Получено 60 000', resolved: false, cash },
+      { code: 'cash_remaining', level: 'warning', key: 'cash:CNY', title: 'Остаток CNY сошёлся', message: 'Недостача', resolved: true, cash: done },
+    ] }
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', '/api/trip-reports/7/', { body: full }],
+      ['POST', '/api/trip-reports/7/fix/', (call: { body?: unknown }) => { bodies.push(call.body); return { body: full } }],
+    ] as never, { session: OFFICE })
+    renderApp('/reports')
+    await userEvent.click(await screen.findByTestId('report-row'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Да, обмен' }))
+    await waitFor(() => { expect(bodies[0]).toEqual(cash.hints[0]?.body) })
+    expect(screen.queryByRole('button', { name: 'Оставить как есть' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Другая причина' }))
+    const sum = screen.getByLabelText('Сумма, RUB')
+    await userEvent.clear(sum)
+    await userEvent.type(sum, '12000')
+    await userEvent.click(screen.getByRole('button', { name: 'Недостача водителя' }))
+    await waitFor(() => { expect(bodies[1]).toEqual({ cash: { kind: 'shortage', currency: 'RUB', amount: '12000' } }) })
+    await userEvent.click(screen.getByText('Остаток CNY сошёлся'))
+    await userEvent.click(screen.getByRole('button', { name: 'Отменить' }))
+    await waitFor(() => { expect(bodies[2]).toEqual({ undo_cash: 5 }) })
+  })
 })

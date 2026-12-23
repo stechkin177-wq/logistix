@@ -15,7 +15,7 @@ from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
 from apps.ocr.models import OcrDocType, OcrFile, ScannedDocument
 
-from . import accounting, checks, services, sheet
+from . import accounting, cash, checks, services, sheet
 from .models import DriverAdvance, TripReport
 
 
@@ -66,7 +66,7 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         "updated_at": report.updated_at, "returns_count": report.returns_count,
         "reviewed_by_name": (report.reviewed_by.full_name or report.reviewed_by.email or "") if report.reviewed_by_id else "",
         # замечания сверки на момент сдачи: warning - проверить обязательно, info - к сведению
-        "warnings": sum(1 for c in report.checks or [] if c.get("level") == "warning"),
+        "warnings": sum(1 for c in report.checks or [] if c.get("level") == "warning" and not c.get("resolved")),
         "notes": sum(1 for c in report.checks or [] if c.get("level") != "warning"),
     }  # fmt: skip
     if not detail:
@@ -83,6 +83,7 @@ def report_json(report: TripReport, *, detail=True) -> dict:
                 accounting.advance_json(a)
                 for a in DriverAdvance.objects.filter(trip=trip).select_related("driver", "currency")
             ],
+            cash_entries=[cash.entry_json(e) for e in cash.entries_of(report)],
             lines=[
                 services.line_json(x) for x in report.lines.select_related("category", "currency")
             ],
@@ -260,7 +261,7 @@ class ReportFixView(OfficeBase):
 
     def post(self, request, pk):
         report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
-        services.apply_fix(report, request.data)
+        services.apply_fix(report, request.data, request.user)
         body = report_json(report)
         body["checks"] = services.checks_for_office(report)
         return Response(body)
