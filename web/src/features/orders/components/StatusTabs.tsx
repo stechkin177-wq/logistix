@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../shared/api/client'
+import { useHaul } from '../../company/haul'
 import { filterQuery } from '../api'
 import type { OrderListFilters } from '../types'
 
@@ -26,6 +27,7 @@ export function StatusTabs({ filters, onChange }: {
 }) {
   const { t } = useTranslation()
   const data = useStatusCounts(filters).data
+  const { nobody } = useHaul()
   if (!data) return null
   const current = filters.status.length === 1 ? filters.status[0] : null
   const all = filters.status.length === 0 && !filters.unassigned
@@ -51,7 +53,7 @@ export function StatusTabs({ filters, onChange }: {
       })}
       {data.unassigned > 0 || filters.unassigned ? (
         <button type="button" aria-pressed={filters.unassigned} className={`${tab(filters.unassigned)} ${filters.unassigned ? '' : 'text-amber-700 dark:text-amber-300'}`} onClick={() => { onChange({ status: [], unassigned: true }) }}>
-          {t('orders.noCarrier')} <span className={num(filters.unassigned)}>{data.unassigned}</span>
+          {t(nobody)} <span className={num(filters.unassigned)}>{data.unassigned}</span>
         </button>
       ) : null}
     </div>

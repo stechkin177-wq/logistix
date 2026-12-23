@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
-import { Badge } from '../../../shared/ui/Badge'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../../shared/ui/DataTable'
 import { EmptyState } from '../../../shared/ui/EmptyState'
@@ -13,6 +12,7 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 import { CreateTripDrawer } from '../../consignments/components/CreateTripDrawer'
 import type { Consignment } from '../../consignments/types'
 import { TripStatusControl } from '../../trips/components/TripStatusControl'
+import { TripExecutor } from '../../company/HaulBadge'
 import { useDeleteTrip } from '../../trips/hooks'
 import { useTripsOfOrder } from '../hooks'
 import type { Order, OrderConsignment, TripRef } from '../types'
@@ -50,7 +50,7 @@ export function TripsTab({ order }: { order: Order }) {
       ),
     },
     { key: 'status', header: t('common.status'), cell: (trip) => <TripStatusControl trip={trip} layout={({ select }) => select} /> },
-    { key: 'carrier', header: t('orders.carrier'), cell: (trip) => trip.carrier_name ?? (trip.vehicle_plate ? t('orders.ownVehicleShort') : <Badge tone="warning">{t('orders.noCarrier')}</Badge>) },
+    { key: 'carrier', header: t('trips.haul.label'), cell: (trip) => <TripExecutor trip={trip} /> },
     { key: 'vehicle', header: t('orders.vehicle'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') },
     { key: 'consolidated', header: t('orders.consolidated'), cell: (trip) => (trip.is_consolidated ? t('common.yes') : t('common.no')) },
     {

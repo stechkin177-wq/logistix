@@ -9,10 +9,12 @@ import { Money } from '../../../shared/ui/Money'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { useOrderBoard } from '../hooks'
 import type { BoardCard, OrderListFilters } from '../types'
+import { useHaul } from '../../company/haul'
 import { StatusControl } from './StatusControl'
 
 function Card({ card, statusId, statusName, bg, fg }: { card: BoardCard; statusId: number; statusName: string; bg?: string; fg?: string }) {
   const { t } = useTranslation()
+  const { onlyOwn, nobody } = useHaul()
   return (
     <li className="name-link-host space-y-1 rounded-control border border-line bg-surface p-2 text-xs shadow-sm dark:bg-slate-900">
       <Link to={`/orders/${String(card.id)}`} className="block text-sm name-link">
@@ -21,7 +23,7 @@ function Card({ card, statusId, statusName, bg, fg }: { card: BoardCard; statusI
       <p className="truncate">{card.client}</p>
       {card.route ? <p className="truncate text-muted">{card.route}</p> : null}
       <p className="flex flex-wrap items-center gap-1">
-        {card.carriers.length + (card.own_vehicles?.length ?? 0) > 0 ? <span className="truncate">{[...card.carriers, ...(card.own_vehicles ?? []).map((plate) => t('orders.ownVehicle', { plate }))].join(', ')}</span> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>}
+        {card.carriers.length + (card.own_vehicles?.length ?? 0) > 0 ? <span className="truncate">{[...card.carriers, ...(card.own_vehicles ?? []).map((plate) => onlyOwn ? plate : t('orders.ownVehicle', { plate }))].join(', ')}</span> : <Badge tone="warning">{t(nobody)}</Badge>}
       </p>
       <p className="flex justify-between gap-2 text-muted">
         <Money value={card.rate} currency={card.currency} />

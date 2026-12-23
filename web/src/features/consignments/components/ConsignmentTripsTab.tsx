@@ -8,6 +8,8 @@ import { StatusPill } from '../../../shared/ui/StatusMenu'
 import { useTripList } from '../../trips/hooks'
 import type { Trip } from '../../trips/types'
 
+import { TripExecutor } from '../../company/HaulBadge'
+
 /** Вкладка «Рейсы» карточки груза: рейсы, которыми едет этот груз (как в TransPRO). */
 export function ConsignmentTripsTab({ consignmentId }: { consignmentId: number }) {
   const { t } = useTranslation()
@@ -24,7 +26,7 @@ export function ConsignmentTripsTab({ consignmentId }: { consignmentId: number }
       ),
     },
     { key: 'status', header: t('common.status'), cell: (trip) => <StatusPill name={trip.status_name} bg={trip.status_bg_color} fg={trip.status_text_color} /> },
-    { key: 'carrier', header: t('trips.carrier'), cell: (trip) => trip.carrier_name ?? <Badge tone="warning">{t('orders.noCarrier')}</Badge> },
+    { key: 'carrier', header: t('trips.haul.label'), cell: (trip) => <TripExecutor trip={trip} /> },
     { key: 'vehicle', header: t('trips.vehicleDriver'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') },
   ]
   return (

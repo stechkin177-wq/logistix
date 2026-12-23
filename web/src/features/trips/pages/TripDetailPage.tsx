@@ -10,6 +10,8 @@ import { codecs, useUrlState } from '../../../shared/hooks/useUrlState'
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
+import { HaulBadge } from '../../company/HaulBadge'
+import { useHaul } from '../../company/haul'
 import { AdvanceDialog } from '../../reports/AdvanceDialog'
 import { TripMoneyBlock } from '../../reports/TripMoneyBlock'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
@@ -52,17 +54,25 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 function Summary({ trip }: { trip: Trip }) {
   const { t } = useTranslation()
   const { codeOf } = useCurrencies()
+  const { haulOf, mixed, nobody } = useHaul()
+  const haul = haulOf(trip)
+  const missing = <Badge tone="warning">{t(nobody)}</Badge>
   return (
     <Card>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Fact label={t('trips.carrier')}>
-          {trip.carrier !== null && trip.carrier_name ? (
-            <Link to={`/carriers/${String(trip.carrier)}`} className="name-link">{trip.carrier_name}</Link>
-          ) : (
-            <Badge tone="warning">{t('orders.noCarrier')}</Badge>
-          )}
-        </Fact>
-        <Fact label={t('trips.vehicleDriver')}>{[trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') || '—'}</Fact>
+        {haul === 'own' ? (
+          <>
+            <Fact label={t('trips.vehicleFact')}>{trip.vehicle_plate || missing}</Fact>
+            <Fact label={t('trips.driverName')}>{trip.driver_name || '—'}</Fact>
+          </>
+        ) : (
+          <>
+            <Fact label={mixed && haul === null ? t('trips.haul.label') : t('trips.carrier')}>
+              {trip.carrier !== null && trip.carrier_name ? <Link to={`/carriers/${String(trip.carrier)}`} className="name-link">{trip.carrier_name}</Link> : missing}
+            </Fact>
+            <Fact label={t('trips.vehicleDriver')}>{[trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') || '—'}</Fact>
+          </>
+        )}
         <Fact label={t('trips.orders')}>
           <span className="flex flex-wrap gap-x-2">
             {trip.orders.length === 0 ? '—' : trip.orders.map((o) => (
@@ -73,7 +83,9 @@ function Summary({ trip }: { trip: Trip }) {
         <Fact label={t('trips.summaryComposition')}>
           {t('trips.summaryCompositionValue', { cargo: trip.consignments.length, legs: (trip.legs ?? []).length })}
         </Fact>
-        <Fact label={t('trips.carrierPrice')}><Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /></Fact>
+        {haul === 'hired' || Number(trip.carrier_price) > 0 ? (
+          <Fact label={haul === 'own' ? t('trips.ownPrice') : t('trips.carrierPrice')}><Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /></Fact>
+        ) : null}
       </dl>
     </Card>
   )
@@ -85,6 +97,7 @@ function Content({ trip }: { trip: Trip }) {
   const { dateTime } = useFormat()
   const { hasPermission, hasModule } = useSession()
   const { engine } = useFinanceEngine()
+  const haul = useHaul().haulOf(trip)
   const remove = useDeleteTrip()
   const [state, setState] = useUrlState(SCHEMA)
   const [reassigning, setReassigning] = useState(false)
@@ -114,6 +127,7 @@ function Content({ trip }: { trip: Trip }) {
         meta={
           <>
             <TripStatusControl trip={trip} layout={({ select }) => select} />
+            <HaulBadge haul={haul} />
             <SubjectLabels kind="trip" id={trip.id} labels={trip.labels} />
             {trip.is_consolidated ? <Badge tone="info">{t('trips.consolidatedShort')}</Badge> : null}
             {trip.consignments.length === 0 ? <Badge tone="warning">{t('trips.noCargoBadge')}</Badge> : null}
@@ -123,7 +137,7 @@ function Content({ trip }: { trip: Trip }) {
         actions={
           <>
             {trip.carrier !== null ? (
-              <IssueDocumentButton kind="carrier_order" source={{ trip: trip.id }} label={t('documents.kind.carrier_order')} />
+              <IssueDocumentButton kind="carrier_order" source={{ trip: trip.id }} label={t('trips.carrierOrderShort')} />
             ) : null}
             <IssueDocumentButton kind="cmr" source={{ trip: trip.id }} label={t('documents.kind.cmr')} />
             <ComposeMailButton context={{ trip: trip.id }} />
@@ -170,8 +184,8 @@ function Content({ trip }: { trip: Trip }) {
         ) : null}
         {active === 'finance' ? (
           <>
-            <TripMoneyBlock tripId={trip.id} />
-            {engine === 'new' ? <TripFinanceBlock tripId={trip.id} /> : null}
+            <TripMoneyBlock tripId={trip.id} hired={haul === 'hired'} />
+            {engine === 'new' && (haul === 'hired' || Number(trip.carrier_price) > 0) ? <TripFinanceBlock tripId={trip.id} /> : null}
           </>
         ) : null}
         {active === 'documents' ? (
@@ -179,7 +193,7 @@ function Content({ trip }: { trip: Trip }) {
             source={{ trip: trip.id }}
             actions={
               <>
-                {trip.carrier !== null ? <IssueDocumentButton kind="carrier_order" source={{ trip: trip.id }} label={t('documents.kind.carrier_order')} /> : null}
+                {trip.carrier !== null ? <IssueDocumentButton kind="carrier_order" source={{ trip: trip.id }} label={t('trips.carrierOrderShort')} /> : null}
                 <IssueDocumentButton kind="cmr" source={{ trip: trip.id }} label={t('documents.kind.cmr')} />
               </>
             }

@@ -19,6 +19,8 @@ import { SegmentedControl } from '../../../shared/ui/SegmentedControl'
 import { Select } from '../../../shared/ui/Select'
 import { TransfersPage } from '../../tracking/pages/TransfersPage'
 import { TextField } from '../../../shared/ui/TextField'
+import { HaulBadge, TripExecutor } from '../../company/HaulBadge'
+import { useHaul } from '../../company/haul'
 import { searchCarriers } from '../../carriers/api'
 import { useCurrencies, usePartyOption } from '../../orders/hooks'
 import { TripStatusControl } from '../components/TripStatusControl'
@@ -80,6 +82,9 @@ export function TripsPage() {
     queryFn: ({ signal }) => api.get<{ count: number }>('/consignments/', { without_trip: 1, page_size: 1 }, { signal }),
   }).data?.count ?? 0
 
+  const { onlyOwn, mixed, haulOf } = useHaul()
+  // у компании только со своими машинами перевозчиков нет; колонки остаются, если в списке есть прежние наёмные рейсы
+  const withCarriers = !onlyOwn || (list.data?.results ?? []).some((x) => x.carrier !== null)
   const columns: Column<Trip>[] = [
     {
       key: 'number',
@@ -101,7 +106,7 @@ export function TripsPage() {
       // ход рейса; кнопка следующего шага - только в карточке рейса (решение владельца)
       cell: (trip) => <TripTrack code={trip.status_code} />,
     },
-    { key: 'carrier', hideOnMobile: true, header: t('trips.carrier'), cell: (trip) => trip.carrier_name ?? <Badge tone="warning">{t('orders.noCarrier')}</Badge> },
+    ...(withCarriers ? [{ key: 'carrier', hideOnMobile: true, header: mixed || onlyOwn ? t('trips.haul.label') : t('trips.carrier'), cell: (trip: Trip) => <TripExecutor trip={trip} /> }] : []),
     { key: 'vehicle', header: t('trips.vehicleDriver'), cell: (trip) => [trip.vehicle_plate, trip.driver_name].filter(Boolean).join(' / ') },
     {
       key: 'orders',
@@ -117,7 +122,7 @@ export function TripsPage() {
       ),
     },
     { key: 'cargo', hideOnMobile: true, header: t('trips.cargo'), cell: (trip) => (trip.consignments.length === 0 ? <Badge tone="warning">{t('trips.noCargoBadge')}</Badge> : trip.consignments.map((c) => c.name).join(', ')) },
-    { key: 'carrier_price', hideOnMobile: true, header: t('trips.carrierPrice'), align: 'right', cell: (trip) => <Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /> },
+    ...(withCarriers ? [{ key: 'carrier_price', hideOnMobile: true, header: t('trips.carrierPrice'), align: 'right' as const, cell: (trip: Trip) => haulOf(trip) === 'own' && Number(trip.carrier_price) === 0 ? <span className="text-muted">—</span> : <Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /> }] : []),
   ]
 
   // прежние ссылки /trips?open=ID ведут на страницу рейса
@@ -165,9 +170,9 @@ export function TripsPage() {
         <FilterItem>
           <Select label={t('common.status')} hideLabel value={state.status === null ? '' : String(state.status)} placeholder={t('common.status')} options={statuses.values.map((s) => ({ value: String(s.id), label: s.name }))} onChange={(v) => { setState({ status: v ? Number(v) : null, stage: '' }) }} />
         </FilterItem>
-        <FilterItem className="w-56">
+        {onlyOwn && state.carrier === null ? null : <FilterItem className="w-56">
           <Combobox label={t('trips.carrier')} placeholder={t('trips.carrier')} hideLabel queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { setState({ carrier: o?.id ?? null }) }} />
-        </FilterItem>
+        </FilterItem>}
         <FilterItem>
           <Select label={t('labels.filter')} hideLabel value={state.label === null ? '' : String(state.label)} placeholder={t('labels.filter')} options={(labels.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))} onChange={(v) => { setState({ label: v ? Number(v) : null }) }} />
         </FilterItem>
@@ -198,6 +203,7 @@ export function TripsPage() {
                   </div>
                   {trip.consignments.length > 0 ? <p className="truncate text-sm text-muted">{trip.consignments.map((c) => c.name).join(', ')}</p> : null}
                   <p className="min-w-0 truncate text-sm text-muted">{[trip.vehicle_plate, trip.driver_name || trip.carrier_name, route ? trip.number : null].filter(Boolean).join(', ')}</p>
+                  <HaulBadge haul={haulOf(trip)} />
                   <TripTrack code={trip.status_code} />
                   {moving && trip.driver_phone ? (
                     <a href={`tel:${trip.driver_phone}`} className="mt-1 flex h-11 items-center justify-center rounded-control border border-line bg-surface text-sm font-semibold text-ink shadow-sm">{t('trips.callDriver')}</a>

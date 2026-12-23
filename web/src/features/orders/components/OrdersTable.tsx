@@ -15,6 +15,7 @@ import { useCurrencies, useOrderList } from '../hooks'
 import { NextStepLink, useOrderProgress } from '../progress'
 import type { Order, OrderListParams } from '../types'
 import { NewOrderLink } from './NewOrderLink'
+import { useHaul } from '../../company/haul'
 import { StatusControl } from './StatusControl'
 
 /** Самая ранняя погрузка заказа по его грузам (как считает бэкенд для фильтра/канбана). */
@@ -48,12 +49,13 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
   usePageFallback(list.error, params.page, () => { onChange({ page: 1 }) })
   const { codeOf } = useCurrencies()
   const rows = list.data?.results
+  const { onlyOwn, nobody } = useHaul()
   // этапы и следующий шаг - одним запросом на всю страницу списка
   const progress = useOrderProgress((rows ?? []).map((o) => o.id)).data
   const showFinance = hasPermission('finance.view') && (rows ?? []).some((o) => o.cost !== null)
 
   // кто везёт: перевозчики рейсов и свои машины («Своя 111ABC01»)
-  const executors = (o: Order) => [...(o.carrier_names ?? []), ...(o.own_vehicles ?? []).map((plate) => t('orders.ownVehicle', { plate }))]
+  const executors = (o: Order) => [...(o.carrier_names ?? []), ...(o.own_vehicles ?? []).map((plate) => onlyOwn ? plate : t('orders.ownVehicle', { plate }))]
   const columns: Column<Order>[] = [
     {
       key: 'number',
@@ -81,7 +83,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
       cell: (o) => {
         const names = executors(o)
         if (names.length > 0) return <span className="[overflow-wrap:anywhere]">{names.join(', ')}</span>
-        return o.has_carrier ? <Badge tone="success">{t('orders.carrierAssigned')}</Badge> : <Badge tone="warning">{t('orders.noCarrier')}</Badge>
+        return o.has_carrier ? <Badge tone="success">{t('orders.carrierAssigned')}</Badge> : <Badge tone="warning">{t(nobody)}</Badge>
       },
     },
     {
@@ -130,7 +132,7 @@ export function OrdersTable({ params, filtered, onChange, onReset }: Props) {
             <p className="truncate text-sm text-muted">{[o.route ? o.number.split('-').pop() : o.client_name, cargoNames(o)].filter(Boolean).join(', ')}</p>
             <div className="flex items-baseline gap-2 text-sm">
               <span className="shrink-0 text-muted"><DateTime value={loadingAt(o)} dateOnly /></span>
-              <span className="min-w-0 flex-1 truncate">{executors(o).length > 0 ? executors(o).join(', ') : <span className="font-medium text-amber-700 dark:text-amber-300">{t('orders.needVehicle')}</span>}</span>
+              <span className="min-w-0 flex-1 truncate">{executors(o).length > 0 ? executors(o).join(', ') : <span className="font-medium text-amber-700 dark:text-amber-300">{t(nobody)}</span>}</span>
               <span className="shrink-0 font-semibold tabular-nums"><Money value={o.client_rate} currency={codeOf(o.currency)} /></span>
             </div>
             <div><NextStepLink orderId={o.id} progress={progress?.[String(o.id)]} /></div>

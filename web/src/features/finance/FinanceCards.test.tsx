@@ -26,12 +26,12 @@ const TRIP = (can: boolean): TripFinance => ({
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('Финансы заказа', () => {
-  it('итоги, расходы с долей заказа и предупреждение о проверке', async () => {
+  it('расходы с долей заказа и предупреждение о проверке', async () => {
     loggedIn([['GET', '/api/orders/7/finance/', { body: ORDER }]])
     renderWithProviders(<OrderFinanceBlock orderId={7} />)
     expect(await screen.findByText('По заказу есть расходы, требующие проверки')).toBeInTheDocument()
-    const totals = screen.getByRole('group', { name: 'Итоги' })
-    expect(within(totals).getByText(/440,00/)).toBeInTheDocument()
+    // итоги заказа - в карточке денег выше, здесь их не повторяем
+    expect(screen.queryByText(/440,00/)).not.toBeInTheDocument()
     const item = screen.getByText('Перевозка TR-1').closest('li')!
     expect(within(item).getByText(/60,00/)).toBeInTheDocument() // доля заказа, а не весь расход (100,00)
     expect(within(item).queryByText(/100,00/)).not.toBeInTheDocument()

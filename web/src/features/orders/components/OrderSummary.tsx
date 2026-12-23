@@ -3,6 +3,7 @@ import { Badge } from '../../../shared/ui/Badge'
 import { Card } from '../../../shared/ui/Card'
 import { DateTime } from '../../../shared/ui/DateTime'
 import { Money } from '../../../shared/ui/Money'
+import { useHaul } from '../../company/haul'
 import { useCurrencies } from '../hooks'
 import type { Order, TripRef } from '../types'
 
@@ -31,8 +32,9 @@ export function plannedLoading(order: Order): string | null {
 export function OrderSummary({ order, trips, showMargin }: { order: Order; trips: TripRef[]; showMargin: boolean }) {
   const { t } = useTranslation()
   const { codeOf } = useCurrencies()
+  const { onlyOwn, nobody } = useHaul()
   // перевозчики рейсов и свои машины (рейс без перевозчика с госномером - своя техника)
-  const carriers = [...new Set(trips.map((x) => x.carrier_name || (x.vehicle_plate ? t('orders.ownVehicle', { plate: x.vehicle_plate }) : '')).filter((n) => n !== ''))]
+  const carriers = [...new Set(trips.map((x) => x.carrier_name || (x.vehicle_plate ? onlyOwn ? x.vehicle_plate : t('orders.ownVehicle', { plate: x.vehicle_plate }) : '')).filter((n) => n !== ''))]
   const loading = plannedLoading(order)
   const loss = order.profit !== null && Number(order.profit) < 0
   const currency = codeOf(order.currency) || undefined
@@ -41,7 +43,7 @@ export function OrderSummary({ order, trips, showMargin }: { order: Order; trips
       <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Fact label={t('orders.route')}>{order.route || '—'}</Fact>
         <Fact label={t('orders.summaryComposition')}>{t('orders.summaryCompositionValue', { cargo: order.consignments.length, trips: trips.length })}</Fact>
-        <Fact label={t('orders.summaryCarriers')}>
+        <Fact label={t('orders.whoCarries')}>
           {carriers.length > 0 ? (
             <span className="flex flex-wrap gap-x-2">
               {carriers.map((name) => (
@@ -49,12 +51,12 @@ export function OrderSummary({ order, trips, showMargin }: { order: Order; trips
               ))}
             </span>
           ) : (
-            <Badge tone="warning">{t('orders.noCarrier')}</Badge>
+            <Badge tone="warning">{t(nobody)}</Badge>
           )}
         </Fact>
         <Fact label={t('orders.summaryLoading')}>{loading ? <DateTime value={loading} /> : t('orders.summaryNotAssigned')}</Fact>
         <Fact label={t('orders.clientRate')}><Money value={order.client_rate} currency={currency} /></Fact>
-        {showMargin ? (
+        {showMargin && (!onlyOwn || positive(order.trips_cost)) ? (
           <Fact label={t('orders.summaryTripsTotal')}>
             {positive(order.trips_cost) ? <Money value={order.trips_cost ?? '0'} currency={currency} /> : '—'}
             {order.trips_cost_partial ? <span className="ml-1 cursor-help text-amber-600" title={t('orders.summaryTripsPartial')}>*</span> : null}

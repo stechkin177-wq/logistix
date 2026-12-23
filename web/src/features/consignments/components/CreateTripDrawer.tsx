@@ -16,6 +16,7 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 import { TripFields, defaultCurrency, emptyTripExtra, tripExtraPayload, validateTrip, type TripFormState } from '../../trips/components/TripFields'
 import { setSubjectLabels } from '../../labels/api'
 import { useConsignmentListSearch } from '../../trips/components/useCargoSearch'
+import { useHaul } from '../../company/haul'
 import { useCreateTrip } from '../../trips/hooks'
 import type { TripLegInput } from '../../trips/types'
 import type { Consignment } from '../types'
@@ -47,13 +48,14 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
   const { t } = useTranslation()
   const currencies = useHandbookValues('currency', { activeOnly: true })
   const create = useCreateTrip()
+  const { onlyOwn, mixed } = useHaul()
   // «Грузы других заказов»: добавленные в форме грузы вместе с выбранными в списке дают сборный рейс
   const [added, setAdded] = useState<Consignment[]>([])
   const [q, setQ] = useState('')
   const search = useConsignmentListSearch(q)
   const selected = [...initial, ...added.filter((a) => !initial.some((c) => c.id === a.id))]
   const formRef = useRef<HTMLFormElement>(null)
-  const [form, setForm] = useState<TripFormState>({ carrier: null, vehicle: null, trailer: null, driver: null, vehicle_plate: '', driver_name: '', carrier_price: '0', currency: '', contract: '', ...emptyTripExtra() })
+  const [form, setForm] = useState<TripFormState>({ carrier: null, vehicle: null, trailer: null, driver: null, vehicle_plate: '', driver_name: '', carrier_price: '0', currency: '', contract: '', ...emptyTripExtra(onlyOwn || mixed) })
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const [picks, setPicks] = useState<Record<number, LegPick>>({})
   useFocusInvalid(formRef, errors)

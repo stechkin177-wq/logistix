@@ -21,7 +21,7 @@ function Row({ label, note, value, strong }: { label: ReactNode; note?: ReactNod
 }
 
 /** Деньги рейса: доход, расходы вместе с зарплатой водителя и прибыль. Считает сервер. */
-export function TripMoneyBlock({ tripId }: { tripId: number }) {
+export function TripMoneyBlock({ tripId, hired = false }: { tripId: number; hired?: boolean }) {
   const { t } = useTranslation()
   const { money: full } = useFormat()
   const query = useTripMoney(tripId)
@@ -53,14 +53,14 @@ export function TripMoneyBlock({ tripId }: { tripId: number }) {
   return (
     <Card className="max-w-2xl p-4" data-testid="trip-money">
       <dl className="space-y-2 text-sm">
-        <Row strong label={t('reports.tripMoney.income')} value={money(d.income_total)} />
+        <Row strong label={t(hired ? 'reports.tripMoney.clientPrice' : 'reports.tripMoney.income')} value={money(d.income_total)} />
         {d.income.map((o) => (
           <Row key={o.order_id} label={<Link className="name-link" to={`/orders/${String(o.order_id)}`}>{o.order_number}</Link>}
             note={o.parts > 1 ? t('reports.tripMoney.share', { parts: o.parts }) : undefined} value={money(o.value)} />
         ))}
         <div className="border-t border-line pt-2"><Row strong label={t('reports.tripMoney.costs')} value={money(d.costs_total)} /></div>
         {d.costs.map((c) => (
-          <Row key={`${c.kind}-${c.title}`} label={c.kind === 'expense' ? c.title : t(`reports.tripMoney.${c.kind}`)} value={money(c.value)} />
+          <Row key={`${c.kind}-${c.title}`} label={c.kind === 'expense' ? c.title : t(`reports.tripMoney.${c.kind === 'carrier' ? 'carrierPay' : c.kind}`)} value={money(c.value)} />
         ))}
         {d.salary ? salaryRow(d.salary) : null}
         {empty ? <p className="text-muted">{t('reports.tripMoney.none')}</p> : null}

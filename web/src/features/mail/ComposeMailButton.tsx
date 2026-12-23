@@ -14,9 +14,7 @@ export function ComposeMailButton({ context }: { context: MailContext }) {
   if (!allowed) return null
   return (
     <>
-      <Button icon={Mail} disabled={!configured} title={configured ? undefined : t('mail.notConfigured')} onClick={() => { setOpen(true) }}>
-        {t('mail.write')}
-      </Button>
+      <Button icon={Mail} disabled={!configured} aria-label={t('mail.write')} title={configured ? t('mail.write') : t('mail.notConfigured')} onClick={() => { setOpen(true) }} />
       {open ? <ComposeMailDialog context={context} onClose={() => { setOpen(false) }} /> : null}
     </>
   )

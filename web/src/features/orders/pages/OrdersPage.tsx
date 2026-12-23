@@ -1,3 +1,4 @@
+import { useHaul } from '../../company/haul'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../shared/api/client'
 import { useState } from 'react'
@@ -46,6 +47,7 @@ export const ORDERS_SCHEMA = {
 }
 
 export function OrdersPage() {
+  const { onlyOwn, mixed } = useHaul()
   const { t } = useTranslation()
   const [state, setState] = useUrlState(ORDERS_SCHEMA, { pageKey: 'page' })
   const [searchParams, setSearchParams] = useSearchParams()
@@ -74,7 +76,7 @@ export function OrdersPage() {
     staleTime: 60_000,
   }).data
   const headerSummary = totals && typeof totals.total === 'number'
-    ? [t('summary.orders', { count: totals.total }), totals.unassigned > 0 ? t('summary.unassigned', { count: totals.unassigned }) : null].filter(Boolean).join(', ')
+    ? [t('summary.orders', { count: totals.total }), totals.unassigned > 0 ? t(onlyOwn ? 'summary.noVehicle' : mixed ? 'summary.noExecutor' : 'summary.unassigned', { count: totals.unassigned }) : null].filter(Boolean).join(', ')
     : undefined
   const params: OrderListParams = { ...filters, ordering: state.ordering, page: state.page, pageSize: state.pageSize }
 

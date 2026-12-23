@@ -275,13 +275,15 @@ describe('Рейсы: техника и водитель из справочни
     await userEvent.click(await screen.findByRole('link', { name: 'ORD-2026-00005-1' }))
     const dialog = await screen.findByRole('main').then(() => document.body)
     expect(await within(dialog).findByLabelText('Госномер')).toBeInTheDocument()
+    // техника автопарка - у своей машины: сначала переключаем вид рейса
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Своя машина' }))
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Тягач/ }))
     await userEvent.click(await screen.findByRole('option', { name: /777AAA01/ }))
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Водитель/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'Сериков Ерлан' }))
     expect(within(dialog).queryByLabelText('Госномер')).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/90/' && c.method === 'PATCH')?.body).toMatchObject({ vehicle: 3, driver: 5 }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/90/' && c.method === 'PATCH')?.body).toMatchObject({ vehicle: 3, driver: 5, carrier: null, carrier_price: '0', own_transport: true }) })
     const body = m.calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>
     expect(body).not.toHaveProperty('vehicle_plate')
     expect(body).not.toHaveProperty('driver_name')

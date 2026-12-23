@@ -7,30 +7,17 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { ExpenseStatusBadge, IncomeStatusBadge, ReviewBadge } from './LedgerBadges'
 import { useOrderFinance } from './ledgerHooks'
 
-/** «Финансы заказа» (engine = new): доходы, расходы с долями этого заказа, счета, итоги, проверка. */
+/** «Финансы заказа» (engine = new): доходы, расходы с долями этого заказа, счета, проверка (итоги - в OrderMoneyCard выше). */
 export function OrderFinanceBlock({ orderId }: { orderId: number }) {
   const { t } = useTranslation()
   const query = useOrderFinance(orderId)
   if (query.isError) return <Banner kind="error">{errorMessage(query.error, t)}</Banner>
   if (!query.data) return <Spinner label={t('table.loading')} />
   const d = query.data
-  const cur = d.order.currency?.code
   return (
     <section aria-labelledby="order-finance" className="space-y-3">
       <h3 id="order-finance" className="text-sm font-semibold">{t('finance.ledger.orderTitle')}</h3>
       {d.needs_review ? <Banner kind="warning">{t('finance.ledger.orderNeedsReview')}</Banner> : null}
-      <div role="group" aria-label={t('finance.operations.summary')} className="grid gap-2 sm:grid-cols-4">
-        {(['revenue', 'cost', 'profit'] as const).map((key) => (
-          <div key={key} className="rounded-control border border-line p-2">
-            <p className="text-xs text-muted">{t(`finance.ledger.totals.${key}`)}</p>
-            <p className="text-base font-semibold tabular-nums"><Money value={d.totals[key]} currency={cur} /></p>
-          </div>
-        ))}
-        <div className="rounded-control border border-line p-2">
-          <p className="text-xs text-muted">{t('finance.ledger.totals.margin')}</p>
-          <p className="text-base font-semibold tabular-nums">{d.totals.margin_pct === null ? '—' : `${d.totals.margin_pct}%`}</p>
-        </div>
-      </div>
       <div>
         <h4 className="text-xs font-medium">{t('finance.tabs.incomes')}</h4>
         <ul className="divide-y divide-line text-sm">

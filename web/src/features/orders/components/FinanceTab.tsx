@@ -5,7 +5,6 @@ import { errorMessage } from '../../../shared/api/errors'
 import { useSession } from '../../../shared/auth/useSession'
 import { serverErrors, NO_ERRORS, type FormErrors } from '../../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
-import { useFormat } from '../../../shared/format/useFormat'
 import { toInputDateTime } from '../../../shared/format/datetime'
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
@@ -26,6 +25,7 @@ import { Select } from '../../../shared/ui/Select'
 import { useCurrencies, useDeleteOrderLine, useOrderLines, useSaveOrderLine, useServiceTemplates, useTripsOfOrder } from '../hooks'
 import { OrderFinanceBlock } from '../../finance/OrderFinanceBlock'
 import { useFinanceEngine } from '../../finance/ledgerHooks'
+import { OrderMoneyCard } from './OrderMoneyCard'
 import { OrderInvoicesBlock } from './OrderInvoicesBlock'
 import type { Order, OrderLine } from '../types'
 import { Plus } from '../../../shared/ui/icons'
@@ -237,7 +237,6 @@ export function FinanceTab({ order }: { order: Order }) {
   const [editor, setEditor] = useState<{ line: OrderLine | null; nonce: number } | null>(null)
   const [toDelete, setToDelete] = useState<OrderLine | null>(null)
   const code = codeOf(order.currency)
-  const { money } = useFormat()
   const { engine } = useFinanceEngine()
   const isNew = engine === 'new'
 
@@ -278,19 +277,7 @@ export function FinanceTab({ order }: { order: Order }) {
 
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        {([
-          ['orders.revenue', <Money key="r" value={order.revenue} currency={code} />],
-          ['orders.cost', <Money key="c" value={order.cost} currency={code} />],
-          ['orders.profit', <Money key="p" value={order.profit} currency={code} />],
-          ['orders.margin', order.margin_pct === null ? '—' : <span key="m" className="tabular-nums">{money(order.margin_pct)} %</span>],
-        ] as const).map(([label, value]) => (
-          <div key={label} className="rounded-card border border-line bg-surface p-3 shadow-card">
-            <dt className="text-xs text-muted">{t(label)}</dt>
-            <dd className="text-base font-semibold">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <OrderMoneyCard order={order} />
       {isNew ? <OrderFinanceBlock orderId={order.id} /> : null}
       <Banner kind="info">{isNew ? t('finance.ledger.legacyReadonly') : t('orders.baseLineHint')}</Banner>
       {hasPermission('finance.create') && !isNew ? (

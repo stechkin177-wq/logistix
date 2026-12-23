@@ -1,3 +1,4 @@
+import { useHaul } from '../../company/haul'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/ui/Button'
@@ -89,6 +90,7 @@ export function OrderFilters({ value, onChange, actions }: Props) {
   const { t } = useTranslation()
   const { statuses } = useOrderStatuses()
   const client = usePartyOption('clients', value.client)
+  const { onlyOwn, nobody } = useHaul()
   const carrier = usePartyOption('carriers', value.carrier)
   const labels = useLabels()
   const users = useUsers()
@@ -105,9 +107,9 @@ export function OrderFilters({ value, onChange, actions }: Props) {
       <FilterItem className="w-44">
         <Combobox label={t('orders.client')} placeholder={t('orders.client')} hideLabel queryKey={['clients', 'search']} fetchOptions={searchClients} value={client} onChange={(o) => { onChange({ client: o?.id ?? null }) }} />
       </FilterItem>
-      <FilterItem className="w-44">
+      {onlyOwn && value.carrier === null ? null : <FilterItem className="w-44">
         <Combobox label={t('orders.carrier')} placeholder={t('orders.carrier')} hideLabel queryKey={['carriers', 'search']} fetchOptions={searchCarriers} value={carrier} onChange={(o) => { onChange({ carrier: o?.id ?? null }) }} />
-      </FilterItem>
+      </FilterItem>}
       <FilterItem className="w-44">
         <StatusFilter statuses={statuses} value={value.status} onChange={(status) => { onChange({ status }) }} />
       </FilterItem>
@@ -134,7 +136,7 @@ export function OrderFilters({ value, onChange, actions }: Props) {
           <Select label={t('orders.manager')} hideLabel value={value.manager === null ? '' : String(value.manager)} placeholder={t('orders.manager')} options={users.users.map((u) => ({ value: String(u.user_id), label: userLabel(u) }))} onChange={(v) => { onChange({ manager: v ? Number(v) : null }) }} />
         </FilterItem>
       ) : null}
-      <Checkbox className="h-9" label={t('orders.unassigned')} checked={value.unassigned} onChange={(event) => { onChange({ unassigned: event.target.checked }) }} />
+      <Checkbox className="h-9" label={t(nobody)} checked={value.unassigned} onChange={(event) => { onChange({ unassigned: event.target.checked }) }} />
         </>
       ) : null}
     </FilterBar>

@@ -233,7 +233,7 @@ describe('Выдача документов: рейс и клиент', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'ORD-2026-00005-1' }))
     const dialog = await screen.findByRole('main').then(() => document.body)
     expect(await within(dialog).findByRole('button', { name: 'CMR' })).toBeInTheDocument()
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Договор-заявка перевозчику' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Договор-заявка' }))
     await screen.findByText('Документ ДЗ-1 выдан')
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'carrier_order', trip: 90 })
   })
@@ -244,7 +244,7 @@ describe('Выдача документов: рейс и клиент', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'ORD-2026-00005-1' }))
     const dialog = await screen.findByRole('main').then(() => document.body)
     await within(dialog).findByRole('button', { name: 'CMR' })
-    expect(within(dialog).queryByRole('button', { name: 'Договор-заявка перевозчику' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Договор-заявка' })).not.toBeInTheDocument()
   })
 
   it('во вкладке «Документы» клиента нет отдельной панели с кнопкой «Договор» (договоры - в таблице документов карточки)', async () => {

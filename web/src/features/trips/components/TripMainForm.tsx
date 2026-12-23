@@ -6,6 +6,7 @@ import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { useHandbookValues } from '../../../shared/handbooks/useHandbook'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { WriteButton } from '../../../shared/ui/WriteButton'
+import { useHaul } from '../../company/haul'
 import { usePatchTrip } from '../hooks'
 import type { Trip } from '../types'
 import { TripFields, tripExtraFromApi, tripExtraPayload, validateTrip, type TripFormState } from './TripFields'
@@ -18,6 +19,8 @@ export function TripMainForm({ trip }: { trip: Trip }) {
   const currencies = useHandbookValues('currency')
   const canUpdate = useCanWrite('trips.update')
   const patch = usePatchTrip()
+  const { haulOf, mixed } = useHaul()
+  const haul = haulOf(trip)
   const formRef = useRef<HTMLFormElement>(null)
   const [form, setForm] = useState<TripFormState>({
     carrier: trip.carrier !== null ? { id: trip.carrier, label: trip.carrier_name ?? `#${String(trip.carrier)}` } : null,
@@ -30,6 +33,7 @@ export function TripMainForm({ trip }: { trip: Trip }) {
     currency: String(trip.currency),
     contract: trip.contract ? String(trip.contract) : '',
     ...tripExtraFromApi(trip),
+    own_transport: haul === 'own' || (haul === null && mixed),
   })
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   useFocusInvalid(formRef, errors)
@@ -56,6 +60,8 @@ export function TripMainForm({ trip }: { trip: Trip }) {
           // договор уходит только при изменении (смена перевозчика снимает его и на сервере)
           ...(form.contract !== (trip.contract ? String(trip.contract) : '') ? { contract: form.contract ? Number(form.contract) : null } : {}),
           ...tripExtraPayload(form),
+          // прежняя отметка «свой транспорт» у рейса без машины не теряется при правке других полей
+          ...(form.own_transport && trip.own_transport ? { own_transport: true } : {}),
           carrier_price: form.carrier_price.trim(),
           ...(form.currency ? { currency: Number(form.currency) } : {}),
         },

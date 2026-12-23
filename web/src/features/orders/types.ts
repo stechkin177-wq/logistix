@@ -282,7 +282,14 @@ export interface ServiceTemplate {
 export interface TripRef {
   id: number
   number: string
+  carrier?: number | null
   carrier_name: string | null
+  /** Цена перевозчика (сервер отдаёт рейс целиком). */
+  carrier_price?: string
+  currency?: number
+  vehicle?: number | null
+  driver?: number | null
+  own_transport?: boolean
   /** Статус рейса (id справочника): для смены статуса прямо во вкладке заказа. */
   status: number
   status_name: string

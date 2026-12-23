@@ -139,7 +139,7 @@ describe('Карточка заказа', () => {
     expect(screen.getByText(/ведётся автоматически/)).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Ставка с НДС' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Расход с НДС' })).toBeInTheDocument()
-    expect(screen.getByText('Маржа').nextSibling).toHaveTextContent('60,00 %')
+    expect(screen.getByTestId('order-money')).toHaveTextContent('Рентабельность 60 %')
   })
 
   it('финансы: вкладка скрыта без finance.view', async () => {
@@ -348,7 +348,7 @@ describe('Карточка заказа', () => {
     expect(screen.getByText('ORD-2026-00005')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute('aria-selected', 'true')
     const transport = screen.getByRole('region', { name: 'Перевозка' })
-    expect(within(transport).getByText('Нужна машина')).toBeInTheDocument()
+    expect(within(transport).getByText('Без перевозчика')).toBeInTheDocument()
     const money = screen.getByRole('region', { name: 'Деньги' })
     expect(await within(money).findByText('не выставлен')).toBeInTheDocument()
     const docs = screen.getByRole('region', { name: 'Документы' })
