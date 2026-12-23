@@ -10,6 +10,7 @@ import { Dialog } from '../../shared/ui/Dialog'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
+import { CompanyBlock } from './CompanyBlock'
 import { useChangePlan, usePlans, usePreview, useRenew, useSubscription } from './hooks'
 import type { PlatformCompany } from './types'
 
@@ -36,6 +37,7 @@ export function SubscriptionDrawer({ company, onClose }: { company: PlatformComp
       {sub.isError ? <Banner kind="error">{errorMessage(sub.error, t)}</Banner> : null}
       {sub.data ? (
         <div className="space-y-4">
+          <CompanyBlock id={company.id} />
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-card border border-line bg-surface-2 p-4 text-sm">
             <div><dt className="text-xs text-muted">{t('platform.companies.plan')}</dt><dd className="font-medium">{company.plan_name || sub.data.plan}</dd></div>
             <div><dt className="text-xs text-muted">{t('common.status')}</dt><dd><Badge tone={sub.data.status === 'active' || sub.data.status === 'trial' ? 'success' : 'warning'}>{t(`company.statuses.${sub.data.status}`)}</Badge></dd></div>

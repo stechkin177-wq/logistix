@@ -16,6 +16,7 @@ from apps.core.models import Company
 LANGUAGES = ["ru", "kk"]
 FIELDS = (
     "name",
+    "activity",
     "accounting_start",
     "timezone",
     "language",
@@ -37,6 +38,7 @@ class CompanySettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = Company
         fields = list(FIELDS)
+        read_only_fields = ["activity"]  # меняется отдельно: вместе с модулями компании
         extra_kwargs = {"accounting_start": {"required": False, "allow_null": True}}
 
     def validate_name(self, value):

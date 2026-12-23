@@ -7,16 +7,11 @@ import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
-import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { Dialog } from '../../../shared/ui/Dialog'
-import { Select } from '../../../shared/ui/Select'
 import { Spinner } from '../../../shared/ui/Spinner'
 import { TextArea } from '../../../shared/ui/TextField'
 import { pushToast } from '../../../shared/ui/toast'
-import {
-  applyProfile, disableModule, enableModule, getModules, getProfiles,
-  type ActivityProfile, type CompanyModuleInfo, type ModulesResponse, type ProfileResult,
-} from './api'
+import { disableModule, enableModule, getModules, type CompanyModuleInfo } from './api'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Blocks } from '../../../shared/ui/icons'
 
@@ -137,81 +132,7 @@ function ModuleRow({
   )
 }
 
-function ProfileBlock({ items }: { items: CompanyModuleInfo[] }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canWrite = useCanWrite('company.manage_modules')
-  const nameOf = useModuleName(items)
-  const profiles = useQuery({ queryKey: ['activity-profiles'], queryFn: ({ signal }) => getProfiles(signal) })
-  const [code, setCode] = useState('')
-  const [replace, setReplace] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState<string | undefined>()
-  const [result, setResult] = useState<ProfileResult | null>(null)
-  const busy = useRef(false)
-  const profile: ActivityProfile | undefined = profiles.data?.find((p) => p.code === code)
-  const apply = useMutation({
-    mutationFn: () => applyProfile(code, replace, ''),
-    onSuccess: (data: ModulesResponse) => {
-      qc.setQueryData(KEY, data)
-      void qc.invalidateQueries({ queryKey: ['session'] })
-      void qc.invalidateQueries({ queryKey: ['activity-profiles'] })
-      setResult(data.result ?? null)
-      setConfirm(false)
-      pushToast('success', t('modules.profileApplied'))
-    },
-    onError: (e) => { setError(errorMessage(e, t)) },
-    onSettled: () => { busy.current = false },
-  })
-  const run = () => {
-    if (busy.current) return
-    busy.current = true
-    setError(undefined)
-    apply.mutate()
-  }
-  return (
-    <section aria-labelledby="mod-profile" className="space-y-2 rounded-card border border-line bg-surface p-4 shadow-card">
-      <h2 id="mod-profile" className="text-sm font-semibold">{t('modules.profileTitle')}</h2>
-      <p className="text-xs text-muted">{t('modules.profileHint')}</p>
-      <div className="flex flex-wrap items-end gap-3">
-        <Select
-          label={t('modules.profile')}
-          value={code}
-          placeholder={t('modules.profileNone')}
-          options={(profiles.data ?? []).map((p) => ({ value: p.code, label: p.name }))}
-          onChange={(v) => { setCode(v); setResult(null) }}
-        />
-        <Checkbox label={t('modules.replace')} checked={replace} onChange={(e) => { setReplace(e.target.checked) }} />
-        <Button variant="primary" disabled={!canWrite || !profile} onClick={() => { setError(undefined); setConfirm(true) }}>{t('modules.apply')}</Button>
-      </div>
-      {profile ? (
-        <p className="text-xs text-muted">
-          {t('modules.profileModules')}: {profile.modules.map(nameOf).join(', ')}
-          {profile.unavailable_modules.length > 0 ? ` - ${t('modules.profileUnavailable')}: ${profile.unavailable_modules.map(nameOf).join(', ')}` : ''}
-        </p>
-      ) : null}
-      {result ? (
-        <Banner kind={result.skipped.length > 0 ? 'warning' : 'info'}>
-          <p>{t('modules.resultEnabled')}: {result.enabled.length > 0 ? result.enabled.map(nameOf).join(', ') : t('modules.none')}</p>
-          {result.disabled.length > 0 ? <p>{t('modules.resultDisabled')}: {result.disabled.map(nameOf).join(', ')}</p> : null}
-          {result.skipped.length > 0 ? <p>{t('modules.resultSkipped')}: {result.skipped.map((s) => nameOf(s.code)).join(', ')}</p> : null}
-        </Banner>
-      ) : null}
-      <ConfirmDialog
-        open={confirm && profile !== undefined}
-        title={t('modules.applyTitle', { name: profile?.name ?? '' })}
-        message={replace ? t('modules.applyReplaceMessage') : t('modules.applyMessage')}
-        confirmLabel={t('modules.apply')}
-        busy={apply.isPending}
-        error={error}
-        onConfirm={run}
-        onCancel={() => { setConfirm(false) }}
-      />
-    </section>
-  )
-}
-
-/** Настройки -> «Модули компании»: список с переключателями, зависимости, профили деятельности. */
+/** Настройки -> «Модули компании»: список с переключателями и зависимости (тип компании - в разделе «Компания»). */
 export function ModulesPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -249,7 +170,6 @@ export function ModulesPage() {
       ) : !query.data ? <Spinner label={t('table.loading')} /> : (
         <>
           {error ? <Banner kind="error">{error}</Banner> : null}
-          <ProfileBlock items={items} />
           <section aria-labelledby="mod-list" className="rounded-card border border-line bg-surface p-4 shadow-card">
             <h2 id="mod-list" className="text-sm font-semibold">{t('modules.listTitle')}</h2>
             <ul className="divide-y divide-line">

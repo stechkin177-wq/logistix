@@ -11,11 +11,13 @@ import { useBranding } from '../../shared/branding/useBranding'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
+import { ActivityPicker } from '../company/ActivityPicker'
+import { ACTIVITIES, type Activity } from '../company/activity'
 import { Input } from '../../shared/ui/Input'
 import { Spinner } from '../../shared/ui/Spinner'
 
-/** Открыта ли самостоятельная регистрация (решает платформа); ответ публичный. */
-export const useSignupOpen = () => useQuery({ queryKey: ['signup', 'open'], queryFn: ({ signal }) => api.get<{ open: boolean }>('/auth/signup/', undefined, { auth: false, signal }), staleTime: 60_000 })
+/** Кому открыта самостоятельная регистрация (решает платформа); ответ публичный. */
+export const useSignupOpen = () => useQuery({ queryKey: ['signup', 'open'], queryFn: ({ signal }) => api.get<{ open: boolean; activities?: Activity[] }>('/auth/signup/', undefined, { auth: false, signal }), staleTime: 60_000 })
 
 function errorKey(error: unknown): string {
   if (error instanceof ApiError) {
@@ -27,7 +29,8 @@ function errorKey(error: unknown): string {
   return 'errors.unknown'
 }
 
-/** Регистрация одиночки: имя, телефон, пароль, номер тягача; после неё сразу вход в приложение водителя. */
+/** Регистрация: сначала «чем вы занимаетесь», затем поля этого типа. Одиночка сразу входит в приложение
+    водителя; компания ждёт подтверждения платформы (если оно включено). */
 export function RegisterPage() {
   const { t } = useTranslation()
   const { login } = useAuth()
@@ -35,7 +38,9 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const branding = useBranding()
   const open = useSignupOpen()
-  const [form, setForm] = useState({ full_name: '', phone: '', password: '', company_name: '', plate: '', trailer_plate: '' })
+  const [form, setForm] = useState({ full_name: '', phone: '', password: '', company_name: '', bin: '', plate: '', trailer_plate: '' })
+  const [picked, setPicked] = useState<Activity | ''>('')
+  const [sent, setSent] = useState(false)
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -46,15 +51,22 @@ export function RegisterPage() {
   }, [])
   if (status === 'authenticated' && !busy) return <Navigate to="/" replace />
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => { setForm({ ...form, [key]: event.target.value }) }
+  const types = ACTIVITIES.filter((a) => (open.data?.activities ?? ['solo']).includes(a))
+  const activity: Activity | '' = picked || (types.length === 1 && types[0] ? types[0] : '')
+  const solo = activity === 'solo'
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault()
     setBusy(true)
     setFormError(null)
     setFieldErrors({})
     try {
-      await api.post('/auth/signup/', { ...form, consent }, { auth: false })
+      const body = solo
+        ? { activity, full_name: form.full_name, phone: form.phone, password: form.password, company_name: form.company_name, plate: form.plate, trailer_plate: form.trailer_plate, consent }
+        : { activity, full_name: form.full_name, phone: form.phone, password: form.password, company_name: form.company_name, bin: form.bin.trim(), consent }
+      const done = await api.post<{ review?: string }>('/auth/signup/', body, { auth: false })
+      if (done.review === 'pending') { setSent(true); return }
       await login(form.phone.trim(), form.password)
-      void navigate('/driver', { replace: true })
+      void navigate(solo ? '/driver' : '/', { replace: true })
     } catch (error) {
       if (error instanceof ApiError && error.status === 400 && Object.keys(error.fields).length > 0) setFieldErrors(error.fields)
       else setFormError(t(errorKey(error)))
@@ -62,7 +74,7 @@ export function RegisterPage() {
       setBusy(false)
     }
   }
-  const ready = form.full_name.trim().length >= 2 && form.phone.trim() !== '' && form.password !== '' && consent
+  const ready = form.full_name.trim().length >= 2 && form.phone.trim() !== '' && form.password !== '' && consent && (solo || (form.company_name.trim().length >= 2 && form.bin.trim() !== ''))
   return (
     <div className="flex min-h-dvh items-center justify-center bg-canvas p-4">
       <div className="w-full max-w-sm space-y-4 rounded-card border border-line bg-surface p-7 shadow-pop">
@@ -72,24 +84,41 @@ export function RegisterPage() {
         </div>
         {open.isPending ? <Spinner /> : null}
         {open.data && !open.data.open ? <Banner kind="info">{t('register.closed')}</Banner> : null}
-        {open.data?.open ? (
+        {sent ? (
+          <div role="status" className="space-y-1.5">
+            <h2 className="text-base font-semibold">{t('register.sentTitle')}</h2>
+            <p className="text-sm text-muted">{t('register.sentText')}</p>
+          </div>
+        ) : null}
+        {open.data?.open && !sent ? (
           <form className="space-y-3" noValidate onSubmit={(e) => void submit(e)}>
-            <p className="text-sm text-muted">{t('register.intro')}</p>
-            {formError ? <Banner kind="error">{formError}</Banner> : null}
-            <Input label={t('register.fullName')} name="full_name" autoComplete="name" required value={form.full_name} error={fieldErrors.full_name?.join(' ')} onChange={set('full_name')} />
-            <Input label={t('register.phone')} name="phone" type="tel" autoComplete="tel" required value={form.phone} error={fieldErrors.phone?.join(' ')} onChange={set('phone')} />
-            <Input label={t('register.password')} name="password" type="password" autoComplete="new-password" required value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
-            <Input label={t('register.company')} name="company_name" value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
-            <div className="grid grid-cols-2 gap-2">
-              <Input label={t('register.plate')} name="plate" value={form.plate} error={fieldErrors.plate?.join(' ')} onChange={set('plate')} />
-              <Input label={t('register.trailer')} name="trailer_plate" value={form.trailer_plate} onChange={set('trailer_plate')} />
-            </div>
-            <Checkbox label={t('register.consent')} checked={consent} onChange={(e) => { setConsent(e.target.checked) }} />
-            {fieldErrors.consent ? <p className="text-xs text-red-700">{fieldErrors.consent.join(' ')}</p> : null}
-            <Button type="submit" variant="primary" className="w-full" disabled={busy || !ready}>{busy ? t('common.loading') : t('register.submit')}</Button>
+            {types.length > 1 ? <ActivityPicker legend={t('register.who')} options={types} value={activity} onChange={(v) => { setPicked(v); setFieldErrors({}); setFormError(null) }} /> : null}
+            {activity ? (
+              <>
+                {solo ? <p className="text-sm text-muted">{t('register.intro')}</p> : null}
+                {formError ? <Banner kind="error">{formError}</Banner> : null}
+                <Input label={t('register.fullName')} name="full_name" autoComplete="name" required value={form.full_name} error={fieldErrors.full_name?.join(' ')} onChange={set('full_name')} />
+                <Input label={t('register.phone')} name="phone" type="tel" autoComplete="tel" required value={form.phone} error={fieldErrors.phone?.join(' ')} onChange={set('phone')} />
+                <Input label={t('register.password')} name="password" type="password" autoComplete="new-password" required value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
+                {solo ? null : (
+                  <>
+                    <Input label={t('register.companyName')} name="company_name" autoComplete="organization" required value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
+                    <Input label={t('register.bin')} name="bin" inputMode="numeric" maxLength={12} required value={form.bin} error={fieldErrors.bin?.join(' ')} onChange={set('bin')} />
+                  </>
+                )}
+                {solo ? <Input label={t('register.company')} name="company_name" value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} /> : null}
+                {solo ? <div className="grid grid-cols-2 gap-2">
+                  <Input label={t('register.plate')} name="plate" value={form.plate} error={fieldErrors.plate?.join(' ')} onChange={set('plate')} />
+                  <Input label={t('register.trailer')} name="trailer_plate" value={form.trailer_plate} onChange={set('trailer_plate')} />
+                </div> : null}
+                <Checkbox label={t('register.consent')} checked={consent} onChange={(e) => { setConsent(e.target.checked) }} />
+                {fieldErrors.consent ? <p className="text-xs text-red-700">{fieldErrors.consent.join(' ')}</p> : null}
+                <Button type="submit" variant="primary" className="w-full" disabled={busy || !ready}>{busy ? t('common.loading') : t(solo ? 'register.submit' : 'register.apply')}</Button>
+              </>
+            ) : null}
           </form>
         ) : null}
-        <p className="text-center text-sm"><Link className="text-brand-700 underline" to="/login">{t('register.haveAccount')}</Link></p>
+        <p className="text-center text-sm"><Link className="text-brand-700 underline" to="/login">{t(sent ? 'register.toLogin' : 'register.haveAccount')}</Link></p>
       </div>
     </div>
   )

@@ -27,7 +27,7 @@ class SignupThrottle(SimpleRateThrottle):
 
 
 class SignupView(APIView):
-    """GET - открыта ли регистрация; POST - зарегистрировать одиночку (войти клиент сам)."""
+    """GET - кому открыта регистрация; POST - зарегистрировать (войти клиент сам)."""
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
@@ -36,15 +36,18 @@ class SignupView(APIView):
         return [SignupThrottle()] if self.request.method == "POST" else []
 
     def get(self, request):
-        return Response({"open": signup.is_open()})
+        types = signup.open_activities()
+        return Response({"open": bool(types), "activities": types})
 
     def post(self, request):
-        user, company = signup.register_solo(request.data, audit.client_ip(request) or "")
-        return Response({"phone": user.phone, "company": company.name}, status=201)
+        user, company = signup.register(request.data, audit.client_ip(request) or "")
+        return Response(
+            {"phone": user.phone, "company": company.name, "review": company.review}, status=201
+        )
 
 
 class PlatformSignupView(APIView):
-    """Настройки регистрации одиночек (владелец платформы)."""
+    """Настройки регистрации одиночек и компаний (владелец платформы)."""
 
     permission_classes = [IsAuthenticated, platform.PlatformAccess]
     platform_write = platform.SIGNUP
@@ -58,6 +61,10 @@ class PlatformSignupView(APIView):
         return {
             "enabled": row.enabled,
             "plan_code": row.plan_code,
+            "company_enabled": row.company_enabled,
+            "company_approval": row.company_approval,
+            "company_plan_code": row.company_plan_code,
+            "activities": signup.open_activities(),
             "per_ip_per_day": row.per_ip_per_day,
             "per_day_total": row.per_day_total,
             "plan_found": plans.filter(code=row.plan_code).exists(),
@@ -70,17 +77,21 @@ class PlatformSignupView(APIView):
     def patch(self, request):
         row = signup.get_settings()
         data = request.data
-        if "enabled" in data:
-            if not isinstance(data["enabled"], bool):
-                raise ValidationError({"enabled": "Ожидается да или нет"})
-            row.enabled = data["enabled"]
-        if "plan_code" in data:
-            code = str(data["plan_code"]).strip()
-            if not Plan.objects.filter(
+        for key in ("enabled", "company_enabled", "company_approval"):
+            if key in data:
+                if not isinstance(data[key], bool):
+                    raise ValidationError({key: "Ожидается да или нет"})
+                setattr(row, key, data[key])
+        for key in ("plan_code", "company_plan_code"):
+            if key not in data:
+                continue
+            code = str(data[key] or "").strip()
+            blank_ok = key == "company_plan_code" and not code  # пусто - тариф по умолчанию
+            if not blank_ok and not Plan.objects.filter(
                 code=code, is_active=True, archived_at__isnull=True
             ).exists():
-                raise ValidationError({"plan_code": "Нет опубликованного тарифа с таким кодом"})
-            row.plan_code = code
+                raise ValidationError({key: "Нет опубликованного тарифа с таким кодом"})
+            setattr(row, key, code)
         for key, low, high in (("per_ip_per_day", 1, 100), ("per_day_total", 1, 10000)):
             if key in data:
                 try:

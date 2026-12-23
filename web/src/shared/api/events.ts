@@ -1,11 +1,13 @@
 /** Шина событий клиента API: клиент не знает о React, провайдеры подписываются. */
-export type ApiEvent = 'logout' | 'blocked' | 'readonly' | 'limit'
+export type ApiEvent = 'logout' | 'blocked' | 'pending' | 'rejected' | 'readonly' | 'limit'
 
 type Listener = () => void
 
 const listeners: Record<ApiEvent, Set<Listener>> = {
   logout: new Set(),
   blocked: new Set(),
+  pending: new Set(),
+  rejected: new Set(),
   readonly: new Set(),
   limit: new Set(),
 }

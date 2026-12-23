@@ -11,7 +11,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { useSaveSignupSettings, useSignupSettings } from './hooks'
 import { ManageHeader } from './ManageHeader'
 
-/** Самостоятельная регистрация одиночек: включается осознанно, тариф и суточные лимиты задаёт владелец платформы. */
+/** Самостоятельная регистрация одиночек и компаний: тарифы, подтверждение и суточные лимиты задаёт владелец платформы. */
 export function SignupPage() {
   const { t } = useTranslation()
   const { session } = usePlatformSession()
@@ -19,17 +19,19 @@ export function SignupPage() {
   const settings = useSignupSettings()
   const save = useSaveSignupSettings()
   const data = settings.data
+  const companyTypes = data?.activities.filter((a) => a !== 'solo') ?? []
   return (
     <div className="space-y-3">
       <ManageHeader active="signup" />
       <Card>
         <CardHeader title={t('platform.signup.title')} />
         <div className="space-y-3 p-4">
-          <p className="text-sm text-muted">{t('platform.signup.intro')}</p>
           {settings.isPending ? <Spinner /> : null}
           {settings.isError ? <Banner kind="error">{errorMessage(settings.error, t)}</Banner> : null}
           {data ? (
             <>
+              <h3 className="text-sm font-semibold">{t('platform.signup.soloTitle')}</h3>
+              <p className="text-sm text-muted">{t('platform.signup.intro')}</p>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge tone={data.enabled && data.plan_found ? 'success' : data.enabled ? 'warning' : 'neutral'}>
                   {data.enabled && data.plan_found ? t('platform.signup.open') : data.enabled ? t('platform.signup.noPlan') : t('platform.signup.closed')}
@@ -41,7 +43,7 @@ export function SignupPage() {
                 disabled={!canManage || save.isPending}
                 onChange={(e) => { save.mutate({ enabled: e.target.checked }) }}
               />
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="sm:w-1/3">
                 <Select
                   label={t('platform.signup.plan')}
                   value={data.plan_code}
@@ -49,6 +51,29 @@ export function SignupPage() {
                   options={data.plans.some((p) => p.code === data.plan_code) ? data.plans.map((p) => ({ value: p.code, label: p.name })) : [{ value: data.plan_code, label: data.plan_code }, ...data.plans.map((p) => ({ value: p.code, label: p.name }))]}
                   onChange={(v) => { save.mutate({ plan_code: v }) }}
                 />
+              </div>
+              <h3 className="border-t border-line pt-4 text-sm font-semibold">{t('platform.signup.companyTitle')}</h3>
+              <p className="text-sm text-muted">{t('platform.signup.companyIntro')}</p>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Badge tone={data.company_enabled && companyTypes.length > 0 ? 'success' : data.company_enabled ? 'warning' : 'neutral'}>
+                  {!data.company_enabled ? t('platform.signup.closed') : companyTypes.length > 0 ? t('platform.signup.open') : t('platform.signup.companyNoPlan')}
+                </Badge>
+                {data.company_enabled && companyTypes.length > 0 ? <span className="text-muted">{companyTypes.map((a) => t(`activity.${a}.name`)).join(', ')}</span> : null}
+              </div>
+              <div><Checkbox label={t('platform.signup.companyEnabled')} checked={data.company_enabled} disabled={!canManage || save.isPending} onChange={(e) => { save.mutate({ company_enabled: e.target.checked }) }} /></div>
+              <div><Checkbox label={t('platform.signup.companyApproval')} checked={data.company_approval} disabled={!canManage || save.isPending} onChange={(e) => { save.mutate({ company_approval: e.target.checked }) }} /></div>
+              <div className="sm:w-1/3">
+                <Select
+                  label={t('platform.signup.companyPlan')}
+                  value={data.company_plan_code}
+                  placeholder={t('platform.signup.defaultPlan')}
+                  disabled={!canManage || save.isPending}
+                  options={data.plans.map((p) => ({ value: p.code, label: p.name }))}
+                  onChange={(v) => { save.mutate({ company_plan_code: v }) }}
+                />
+              </div>
+              <h3 className="border-t border-line pt-4 text-sm font-semibold">{t('platform.signup.limitsTitle')}</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
                 <TextField
                   key={`ip-${String(data.per_ip_per_day)}`}
                   label={t('platform.signup.perIp')}

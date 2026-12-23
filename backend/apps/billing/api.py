@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Case, Q, When
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import action
@@ -10,7 +10,7 @@ from rest_framework.viewsets import ViewSet
 
 from apps.core.platform import COMPANIES, PLANS, SUBSCRIPTIONS, PlatformAccess
 
-from . import features, limits, plans, subscriptions
+from . import events, features, limits, plans, subscriptions
 from .models import BillingEvent, Plan, SeatRequest, Subscription
 from .services import days_left, effective_status, get_subscription
 
@@ -304,12 +304,27 @@ class PlatformCompaniesView(APIView):
         active_state = (request.query_params.get("state") or "").strip()
         if active_state not in ("", "active", "inactive"):
             raise ValidationError({"state": "Допустимо: active, inactive"})
+        if review := (request.query_params.get("review") or "").strip():
+            if review not in dict(Company.REVIEWS):
+                raise ValidationError({"review": "Допустимо: pending, approved, rejected"})
+            qs = qs.filter(review=review)
+        if activity := (request.query_params.get("activity") or "").strip():
+            if activity not in dict(Company.ACTIVITIES):
+                raise ValidationError({"activity": "Неизвестный тип компании"})
+            qs = qs.filter(activity=activity)
         now = timezone.now()
-        items = list(qs.order_by("name", "id"))
+        # заявки, которые ждут решения, всегда сверху
+        waiting = Case(When(review=Company.PENDING, then=0), default=1)
+        items = list(qs.order_by(waiting, "name", "id"))
         if active_state:  # «активна» - подписка действует (в т.ч. пробная), остальное - неактивна
             on = {Subscription.ACTIVE, Subscription.TRIAL}
             want = active_state == "active"
-            items = [c for c in items if (effective_status(c.subscription, now) in on) == want]
+            items = [
+                c
+                for c in items
+                if (c.review == Company.APPROVED and effective_status(c.subscription, now) in on)
+                == want
+            ]
         paginator = StandardPagination()
         page = paginator.paginate_queryset(items, request)
         rows = [
@@ -318,10 +333,52 @@ class PlatformCompaniesView(APIView):
                 "plan_name": c.subscription.plan.name,
                 "status": effective_status(c.subscription, now),
                 "is_free_period": c.subscription.is_free_period, "ends_at": c.subscription.ends_at,
+                "activity": c.activity, "review": c.review,
             }
             for c in page
         ]  # fmt: skip
         return paginator.get_paginated_response(rows)
+
+
+class PlatformCompanyView(APIView):
+    """Карточка компании платформы: тип, заявка и владелец; PATCH меняет тип или решает заявку."""
+
+    permission_classes = [PlatformAccess]
+    platform_write = COMPANIES
+
+    @staticmethod
+    def _payload(company):
+        from apps.core.models import Membership
+
+        owner = (
+            Membership.objects.filter(company=company).select_related("user").order_by("id").first()
+        )
+        return {
+            "id": company.pk, "name": company.name, "bin": company.bin,
+            "activity": company.activity, "review": company.review,
+            "created_at": company.created_at,
+            "owner_name": owner.user.full_name if owner else "",
+            "owner_phone": (owner.user.phone or owner.user.email or "") if owner else "",
+        }  # fmt: skip
+
+    def get(self, request, pk):
+        return Response(self._payload(_company(pk)))
+
+    def patch(self, request, pk):
+        from apps.core import activity, signup
+
+        company = _company(pk)
+        if "activity" in request.data:
+            was = company.activity
+            company = activity.set_activity(company, request.data["activity"], request.user)
+            if was != company.activity:
+                events.record(
+                    BillingEvent.COMPANY, company.pk, "activity",
+                    {"activity": [was, company.activity]}, request.user,
+                )  # fmt: skip
+        if "review" in request.data:
+            company = signup.review_company(company, request.data["review"], request.user)
+        return Response(self._payload(company))
 
 
 class PlatformHistoryView(APIView):

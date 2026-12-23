@@ -13,7 +13,7 @@ export interface PlatformSession {
 
 export interface Session {
   user: { id: number; email: string | null; phone: string | null; full_name: string; platform_role: PlatformRole | ''; platform_totp?: boolean }
-  company: { id: number; name: string; timezone: string; language: string }
+  company: { id: number; name: string; timezone: string; language: string; activity?: import('../../features/company/activity').Activity }
   companies: { id: number; name: string }[]
   role: { id: number; name: string } | null
   /** Карточка сотрудника: должность, рабочий телефон, юрлицо по умолчанию, видимость заказов. */

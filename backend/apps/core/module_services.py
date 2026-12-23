@@ -84,9 +84,14 @@ def effective_module_codes(company_id: int, plan_modules) -> list[str]:
 def sync_projection(company: Company) -> list[str]:
     """Company.modules := включённые модули из CompanyModule (в одной транзакции с изменением)."""
     codes = enabled_module_codes(company.pk)
-    if list(company.modules or []) != codes:
-        Company.objects.filter(pk=company.pk).update(modules=codes)
+    from .activity import derive
+
+    # тип компании следует за модулями направлений; одиночку меняет только платформа
+    activity = Company.SOLO if company.activity == Company.SOLO else derive(codes)
+    if list(company.modules or []) != codes or company.activity != activity:
+        Company.objects.filter(pk=company.pk).update(modules=codes, activity=activity)
     company.modules = codes
+    company.activity = activity
     return codes
 
 

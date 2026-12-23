@@ -36,7 +36,10 @@ def _monthly_price(plan: Plan) -> Decimal:
 
 def platform_dashboard(now=None, period=None) -> dict:
     now = now or timezone.now()
-    subs = list(Subscription.objects.select_related("company", "plan"))
+    # заявки до подтверждения и отклонённые в показатели подписок не входят
+    subs = list(
+        Subscription.objects.select_related("company", "plan").filter(company__review="approved")
+    )
     status_counts: Counter = Counter()
     expiring, problem = [], []
     plan_counts: Counter = Counter()

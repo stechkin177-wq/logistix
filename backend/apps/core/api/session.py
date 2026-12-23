@@ -49,6 +49,7 @@ class SessionView(APIView):
                     "name": company.name,
                     "timezone": company.timezone,
                     "language": company.language,
+                    "activity": company.activity,
                 },
                 "companies": companies_payload(memberships_of(user).order_by("id")),
                 "role": {"id": role.pk, "name": role.name} if role else None,

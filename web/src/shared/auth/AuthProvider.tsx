@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { BlockedPage } from '../../features/errors/BlockedPage'
+import { BlockedPage, type BlockReason } from '../../features/errors/BlockedPage'
 import { api } from '../api/client'
 import { onApiEvent } from '../api/events'
 import type { LoginResponse, TotpChallenge } from '../api/types'
@@ -14,6 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [hasTokens, setHasTokens] = useState(storedTokens)
   const [blocked, setBlocked] = useState(false)
+  const [reason, setReason] = useState<BlockReason>('blocked')
   const [context, setContext] = useState<AuthContextKind>(getContext)
 
   useEffect(() => {
@@ -21,13 +22,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setHasTokens(false)
       queryClient.clear()
     })
-    const offBlocked = onApiEvent('blocked', () => {
+    const offBlocked = (['blocked', 'pending', 'rejected'] as const).map((why) => onApiEvent(why, () => {
+      setReason(why)
       setBlocked(true)
       void queryClient.cancelQueries()
-    })
+    }))
     return () => {
       offLogout()
-      offBlocked()
+      offBlocked.forEach((off) => { off() })
     }
   }, [queryClient])
 
@@ -115,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {blocked ? <BlockedPage onLogout={logout} /> : children}
+      {blocked ? <BlockedPage reason={reason} onLogout={logout} /> : children}
     </AuthContext.Provider>
   )
 }

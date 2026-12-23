@@ -35,13 +35,14 @@ def opened(db):
 def test_closed_by_default(db):
     cache.clear()
     api = APIClient()
-    assert api.get(URL).json() == {"open": False}
+    SignupSettings.objects.create(enabled=False, company_enabled=False)
+    assert api.get(URL).json() == {"open": False, "activities": []}
     assert api.post(URL, BODY, format="json").status_code == 403
 
 
 def test_registers_solo_with_company_role_driver_and_vehicles(opened):
     api = APIClient()
-    assert api.get(URL).json() == {"open": True}
+    assert "solo" in api.get(URL).json()["activities"]
     resp = api.post(URL, BODY, format="json")
     assert resp.status_code == 201, resp.content
     user = User.objects.get(phone="+77005550102")
@@ -98,7 +99,7 @@ def test_per_ip_limit(opened):
 
 def test_unknown_plan_keeps_signup_closed(opened):
     SignupSettings.objects.update(plan_code="nope")
-    assert APIClient().get(URL).json() == {"open": False}
+    assert "solo" not in APIClient().get(URL).json()["activities"]
 
 
 def test_platform_settings_need_platform_owner(opened, make_company):

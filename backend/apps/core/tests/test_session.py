@@ -36,6 +36,7 @@ def test_admin_session_shape(make_company):
         "name": "Alpha",
         "timezone": company.timezone,
         "language": company.language,
+        "activity": company.activity,
     }
     assert data["companies"] == [{"id": company.id, "name": "Alpha"}]
     assert data["role"]["name"] == "Администратор"

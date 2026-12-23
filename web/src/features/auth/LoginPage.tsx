@@ -65,7 +65,7 @@ export function LoginPage() {
       void navigate(result.context === 'platform' ? '/platform' : target, { replace: true })
     } catch (error) {
       // subscription_blocked обрабатывает AuthProvider (экран «Доступ приостановлен»)
-      if (error instanceof ApiError && error.code === 'subscription_blocked') return
+      if (error instanceof ApiError && ['subscription_blocked', 'company_pending', 'company_rejected'].includes(error.code)) return
       if (error instanceof ApiError && error.status === 400 && Object.keys(error.fields).length > 0) {
         setFieldErrors(error.fields)
       } else {

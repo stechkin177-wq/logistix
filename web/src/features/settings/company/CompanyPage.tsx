@@ -23,10 +23,15 @@ import { timeZones } from './timezones'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { Building, KeyRound } from '../../../shared/ui/icons'
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card'
+import { ActivityPicker } from '../../company/ActivityPicker'
+import { COMPANY_ACTIVITIES, activityError, type Activity } from '../../company/activity'
+import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { ChangePasswordDialog } from '../../account/ChangePasswordDialog'
 
 interface CompanySettings {
   name: string
+  /** Чем занимается компания; меняется отдельно, вместе с модулями. */
+  activity?: Activity
   timezone: string
   language: 'ru' | 'kk'
   accounting_start: string | null
@@ -99,6 +104,40 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
         <WriteButton permission="company.update" variant="primary" type="submit" disabled={save.isPending}>{save.isPending ? t('common.saving') : t('common.save')}</WriteButton>
       </div>
     </form>
+  )
+}
+
+/** Тип компании: перевозчик, экспедитор или смешанная. Включает нужные разделы и скрывает чужие. */
+function ActivityBlock({ current }: { current: Activity }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const canSave = useCanWrite('company.manage_modules')
+  const [target, setTarget] = useState<Activity | null>(null)
+  const save = useMutation({
+    mutationFn: (activity: Activity) => api.post('/company/activity/', { activity }),
+    onSuccess: async () => {
+      await Promise.all([qc.invalidateQueries({ queryKey: ['session'] }), qc.invalidateQueries({ queryKey: ['company'] })])
+      setTarget(null)
+      pushToast('success', t('company.saved'))
+    },
+  })
+  return (
+    <Card aria-label={t('activity.title')}>
+      <CardHeader title={t('activity.title')} />
+      <CardBody>
+        <ActivityPicker hideLegend options={current === 'solo' ? ['solo'] : COMPANY_ACTIVITIES} value={current} disabled={!canSave || current === 'solo' || save.isPending} onChange={(v) => { save.reset(); setTarget(v) }} />
+        <ConfirmDialog
+          open={target !== null}
+          title={t('activity.changeTitle', { name: target ? t(`activity.${target}.name`) : '' })}
+          message={t('activity.changeText')}
+          confirmLabel={t('activity.change')}
+          busy={save.isPending}
+          error={save.isError ? activityError(save.error, t) : undefined}
+          onConfirm={() => { if (target) save.mutate(target) }}
+          onCancel={() => { setTarget(null) }}
+        />
+      </CardBody>
+    </Card>
   )
 }
 
@@ -176,6 +215,7 @@ export function CompanyPage() {
           </>
         ) : query.data ? <CompanyForm settings={query.data} /> : <Spinner label={t('table.loading')} />}
       </section>
+      {query.data?.activity ? <ActivityBlock current={query.data.activity} /> : null}
       {query.data ? <AutomationBlock settings={query.data} /> : null}
       <SecurityBlock />
       {/* тариф, срок и лимиты видны только тем, кто управляет модулями (администратору компании) */}

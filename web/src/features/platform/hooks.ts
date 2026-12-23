@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getSubscription, listCompanies, listHistory, listPlans,
+  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getCompanyCard, patchCompany, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
@@ -9,8 +9,19 @@ export const useDashboard = (range: { date_from: string; date_to: string } | nul
   useQuery({ queryKey: ['platform', 'dashboard', range], queryFn: ({ signal }) => getDashboard(range, signal), staleTime: 30_000, placeholderData: keepPreviousData })
 export const usePlans = () => useQuery({ queryKey: ['platform', 'plans'], queryFn: ({ signal }) => listPlans(signal) })
 export const useCatalog = () => useQuery({ queryKey: ['platform', 'catalog'], queryFn: ({ signal }) => getCatalog(signal), staleTime: 5 * 60_000 })
-export const useCompanies = (q: string, plan: string, state: string, page: number, pageSize: number) =>
-  useQuery({ queryKey: ['platform', 'companies', q, plan, state, page, pageSize], queryFn: ({ signal }) => listCompanies(q, plan, state, page, pageSize, signal), placeholderData: keepPreviousData })
+export const useCompanies = (q: string, plan: string, state: string, activity: string, page: number, pageSize: number) =>
+  useQuery({ queryKey: ['platform', 'companies', q, plan, state, activity, page, pageSize], queryFn: ({ signal }) => listCompanies(q, plan, state, activity, page, pageSize, signal), placeholderData: keepPreviousData })
+/** Сколько заявок ждёт решения (значок в меню платформы). */
+export const usePendingCount = () => useCompanies('', '', 'pending', '', 1, 1).data?.count ?? 0
+export const useCompanyCard = (id: number) => useQuery({ queryKey: ['platform', 'company', id], queryFn: ({ signal }) => getCompanyCard(id, signal) })
+export function usePatchCompany(id: number) {
+  const invalidate = useInvalidate()
+  return useMutation({
+    meta: { toast: (_d, v: Parameters<typeof patchCompany>[1]) => (v.review ? `toasts.platform.review.${v.review}` : 'toasts.platform.activityChanged') },
+    mutationFn: (body: Parameters<typeof patchCompany>[1]) => patchCompany(id, body),
+    onSuccess: invalidate,
+  })
+}
 export const useSubscription = (company: number) =>
   useQuery({ queryKey: ['platform', 'subscription', company], queryFn: ({ signal }) => getSubscription(company, signal) })
 export const useHistory = (kind: string, q: string, page: number, pageSize: number) =>

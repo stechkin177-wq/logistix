@@ -18,10 +18,10 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.billing.models import Subscription
-from apps.billing.permissions import SubscriptionBlocked
+from apps.billing.permissions import SubscriptionBlocked, enforce_review
 from apps.billing.services import company_status
 from apps.core import audit, password_setup, platform, totp
-from apps.core.models import Membership, token_clock
+from apps.core.models import Company, Membership, token_clock
 from apps.core.phone import normalize_phone
 from apps.core.tenancy import get_current_company_id
 
@@ -160,9 +160,12 @@ class LoginView(APIView):
             )
         if not memberships:
             raise PermissionDenied("Нет доступа ни к одной компании")
-        # токен выдаётся на первую компанию, чья подписка не заблокирована
-        usable = [m for m in memberships if company_status(m.company_id) != Subscription.BLOCKED]
+        # токен выдаётся на первую подтверждённую компанию, чья подписка не заблокирована
+        approved = [m for m in memberships if m.company.review == Company.APPROVED]
+        usable = [m for m in approved if company_status(m.company_id) != Subscription.BLOCKED]
         if not usable:
+            if not approved:
+                enforce_review(memberships[0].company)
             raise SubscriptionBlocked()
         audit.log_login(request, user, usable[0].company_id)
         return Response(
@@ -239,6 +242,7 @@ class SwitchCompanyView(APIView):
         company_id = ser.validated_data["company_id"]
         if company_id not in {m.company_id for m in memberships}:
             raise PermissionDenied("Нет доступа к этой компании")
+        enforce_review(next(m.company for m in memberships if m.company_id == company_id))
         if company_status(company_id) == Subscription.BLOCKED:
             raise SubscriptionBlocked()
         audit.log_login(request, request.user, company_id, {"switched_to": company_id})

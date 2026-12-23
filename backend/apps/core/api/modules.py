@@ -7,12 +7,13 @@ company.manage_modules; ошибки правил - {"detail", "code", "modules"
 """
 
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.billing.permissions import subscription_state
 from apps.core import module_services as services
+from apps.core.activity import set_activity
 from apps.core.api_permissions import permission_required
 from apps.core.models import ActivityProfile, Company
 
@@ -86,6 +87,17 @@ class ApplyProfileView(ModulesBaseView):
             company, profile, request.user, v["reason"], replace=v["replace"]
         )
         return Response(self.payload(request, company, result=result))
+
+
+class CompanyActivityView(ModulesBaseView):
+    """POST {activity} - сменить тип компании: включаются его модули, чужие скрываются."""
+
+    def post(self, request):
+        company = self.company(request)
+        if company.activity == Company.SOLO:
+            raise PermissionDenied("Тип одиночки меняет платформа: напишите в поддержку")
+        company = set_activity(company, str(request.data.get("activity") or ""), request.user)
+        return Response({"activity": company.activity, "modules": company.modules})
 
 
 class ActivityProfilesView(ModulesBaseView):

@@ -13,6 +13,7 @@ import { ChevronDown, CreditCard, History, Landmark, KeyRound, LogOut, Radar, Se
 import { Toaster } from '../../shared/ui/Toaster'
 import { WorkspaceSwitcher } from '../../layout/WorkspaceSwitcher'
 import { ChangePasswordDialog } from '../account/ChangePasswordDialog'
+import { usePendingCount } from './hooks'
 import { OtpDialog } from './OtpDialog'
 
 /** Дашборд и «Управление» (подписки, тарифы, история - вкладки внутри раздела). */
@@ -37,6 +38,10 @@ export function PlatformLayout() {
   const { session } = usePlatformSession()
   const { logout } = useAuth()
   const branding = useBranding()
+  const pending = usePendingCount()
+  const waiting = (link: (typeof LINKS)[number]) => link.to === '/platform/companies' && pending > 0
+    ? <span title={t('platform.review.waiting', { count: pending })} aria-label={t('platform.review.waiting', { count: pending })} className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-900 dark:bg-amber-900 dark:text-amber-100">{pending}</span>
+    : null
   const [otpOpen, setOtpOpen] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -99,6 +104,7 @@ export function PlatformLayout() {
           >
             <link.icon className="size-[18px] shrink-0" aria-hidden="true" />
             {t(link.labelKey)}
+            {waiting(link)}
           </NavLink>
         ))}
       </nav>
@@ -165,6 +171,7 @@ export function PlatformLayout() {
                     >
                       <link.icon className="size-4" aria-hidden="true" />
                       {t(link.labelKey)}
+                      {waiting(link)}
                     </Link>
                   ))}
                   <button

@@ -13,6 +13,24 @@ class SubscriptionBlocked(PermissionDenied):
     default_code = "subscription_blocked"
 
 
+class CompanyPending(PermissionDenied):
+    default_detail = "Заявка на рассмотрении: доступ откроется после подтверждения"
+    default_code = "company_pending"
+
+
+class CompanyRejected(PermissionDenied):
+    default_detail = "Заявка на регистрацию отклонена"
+    default_code = "company_rejected"
+
+
+def enforce_review(company):
+    """Компания с сайта работает только после подтверждения платформой."""
+    if company.review == company.PENDING:
+        raise CompanyPending()
+    if company.review == company.REJECTED:
+        raise CompanyRejected()
+
+
 class SubscriptionReadonly(PermissionDenied):
     default_detail = "Подписка истекла: доступно только чтение"
     default_code = "subscription_readonly"
@@ -79,6 +97,7 @@ def enforce_subscription(request):
         raise CompanyContextRequired()  # платформенный токен не открывает данные компаний
     if _company_id(request) is None:
         raise SubscriptionBlocked()
+    enforce_review(request.membership.company)
     _, state = subscription_state(request)
     if state == Subscription.BLOCKED:
         raise SubscriptionBlocked()

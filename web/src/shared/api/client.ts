@@ -148,6 +148,8 @@ async function execute(method: string, path: string, opts: RequestOptions): Prom
 async function failWith(response: Response): Promise<never> {
   const error = buildApiError(response.status, await readBody(response))
   if (error.code === 'subscription_blocked') emitApiEvent('blocked')
+  if (error.code === 'company_pending') emitApiEvent('pending')
+  if (error.code === 'company_rejected') emitApiEvent('rejected')
   if (error.code === 'subscription_readonly') emitApiEvent('readonly')
   if (error.code === 'limit_exceeded') emitApiEvent('limit')
   throw error

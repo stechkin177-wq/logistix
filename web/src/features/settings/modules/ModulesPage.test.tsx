@@ -23,14 +23,9 @@ const MODULES: CompanyModuleInfo[] = [
   mod({ code: 'gps', name: 'GPS-мониторинг', status: 'beta', requires: ['fleet'], can_enable: false, blocker: { code: 'module_requires', detail: 'y', modules: ['fleet'] } }),
   mod({ code: 'drivers', name: 'Водители', available_in_plan: false, can_enable: false, blocker: { code: 'module_not_in_plan', detail: 'z', modules: null } }),
 ]
-const PROFILES = [
-  { code: 'forwarder', name: 'Экспедитор', description: '', modules: ['forwarding', 'finance', 'documents'], unavailable_modules: [], already_enabled: [] },
-  { code: 'carrier', name: 'Перевозчик', description: '', modules: ['forwarding', 'fleet', 'drivers', 'documents'], unavailable_modules: ['drivers'], already_enabled: [] },
-]
 const body = (modules = MODULES) => ({ plan_code: 'start', modules })
 const base: MockRoutes = [
   ['GET', '/api/company/modules/', { body: body() }],
-  ['GET', '/api/activity-profiles/', { body: PROFILES }],
 ]
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -124,20 +119,6 @@ describe('Модули компании', () => {
     await userEvent.type(within(dialog).getByLabelText(/Причина отключения/), 'x')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Отключить' }))
     expect(await within(dialog).findByText(/новый финансовый учёт/)).toBeInTheDocument()
-  })
-
-  it('профиль: выбор, подтверждение, отчёт о пропущенных модулях', async () => {
-    const result = { enabled: ['fleet'], disabled: [], skipped: [{ code: 'drivers', error_code: 'module_not_in_plan', detail: '' }] }
-    const m = loggedIn([['POST', '/api/company/modules/apply-profile/', { body: { ...body(), result } }], ...base])
-    renderApp('/settings/modules')
-    await screen.findByRole('option', { name: 'Перевозчик' })
-    await userEvent.selectOptions(screen.getByLabelText('Профиль'), 'carrier')
-    expect(screen.getByText(/нет в тарифе: Водители/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Применить профиль' }))
-    const dialog = await screen.findByRole('alertdialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Применить профиль' }))
-    expect(await screen.findByText(/Пропущено: Водители/)).toBeInTheDocument()
-    expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ profile: 'carrier', replace: false, reason: '' })
   })
 
   it('в режиме только чтения переключатели отключены', async () => {

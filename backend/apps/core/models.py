@@ -152,8 +152,27 @@ def default_modules():
 
 
 class Company(models.Model):
+    # чем занимается компания; коды перевозчика и экспедитора - как у ActivityProfile
+    SOLO = "solo"
+    CARRIER = "carrier"
+    FORWARDER = "forwarder"
+    MIXED = "forwarder_carrier"
+    ACTIVITIES = [
+        (SOLO, "Водитель-одиночка"),
+        (CARRIER, "Перевозчик"),
+        (FORWARDER, "Экспедитор"),
+        (MIXED, "Экспедитор со своими машинами"),
+    ]
+    # заявка с сайта: доступ открывается после подтверждения платформой
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REVIEWS = [(PENDING, "Ждёт подтверждения"), (APPROVED, "Подтверждена"), (REJECTED, "Отклонена")]
+
     name = models.CharField(max_length=255)
     bin = models.CharField(max_length=12, blank=True)
+    activity = models.CharField(max_length=32, choices=ACTIVITIES, default=CARRIER)
+    review = models.CharField(max_length=16, choices=REVIEWS, default=APPROVED, db_index=True)
     modules = models.JSONField(default=default_modules)
     timezone = models.CharField(max_length=64, default="Asia/Almaty")
     language = models.CharField(max_length=8, default="ru")
@@ -651,14 +670,20 @@ class CompanyAuditSettings(TenantModel):
 
 
 class SignupSettings(models.Model):
-    """Самостоятельная регистрация одиночек (единственная строка; настраивает владелец платформы).
+    """Самостоятельная регистрация (единственная строка; настраивает владелец платформы).
 
-    Таблица платформенная, без company_id: регистрация идёт до появления компании. По умолчанию
-    регистрация выключена."""
+    Таблица платформенная, без company_id: регистрация идёт до появления компании. Одиночки
+    (enabled) по умолчанию выключены; компании (company_enabled) подают заявку и до подтверждения
+    платформой (company_approval) доступа не получают."""
 
     enabled = models.BooleanField(default=False)
     plan_code = models.CharField(
         max_length=64, default="solo", help_text="Код опубликованного тарифа для новых одиночек"
+    )
+    company_enabled = models.BooleanField(default=True)
+    company_approval = models.BooleanField(default=True)
+    company_plan_code = models.CharField(
+        max_length=64, blank=True, default="", help_text="Пусто - тариф по умолчанию"
     )
     per_ip_per_day = models.PositiveSmallIntegerField(default=3)
     per_day_total = models.PositiveSmallIntegerField(default=100)

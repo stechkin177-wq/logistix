@@ -12,17 +12,18 @@ import { TextField } from '../../shared/ui/TextField'
 import { useCompanies, usePlans } from './hooks'
 import { ManageHeader } from './ManageHeader'
 import { Select } from '../../shared/ui/Select'
+import { ACTIVITIES } from '../company/activity'
 import { SubscriptionDrawer } from './SubscriptionDrawer'
 import type { PlatformCompany } from './types'
 
-const SCHEMA = { q: codecs.string(''), plan: codecs.string(''), state: codecs.oneOf(['', 'active', 'inactive'] as const, ''), page: codecs.positiveInt(1), pageSize: codecs.choiceInt(PAGE_SIZES, 50) }
+const SCHEMA = { q: codecs.string(''), plan: codecs.string(''), state: codecs.oneOf(['', 'pending', 'active', 'inactive'] as const, ''), activity: codecs.oneOf(['', ...ACTIVITIES] as const, ''), page: codecs.positiveInt(1), pageSize: codecs.choiceInt(PAGE_SIZES, 50) }
 
 /** Администратор платформы: компании и их подписки. */
 export function CompaniesPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const plans = usePlans()
-  const list = useCompanies(state.q, state.plan, state.state, state.page, state.pageSize)
+  const list = useCompanies(state.q, state.plan, state.state, state.activity, state.page, state.pageSize)
   const [open, setOpen] = useState<{ company: PlatformCompany; nonce: number } | null>(null)
 
   const columns: Column<PlatformCompany>[] = [
@@ -35,13 +36,14 @@ export function CompaniesPage() {
         </button>
       ),
     },
+    { key: 'activity', header: t('activity.column'), cell: (c) => (c.activity ? t(`activity.short.${c.activity}`) : null) },
     { key: 'bin', header: t('platform.companies.bin'), cell: (c) => c.bin },
     { key: 'plan', header: t('platform.companies.plan'), cell: (c) => c.plan_name },
     {
       key: 'status',
       header: t('common.status'),
       cell: (c) => (
-        <span className="flex gap-1">
+        c.review && c.review !== 'approved' ? <Badge tone={c.review === 'pending' ? 'warning' : 'danger'}>{t(`platform.review.${c.review}`)}</Badge> : <span className="flex gap-1">
           <Badge tone={c.status === 'active' || c.status === 'trial' ? 'success' : 'warning'}>{t(`company.statuses.${c.status}`)}</Badge>
           {c.is_free_period ? <Badge tone="info">{t('company.freePeriod')}</Badge> : null}
         </span>
@@ -55,8 +57,8 @@ export function CompaniesPage() {
       <ManageHeader active="companies" />
       <FilterBar
         search={<FilterItem className="w-auto"> <TextField label={t('common.search')} hideLabel type="search" placeholder={t('platform.companies.searchPlaceholder')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /> </FilterItem>}
-        canReset={state.q !== '' || state.plan !== '' || state.state !== ''}
-        onReset={() => { setState({ q: '', plan: '', state: '' }) }}
+        canReset={state.q !== '' || state.activity !== '' || state.plan !== '' || state.state !== ''}
+        onReset={() => { setState({ q: '', plan: '', state: '', activity: '' }) }}
       >
         <FilterItem>
           <Select
@@ -72,8 +74,17 @@ export function CompaniesPage() {
             label={t('platform.companies.filterState')} hideLabel
             value={state.state}
             placeholder={t('platform.companies.filterState')}
-            options={(['active', 'inactive'] as const).map((k) => ({ value: k, label: t(`platform.companies.states.${k}`) }))}
-            onChange={(v) => { setState({ state: v === 'active' || v === 'inactive' ? v : '' }) }}
+            options={(['pending', 'active', 'inactive'] as const).map((k) => ({ value: k, label: t(`platform.companies.states.${k}`) }))}
+            onChange={(v) => { setState({ state: v === 'pending' || v === 'active' || v === 'inactive' ? v : '' }) }}
+          />
+        </FilterItem>
+        <FilterItem>
+          <Select
+            label={t('activity.column')} hideLabel
+            value={state.activity}
+            placeholder={t('activity.column')}
+            options={ACTIVITIES.map((a) => ({ value: a, label: t(`activity.short.${a}`) }))}
+            onChange={(v) => { setState({ activity: ACTIVITIES.find((a) => a === v) ?? '' }) }}
           />
         </FilterItem>
       </FilterBar>

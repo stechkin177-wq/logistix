@@ -1,3 +1,4 @@
+import type { Activity } from '../company/activity'
 export type PlanStatus = 'draft' | 'active' | 'archived'
 export type BillingType = 'monthly' | 'yearly' | 'lifetime'
 
@@ -34,7 +35,13 @@ export interface PlatformCompany {
   status: string
   is_free_period: boolean
   ends_at: string | null
+  activity?: Activity
+  /** Заявка с сайта: ждёт решения, подтверждена или отклонена. */
+  review?: Review
 }
+
+export type Review = 'pending' | 'approved' | 'rejected'
+export interface PlatformCompanyCard { id: number; name: string; bin: string; activity: Activity; review: Review; created_at: string; owner_name: string; owner_phone: string }
 
 export interface PeriodRow { plan: string; reason: string; starts_at: string; ends_at: string | null; price: string; currency: string; is_free?: boolean }
 
