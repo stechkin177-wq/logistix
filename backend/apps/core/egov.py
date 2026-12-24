@@ -44,6 +44,10 @@ class SigexError(Exception):
     """SIGEX ответил отказом."""
 
 
+class Displaced(Exception):
+    """Запрос закрыт новым запросом к той же подписи: это не отказ."""
+
+
 class EgovUnavailable(APIException):
     status_code = 503
     default_detail = "Сервис ЭЦП сейчас не отвечает. Попробуйте позже или заполните анкету вручную"
@@ -74,6 +78,8 @@ def call(url: str, payload: dict | None = None, timeout: float = 15) -> dict:
         raise SigexError("непонятный ответ") from None
     if not isinstance(body, dict):
         raise SigexError("непонятный ответ")
+    if "endpoint connected" in str(body.get("message")):
+        raise Displaced
     if body.get("message"):
         raise SigexError(str(body["message"])[:200])
     return body
@@ -165,15 +171,18 @@ def run(row: EgovSign) -> None:
             problems = 0
         except TimeoutError:
             continue
+        except Displaced:  # обычно нас сменил новый запуск: начало цикла это увидит
+            time.sleep(1)
+            continue
         except SigexError as exc:
             logger.warning("SIGEX: отказ при подписании: %s", exc)
-            mine.update(failure="invalid")
+            mine.filter(run_token=token).update(failure="invalid")
             return
         except OSError as exc:
             problems += 1
             logger.warning("SIGEX: нет связи: %s", exc)
             if problems >= 5:
-                mine.update(failure="service")
+                mine.filter(run_token=token).update(failure="service")
                 return
             time.sleep(2)
     mine.filter(run_token=token).update(run_until=None)

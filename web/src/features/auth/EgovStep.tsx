@@ -8,6 +8,7 @@ import { ENTRY_BUTTON } from './messenger'
 
 const POLL_MS = 2000
 const RESTART_MS = 10_000
+const FRESH_MS = 60_000
 const PRIMARY = `${ENTRY_BUTTON} bg-brand-600 text-white hover:bg-brand-700`
 const PLAIN = `${ENTRY_BUTTON} border border-line text-ink hover:bg-surface-2`
 
@@ -45,11 +46,11 @@ export function EgovWait({ attempt, onResult, onManual }: { attempt: EgovAttempt
   const [opened, setOpened] = useState(false)
   const left = useSecondsLeft(attempt.expires_at)
   const report = useRef(onResult)
+  const ranAt = useRef(0)
   useEffect(() => { report.current = onResult }, [onResult])
   useEffect(() => {
     let stopped = false
     let busy = false
-    let ranAt = 0
     const check = async () => {
       if (stopped || busy || document.hidden) return
       busy = true
@@ -62,8 +63,8 @@ export function EgovWait({ attempt, onResult, onManual }: { attempt: EgovAttempt
           return
         }
         setOpened(result.opened)
-        if (!result.running && Date.now() - ranAt > RESTART_MS) {
-          ranAt = Date.now()
+        if (!result.running && Date.now() - ranAt.current > RESTART_MS) {
+          ranAt.current = Date.now()
           runEgov(attempt.secret)
         }
       } catch { /* пропала сеть: повторим на следующем шаге */ } finally {
@@ -81,9 +82,14 @@ export function EgovWait({ attempt, onResult, onManual }: { attempt: EgovAttempt
     }
   }, [attempt.secret])
 
-  // перед уходом в приложение ожидание на сервере начинается заново: времени хватит с запасом
+  // сервер ждёт около четырёх минут; перед уходом в приложение начинаем заново, только если ожидание уже не свежее
+  const leave = () => {
+    if (opened || Date.now() - ranAt.current < FRESH_MS) return
+    ranAt.current = Date.now()
+    runEgov(attempt.secret)
+  }
   const app = (href: string, name: string, note: string) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" onClick={() => { runEgov(attempt.secret) }} className={`${PRIMARY} h-14! flex-col gap-0! leading-tight`}>
+    <a href={href} target="_blank" rel="noopener noreferrer" onClick={leave} className={`${PRIMARY} h-14! flex-col gap-0! leading-tight`}>
       <span>{name}</span><span className="text-xs font-normal">{note}</span>
     </a>
   )

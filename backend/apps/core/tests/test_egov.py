@@ -199,6 +199,28 @@ def test_new_run_takes_over_the_old_one(api, sigex):
     assert row.run_token == "other" and row.run_until is not None and row.failure == ""
 
 
+def test_displaced_request_is_not_a_failure(api, sigex):
+    """Живой случай: нажали кнопку приложения, второй запуск закрыл запрос первого."""
+    row = egov.find(begin(api))
+    sigex.data = [egov.Displaced(), {}]
+    egov.run(row)
+    row.refresh_from_db()
+    assert row.failure == "" and row.bin == BIN
+
+    old = egov.find(begin(api))
+
+    def displaced(url, payload=None, timeout=15):
+        if url.endswith("/d"):
+            EgovSign.objects.filter(pk=old.pk).update(run_token="new")
+            raise egov.SigexError("старый запуск не решает за новый")
+        return {"nonce": "x"}
+
+    egov.call = displaced  # monkeypatch из sigex вернёт исходную функцию
+    egov.run(old)
+    old.refresh_from_db()
+    assert old.failure == ""
+
+
 def test_signature_beats_unchecked_request_with_same_bin(api):
     fake = post(api, SIGNUP, **{**FORM, "bin": BIN, "phone": "+77005550109"})
     assert fake.json()["review"] == Company.PENDING

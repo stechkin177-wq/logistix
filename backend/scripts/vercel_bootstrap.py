@@ -111,6 +111,9 @@ def main() -> int:
     if not skip_app:
         run_manage(["check_rls"], app_url)
 
+    if os.environ.get("LOGIN_PHONE", "").strip():  # разово: вход по телефону вместо почты
+        run_manage(["set_login_phone"], owner_url if skip_app else app_url)
+
     if os.environ.get("IMPORT_TRANSPRO") == "1":
         # разово: шаблоны TransPRO вместо стартовых (старый текст - в истории версий)
         run_manage(["import_transpro_templates", "--apply"], owner_url if skip_app else app_url)
