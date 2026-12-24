@@ -12,7 +12,8 @@ from django.utils import timezone
 
 from apps.core.handbooks.models import HandbookValue
 
-CURRENCIES = ("KZT", "RUB", "CNY", "EUR", "USD", "BYN")
+from . import currency as money
+
 # ключевые слова названия расхода -> категория справочника expense_category
 KEYWORDS = [
     (("платн", "дорог", "toll", "транспортник", "стоянк", "парк"), "ROAD"),
@@ -58,15 +59,19 @@ def parse_date(raw, fallback: date) -> date:
         return fallback
 
 
-COUNTRY_CURRENCY = {"KZ": "KZT", "RU": "RUB", "CN": "CNY", "EU": "EUR"}
-
-
 def _value(raw: dict, edits: dict, path: str, key: str):
     return edits.get(f"{path}.{key}", raw.get(key))
 
 
+def _named_currency(item: dict, edits: dict, path: str, name: str):
+    return money.detect(
+        _value(item, edits, path, "currency"), item.get("country"), [name, item.get("note")]
+    )
+
+
 def proposed_lines(doc) -> list[dict]:
-    """Строки для переноса: {key, title, category, amount, currency, date}; amount - строкой."""
+    """Строки для переноса: {key, title, category, amount, currency, currency_by, date}; amount -
+    строкой, currency_by - откуда известна валюта (currency.detect): unknown - надо спросить."""
     sheet = (doc.sheet or {}).get("raw") or {}
     edits = (doc.review or {}).get("edits") or {}
     done = set((doc.review or {}).get("transferred") or [])
@@ -74,6 +79,7 @@ def proposed_lines(doc) -> list[dict]:
     lines: list[dict] = []
 
     def add(path, title, category, amount, currency, when):
+        code, by = currency
         value = amount_of(amount)
         if value is None or path in done:
             return
@@ -83,7 +89,8 @@ def proposed_lines(doc) -> list[dict]:
                 "title": title[:200],
                 "category": category,
                 "amount": f"{value:.2f}",
-                "currency": currency if currency in CURRENCIES else "KZT",
+                "currency": code,
+                "currency_by": by,
                 "date": parse_date(when, fallback).isoformat(),
             }
         )
@@ -96,38 +103,43 @@ def proposed_lines(doc) -> list[dict]:
             path = f"{section}[{i}]"
             liters = _value(item, edits, path, "liters")
             title = f"{label}, {liters} л" if liters else label
-            add(
-                path, title, "FUEL", _value(item, edits, path, "amount"),
-                _value(item, edits, path, "currency"), _value(item, edits, path, "date"),
+            amount = _value(item, edits, path, "amount")
+            found = money.detect(
+                _value(item, edits, path, "currency"), item.get("country"), [item.get("note")],
+                amount_of(amount), amount_of(liters), amount_of(_value(item, edits, path, "price")),
             )  # fmt: skip
+            add(path, title, "FUEL", amount, found, _value(item, edits, path, "date"))
     for i, item in enumerate(sheet.get("main_expenses") or []):
         path = f"main_expenses[{i}]"
         name = str(_value(item, edits, path, "category") or "Расход")
         # валюта основных расходов - по колонке страны листа (Россия - рубли, Китай - юани, Европа - евро)
-        country = str(_value(item, edits, path, "country") or "KZ").strip().upper()
+        code = money.of_country(_value(item, edits, path, "country"))
+        found = (code, money.COUNTRY) if code else money.detect(texts=[name])
         add(
             path, name, category_for(name), _value(item, edits, path, "amount"),
-            COUNTRY_CURRENCY.get(country, "KZT"), None,
+            found, None,
         )  # fmt: skip
     for i, item in enumerate(sheet.get("car_costs") or []):
         path = f"car_costs[{i}]"
         name = str(_value(item, edits, path, "description") or "Затраты на авто")
         add(
             path, name, category_for(name, "MAINTENANCE"), _value(item, edits, path, "amount"),
-            _value(item, edits, path, "currency"), _value(item, edits, path, "date"),
+            _named_currency(item, edits, path, name), _value(item, edits, path, "date"),
         )  # fmt: skip
     for i, item in enumerate(sheet.get("maintenance") or []):
         path = f"maintenance[{i}]"
         name = str(_value(item, edits, path, "description") or "Обслуживание и ремонт")
         add(
             path, name, category_for(name, "MAINTENANCE"), _value(item, edits, path, "cost"),
-            _value(item, edits, path, "currency"), _value(item, edits, path, "date"),
+            _named_currency(item, edits, path, name), _value(item, edits, path, "date"),
         )  # fmt: skip
     for currency, items in (sheet.get("expenses") or {}).items():
+        code = money.written(currency)
+        found = (code, money.WRITTEN) if code else (money.DEFAULT, money.UNKNOWN)
         for i, item in enumerate(items or []):
             path = f"expenses.{currency}[{i}]"
             name = str(_value(item, edits, path, "description") or "Расход в рейсе")
-            add(path, name, category_for(name), _value(item, edits, path, "amount"), currency, None)
+            add(path, name, category_for(name), _value(item, edits, path, "amount"), found, None)
     return lines
 
 

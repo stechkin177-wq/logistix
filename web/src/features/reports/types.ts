@@ -72,6 +72,12 @@ export interface CashGap {
   entries: CashEntry[]
   hints: { text: string; label: string; body: FixBody }[]
 }
+/** Строка принятого отчёта, где лист или цена литра говорят о другой валюте. */
+export interface CurrencyDoubt {
+  line: number; report: number; trip_number: string; driver_name: string; title: string; date: string
+  amount: string; currency: string; options: string[]; reason: string; booked: boolean
+}
+export interface CurrencyFixResult { fixed: number; returned: string[]; errors: { trip_number: string; detail: string }[] }
 export interface CheckOption { label: string; resolve?: boolean; set?: CheckFix; delete_line?: number }
 export interface ReportCheck {
   code: string; level: 'warning' | 'info'; message: string; path?: string

@@ -44,18 +44,19 @@ REPORT_SHEET_PROMPT = """Это фото или PDF-скан бумажного 
  "cash_received": {"KZT": num, "RUB": num, "CNY": num, "EUR": num},
  "cash_remaining": {"KZT": num, "RUB": num, "CNY": num, "EUR": num},
  "transfers": [{"date": str, "amount": num, "currency": "KZT|RUB|CNY|EUR|BYN|USD", "description": str}],
- "fuel_tractor": [{"date": str, "liters": num, "price": num, "amount": num, "currency": str, "note": str}],
- "fuel_reefer":  [{"date": str, "liters": num, "price": num, "amount": num, "currency": str, "note": str}],
+ "fuel_tractor": [{"date": str, "liters": num, "price": num, "amount": num, "currency": str, "country": "KZ|RU|CN|EU|BY", "note": str}],
+ "fuel_reefer":  [{"date": str, "liters": num, "price": num, "amount": num, "currency": str, "country": "KZ|RU|CN|EU|BY", "note": str}],
  "main_expenses": [{"category": str, "country": "KZ|RU|CN|EU", "count": num, "amount": num-or-str}],
- "car_costs": [{"date": str, "description": str, "amount": num, "currency": str}],
- "maintenance": [{"date": str, "vehicle": str, "odometer_km": num, "description": str, "cost": num, "currency": str}],
+ "car_costs": [{"date": str, "description": str, "amount": num, "currency": str, "country": "KZ|RU|CN|EU|BY"}],
+ "maintenance": [{"date": str, "vehicle": str, "odometer_km": num, "description": str, "cost": num, "currency": str, "country": "KZ|RU|CN|EU|BY"}],
  "expenses": {"KZT": [{"amount": num, "description": str}], "RUB": [], "CNY": [], "EUR": []},
  "uncertain": [str]
 }
 Правила:
 - Каждая рукописная строка таблицы «ЗАПРАВКИ» — один элемент (даже если заполнены только литры). Заправки тягача и
   рефрижератора — в разных списках. "currency" заправки заполняй только если она ЯВНО написана (например «руб.», «бел.руб»),
-  иначе null. В "note" — приписки рядом со строкой (название АЗС, город).
+  иначе null. "country" в заправках, затратах на авто и ремонте — только если рядом со строкой написана страна или город,
+  по которому она очевидна (Челябинск — RU, Актобе — KZ), иначе null. В "note" — приписки рядом со строкой (название АЗС, город).
 - "main_expenses": каждая непустая клетка таблицы основных расходов (командировочные, стоянки, душ/стирка, платные дороги,
   транспортники, ГАИ/штрафы, прочее) — отдельный элемент: "category" как напечатано (для «прочее» добавь то, что написано рукой),
   "country" по колонке, "count" — число в колонке «кол-во», "amount" — сумма.

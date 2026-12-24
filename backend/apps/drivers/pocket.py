@@ -40,6 +40,7 @@ from apps.forwarding.orders import services as order_services
 from apps.forwarding.trips import services as trip_services
 from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
+from apps.ocr.currency import by_price
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 SERVICE_CATEGORY = {
@@ -457,11 +458,16 @@ class ReceiptView(APIView):
         except serializers.ValidationError:
             liters = None
         category = HandbookValue.objects.get(handbook__code="expense_category", code="FUEL")
+        # на чеке валюта не читается: по цене литра видно рубли, юани; не видно - базовая
+        fits = by_price(amount, liters)
+        currency = HandbookValue.objects.filter(
+            handbook__code="currency", code=fits[0] if len(fits) == 1 else "", is_active=True
+        ).first() or _base_currency()
         title = "Топливо" + (f", {liters} л" if liters else "")
         try:
             expense = expense_service.create_expense(
                 request.membership.company, title=title, category=category, amount=amount,
-                currency=_base_currency(), expense_date=when, user=request.user,
+                currency=currency, expense_date=when, user=request.user,
                 perms=periods.request_perms(request), trip=trip,
             )  # fmt: skip
         except Exception:  # noqa: BLE001 - закрытый период и т.п.: документ сохранён, расход - вручную

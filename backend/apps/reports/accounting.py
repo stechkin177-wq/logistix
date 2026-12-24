@@ -2,7 +2,6 @@
 
 Деньги в учёт не пишутся: расходы читаются из finance.Expense. Зарплата - в payroll.py. Пробег рейса - официальные показания (MileageReading)."""
 
-from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 

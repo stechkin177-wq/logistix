@@ -13,6 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.core.handbooks.models import HandbookValue
+from apps.ocr import currency as money
 from apps.ocr import expenses_transfer
 
 from .models import ReportLine, TripReport
@@ -26,6 +27,7 @@ LIST_SECTIONS = ("fuel_tractor", "fuel_reefer", "main_expenses", "car_costs", "m
 MAX_AMOUNT = Decimal("999999999")  # как у ручной строки (services.clean_lines)
 MAX_LITERS = Decimal("99999")  # поле liters: 8 знаков, 2 после запятой
 logger = logging.getLogger(__name__)
+CURRENCY_FLAG = "валюта не указана"
 _TOKEN = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
 
 
@@ -72,7 +74,7 @@ def _header_of(raw: dict) -> dict:
         if not isinstance(value, dict):
             continue
         cash = {
-            str(c): v for c, v in value.items()
+            money.written(c) or str(c): v for c, v in value.items()
             # «остаток 0» - это ответ водителя, его надо сверить; «получено 0» - пустая клетка
             if v not in (None, "") and not isinstance(v, dict | list)
             and (key == "cash_remaining" or _decimal(v) != 0)
@@ -112,6 +114,11 @@ def expected_lines(doc) -> list[dict]:
     except (AttributeError, TypeError, ValueError, KeyError) as exc:
         logger.warning("Лист %s: строки не разобраны: %s", doc.pk, exc)
         return []
+    known = set(
+        HandbookValue.objects.filter(handbook__code="currency", is_active=True).values_list(
+            "code", flat=True
+        )
+    )
     out = []
     for item in proposed:
         if Decimal(item["amount"]) > MAX_AMOUNT:
@@ -121,6 +128,9 @@ def expected_lines(doc) -> list[dict]:
             liters = _decimal(value_at(raw, f"{item['key']}.liters"))
             if liters is not None and not (0 < liters <= MAX_LITERS):
                 liters = None
+        if item["currency"] not in known:  # нет в справочнике: строку не теряем, а спрашиваем
+            item = {**item, "currency": money.DEFAULT, "currency_by": money.UNKNOWN,
+                    "missing": item["currency"]}  # fmt: skip
         out.append({**item, "liters": liters})
     return out
 
@@ -128,6 +138,36 @@ def expected_lines(doc) -> list[dict]:
 def active_documents(report: TripReport):
     """Документы отчёта, которые водитель не убирал."""
     return report.documents.filter(removed_from_report_at__isnull=True).order_by("created_at", "id")
+
+
+def is_foreign(report: TripReport, lines) -> bool:
+    """В отчёте есть другие валюты, поэтому строку без валюты нельзя молча считать в тенге."""
+    header = report.sheet_header or {}
+    codes = {
+        c for key in CASH_KEYS for c, v in (header.get(key) or {}).items() if _decimal(v)
+    }  # fmt: skip
+    return any(c != money.DEFAULT for c in codes | {x.currency.code for x in lines})
+
+
+def asks_currency(line: ReportLine, by: str | None, foreign: bool) -> bool:
+    """Валюту строки листа определить не удалось - её должен назвать человек. Ремонт или мойка
+    в рейсе, где всё в тенге, вопросов не вызывают; заправка без цены литра - вызывает всегда."""
+    return by == money.UNKNOWN and (foreign or line.kind == ReportLine.FUEL)
+
+
+def _mark_currency(report: TripReport) -> None:
+    """Отметка «валюта не указана» для водителя: зависит от всех страниц листа сразу."""
+    lines = list(report.lines.select_related("currency"))
+    foreign = is_foreign(report, lines)
+    for line in lines:
+        by = (line.read_value or {}).get("currency_by")
+        if line.source != ReportLine.SHEET or by is None:
+            continue
+        ask = asks_currency(line, by, foreign)
+        if ask != (CURRENCY_FLAG in line.flags):
+            rest = [f for f in line.flags if f != CURRENCY_FLAG]
+            line.flags = [*rest, CURRENCY_FLAG] if ask else rest
+            line.save(update_fields=["flags"])
 
 
 def rebuild_header(report: TripReport) -> None:
@@ -169,7 +209,8 @@ def attach_sheet(report: TripReport, doc) -> None:
         flags = _flags_for(sheet, item["key"])
         if fuel and liters is None and "литры не распознаны" not in flags:
             flags.append("литры не распознаны")
-        read = {"amount": item["amount"], "currency": item["currency"], "spent_on": item["date"]}
+        read = {"amount": item["amount"], "currency": item["currency"], "spent_on": item["date"],
+                "currency_by": item["currency_by"]}  # fmt: skip
         if liters is not None:
             read["liters"] = str(liters)
         ReportLine.objects.create(
@@ -181,6 +222,7 @@ def attach_sheet(report: TripReport, doc) -> None:
         )  # fmt: skip
         position += 1
     rebuild_header(report)
+    _mark_currency(report)
 
 
 @transaction.atomic
@@ -192,3 +234,4 @@ def detach_doc(report: TripReport, doc) -> None:
     doc.removed_from_report_at = timezone.now()
     doc.save(update_fields=["removed_from_report_at"])
     rebuild_header(report)
+    _mark_currency(report)

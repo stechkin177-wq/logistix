@@ -357,6 +357,8 @@ def remove_entry(report: TripReport, pk) -> None:
     entry = report.cash_entries.filter(pk=pk).first() if str(pk).isdigit() else None
     if entry is None:
         raise ValidationError({"cash": "Запись не найдена"})
+    if entry.line_id and entry.line.expense_id and entry.line.expense.status == "active":
+        raise ValidationError({"cash": "Этот расход уже в учёте: сначала аннулируйте его"})
     if entry.line_id:
         entry.line.delete()  # запись уходит вместе со строкой
     else:

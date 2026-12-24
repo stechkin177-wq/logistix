@@ -16,6 +16,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { Check, ClipboardList, Eye, Undo2 } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
+import { CurrencyFix } from './CurrencyFix'
 import { AdvanceDialog } from './AdvanceDialog'
 import { PayrollTab } from './PayrollTab'
 import { ReportRules } from './ReportRules'
@@ -172,8 +173,9 @@ function ReportsList() {
   }
   return (
     <div className="space-y-3">
+      <CurrencyFix onOpen={setOpen} />
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : rows.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {rows.map((r: Report) => {
             const docs = r.documents ?? []
             return (

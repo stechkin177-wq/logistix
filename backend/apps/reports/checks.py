@@ -6,10 +6,18 @@
 from decimal import Decimal, InvalidOperation
 
 from apps.core.handbooks.models import HandbookValue
+from apps.ocr.currency import PRICE, by_price
 
 from . import cash
 from .models import ReportLine, TripReport
-from .sheet import active_documents, expected_lines, value_at
+from .sheet import (
+    CURRENCY_FLAG,
+    active_documents,
+    asks_currency,
+    expected_lines,
+    is_foreign,
+    value_at,
+)
 
 ODOMETER_TOLERANCE_KM = 5
 PRICE_TOLERANCE = Decimal("0.01")  # 1 %
@@ -77,12 +85,13 @@ def _lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
                                f"{_fmt(expected.quantize(Decimal('0.01')))}, "
                                f"а сумма {_fmt(line.amount)}",
                 })  # fmt: skip
-        if line.flags and not line.driver_confirmed:
+        flags = [f for f in line.flags if f != CURRENCY_FLAG]  # про валюту - своё замечание
+        if flags and not line.driver_confirmed:
             out.append({"code": "flagged", "level": "info", "path": line.source_path,
                         "key": f"flagged:{line.pk}", "line": line.pk, "actionable": True,
                         "title": f"Сомнительно прочитано: {line.note or 'строка'}",
                         "edit": {"target": "line", "line": line.pk, "field": "amount"},
-                        "message": f"{line.note}: {'; '.join(line.flags)}"})  # fmt: skip
+                        "message": f"{line.note}: {'; '.join(flags)}"})  # fmt: skip
         elif line.flags:
             out.append({"code": "confirmed", "level": "info", "path": line.source_path,
                         "message": f"Водитель сверил с листом ({line.note}): "
@@ -119,44 +128,85 @@ def _lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
     return out
 
 
-def _sheet_lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
-    """Строки отчёта против листа: убранные водителем и записанные не в той валюте."""
-    present = {(x.source_doc_id, x.source_path): x for x in lines if x.source == ReportLine.SHEET}
-    currencies = set(
-        HandbookValue.objects.filter(handbook__code="currency", is_active=True).values_list(
-            "code", flat=True
-        )
+def currency_doubts(report: TripReport, lines: list[ReportLine], expected: dict) -> list[dict]:
+    """Строки, где валюта под вопросом: {line, reason, options}; options[0] - вероятная валюта.
+    sure - валюта известна (лист или цена литра), а не «просто не указана»."""
+    known = list(
+        HandbookValue.objects.filter(handbook__code="currency", is_active=True)
+        .order_by("order", "id")
+        .values_list("code", flat=True)
     )
+    foreign = is_foreign(report, lines)
+    used = {x.currency.code for x in lines}
     out = []
-    for doc in active_documents(report):
-        for item in expected_lines(doc):
-            if item["currency"] not in currencies:
-                continue
-            line = present.get((doc.pk, item["key"]))
-            if line is not None:
-                was = (line.read_value or {}).get("currency")
-                # валюту строки никто не менял, а лист даёт другую (отчёт сдан до исправления чтения)
-                if item["currency"] != line.currency.code == was and not line.expense_id:
-                    out.append({
-                        "code": "currency", "level": "warning", "path": item["key"],
-                        "key": f"currency:{line.pk}", "line": line.pk,
-                        "title": "Валюта строки не как на листе",
-                        "options": [
-                            {"label": f"{_fmt(line.amount)} {code}", "resolve": True,
-                             "set": {"target": "line", "line": line.pk, "field": "currency",
-                                     "value": code}}
-                            for code in (item["currency"], line.currency.code)
-                        ],
-                        "message": f"{line.note}: записано {_fmt(line.amount)} {was}, "
-                                   f"а на листе колонка {item['currency']}",
-                    })  # fmt: skip
-            else:
-                out.append({
-                    "code": "removed", "level": "warning", "path": item["key"],
-                    "key": f"removed:{doc.pk}:{item['key']}", "title": "Водитель убрал строку листа",
-                    "message": f"Водитель убрал строку листа: {item['title']}, "
-                               f"{_fmt(Decimal(item['amount']))} {item['currency']}",
-                })  # fmt: skip
+
+    def add(line, reason, codes, sure=True):
+        options = [c for c in dict.fromkeys([*codes, line.currency.code]) if c in known]
+        if not sure or len(options) > 1:
+            out.append({"line": line, "reason": reason, "options": options, "sure": sure})
+
+    for line in lines:
+        code = line.currency.code
+        item = expected.get((line.source_doc_id, line.source_path)) or {}
+        untouched = code == (line.read_value or {}).get("currency")
+        size = f"{cash.money(line.amount)} {code}"
+        per_litre = (
+            cash.money(line.amount / line.liters) if line.kind == ReportLine.FUEL and line.liters
+            else ""
+        )  # fmt: skip
+        if item and untouched and item["currency"] != code:
+            # валюту строки никто не менял, а лист даёт другую (отчёт сдан до исправления чтения)
+            why = f"а на листе {item['currency']}"
+            if item["currency_by"] == PRICE:
+                why = f"но {per_litre} за литр похоже на {item['currency']}"
+            add(line, f"записано {size}, {why}", [item["currency"]])
+            continue
+        fits = by_price(line.amount, line.liters) if line.kind == ReportLine.FUEL else []
+        if fits and code not in fits:
+            add(line, f"записано {size}, но {per_litre} за литр похоже на {', '.join(fits)}", fits)
+        elif untouched and not line.driver_confirmed and asks_currency(
+            line, item.get("currency_by"), foreign
+        ):  # fmt: skip
+            reason = f"{cash.money(line.amount)}, валюта не указана"
+            if item.get("missing"):
+                reason = (
+                    f"{cash.money(line.amount)} {item['missing']}, такой валюты нет в справочнике. "
+                    "Добавьте её в настройках или выберите другую"
+                )
+            rest = sorted(known, key=lambda c: (c not in used, known.index(c)))
+            add(line, reason, [*fits, *rest], sure=False)
+    return out
+
+
+def _sheet_lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
+    """Строки отчёта против листа: убранные водителем и с сомнительной валютой."""
+    present = {(x.source_doc_id, x.source_path) for x in lines if x.source == ReportLine.SHEET}
+    expected = {
+        (doc.pk, item["key"]): item
+        for doc in active_documents(report) for item in expected_lines(doc)
+    }  # fmt: skip
+    out = []
+    for d in currency_doubts(report, lines, expected):
+        line = d["line"]
+        out.append({
+            "code": "currency", "level": "warning", "path": line.source_path,
+            "key": f"currency:{line.pk}", "line": line.pk,
+            "title": "Проверьте валюту" if d["sure"] else "В какой валюте?",
+            "options": [
+                {"label": f"{cash.money(line.amount)} {code}", "resolve": True,
+                 "set": {"target": "line", "line": line.pk, "field": "currency", "value": code}}
+                for code in d["options"]
+            ],
+            "message": f"{line.note or line.category.name}: {d['reason']}",
+        })  # fmt: skip
+    for (doc, key), item in expected.items():
+        if (doc, key) not in present:
+            out.append({
+                "code": "removed", "level": "warning", "path": key,
+                "key": f"removed:{doc}:{key}", "title": "Водитель убрал строку листа",
+                "message": f"Водитель убрал строку листа: {item['title']}, "
+                           f"{_fmt(Decimal(item['amount']))} {item['currency']}",
+            })  # fmt: skip
     return out
 
 

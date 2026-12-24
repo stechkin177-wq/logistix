@@ -334,6 +334,11 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
             {
                 "trip": {"id": doc.trip_id, "number": doc.trip.number} if doc.trip_id else None,
                 "categories": expenses_transfer.categories(),
+                "currencies": list(
+                    HandbookValue.objects.filter(handbook__code="currency", is_active=True)
+                    .order_by("order", "id")
+                    .values_list("code", flat=True)
+                ),
                 # лист в отчёте по рейсу: расходы создаются из отчёта, здесь переносить нечего
                 "lines": []
                 if doc.trip_report_id or services.handler_of(doc.doc_type) != OcrDocType.SHEET

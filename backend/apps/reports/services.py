@@ -313,6 +313,8 @@ def review(report: TripReport, *, accept: bool, user, note: str = "") -> TripRep
     note = (note or "").strip()[:500]
     if not accept and not note:
         raise ValidationError({"note": "Укажите, что исправить"})
+    if not accept and report.lines.filter(expense__status="active").exists():
+        raise ValidationError({"note": "Расходы отчёта уже в учёте, вернуть его водителю нельзя"})
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
     if accept:
         report.checks = checks_for_office(report)  # принятый отчёт хранит разобранные замечания

@@ -90,8 +90,8 @@ export interface OcrSettingsForm {
 }
 export type OcrTestResult = Record<string, { ok: boolean; error: string }>
 
-export interface ExpenseLine { key: string; title: string; category: string; amount: string; currency: string; date: string }
-export interface ExpenseLines { trip: { id: number; number: string } | null; categories: { code: string; name: string }[]; lines: ExpenseLine[] }
+export interface ExpenseLine { key: string; title: string; category: string; amount: string; currency: string; currency_by?: string; date: string }
+export interface ExpenseLines { trip: { id: number; number: string } | null; categories: { code: string; name: string }[]; currencies?: string[]; lines: ExpenseLine[] }
 
 /** Карточка рейса во вкладке «Документы»: документы одного рейса (trip=null - без рейса). */
 export interface OcrTripGroup {

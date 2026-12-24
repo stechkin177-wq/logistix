@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteReportDocument, fixReport, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { FixBody, ReportField, ReportStatus } from './types'
+import { fixCurrency, getCurrencyDoubts } from './api'
 import { addAdvance, addPayout, deleteAdvance, deletePayout, getAdvances, getPayroll, getRates, getReportSettings, getTripMoney, saveRate, saveRatingSettings } from './api'
 import type { Period } from './types'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
@@ -52,6 +53,12 @@ function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
 }
 export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`)
 export const useFixReport = () => useReportMutation(({ id, ...body }: { id: number } & FixBody) => fixReport(id, body))
+export const useCurrencyDoubts = (enabled: boolean) => useQuery({ queryKey: ['trip-reports', 'currency'], queryFn: ({ signal }) => getCurrencyDoubts(signal), enabled, staleTime: 60_000 })
+/** Меняются расходы, значит и прибыль, заказы, рейсы: обновляем всё. */
+export function useFixCurrency() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fixCurrency, meta: { toast: 'toast.done' }, onSuccess: () => qc.invalidateQueries() })
+}
 export const useToExpenses = () => useReportMutation((id: number) => reportToExpenses(id), 'toasts.reports.toExpenses')
 export const useReportForm = () => useQuery({ queryKey: ['trip-reports', 'form'], queryFn: ({ signal }) => getReportForm(signal) })
 export const useSaveReportForm = () => {

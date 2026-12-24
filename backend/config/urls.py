@@ -156,6 +156,7 @@ from apps.ocr.api import SettingsTestView as OcrSettingsTestView
 from apps.ocr.api import SettingsView as OcrSettingsView
 from apps.reports import api as reports_api
 from apps.reports import api_money as money_api
+from apps.reports.currency_fix import ReportCurrencyView
 
 router = SimpleRouter()
 router.register("roles", RoleViewSet, basename="role")
@@ -344,6 +345,7 @@ urlpatterns = [
     path("api/driver-advances/<int:pk>/", money_api.AdvanceDetailView.as_view()),
     path("api/driver-rating/", money_api.RatingView.as_view()),
     path("api/driver-rating/settings/", money_api.ReportingSettingsView.as_view()),
+    path("api/trip-reports/currency/", ReportCurrencyView.as_view()),
     path("api/trip-reports/form/", reports_api.ReportFormView.as_view()),
     path("api/trip-reports/<int:pk>/", reports_api.ReportDetailView.as_view()),
     path("api/trip-reports/<int:pk>/review/", reports_api.ReportReviewView.as_view()),

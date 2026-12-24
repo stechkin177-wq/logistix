@@ -48,7 +48,12 @@ export function TransferDialog({ doc, onClose }: { doc: OcrDocument; onClose: ()
                 {data?.categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
               </select>
               <input aria-label={t('ocr.transfer.amount')} inputMode="decimal" className="h-8 w-full rounded-control border border-line bg-surface px-2 text-right text-sm" value={l.amount} onChange={(e) => { patch(l.key, { amount: e.target.value }) }} />
-              <span className="text-xs text-muted">{l.currency} · {l.date}</span>
+              <span className="flex items-center gap-1 text-xs text-muted">
+                <select aria-label={t('ocr.transfer.currency')} className={`h-8 rounded-control border bg-surface px-1 text-sm text-ink ${l.currency_by === 'unknown' ? 'border-amber-400' : 'border-line'}`} title={l.currency_by === 'unknown' ? t('ocr.transfer.currencyUnknown') : undefined} value={l.currency} onChange={(e) => { patch(l.key, { currency: e.target.value }) }}>
+                  {[...new Set([l.currency, ...(data?.currencies ?? [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                {l.date}
+              </span>
             </li>
           ))}
         </ul>

@@ -61,7 +61,8 @@ export function ReportChecks({ report }: { report: Report }) {
                 )
               }
               const options = c.options ?? []
-              const hasAsIs = options.some((o) => o.set === undefined && o.delete_line === undefined)
+              // у валюты среди вариантов уже есть нынешняя
+              const hasAsIs = c.code === 'currency' || options.some((o) => o.set === undefined && o.delete_line === undefined)
               return (
                 <li key={key} className="space-y-2 rounded-card border-2 border-brand-600 bg-brand-50/40 p-3 dark:bg-brand-950/30" data-testid="report-remark-open">
                   <p className="text-base font-semibold">{n + 1}. {title}</p>
