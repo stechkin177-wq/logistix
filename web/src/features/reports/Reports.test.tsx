@@ -266,6 +266,30 @@ describe('Отчётность', () => {
     await waitFor(() => { expect(bodies[0]).toEqual({ set: { target: 'cash', key: 'cash_remaining', currency: 'RUB', value: '0' } }) })
   })
 
+  it('пустое «получено»: как по расчёту, переводом или оплата картой', async () => {
+    const bodies: unknown[] = []
+    const cash = { currency: 'RUB', diff: '-60000.00', received: null, remaining: '28000', transfer: '65000', entries: [], hints: [] }
+    const card = { ...cash, currency: 'KZT', diff: '-500.00', remaining: '0', transfer: null }
+    const full = { ...REPORT, checks: [
+      { code: 'cash_unreceived', level: 'warning', key: 'cash_in:RUB', title: 'Сколько RUB получил водитель?', message: '', resolved: false, cash },
+      { code: 'cash_unreceived', level: 'warning', key: 'cash_in:KZT', title: 'Сколько KZT получил водитель?', message: '', resolved: false, cash: card },
+    ] }
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [full], counts: { submitted: 1 } } }],
+      ['GET', '/api/trip-reports/7/', { body: full }],
+      ['POST', '/api/trip-reports/7/fix/', (call: { body?: unknown }) => { bodies.push(call.body); return { body: full } }],
+    ] as never, { session: OFFICE })
+    renderApp('/reports')
+    await userEvent.click(await screen.findByTestId('report-row'))
+    expect(await screen.findByRole('button', { name: /Получил 65.000 RUB переводом/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /платили картой/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Получил 60.000 RUB, как по расчёту/ }))
+    await waitFor(() => { expect(bodies[0]).toEqual({ set: { target: 'cash', key: 'cash_received', currency: 'RUB', value: '60000' } }) })
+    await userEvent.click(await screen.findByRole('button', { name: /Сколько KZT/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Наличных не было, платили картой' }))
+    await waitFor(() => { expect(bodies[1]).toEqual({ resolve: 'cash_in:KZT' }) })
+  })
+
   it('зарплата: итог, помеченный аванс и сохранение ставки', async () => {
     const rate = { driver_id: 4, driver_name: 'Иван Петров', per_km: '0', per_day: '0', per_trip: '300000.00', currency: 'KZT' }
     const row = {

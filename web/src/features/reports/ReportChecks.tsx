@@ -67,7 +67,7 @@ export function ReportChecks({ report }: { report: Report }) {
                 <li key={key} className="space-y-2 rounded-card border-2 border-brand-600 bg-brand-50/40 p-3 dark:bg-brand-950/30" data-testid="report-remark-open">
                   <p className="text-base font-semibold">{n + 1}. {title}</p>
                   {c.cash && c.resolved ? null : <p className="text-sm">{c.message}</p>}
-                  {c.cash ? <CashRemark key={`${c.cash.diff}:${String(c.cash.remaining)}:${String(c.cash.entries.length)}`} gap={c.cash} busy={fix.isPending} onFix={(body) => { fix.mutate({ id: report.id, ...body }, { onSuccess: () => { setOpen(null) } }) }} /> : <div className="grid gap-2 sm:grid-cols-2">
+                  {c.cash ? <CashRemark key={`${c.cash.diff}:${String(c.cash.received)}:${String(c.cash.remaining)}:${String(c.cash.entries.length)}`} gap={c.cash} checkKey={c.key} busy={fix.isPending} onFix={(body) => { fix.mutate({ id: report.id, ...body }, { onSuccess: () => { setOpen(null) } }) }} /> : <div className="grid gap-2 sm:grid-cols-2">
                     {options.map((o) => (
                       <Button key={o.label} disabled={fix.isPending} onClick={() => { run(c, key, { set: o.set, delete_line: o.delete_line }) }}>{o.label}</Button>
                     ))}

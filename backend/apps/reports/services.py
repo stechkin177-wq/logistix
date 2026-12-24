@@ -449,6 +449,11 @@ def apply_fix(report: TripReport, data, user=None) -> None:
         if line is not None and not line.expense_id:
             line.delete()
     key = data.get("resolve")
+    if str(key or "").startswith("cash_in:"):
+        # «наличных не было» возможно, только когда и остаток нулевой
+        row = cash.balances(report).get(str(key).removeprefix("cash_in:"))
+        if row is None or row.remaining:
+            raise ValidationError({"resolve": "Остаток не ноль: укажите, сколько получено"})
     if key and not str(key).startswith("cash:"):  # разница денег закрывается только решением
         report.resolved = sorted({*(report.resolved or []), str(key)})
     report.save()

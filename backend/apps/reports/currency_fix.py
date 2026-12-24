@@ -85,7 +85,8 @@ def _recount_cash(report: TripReport) -> bool:
     report.cash_entries.filter(auto=True).delete()
     cash.auto_match(report)
     report.checks = services.checks_for_office(report)
-    open_ = any(c["code"] in ("cash_remaining", "cash_empty") and not c["resolved"] for c in report.checks)  # fmt: skip
+    codes = ("cash_remaining", "cash_empty", "cash_unreceived")
+    open_ = any(c["code"] in codes and not c["resolved"] for c in report.checks)
     back = open_ and report.cash_entries.filter(auto=False).exists()
     if back:
         report.status = TripReport.SUBMITTED

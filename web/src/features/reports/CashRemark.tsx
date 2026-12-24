@@ -11,22 +11,38 @@ const CURRENCIES = ['KZT', 'RUB', 'CNY', 'EUR', 'USD', 'BYN']
 type Panel = 'exchange' | 'misread' | null
 
 /** Разница наличных: сначала причина, которую нашла система, затем выбор офиса. Сумму можно разбить на части. */
-export function CashRemark({ gap, busy, onFix }: { gap: CashGap; busy: boolean; onFix: (body: FixBody) => void }) {
+export function CashRemark({ gap, checkKey, busy, onFix }: { gap: CashGap; checkKey?: string; busy: boolean; onFix: (body: FixBody) => void }) {
   const { t } = useTranslation()
   const diff = Number(gap.diff)
   const size = String(Math.abs(diff))
   const asked = gap.remaining === null
-  const open = !asked && Math.abs(diff) > 1
+  const askedIn = gap.received === null
+  const open = !asked && !askedIn && Math.abs(diff) > 1
   const [amount, setAmount] = useState(size)
   const [manual, setManual] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
   const [other, setOther] = useState(gap.currency === 'KZT' ? 'RUB' : 'KZT')
   const [otherAmount, setOtherAmount] = useState('')
-  const [received, setReceived] = useState(String(Number(gap.received)))
+  const [received, setReceived] = useState(gap.received === null ? '' : String(Number(gap.received)))
   const [remaining, setRemaining] = useState(gap.remaining === null ? '' : String(Number(gap.remaining)))
   const decide = (kind: CashKind, extra?: { other_currency: string; other_amount: string }) => { onFix({ cash: { kind, currency: gap.currency, amount, ...extra } }) }
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next) }
   const saveHeader = (key: 'cash_received' | 'cash_remaining', value: string) => { onFix({ set: { target: 'cash', key, currency: gap.currency, value } }) }
+  const sum = (value: number) => ({ sum: `${value.toLocaleString('ru-RU')} ${gap.currency}` })
+  const transfer = Number(gap.transfer ?? 0)
+  const header = {
+    cash_received: ['received', received, setReceived],
+    cash_remaining: ['remaining', remaining, setRemaining],
+  } as const
+  const headerField = (key: keyof typeof header) => {
+    const [name, value, set] = header[key]
+    return (
+      <div key={key} className="flex items-end gap-2">
+        <div className="min-w-0 flex-1"><TextField label={t(`reports.cash.${name}`, { currency: gap.currency })} inputMode="decimal" value={value} onChange={(e) => { set(e.target.value) }} /></div>
+        <Button variant="primary" icon={Check} aria-label={t(`reports.cash.${name}Save`)} title={t(`reports.cash.${name}Save`)} disabled={busy || value.trim() === ''} onClick={() => { saveHeader(key, value) }} />
+      </div>
+    )
+  }
   return (
     <div className="space-y-2" data-testid="cash-remark">
       {gap.entries.length > 0 ? (
@@ -41,14 +57,23 @@ export function CashRemark({ gap, busy, onFix }: { gap: CashGap; busy: boolean; 
       ) : null}
       {asked ? (
         <>
-          <div className="grid gap-2">
-            {diff > 0 ? <Button disabled={busy} onClick={() => { saveHeader('cash_remaining', gap.diff) }}>{t('reports.cash.asExpected', { sum: `${diff.toLocaleString('ru-RU')} ${gap.currency}` })}</Button> : null}
+          <div className="grid grid-cols-1 gap-2">
+            {diff > 0 ? <Button disabled={busy} onClick={() => { saveHeader('cash_remaining', gap.diff) }}>{t('reports.cash.asExpected', sum(diff))}</Button> : null}
             <Button disabled={busy} onClick={() => { saveHeader('cash_remaining', '0') }}>{t('reports.cash.zero')}</Button>
           </div>
-          <div className="flex items-end gap-2">
-            <div className="min-w-0 flex-1"><TextField label={t('reports.cash.remaining', { currency: gap.currency })} inputMode="decimal" value={remaining} onChange={(e) => { setRemaining(e.target.value) }} /></div>
-            <Button variant="primary" icon={Check} aria-label={t('reports.cash.remainingSave')} title={t('reports.cash.remainingSave')} disabled={busy || remaining.trim() === ''} onClick={() => { saveHeader('cash_remaining', remaining) }} />
+          {headerField('cash_remaining')}
+        </>
+      ) : null}
+      {askedIn ? (
+        <>
+          <div className="grid grid-cols-1 gap-2">
+            {diff < 0 ? <Button disabled={busy} onClick={() => { saveHeader('cash_received', String(-diff)) }}>{t('reports.cash.inExpected', sum(-diff))}</Button> : null}
+            {transfer > 0 && transfer !== -diff ? <Button disabled={busy} onClick={() => { saveHeader('cash_received', String(transfer)) }}>{t('reports.cash.inTransfer', sum(transfer))}</Button> : null}
+            {Number(gap.remaining) === 0
+              ? <Button disabled={busy} onClick={() => { onFix({ resolve: checkKey }) }}>{t('reports.cash.noCash')}</Button>
+              : <Button disabled={busy} onClick={() => { saveHeader('cash_received', '0') }}>{t('reports.cash.inZero')}</Button>}
           </div>
+          <div className="grid gap-2 sm:grid-cols-2">{headerField('cash_received')}{headerField('cash_remaining')}</div>
         </>
       ) : null}
       {open && gap.hints.length > 0 ? gap.hints.map((h) => (
@@ -83,12 +108,7 @@ export function CashRemark({ gap, busy, onFix }: { gap: CashGap; busy: boolean; 
           ) : null}
           {panel === 'misread' ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              {([['cash_received', received, setReceived, 'received'], ['cash_remaining', remaining, setRemaining, 'remaining']] as const).map(([key, value, set, name]) => (
-                <div key={key} className="flex items-end gap-2">
-                  <div className="min-w-0 flex-1"><TextField label={t(`reports.cash.${name}`, { currency: gap.currency })} inputMode="decimal" value={value} onChange={(e) => { set(e.target.value) }} /></div>
-                  <Button variant="primary" icon={Check} aria-label={t(`reports.cash.${name}Save`)} title={t(`reports.cash.${name}Save`)} disabled={busy || value.trim() === ''} onClick={() => { saveHeader(key, value) }} />
-                </div>
-              ))}
+              {headerField('cash_received')}{headerField('cash_remaining')}
             </div>
           ) : null}
         </>

@@ -66,7 +66,11 @@ export interface FixBody {
 }
 /** Разница наличных по валюте: diff больше нуля - денег не хватает, меньше - лишние. */
 export interface CashGap {
-  currency: string; diff: string; received: string
+  currency: string; diff: string
+  /** null - «получено» на листе пусто: офис вводит его сам, -diff - сколько выходит по расчёту. */
+  received: string | null
+  /** Сумма переводов водителю с листа в этой валюте. */
+  transfer?: string | null
   /** null - остаток на листе не указан: офис вводит его сам, diff - сколько должно остаться. */
   remaining: string | null
   entries: CashEntry[]

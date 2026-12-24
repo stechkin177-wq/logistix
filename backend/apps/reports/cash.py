@@ -203,7 +203,7 @@ def _suggest(row: Balance, bal, lines, rate_of) -> list[dict]:
         )
     else:
         got = bal[other].received
-        cash_note = f"получено {money(got)}" if got is not None else "наличных на листе нет"
+        cash_note = f"получено {money(got)}" if got is not None else "«получено» на листе пусто"
         text = (
             f"В отчёте расходы {money(bal[other].spent)} {other}, а {cash_note}. "
             f"Похоже, часть оплачена из {row.code}: {mine} ≈ {theirs}."
@@ -233,14 +233,55 @@ def _ask_remaining(row: Balance) -> dict:
     }  # fmt: skip
 
 
+def _transfers(report: TripReport) -> dict[str, Decimal]:
+    """Переводы с листа по валютам: ими водитель тоже мог получить деньги."""
+    from apps.ocr.currency import written
+
+    from .sheet import active_documents
+
+    out: dict[str, Decimal] = {}
+    for doc in active_documents(report):
+        for item in ((doc.sheet or {}).get("raw") or {}).get("transfers") or []:
+            if not isinstance(item, dict):
+                continue
+            code, amount = written(item.get("currency")), number(item.get("amount"))
+            if code and amount and amount > 0:
+                out[code] = out.get(code, Decimal(0)) + amount
+    return out
+
+
+def _ask_received(row: Balance, transfer: Decimal | None) -> dict:
+    """Остаток на листе есть, а «получено» пусто: сверять не с чем, недостача не видна."""
+    code, need = row.code, -row.diff
+    message = f"Расходы {money(row.spent)} + остаток {money(row.remaining)}"
+    if row.adjust:
+        message += f" {'−' if row.adjust > 0 else '+'} учтено ниже {money(abs(row.adjust))}"
+    message += f" = {money(need)} {code}. На листе не указано, сколько водитель получил."
+    if transfer:
+        message += f" Есть переводы: {money(transfer)} {code}."
+    return {
+        "code": "cash_unreceived", "level": "warning", "key": f"cash_in:{code}", "resolved": False,
+        "title": f"Сколько {code} получил водитель?", "message": message,
+        "cash": {
+            "currency": code, "diff": str(row.diff.quantize(CENT)), "received": None,
+            "remaining": str(row.remaining), "transfer": str(transfer) if transfer else None,
+            "entries": [entry_json(e) for e in row.entries], "hints": [],
+        },
+    }  # fmt: skip
+
+
 def checks(report: TripReport, lines) -> list[dict]:
     """Замечание на каждую валюту, где остаток не сошёлся или разница уже объяснена."""
     bal = balances(report, lines)
     out: list[dict] = []
-    rate_of = None
+    rate_of = transfers = None
     for code, row in bal.items():
         if row.received is not None and row.remaining is None and abs(row.diff) > TOLERANCE:
             out.append(_ask_remaining(row))
+            continue
+        if row.received is None and row.remaining is not None and abs(row.diff) > TOLERANCE:
+            transfers = _transfers(report) if transfers is None else transfers
+            out.append(_ask_received(row, transfers.get(code)))
             continue
         if not row.known:
             continue

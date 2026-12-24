@@ -220,3 +220,71 @@ def test_zero_remaining_is_kept_from_sheet():
 
     raw = {"cash_received": {"KZT": 0, "RUB": 60000}, "cash_remaining": {"RUB": 0, "KZT": None}}
     assert _header_of(raw) == {"cash_received": {"RUB": 60000}, "cash_remaining": {"RUB": 0}}
+
+
+# --- остаток есть, «получено» пусто ---
+
+
+def asked(report, cur="RUB"):
+    found = [c for c in services.checks_for_office(report) if c.get("key") == f"cash_in:{cur}"]
+    return json.loads(json.dumps(found[0]).replace("\\u00a0", " ")) if found else None
+
+
+def set_cash(api, report, key, value, cur="RUB"):
+    body = {"target": "cash", "key": key, "currency": cur, "value": value}
+    out = fix(api, report, {"set": body})
+    report.refresh_from_db()
+    return out
+
+
+def test_empty_received_is_asked(ctx):
+    _, api, _, report = ctx
+    sheet(report, {}, {"RUB": 28000}, (32000, "RUB"))
+    item = asked(report)
+    assert item["title"] == "Сколько RUB получил водитель?" and item["cash"]["received"] is None
+    assert "Расходы 32 000 + остаток 28 000 = 60 000 RUB" in item["message"]
+    assert not item["resolved"] and remark(report) is None
+    # остаток не ноль: «наличных не было» не принимается
+    assert fix(api, report, {"resolve": "cash_in:RUB"}).status_code == 400
+    # получил больше расчётного - появляется недостача, которой раньше не было видно
+    assert set_cash(api, report, "cash_received", "65000").status_code == 200
+    assert asked(report) is None and remark(report)["title"] == "Куда ушли 5 000 RUB?"
+    set_cash(api, report, "cash_received", "60000")
+    assert remark(report) is None
+
+
+def test_received_nothing_leads_to_exchange(ctx):
+    _, api, _, report = ctx
+    sheet(report, {"KZT": 178000}, {"KZT": 0, "RUB": 2000}, (30000, "RUB"))
+    assert asked(report)
+    set_cash(api, report, "cash_received", "0")
+    hint = remark(report)["cash"]["hints"][0]
+    assert hint["label"] == "Да, обмен 178 000 KZT → 32 000 RUB"
+    assert fix(api, report, hint["body"]).status_code == 200
+    assert remark(report)["resolved"] and remark(report, "KZT")["resolved"]
+
+
+def test_zero_remaining_paid_by_card(ctx):
+    _, api, _, report = ctx
+    sheet(report, {}, {"RUB": 0, "KZT": 0}, (5000, "RUB"))
+    assert asked(report, "KZT") is None  # ни расходов, ни остатка - спрашивать не о чем
+    assert not asked(report)["resolved"]
+    assert fix(api, report, {"resolve": "cash_in:RUB"}).status_code == 200
+    report.refresh_from_db()
+    assert asked(report)["resolved"] and report.cash_entries.count() == 0
+
+
+def test_transfers_from_sheet_are_offered(ctx):
+    from apps.reports.tests.test_sheet_report import make_sheet
+
+    company, _, trip, report = ctx
+    raw = {"transfers": [
+        {"amount": 20000, "currency": "руб."}, {"amount": "45 000", "currency": "RUB"},
+        {"amount": 9, "currency": None}, "мусор",
+    ]}  # fmt: skip
+    doc = make_sheet(company, trip["id"], {"raw": raw})
+    doc.trip_report = report
+    doc.save()
+    sheet(report, {}, {"RUB": 28000}, (32000, "RUB"))
+    item = asked(report)
+    assert item["cash"]["transfer"] == "65000" and "Есть переводы: 65 000 RUB" in item["message"]
