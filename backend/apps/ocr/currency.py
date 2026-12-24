@@ -14,7 +14,7 @@ WRITTEN, COUNTRY, PRICE, UNKNOWN = "written", "country", "price", "unknown"
 # порядок важен: «бел.руб» раньше «руб»
 _WORDS = (
     ("BYN", r"бел[а-я]*[\s.]*р(?:уб|\b)|byn|byr"),
-    ("KZT", r"₸|тенге|теңге|тнг|(?<![а-я])тг(?![а-я])|kzt"),
+    ("KZT", r"₸|тенге|теңге|тнг|(?<![а-я])т(?:г|ен)(?![а-я])|kzt"),
     ("RUB", r"₽|(?<![а-я])руб(?:л|\b)|\d\s?р\.|rub|rur"),  # не «трубка» и не «рубашка»
     ("CNY", r"¥|￥|юан|cny|rmb|yuan"),
     ("USD", r"\$|долл|usd"),
@@ -22,6 +22,12 @@ _WORDS = (
 )
 # только в самой клетке валюты: в примечании «евро» - это ещё и сорт топлива, а «р» - что угодно
 _CELL = (("EUR", r"евро"), ("RUB", r"^р\.?$"), ("KZT", r"^т\.?$"), ("CNY", r"^ю\.?$"))
+# банк, на карту которого пришёл перевод
+_BANKS = (
+    ("KZT", r"kaspi|каспи|halyk|халык|jusan|жусан|forte|bcc|бцк"),
+    ("RUB", r"сбер|sber|тинькоф|т-банк|tinkoff|втб|альфа"),
+    ("CNY", r"wechat|вичат|alipay|алипей"),
+)
 _COUNTRIES = (
     ("BYN", r"белорус|беларус|\bрб\b|^by$"),
     ("KZT", r"казахстан|қазақстан|\bрк\b|\bкз\b|^kz$"),
@@ -49,6 +55,10 @@ def written(cell=None, *texts) -> str | None:
 
 def of_country(*texts) -> str | None:
     return next((c for t in texts if (c := _find(_COUNTRIES, t))), None)
+
+
+def of_bank(*texts) -> str | None:
+    return next((c for t in texts if (c := _find(_BANKS, t))), None)
 
 
 def by_price(amount=None, liters=None, price=None) -> list[str]:

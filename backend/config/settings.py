@@ -174,6 +174,7 @@ REST_FRAMEWORK = {
         "messenger_send": env("MESSENGER_SEND_THROTTLE_RATE", "120/min"),
         "gps_webhook": env("GPS_WEBHOOK_THROTTLE_RATE", "600/hour"),
         "ocr_upload": env("OCR_UPLOAD_THROTTLE_RATE", "120/hour"),
+        "driver_chat": env("DRIVER_CHAT_THROTTLE_RATE", "120/hour"),
     },
 }
 # Продакшен/serverless: только JSON (BrowsableAPI тянет статику и шаблоны, которых там нет).

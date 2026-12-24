@@ -16,6 +16,7 @@ from apps.core.handbooks.models import HandbookValue
 from apps.ocr import currency as money
 from apps.ocr import expenses_transfer
 
+from . import moves
 from .models import ReportLine, TripReport
 
 HEADER_KEYS = (
@@ -53,6 +54,10 @@ def _decimal(value) -> Decimal | None:
         return None
 
 
+def _is_zero(value) -> bool:
+    return expenses_transfer.plain_number(value) == 0
+
+
 def _flags_for(sheet: dict, key: str) -> list[str]:
     out: list[str] = []
     for path, reasons in (sheet.get("flags") or {}).items():
@@ -77,7 +82,7 @@ def _header_of(raw: dict) -> dict:
             money.written(c) or str(c): v for c, v in value.items()
             # «остаток 0» - это ответ водителя, его надо сверить; «получено 0» - пустая клетка
             if v not in (None, "") and not isinstance(v, dict | list)
-            and (key == "cash_remaining" or _decimal(v) != 0)
+            and (key == "cash_remaining" or not _is_zero(v))
         }  # fmt: skip
         if cash:
             out[key] = cash
@@ -107,10 +112,10 @@ def expected_lines(doc) -> list[dict]:
     sheet = doc.sheet or {}
     raw = _clean_raw(sheet.get("raw"))
     view = SimpleNamespace(
-        sheet={**sheet, "raw": raw}, review=doc.review, created_at=doc.created_at
+        sheet={**sheet, "raw": raw}, review=doc.review, created_at=doc.created_at, trip=doc.trip,
     )
     try:
-        proposed = expenses_transfer.proposed_lines(view)
+        proposed = expenses_transfer.proposed_lines(view, cards=True)
     except (AttributeError, TypeError, ValueError, KeyError) as exc:
         logger.warning("Лист %s: строки не разобраны: %s", doc.pk, exc)
         return []
@@ -144,15 +149,20 @@ def is_foreign(report: TripReport, lines) -> bool:
     """В отчёте есть другие валюты, поэтому строку без валюты нельзя молча считать в тенге."""
     header = report.sheet_header or {}
     codes = {
-        c for key in CASH_KEYS for c, v in (header.get(key) or {}).items() if _decimal(v)
+        c for key in CASH_KEYS for c, v in (header.get(key) or {}).items()
+        if expenses_transfer.plain_number(v)
     }  # fmt: skip
-    return any(c != money.DEFAULT for c in codes | {x.currency.code for x in lines})
+    return any(
+        c != money.DEFAULT for c in codes | {x.currency.code for x in lines if not x.fuel_card}
+    )
 
 
 def asks_currency(line: ReportLine, by: str | None, foreign: bool) -> bool:
     """Валюту строки листа определить не удалось - её должен назвать человек. Ремонт или мойка
     в рейсе, где всё в тенге, вопросов не вызывают; заправка без цены литра - вызывает всегда."""
-    return by == money.UNKNOWN and (foreign or line.kind == ReportLine.FUEL)
+    return (
+        by == money.UNKNOWN and not line.fuel_card and (foreign or line.kind == ReportLine.FUEL)
+    )
 
 
 def _mark_currency(report: TripReport) -> None:
@@ -177,7 +187,7 @@ def rebuild_header(report: TripReport) -> None:
             if isinstance(value, dict):
                 # ноль со второй страницы не затирает сумму, прочитанную на первой
                 old = header.get(key, {})
-                value = {**old, **{c: v for c, v in value.items() if _decimal(v) != 0 or c not in old}}
+                value = {**old, **{c: v for c, v in value.items() if not _is_zero(v) or c not in old}}
             header[key] = value
     report.sheet_header = header
     report.save(update_fields=["sheet_header", "updated_at"])
@@ -209,8 +219,12 @@ def attach_sheet(report: TripReport, doc) -> None:
         flags = _flags_for(sheet, item["key"])
         if fuel and liters is None and "литры не распознаны" not in flags:
             flags.append("литры не распознаны")
+        if item.get("guess"):
+            flags.append(item["guess"])
         read = {"amount": item["amount"], "currency": item["currency"], "spent_on": item["date"],
                 "currency_by": item["currency_by"]}  # fmt: skip
+        if not item["dated"]:
+            read["undated"] = True  # даты на листе нет, стоит день конца рейса
         if liters is not None:
             read["liters"] = str(liters)
         ReportLine.objects.create(
@@ -218,9 +232,11 @@ def attach_sheet(report: TripReport, doc) -> None:
             category=category, amount=Decimal(item["amount"]), currency=currency,
             liters=liters, spent_on=item["date"], note=item["title"][:255], position=position,
             source=ReportLine.SHEET, source_doc=doc, source_path=item["key"], read_value=read,
-            flags=flags,
+            flags=flags, country=item["country"], reefer=item.get("reefer", False),
+            fuel_card=item.get("fuel_card", False),
         )  # fmt: skip
         position += 1
+    moves.import_sheet(report, doc)
     rebuild_header(report)
     _mark_currency(report)
 
@@ -231,6 +247,7 @@ def detach_doc(report: TripReport, doc) -> None:
     Связь с отчётом остаётся (отметка removed_from_report_at): лист не перенести в расходы из
     «Распознавания», повтор загрузки из офлайн-очереди не вернёт его в отчёт."""
     ReportLine.objects.filter(report=report, source_doc=doc).delete()
+    report.moves.filter(source_doc=doc).delete()
     doc.removed_from_report_at = timezone.now()
     doc.save(update_fields=["removed_from_report_at"])
     rebuild_header(report)

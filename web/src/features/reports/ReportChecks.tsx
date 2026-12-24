@@ -19,11 +19,14 @@ export function ReportChecks({ report }: { report: Report }) {
   const fix = useFixReport()
   const [open, setOpen] = useState<string | null>(null)
   const [own, setOwn] = useState('')
-  const checks = report.checks ?? []
+  // разницы денег разбираются в таблице «Деньги рейса»
+  const inTable = (report.money ?? []).length > 0
+  const checks = (report.checks ?? []).filter((c) => !(inTable && c.cash))
   const items = checks.map((c, i) => ({ c, key: keyOf(c, i) })).filter(({ c }) => c.level === 'warning' || c.actionable === true)
   const info = checks.filter((c) => !(c.level === 'warning' || c.actionable === true))
   const editable = report.status === 'submitted'
   if (report.status === 'draft') return null
+  if (checks.length === 0 && (report.checks ?? []).length > 0) return null
   if (checks.length === 0) return <Banner kind="info">{t('reports.office.noChecks')}</Banner>
   const firstOpen = items.find(({ c }) => !c.resolved)?.key ?? null
   const active = open ?? firstOpen

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useFormat } from '../../shared/format/useFormat'
+import { digits, sum } from '../../shared/format/sum'
 import { Badge, type Tone } from '../../shared/ui/Badge'
 import type { Report, ReportField, ReportStatus } from './types'
 
@@ -46,17 +47,30 @@ export function ReportView({ report }: { report: Report }) {
             {lines.map((l, i) => (
               <li key={l.id ?? i} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
                 <span className="min-w-0">
-                  {date(l.spent_on)} · {l.kind === 'fuel' ? `${t('reports.lines.fuel')} ${l.liters ?? ''} л` : l.category_name}{l.note ? ` · ${l.note}` : ''}
+                  {date(l.spent_on)} · {l.kind === 'fuel' ? `${t(l.fuel_card ? 'driver.money.fuelCard' : 'reports.lines.fuel')}${l.reefer ? `, ${t('driver.money.reefer').toLowerCase()}` : ''}` : l.category_name}{[l.note, l.city].filter(Boolean).map((x) => ` · ${x ?? ''}`).join('')}{l.country ? ` · ${l.country}` : ''}
                   {l.source === 'sheet' ? <span className="ml-1 text-xs text-muted">({t('reports.driver.fromSheet')})</span> : null}
                   {l.driver_edited ? <span className="block text-xs text-amber-800 dark:text-amber-300">{t('reports.office.edited', { value: l.read_value?.amount ?? '-' })}</span> : null}
                   {(l.flags ?? []).length > 0 ? <span className="block text-xs text-muted">{t(l.driver_confirmed ? 'reports.office.confirmed' : 'reports.office.doubt', { reasons: (l.flags ?? []).join('; ') })}</span> : null}
                 </span>
-                <span className="flex items-center gap-2 font-medium">{l.amount} {l.currency}{l.transferred ? <Badge tone="success">{t('reports.lines.transferred')}</Badge> : null}</span>
+                <span className="flex items-center gap-2 font-medium tabular-nums">{[l.liters ? t('reports.driver.litersShort', { value: digits(l.liters) }) : '', l.fuel_card ? '' : sum(l.amount, l.currency)].filter(Boolean).join(' · ')}{l.transferred ? <Badge tone="success">{t('reports.lines.transferred')}</Badge> : null}</span>
               </li>
             ))}
           </ul>
         )}
       </section>
+      {(report.moves ?? []).length > 0 ? (
+        <section data-testid="report-moves">
+          <h3 className="mb-1 text-sm font-semibold">{t('reports.trip.moves')}</h3>
+          <ul className="divide-y divide-line rounded-card border border-line text-sm">
+            {(report.moves ?? []).map((m) => (
+              <li key={m.id} className="flex flex-wrap justify-between gap-2 p-2">
+                <span>{date(m.on)} · {t(m.kind === 'exchange' ? 'driver.money.exchange' : `driver.money.kinds.${m.kind}`)}{m.note ? ` · ${m.note}` : ''}</span>
+                <span className="font-medium tabular-nums">{sum(m.amount, m.currency)}{m.to_currency ? ` → ${sum(m.to_amount, m.to_currency)}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {(report.cash_entries ?? []).length > 0 ? (
         <section data-testid="report-cash">
           <h3 className="mb-1 text-sm font-semibold">{t('reports.cash.title')}</h3>

@@ -24,7 +24,14 @@ export interface ReportLine {
   note: string
   transferred?: boolean
   /** manual - внесена водителем, sheet - прочитана с отчётного листа */
-  source?: 'manual' | 'sheet'
+  source?: 'manual' | 'sheet' | 'perdiem'
+  /** ISO-код страны, где потрачено (с валютой не связан) */
+  country?: string
+  city?: string
+  /** топливная карта компании: только литры, сумма ноль */
+  fuel_card?: boolean
+  /** топливо холодильной установки */
+  reefer?: boolean
   /** что прочитал Gemini (правка водителя это не меняет) */
   read_value?: { amount?: string; liters?: string; spent_on?: string; currency?: string }
   flags?: string[]
@@ -32,6 +39,58 @@ export interface ReportLine {
   driver_confirmed?: boolean
   /** отправляется на сервер: водитель сверил сомнительное значение с листом */
   confirmed?: boolean
+}
+
+/** Приход и обмен денег рейса. carry - остаток прошлого рейса, его добавляет система. */
+export interface ReportMove {
+  id?: number
+  kind: 'cash' | 'transfer' | 'exchange' | 'carry'
+  amount: string
+  currency: string
+  to_amount: string | null
+  to_currency: string | null
+  on: string
+  note: string
+  source?: 'manual' | 'sheet' | 'system'
+  unsure?: boolean
+}
+
+/** Данные рейса с телефона. days - только если водитель поправил расчёт по смене стран. */
+export interface TripData {
+  departed_on?: string
+  arrived_on?: string
+  fuel_left?: string
+  fuel_left_reefer?: string
+  route?: { country: string; on: string }[]
+  days?: Record<string, number>
+  remaining?: Record<string, string>
+}
+
+export interface DriverForm {
+  chips: string[]
+  countries: HandbookOption[]
+  reefer: boolean
+  last_currency: string
+  departed_on: string | null
+  arrived_on: string | null
+  started: boolean
+  completed: boolean
+}
+
+/** Валюта в таблице «Деньги рейса»: суммы - строки с двумя знаками. */
+export interface MoneyRow {
+  currency: string; carry: string; cash: string | null; transfer: string; exchange: string; spent: string; adjust: string
+  expected: string; remaining: string | null; diff: string
+  state: 'ok' | 'lack' | 'debt' | 'excess' | 'ask_received' | 'ask_remaining'
+  /** решение приёмки: сколько ушло в следующий рейс и в кассу */
+  next_trip: string | null; desk: string | null
+  /** записанный при приёмке долг компании водителю */
+  own?: string | null
+}
+export interface TripPay {
+  amount: number | null; currency: string | null; to_pay: number | null
+  debts: { amount: number; currency: string }[]; shortages: { amount: number; currency: string }[]
+  km?: number; days?: number; issues?: string[]
 }
 
 export interface ReportDocument {
@@ -47,7 +106,7 @@ export interface ReportDocument {
 
 export interface CheckFix {
   /** Значение шапки листа или строки отчёта, которое надо записать. */
-  target: 'header' | 'line' | 'cash'
+  target: 'header' | 'line' | 'cash' | 'days' | 'move'
   key?: string
   line?: number
   field?: 'amount' | 'liters' | 'currency'
@@ -55,7 +114,7 @@ export interface CheckFix {
   currency?: string
   value?: string
 }
-export type CashKind = 'expense' | 'exchange' | 'handover' | 'shortage' | 'own'
+export type CashKind = 'transfer' | 'expense' | 'exchange' | 'handover' | 'shortage' | 'own'
 export interface CashEntry { id: number; kind: CashKind; text: string; auto: boolean; amount: string; currency: string }
 export interface FixBody {
   set?: CheckFix
@@ -131,11 +190,19 @@ export interface Report {
   documents?: ReportDocument[]
   sheet_header?: SheetHeader
   checks?: ReportCheck[]
+  moves?: ReportMove[]
+  trip_data?: TripData
+  /** дни в странах: по ним считаются командировочные */
+  days?: Record<string, number>
+  money?: MoneyRow[]
+  /** только офису с правом на финансы */
+  salary?: TripPay | null
 }
 
 export interface HandbookOption { code: string; name: string }
 
 export interface DriverReportData {
+  form: DriverForm
   fields: ReportField[]
   categories: HandbookOption[]
   currencies: HandbookOption[]
@@ -196,4 +263,8 @@ export interface RatingSettings {
   block_departure?: boolean
   /** начисленная зарплата водителя входит в расходы и прибыль рейса */
   salary_in_trip?: boolean
+  /** страны рейсов и суточные в день; водитель сумм не видит */
+  countries?: { code: string; name: string; amount: string; currency: string }[]
+  /** кнопки быстрой записи расхода */
+  main_expenses?: string[]
 }

@@ -6,11 +6,14 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.core.handbooks.models import HandbookValue
+from apps.ocr.expenses_transfer import category_for
 
+from . import moves as money_moves
+from . import trip_data
 from .models import ReportField, ReportLine, TripReport
 
 MAX_FIELDS = 40
-MAX_LINES = 60
+MAX_LINES = 200
 MAX_TEXT = 1000
 
 DEFAULT_FIELDS = [
@@ -157,16 +160,21 @@ def clean_lines(lines) -> list[dict]:
         kind = item.get("kind") or ReportLine.EXPENSE
         if kind not in (ReportLine.EXPENSE, ReportLine.FUEL):
             raise err("неизвестный вид")
+        fuel_card = kind == ReportLine.FUEL and item.get("fuel_card") is True
         try:
-            amount = Decimal(str(item.get("amount")).replace(",", "."))
+            amount = Decimal(0) if fuel_card else Decimal(str(item.get("amount")).replace(",", "."))
         except InvalidOperation:
             raise err("укажите сумму") from None
-        if amount < 0 or amount > Decimal("999999999"):
+        if not amount.is_finite() or amount < 0 or amount > Decimal("999999999"):
             raise err("неверная сумма")
-        currency = _handbook("currency", item.get("currency"))
+        currency = _handbook("currency", item.get("currency") or ("KZT" if fuel_card else ""))
         if currency is None:
             raise err("выберите валюту")
-        category = _handbook("expense_category", "FUEL" if kind == "fuel" else item.get("category"))
+        note = str(item.get("note") or "").strip()[:255]
+        code = "FUEL" if kind == "fuel" else item.get("category")
+        if not code and note:  # водитель пишет словами, статью подбираем сами
+            code = category_for(note)
+        category = _handbook("expense_category", code)
         if category is None:
             raise err("выберите категорию")
         liters = None
@@ -178,7 +186,7 @@ def clean_lines(lines) -> list[dict]:
                 liters = Decimal(str(item.get("liters")).replace(",", "."))
             except InvalidOperation:
                 raise err("укажите литры") from None
-            if liters <= 0:
+            if not liters.is_finite() or liters <= 0 or liters > Decimal(99999):
                 raise err("литры должны быть больше нуля")
         try:
             spent_on = date.fromisoformat(str(item.get("spent_on") or ""))
@@ -193,7 +201,11 @@ def clean_lines(lines) -> list[dict]:
                 "currency": currency,
                 "liters": liters,
                 "spent_on": spent_on,
-                "note": str(item.get("note") or "")[:255],
+                "note": note,
+                "country": trip_data._country(item.get("country")),
+                "city": str(item.get("city") or "").strip()[:80],
+                "fuel_card": fuel_card,
+                "reefer": kind == ReportLine.FUEL and item.get("reefer") is True,
                 "driver_confirmed": item.get("confirmed") in (True, "true", 1, "1"),
             }  # fmt: skip
         )
@@ -210,6 +222,8 @@ def line_json(line: ReportLine) -> dict:
         "transferred": line.expense_id is not None, "source": line.source,
         "read_value": line.read_value or {}, "flags": line.flags or [],
         "driver_edited": line.driver_edited, "driver_confirmed": line.driver_confirmed,
+        "country": line.country, "city": line.city, "fuel_card": line.fuel_card,
+        "reefer": line.reefer,
     }  # fmt: skip
 
 
@@ -242,7 +256,9 @@ def get_or_create_report(trip, driver) -> TripReport:
 
 
 @transaction.atomic
-def save_draft(report: TripReport, *, values=None, lines=None, known_docs=None) -> TripReport:
+def save_draft(
+    report: TripReport, *, values=None, lines=None, known_docs=None, moves=None, data=None
+) -> TripReport:
     """known_docs - документы отчёта, которые клиент видел, собирая строки. Строки листа, которого
     клиент не видел (фото загрузилось позже, черновик из офлайн-очереди), не удаляются."""
     if report.status not in EDITABLE:
@@ -250,9 +266,21 @@ def save_draft(report: TripReport, *, values=None, lines=None, known_docs=None) 
     if values is not None:
         report.values = clean_values(values)
         report.save(update_fields=["values", "updated_at"])
+    if data is not None:
+        report.trip_data = trip_data.clean(data)
+        report.save(update_fields=["trip_data", "updated_at"])
+    known = None
+    if isinstance(known_docs, list):
+        known = {int(x) for x in known_docs if str(x).isdigit()}
+    if moves is not None:
+        money_moves.save(report, moves, known)
+        report.save(update_fields=["updated_at"])
     if lines is not None:
         cleaned = clean_lines(lines)
-        existing = {line.pk: line for line in report.lines.select_related("currency")}
+        existing = {
+            line.pk: line
+            for line in report.lines.select_related("currency").exclude(source=ReportLine.PERDIEM)
+        }
         if any(line.expense_id for line in existing.values()):
             raise ValidationError({"lines": "Часть строк уже перенесена в учёт, правка закрыта"})
         kept: set[int] = set()
@@ -270,9 +298,6 @@ def save_draft(report: TripReport, *, values=None, lines=None, known_docs=None) 
             line.driver_confirmed = line.source == ReportLine.SHEET and line.driver_confirmed
             line.save()
             kept.add(line.pk)
-        known = None
-        if isinstance(known_docs, list):
-            known = {int(x) for x in known_docs if str(x).isdigit()}
         drop = [
             pk for pk, line in existing.items()
             if pk not in kept and (
@@ -295,6 +320,7 @@ def submit(report: TripReport) -> TripReport:
     from . import cash, checks
 
     cash.clear(report)
+    trip_data.sync_per_diem(report)
     cash.auto_match(report)
     report.schema = [f.as_schema() for f in fields]
     report.checks = checks.run(report)
@@ -307,7 +333,9 @@ def submit(report: TripReport) -> TripReport:
 
 
 @transaction.atomic
-def review(report: TripReport, *, accept: bool, user, note: str = "") -> TripReport:
+def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None) -> TripReport:
+    from . import cash
+
     if report.status != TripReport.SUBMITTED:
         raise ValidationError({"detail": "Проверять можно только отчёт на проверке"})
     note = (note or "").strip()[:500]
@@ -317,14 +345,16 @@ def review(report: TripReport, *, accept: bool, user, note: str = "") -> TripRep
         raise ValidationError({"note": "Расходы отчёта уже в учёте, вернуть его водителю нельзя"})
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
     if accept:
+        cash.settle(report, leave, user)
         report.checks = checks_for_office(report)  # принятый отчёт хранит разобранные замечания
     else:
-        from . import cash
-
         cash.clear(report)
+        report.lines.filter(source=ReportLine.PERDIEM, expense__isnull=True).delete()
         report.returns_count += 1
     report.reviewed_by, report.reviewed_at, report.review_note = user, timezone.now(), note
     report.save()
+    if accept:
+        money_moves.claim_carry(report.driver_id or report.trip.driver_id)
     return report
 
 
@@ -339,8 +369,8 @@ def transfer_to_expenses(report: TripReport, *, company, user, perms) -> list[in
         for line in report.lines.select_related("category", "currency").select_for_update(
             of=("self",)
         ):
-            if line.expense_id:
-                continue
+            if line.expense_id or not line.amount:
+                continue  # топливная карта: водитель денег не платил, счёт придёт от АЗС
             title = line.note or line.category.name
             if line.kind == ReportLine.FUEL:
                 liters = f", {line.liters:g} л" if line.liters else ""
@@ -434,6 +464,18 @@ def apply_fix(report: TripReport, data, user=None) -> None:
             else:
                 raise ValidationError({"set": "Это поле строки править нельзя"})
             line.save()
+        elif fix.get("target") == "days":  # дни в странах: по ним считаются суточные
+            days = {**trip_data.days_of(report), str(fix.get("key") or ""): fix.get("value")}
+            clean = trip_data.clean({**(report.trip_data or {}), "days": days})
+            report.trip_data = {**(report.trip_data or {}), "days": clean["days"]}
+            trip_data.sync_per_diem(report)
+        elif fix.get("target") == "move":
+            move = report.moves.filter(pk=fix.get("move"), unsure=True).first()
+            currency = _handbook("currency", fix.get("value"))
+            if move is None or currency is None:
+                raise ValidationError({"set": "Запись не найдена"})
+            move.currency, move.unsure = currency, False
+            move.save(update_fields=["currency", "unsure"])
         elif fix.get("target") == "cash":
             if fix.get("key") not in cash.KEYS:
                 raise ValidationError({"set": "Это поле шапки править нельзя"})

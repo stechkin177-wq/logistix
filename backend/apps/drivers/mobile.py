@@ -352,6 +352,10 @@ class TripActionView(APIView):
                         hours = fleet_services.latest_engine_hours(unit.pk)
                     if hours is not None:
                         fleet_services.record_trip_engine_hours(trip, unit, hours, phase)
+        if action == "start":
+            from apps.reports.moves import claim_carry
+
+            claim_carry(trip.driver_id)  # деньги, оставшиеся с прошлого рейса, теперь в этом
         trip = my_trips(trip.driver).get(pk=trip.pk)
         card = trip_card(trip)
         card["stops"] = _stops_of(trip)

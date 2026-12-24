@@ -11,7 +11,9 @@ export async function enqueueReport(userId: number, tripId: number, tripNumber: 
   const prev = (await allItems(userId)).find((i) => i.kind === 'report' && i.tripId === tripId)
   await putItem({
     id: prev?.id ?? newId(), userId, createdAt: prev?.createdAt ?? Date.now(), attempts: 0,
-    kind: 'report', tripId, tripNumber, draft, submit: submit || (prev?.kind === 'report' && prev.submit),
+    kind: 'report', tripId, tripNumber, draft, rev: newId(),
+    // сдача, которую сервер отклонил, после правки снова черновик: водитель сдаст ещё раз сам
+    submit: submit || (prev?.kind === 'report' && prev.submit && !prev.error),
   })
 }
 
@@ -56,6 +58,12 @@ async function sendOne(item: QueueItem): Promise<void> {
   }
 }
 
+/** Пока отправлялось, водитель мог дописать отчёт: новую правку не трогаем, она уйдёт следующей. */
+async function isLatest(item: QueueItem): Promise<boolean> {
+  const now = (await allItems(item.userId)).find((i) => i.id === item.id)
+  return now !== undefined && (now.kind !== 'report' || item.kind !== 'report' || now.rev === item.rev)
+}
+
 export interface FlushResult { sent: number; failed: number; pending: number; offline: boolean }
 
 /** Отправляет очередь по порядку. Нет связи - останавливается, всё остаётся; отказ сервера помечает элемент ошибкой. */
@@ -67,12 +75,12 @@ export async function flushQueue(userId: number): Promise<FlushResult> {
     if (item.error) continue
     try {
       await sendOne(item)
-      await deleteItem(item.id)
+      if (await isLatest(item)) await deleteItem(item.id)
       sent += 1
     } catch (error) {
-      if (isOffline(error) || (error instanceof ApiError && error.status >= 500)) { offline = true; await putItem({ ...item, attempts: item.attempts + 1 }); break }
+      if (isOffline(error) || (error instanceof ApiError && error.status >= 500)) { offline = true; if (await isLatest(item)) await putItem({ ...item, attempts: item.attempts + 1 }); break }
       failed += 1
-      await putItem({ ...item, attempts: item.attempts + 1, error: error instanceof ApiError ? error.detail || error.code : 'error' })
+      if (await isLatest(item)) await putItem({ ...item, attempts: item.attempts + 1, error: error instanceof ApiError ? error.detail || error.code : 'error' })
     }
   }
   const pending = (await allItems(userId)).filter((i) => !i.error).length

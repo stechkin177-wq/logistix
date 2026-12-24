@@ -7,6 +7,7 @@ import { Card } from '../../shared/ui/Card'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
+import { TripMoneyRules } from './TripMoneyRules'
 import { useReportSettings, useSaveRatingSettings } from './hooks'
 
 const FLAGS = ['auto_accept', 'remind_driver', 'notify_office_overdue', 'block_departure', 'salary_in_trip'] as const
@@ -38,6 +39,7 @@ export function ReportRules() {
           <p className="mt-0.5 pl-12 text-xs text-muted">{t(`reports.money.flow.${key}Hint`)}</p>
         </div>
       ))}
+      <TripMoneyRules settings={s} disabled={save.isPending || !canEdit} onSave={(body) => { save.mutate(body) }} />
     </Card>
   )
 }

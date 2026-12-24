@@ -1,38 +1,39 @@
-"""Остаток наличных по отчёту: расчёт по каждой валюте, поиск причины разницы и решения офиса.
+"""Деньги рейса: расчёт по каждой валюте, поиск причины разницы и решения офиса.
 
-Баланс валюты = получено + обмен (приход) + свои деньги водителя - обмен (расход) - сдано в кассу
-- недостача - расходы отчёта - остаток на листе. Ноль - сошлось. Больше нуля - денег не хватает
-(куда ушли?), меньше нуля - потрачено или осталось больше, чем было (откуда?).
-Решение офиса - запись ReportCashEntry; «расход без чека» - ещё и обычная строка отчёта.
+Получено = остаток прошлого рейса + наличные + переводы на карту водителя (карта его личная,
+поэтому считается вместе с наличными). Баланс валюты = получено + обмен (приход) + свои деньги
+водителя - обмен (расход) - сдано в кассу - недостача - расходы отчёта - остаток. Ноль - сошлось.
+Больше нуля - денег не хватает (куда ушли?). Меньше нуля и остатка нет - водитель тратил свои:
+компания должна ему, долг при приёмке сам попадает в зарплату. Меньше нуля, а остаток есть -
+лишние деньги (откуда?). Валюты друг с другом не зачитываются.
+Данные с телефона (moves, trip_data) главнее прочитанных с листа. Решение офиса - запись ReportCashEntry; «расход без чека» - ещё и обычная строка отчёта.
 Авансы здесь не участвуют: они вычитаются при расчёте зарплаты."""
 
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.core.handbooks.models import HandbookValue
+from apps.ocr.expenses_transfer import plain_number
 
-from .models import ReportCashEntry, ReportLine, TripReport
+from . import moves as money_moves
+from .models import ReportCashEntry, ReportLine, ReportMove, TripReport
 
-TOLERANCE = Decimal("1")
+# водитель округляет остаток: 7 798,39 ₽ записано как 7 800
+TOLERANCES = {"KZT": Decimal("5"), "RUB": Decimal("5"), "CNY": Decimal("2")}
 AUTO_RATE = Decimal("0.03")  # обе разницы сошлись по курсу с точностью 3 % - закрываем сами
 HINT_RATE = Decimal("0.15")  # до 15 % (курс обменника) - только предлагаем
 CENT = Decimal("0.01")
 KEYS = ("cash_received", "cash_remaining")
 E = ReportCashEntry
+LEFT_KINDS = (E.CARRY, E.DESK)  # куда ушёл остаток: на баланс не влияют
+number = plain_number  # число листа или формы; не число, бесконечность и пустое - None
 
 
-def number(value) -> Decimal | None:
-    """Число листа или формы; не число, бесконечность и пустое - None."""
-    if value in (None, "") or isinstance(value, bool):
-        return None
-    try:
-        out = Decimal(str(value).replace("\u00a0", "").replace(" ", "").replace(",", "."))
-    except InvalidOperation:
-        return None
-    return out if out.is_finite() else None
+def tolerance(code: str) -> Decimal:
+    return TOLERANCES.get(code, Decimal("1"))
 
 
 def money(value: Decimal) -> str:
@@ -44,21 +45,56 @@ def money(value: Decimal) -> str:
 @dataclass
 class Balance:
     code: str
-    received: Decimal | None = None
+    received: Decimal | None = None  # carry + cash + transfer; None - ничего не указано
     remaining: Decimal | None = None
     spent: Decimal = Decimal(0)
+    carry: Decimal = Decimal(0)  # с прошлого рейса
+    cash: Decimal | None = None  # наличные
+    transfer: Decimal = Decimal(0)  # переводы на карту водителя
+    swap: Decimal = Decimal(0)  # обмен, записанный водителем: пришло минус ушло
+    tracked: bool = True  # False - в отчёте нет ни одной записи о деньгах, сверять нечего
     adjust: Decimal = Decimal(0)  # обмен, касса, недостача, свои деньги
     entries: list = field(default_factory=list)
 
     @property
     def known(self) -> bool:
-        """Сверять можно, только когда на листе есть и «получено», и «остаток»."""
-        return self.received is not None and self.remaining is not None
+        """Сверять можно, только когда есть и «получено», и «остаток»."""
+        return self.tracked and self.received is not None and self.remaining is not None
+
+    @property
+    def expected(self) -> Decimal:
+        """Сколько должно остаться."""
+        return (self.received or Decimal(0)) + self.swap + self.adjust - self.spent
 
     @property
     def diff(self) -> Decimal:
-        got = self.received or Decimal(0)
-        return got + self.adjust - self.spent - (self.remaining or Decimal(0))
+        return self.expected - (self.remaining or Decimal(0))
+
+    @property
+    def open(self) -> bool:
+        return abs(self.diff) > tolerance(self.code)
+
+    @property
+    def debt(self) -> bool:
+        """Потрачено больше, чем было, и ничего не осталось: водитель платил своими."""
+        return (
+            self.known and self.diff < 0 and self.open
+            and self.remaining <= tolerance(self.code)
+        )  # fmt: skip
+
+    @property
+    def state(self) -> str:
+        if not self.tracked:
+            return "none"
+        if self.received is None and not self.spent and not self.remaining:
+            return "ok"
+        if self.received is None:
+            return "ask_received"
+        if self.remaining is None:
+            return "ask_remaining" if self.open else "ok"
+        if not self.open:
+            return "ok"
+        return "lack" if self.diff > 0 else "debt" if self.debt else "excess"
 
 
 def _header_cash(report: TripReport, key: str) -> dict[str, Decimal]:
@@ -74,18 +110,56 @@ def balances(report: TripReport, lines=None, entries=None) -> dict[str, Balance]
     def at(code: str) -> Balance:
         return out.setdefault(code, Balance(code))
 
+    data = report.trip_data or {}
     for code, value in _header_cash(report, "cash_received").items():
-        at(code).received = value
-    for code, value in _header_cash(report, "cash_remaining").items():
+        at(code).cash = value
+    typed: dict[str, Decimal] = {}  # наличные с телефона: те же деньги, что на листе, а не ещё одни
+    for m in money_moves.moves_of(report):
+        row = at(m.currency.code)
+        if m.kind == ReportMove.EXCHANGE:
+            row.swap -= m.amount
+            at(m.to_currency.code).swap += m.to_amount
+        elif m.kind == ReportMove.CARRY:
+            row.carry += m.amount
+        elif m.kind == ReportMove.TRANSFER:
+            row.transfer += m.amount
+        else:
+            typed[row.code] = typed.get(row.code, Decimal(0)) + m.amount
+    for code, value in typed.items():
+        at(code).cash = value
+    for code, value in (data.get("received") or {}).items():  # офис указал, сколько всего получено
+        row = at(code)
+        row.cash = Decimal(value) - row.carry - row.transfer
+    phone = data.get("remaining")
+    left = {**_header_cash(report, "cash_remaining"),
+            **{c: Decimal(v) for c, v in (phone or {}).items()}}  # fmt: skip
+    for code, value in left.items():
         at(code).remaining = value
     for line in lines if lines is not None else report.lines.select_related("currency"):
-        at(line.currency.code).spent += line.amount
+        if line.amount:
+            at(line.currency.code).spent += line.amount
+    # отчёт без единой записи о деньгах - расходы просто перечислены, сверять нечего
+    tracked = phone is not None or any(
+        r.cash is not None or r.remaining is not None or r.carry or r.transfer or r.swap
+        for r in out.values()
+    )
+    for row in out.values():
+        if row.cash is not None or row.carry or row.transfer:
+            row.received = (row.cash or Decimal(0)) + row.carry + row.transfer
+        elif row.swap or phone is not None:
+            row.received = Decimal(0)
+        # деньги не приходили - остаться им неоткуда
+        if row.remaining is None and row.received is not None and row.received + row.swap <= 0:
+            row.remaining = Decimal(0)
+        row.tracked = tracked
     for e in entries if entries is not None else entries_of(report):
+        if e.kind in LEFT_KINDS:
+            continue
         row = at(e.currency.code)
         row.entries.append(e)
         if e.kind == E.EXPENSE:
             continue  # уже учтён строкой отчёта
-        row.adjust += e.amount if e.kind == E.OWN else -e.amount
+        row.adjust += e.amount if e.kind in (E.OWN, E.TRANSFER) else -e.amount
         if e.kind == E.EXCHANGE:
             other = at(e.to_currency.code)
             other.adjust += e.to_amount
@@ -137,7 +211,7 @@ def _exchange_guess(code: str, bal: dict[str, Balance], rate_of) -> dict | None:
     row = bal[code]
     best = None
     for other in bal.values():
-        if other.code == code or row.diff * other.diff >= 0 or abs(other.diff) <= TOLERANCE:
+        if other.code == code or row.diff * other.diff >= 0 or not other.open or not other.tracked:
             continue
         rate = rate_of(code, other.code)
         if not rate:
@@ -163,7 +237,7 @@ def _misread_currency(row: Balance, lines) -> ReportLine | None:
         return None
     same = [
         x for x in lines
-        if x.currency.code != row.code and abs(x.amount - row.diff) <= TOLERANCE and not x.expense_id
+        if x.currency.code != row.code and abs(x.amount - row.diff) <= 1 and x.amount and not x.expense_id
     ]  # fmt: skip
     return same[0] if len(same) == 1 else None
 
@@ -217,29 +291,26 @@ def _suggest(row: Balance, bal, lines, rate_of) -> list[dict]:
 
 
 def _ask_remaining(row: Balance) -> dict:
-    """Деньги получены, а остаток на листе пуст: без него недостача прошла бы незаметно."""
-    code, left = row.code, row.diff
-    message = f"Получено {money(row.received)} − расходы {money(row.spent)}"
-    if row.adjust:
-        message += f" {'+' if row.adjust > 0 else '−'} учтено ниже {money(abs(row.adjust))}"
+    """Деньги получены, а остаток не указан: без него недостача прошла бы незаметно."""
+    code = row.code
     return {
         "code": "cash_empty", "level": "warning", "key": f"cash:{code}", "resolved": False,
         "title": f"Какой остаток {code}?",
-        "message": f"{message} = {money(left)} {code}. На листе остаток не указан.",
-        "cash": {
-            "currency": code, "diff": str(left.quantize(CENT)), "received": str(row.received),
-            "remaining": None, "entries": [entry_json(e) for e in row.entries], "hints": [],
-        },
+        "message": f"{_formula(row)} = {money(row.diff)} {code}. Остаток не указан.",
+        "cash": gap_json(row),
     }  # fmt: skip
 
 
 def _transfers(report: TripReport) -> dict[str, Decimal]:
-    """Переводы с листа по валютам: ими водитель тоже мог получить деньги."""
+    """Переводы листа, прочитанного до того, как они стали записями отчёта (moves.import_sheet):
+    подсказка офису, сколько водитель мог получить."""
     from apps.ocr.currency import written
 
     from .sheet import active_documents
 
     out: dict[str, Decimal] = {}
+    if report.moves.filter(source=ReportMove.SHEET).exists():
+        return out
     for doc in active_documents(report):
         for item in ((doc.sheet or {}).get("raw") or {}).get("transfers") or []:
             if not isinstance(item, dict):
@@ -253,20 +324,55 @@ def _transfers(report: TripReport) -> dict[str, Decimal]:
 def _ask_received(row: Balance, transfer: Decimal | None) -> dict:
     """Остаток на листе есть, а «получено» пусто: сверять не с чем, недостача не видна."""
     code, need = row.code, -row.diff
-    message = f"Расходы {money(row.spent)} + остаток {money(row.remaining)}"
+    message = f"Расходы {money(row.spent)} + остаток {money(row.remaining or Decimal(0))}"
     if row.adjust:
         message += f" {'−' if row.adjust > 0 else '+'} учтено ниже {money(abs(row.adjust))}"
-    message += f" = {money(need)} {code}. На листе не указано, сколько водитель получил."
+    message += f" = {money(need)} {code}. Не указано, сколько водитель получил."
     if transfer:
         message += f" Есть переводы: {money(transfer)} {code}."
     return {
         "code": "cash_unreceived", "level": "warning", "key": f"cash_in:{code}", "resolved": False,
         "title": f"Сколько {code} получил водитель?", "message": message,
-        "cash": {
-            "currency": code, "diff": str(row.diff.quantize(CENT)), "received": None,
-            "remaining": str(row.remaining), "transfer": str(transfer) if transfer else None,
-            "entries": [entry_json(e) for e in row.entries], "hints": [],
-        },
+        "cash": {**gap_json(row), "transfer": str(transfer) if transfer else None},
+    }  # fmt: skip
+
+
+def _formula(row: Balance) -> str:
+    """Расчёт словами: «Получено 60 000 − расходы 32 000»; обмен и решения - отдельно."""
+    text = f"Получено {money(row.received or Decimal(0))}"
+    if row.carry:
+        text += f" (с прошлого рейса {money(row.carry)})"
+    if row.swap:
+        text += f" {'+' if row.swap > 0 else '−'} обмен {money(abs(row.swap))}"
+    text += f" − расходы {money(row.spent)}"
+    if row.adjust:
+        text += f" {'+' if row.adjust > 0 else '−'} учтено ниже {money(abs(row.adjust))}"
+    return text
+
+
+def _carry_twice(row: Balance) -> list[dict]:
+    """Не хватает ровно остатка прошлого рейса: водитель уже включил его в «получено» на листе."""
+    if not row.carry or row.cash is None or abs(row.diff - row.carry) > tolerance(row.code):
+        return []
+    size = f"{money(row.carry)} {row.code}"
+    return [{
+        "text": f"Разница равна остатку прошлого рейса {size}: похоже, водитель уже посчитал его "
+                "в полученных.",
+        "label": f"Да, получено всего {money(row.received - row.carry)} {row.code}",
+        "body": {"set": {"target": "cash", "key": "cash_received", "currency": row.code,
+                         "value": str(row.received - row.carry)}},
+    }]  # fmt: skip
+
+
+def gap_json(row: Balance, hints=()) -> dict:
+    def text(value):
+        return None if value is None else str(value.quantize(CENT))
+
+    return {
+        "currency": row.code, "diff": text(row.diff),
+        "received": None if row.received is None else str(row.received),
+        "remaining": None if row.remaining is None else str(row.remaining),
+        "entries": [entry_json(e) for e in row.entries], "hints": list(hints),
     }  # fmt: skip
 
 
@@ -276,44 +382,38 @@ def checks(report: TripReport, lines) -> list[dict]:
     out: list[dict] = []
     rate_of = transfers = None
     for code, row in bal.items():
-        if row.received is not None and row.remaining is None and abs(row.diff) > TOLERANCE:
+        state = row.state
+        if state == "none" or (state == "ok" and not row.entries):
+            continue
+        if state == "ask_remaining":
             out.append(_ask_remaining(row))
             continue
-        if row.received is None and row.remaining is not None and abs(row.diff) > TOLERANCE:
+        if state == "ask_received":
             transfers = _transfers(report) if transfers is None else transfers
             out.append(_ask_received(row, transfers.get(code)))
             continue
-        if not row.known:
-            continue
-        open_ = abs(row.diff) > TOLERANCE
-        if not open_ and not row.entries:
-            continue
         size = f"{money(abs(row.diff))}\u00a0{code}"
-        formula = f"Получено {money(row.received)} − расходы {money(row.spent)}"
-        if row.adjust:
-            formula += f" {'+' if row.adjust > 0 else '−'} учтено ниже {money(abs(row.adjust))}"
-        expected = row.received - row.spent + row.adjust
-        formula += f" = {money(expected)}, на листе остаток {money(row.remaining)} {code}."
-        if not open_:
-            title = f"Остаток {code} сошёлся"
-            message = "; ".join(entry_text(e) for e in row.entries)
-        elif row.diff > 0:
-            title, message = f"Куда ушли {size}?", formula
-        else:
-            title, message = f"Откуда лишние {size}?", formula
+        formula = f"{_formula(row)} = {money(row.expected)}, остаток {money(row.remaining or Decimal(0))} {code}."
         hints: list[dict] = []
-        if open_:
+        if state != "ok":
             rate_of = rate_of or _rates(report, lines)
-            hints = _suggest(row, bal, lines, rate_of)
-        out.append({
+            hints = _carry_twice(row) or _suggest(row, bal, lines, rate_of)
+        item = {
             "code": "cash_remaining", "level": "warning", "key": f"cash:{code}",
-            "title": title, "message": message, "resolved": not open_,
-            "cash": {
-                "currency": code, "diff": str(row.diff.quantize(CENT)),
-                "received": str(row.received), "remaining": str(row.remaining),
-                "entries": [entry_json(e) for e in row.entries], "hints": hints,
-            },
-        })  # fmt: skip
+            "resolved": state == "ok", "cash": gap_json(row, hints),
+        }
+        if state == "ok":
+            title = f"Остаток {code} сошёлся"
+            formula = "; ".join(entry_text(e) for e in row.entries)
+        elif state == "lack":
+            title = f"Куда ушли {size}?"
+        elif state == "excess":
+            title = f"Откуда лишние {size}?"
+        else:
+            # решения не требует: при приёмке долг сам попадёт в зарплату
+            title = f"Водитель потратил своих {size}"
+            item.update(code="cash_debt", level="info", resolved=True)
+        out.append({**item, "title": title, "message": formula})
     return out
 
 
@@ -327,7 +427,7 @@ def auto_match(report: TripReport) -> None:
     bal = balances(report, lines)
     rate_of = None
     for code, row in bal.items():
-        if not row.known or row.diff <= TOLERANCE or _misread_currency(row, lines):
+        if not row.known or not row.open or row.diff < 0 or _misread_currency(row, lines):
             continue
         rate_of = rate_of or _rates(report, lines)
         guess = _exchange_guess(code, bal, rate_of)
@@ -362,13 +462,13 @@ def add_entry(report: TripReport, data: dict, user) -> None:
     currency = _currency(data.get("currency"))
     lines = list(report.lines.select_related("currency", "category"))
     row = balances(report, lines).get(currency.code)
-    if row is None or not row.known or abs(row.diff) <= TOLERANCE:
+    if row is None or not row.known or not row.open:
         raise ValidationError({"cash": "Разницы по этой валюте уже нет"})
     amount = _positive(data.get("amount"), "amount")
     if amount > abs(row.diff):
         raise ValidationError({"amount": f"Не больше разницы: {money(abs(row.diff))}"})
     kind, lack = data.get("kind"), row.diff > 0
-    allowed = (E.EXPENSE, E.EXCHANGE, E.HANDOVER, E.SHORTAGE) if lack else (E.EXCHANGE, E.OWN)
+    allowed = (E.EXPENSE, E.EXCHANGE, E.HANDOVER, E.SHORTAGE) if lack else (E.EXCHANGE, E.OWN, E.TRANSFER)
     if kind not in allowed:
         raise ValidationError({"kind": "Это решение не подходит к разнице"})
     entry = E(report=report, kind=kind, amount=amount, currency=currency, created_by=user)
@@ -410,17 +510,131 @@ def clear(report: TripReport) -> None:
     """Отчёт вернулся водителю: решения офиса сбрасываются, лист придёт исправленным."""
     report.lines.filter(cash_entry__isnull=False).delete()
     report.cash_entries.all().delete()
+    if "received" in (report.trip_data or {}):
+        report.trip_data = {k: v for k, v in report.trip_data.items() if k != "received"}
+        report.save(update_fields=["trip_data", "updated_at"])
 
 
 def set_header(report: TripReport, key: str, currency: str, value) -> None:
+    """Офис исправил «получено» (всего, с переводами и остатком прошлого рейса) или «остаток».
+    Данные с телефона главнее шапки листа, поэтому правка ложится туда, откуда взято число."""
     amount = number(value)
     if amount is None or amount < 0 or amount > Decimal("999999999"):
         raise ValidationError({"value": "Введите сумму"})
+    code = _currency(currency).code
+    data = dict(report.trip_data or {})
+    if key == "cash_received" and report.moves.filter(currency__code=code).exists():
+        report.trip_data = {**data, "received": {**(data.get("received") or {}), code: str(amount)}}
+        return
+    if key == "cash_remaining" and code in (data.get("remaining") or {}):
+        report.trip_data = {**data, "remaining": {**data["remaining"], code: str(amount)}}
+        return
     header = dict(report.sheet_header or {})
     current = header.get(key)
-    header[key] = {**(current if isinstance(current, dict) else {}),
-                   _currency(currency).code: float(amount)}  # fmt: skip
+    header[key] = {**(current if isinstance(current, dict) else {}), code: float(amount)}
     report.sheet_header = header
+
+
+# --- приёмка ---
+
+
+def _split_left(row: Balance, choice) -> dict[str, Decimal]:
+    """Остаток валюты: сколько уходит в следующий рейс и сколько сдано в кассу. Без указания
+    офиса весь остаток переходит в следующий рейс."""
+    total = row.remaining
+    if not choice:
+        return {E.CARRY: total, E.DESK: Decimal(0)}
+    if not isinstance(choice, dict):
+        raise ValidationError({"leave": "Неверный запрос"})
+    parts = {}
+    for key in (E.CARRY, E.DESK):
+        value = number(choice.get(key))
+        if choice.get(key) not in (None, "") and (value is None or value < 0):
+            raise ValidationError({"leave": f"{row.code}: введите сумму"})
+        parts[key] = value
+    if parts[E.CARRY] is None:
+        parts[E.CARRY] = total - (parts[E.DESK] or Decimal(0))
+    if parts[E.DESK] is None:
+        parts[E.DESK] = total - parts[E.CARRY]
+    if min(parts.values()) < 0 or sum(parts.values()) != total:
+        raise ValidationError({
+            "leave": f"{row.code}: на следующий рейс и в кассу вместе должно быть {money(total)}"
+        })  # fmt: skip
+    return parts
+
+
+def settle(report: TripReport, leave=None, user=None, *, only_decided=False) -> None:
+    """Приёмка: долг водителю записывается (и сам попадает в зарплату), остаток по каждой валюте
+    уходит в следующий рейс или в кассу. Повторная приёмка правит прежние записи, дублей нет."""
+    if leave is not None and not isinstance(leave, dict):
+        raise ValidationError({"leave": "Неверный запрос"})
+    leave = leave or {}
+    old = {(e.kind, e.currency.code): e for e in entries_of(report) if e.kind in LEFT_KINDS}
+    for row in balances(report).values():
+        if row.state == "debt":
+            E.objects.create(
+                report=report, kind=E.OWN, amount=-row.diff, currency=_currency(row.code),
+                auto=True, created_by=user,
+            )  # fmt: skip
+        if row.state in ("none", "ask_remaining", "ask_received") or not row.remaining:
+            continue
+        if only_decided and row.code not in leave:
+            continue
+        for kind, amount in _split_left(row, leave.get(row.code)).items():
+            if amount <= 0:
+                continue
+            entry = old.pop((kind, row.code), None)
+            if entry is None:
+                E.objects.create(
+                    report=report, kind=kind, amount=amount, currency=_currency(row.code),
+                    created_by=user,
+                )  # fmt: skip
+            elif entry.amount != amount:
+                entry.amount = amount
+                entry.save(update_fields=["amount"])
+                ReportMove.objects.filter(entry=entry).exclude(
+                    report__status=TripReport.ACCEPTED
+                ).update(amount=amount)
+    for entry in old.values():
+        entry.delete()
+
+
+def decided(report: TripReport) -> dict:
+    """Прежнее решение офиса об остатке - в виде leave для settle()."""
+    out: dict[str, dict] = {}
+    for e in entries_of(report):
+        if e.kind in LEFT_KINDS:
+            out.setdefault(e.currency.code, {})[e.kind] = str(e.amount)
+    return out
+
+
+def money_rows(report: TripReport) -> list[dict]:
+    """Таблица «Деньги рейса» для офиса: по строке на валюту."""
+    order = list(
+        HandbookValue.objects.filter(handbook__code="currency").order_by("order", "id")
+        .values_list("code", flat=True)
+    )  # fmt: skip
+    left = {(e.kind, e.currency.code): e.amount for e in entries_of(report) if e.kind in LEFT_KINDS}
+    own: dict[str, Decimal] = {}
+    for e in entries_of(report):
+        if e.kind == E.OWN:
+            own[e.currency.code] = own.get(e.currency.code, Decimal(0)) + e.amount
+    rows = [r for r in balances(report).values() if r.state != "none"]
+
+    def text(value):
+        return None if value is None else str(value.quantize(CENT))
+
+    return [
+        {
+            "currency": r.code, "carry": text(r.carry), "cash": text(r.cash),
+            "transfer": text(r.transfer), "exchange": text(r.swap), "spent": text(r.spent),
+            "adjust": text(r.adjust), "expected": text(r.expected), "remaining": text(r.remaining),
+            "diff": text(r.diff), "state": r.state,
+            "next_trip": text(left.get((E.CARRY, r.code))), "desk": text(left.get((E.DESK, r.code))),
+            "own": text(own.get(r.code)),
+        }
+        for r in sorted(rows, key=lambda r: order.index(r.code) if r.code in order else 99)
+    ]  # fmt: skip
 
 
 def salary_entries(trips) -> list[ReportCashEntry]:

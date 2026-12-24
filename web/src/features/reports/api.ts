@@ -1,10 +1,13 @@
 import { api } from '../../shared/api/client'
-import type { FixBody, DriverReportData, Report, ReportField, ReportLine, ReportList, ReportStatus, ReportValues } from './types'
+import type { FixBody, DriverReportData, Report, ReportField, ReportLine, ReportList, ReportMove, ReportStatus, ReportValues, TripData } from './types'
 import type { CurrencyDoubt, CurrencyFixResult } from './types'
 import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost, TripMoney } from './types'
 
 /** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
-export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[] }
+export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[]; moves?: ReportMove[]; trip_data?: TripData }
+
+/** Остаток при приёмке по валютам: сколько на следующий рейс, сколько сдано в кассу. */
+export type Leave = Record<string, { carry: string; desk: string }>
 
 export const getDriverReportForm = (trip: number, signal?: AbortSignal) => api.get<DriverReportData>(`/driver/trips/${String(trip)}/report/`, undefined, { signal })
 export const saveDriverReport = (trip: number, body: ReportDraft) => api.put<Report>(`/driver/trips/${String(trip)}/report/`, body)
@@ -22,7 +25,7 @@ export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: numb
 
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
-export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)
+export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean; leave?: Leave }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)
 export const fixReport = (id: number, body: FixBody) => api.post<Report>(`/trip-reports/${String(id)}/fix/`, body)
 export const getCurrencyDoubts = (signal?: AbortSignal) => api.get<{ results: CurrencyDoubt[] }>('/trip-reports/currency/', undefined, { signal })
 export const fixCurrency = (items: { line: number; currency: string }[]) => api.post<CurrencyFixResult>('/trip-reports/currency/', { items })
@@ -45,3 +48,18 @@ export const deleteAdvance = (id: number) => api.delete(`/driver-advances/${Stri
 export const getRating = (p: Period, signal?: AbortSignal) => api.get<{ results: RatingRow[]; settings: RatingSettings }>('/driver-rating/', q(p), { signal })
 export const getReportSettings = (signal?: AbortSignal) => api.get<RatingSettings>('/driver-rating/settings/', undefined, { signal })
 export const saveRatingSettings = (body: Partial<RatingSettings>) => api.put<RatingSettings>('/driver-rating/settings/', body)
+
+/** Помощник водителя: фраза или голос -> проверенные записи. В отчёт их добавляет телефон. */
+export type ChatEntry = ({ type: 'line' } & ReportLine) | ({ type: 'move' } & ReportMove)
+export interface ChatReply { heard: string; entries: ChatEntry[]; question: string; options: string[] }
+export const askDriverChat = (trip: number, input: { text?: string; audio?: Blob; history: { role: string; text: string }[]; country: string; currency: string }) => {
+  const path = `/driver/trips/${String(trip)}/report/chat/`
+  const { audio, ...body } = input
+  if (!audio) return api.post<ChatReply>(path, body)
+  const form = new FormData()
+  form.append('audio', audio, 'voice.wav')
+  form.append('history', JSON.stringify(body.history))
+  form.append('country', body.country)
+  form.append('currency', body.currency)
+  return api.upload<ChatReply>(path, form)
+}

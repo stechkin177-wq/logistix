@@ -12,7 +12,7 @@ export {
   ScanText, Settings, Shield, ShieldCheck, SlidersHorizontal, Star, Sun, Tag, Trash2, TrendingDown, TrendingUp, TriangleAlert, Truck,
   Upload, UserPlus, UserRound, Users, Wallet, Wrench, X,
   // редактор шаблонов документов
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Braces, Code, Highlighter, IndentDecrease, IndentIncrease,
+  AlignCenter, Mic, Square, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Braces, Code, Highlighter, IndentDecrease, IndentIncrease,
   Italic, Link, List, ListChevronsUpDown, ListOrdered, Maximize2, Minimize2, PanelBottom, PanelRightClose, PanelRightOpen, PanelTop,
   Paintbrush, Pilcrow, Redo2, RefreshCw, RemoveFormatting, Scaling, Stamp, Strikethrough, Table, Type, Underline, Undo2, WrapText,
 } from 'lucide-react'

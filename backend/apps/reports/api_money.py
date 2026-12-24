@@ -14,6 +14,7 @@ from apps.drivers.models import Driver
 from apps.forwarding.models import Trip
 
 from . import accounting as acc
+from . import cash
 from . import payroll as pay
 from .models import DriverAdvance, DriverPayout, DriverRate
 from .trip_money import trip_money
@@ -212,7 +213,42 @@ def settings_json(cfg) -> dict:
     return {
         "report_due_days": cfg.report_due_days, "weight_on_time": cfg.weight_on_time,
         "weight_clean": cfg.weight_clean, **{k: getattr(cfg, k) for k in FLAGS},
+        "countries": cfg.countries or [], "main_expenses": cfg.main_expenses or [],
     }  # fmt: skip
+
+
+def clean_countries(rows) -> list[dict]:
+    """Страны рейсов с нормой суточных: [{code, name, amount, currency}]."""
+    if not isinstance(rows, list) or len(rows) > 40:
+        raise ValidationError({"countries": "Не больше 40 стран"})
+    currencies = set(
+        HandbookValue.objects.filter(handbook__code="currency", is_active=True)
+        .values_list("code", flat=True)
+    )  # fmt: skip
+    out, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValidationError({"countries": "Неверная строка"})
+        code, name = str(row.get("code") or "").strip().upper(), str(row.get("name") or "").strip()
+        if len(code) != 2 or not code.isalpha() or not name:
+            raise ValidationError({"countries": "Выберите страну"})
+        if code in seen:
+            raise ValidationError({"countries": f"{name}: страна уже есть в списке"})
+        amount = cash.number(row.get("amount") or 0)
+        if amount is None or amount < 0 or amount > 9_999_999:
+            raise ValidationError({"countries": f"{name}: введите норму в день числом"})
+        if row.get("currency") not in currencies:
+            raise ValidationError({"countries": f"{name}: выберите валюту"})
+        seen.add(code)
+        out.append({"code": code, "name": name[:60], "amount": str(amount),
+                    "currency": row["currency"]})  # fmt: skip
+    return out
+
+
+def clean_words(rows) -> list[str]:
+    if not isinstance(rows, list) or len(rows) > 30:
+        raise ValidationError({"main_expenses": "Не больше 30 расходов"})
+    return list(dict.fromkeys(w for x in rows if (w := str(x or "").strip()[:40])))
 
 
 class ReportingSettingsView(DriversBase):
@@ -239,6 +275,10 @@ class ReportingSettingsView(DriversBase):
                 if not isinstance(request.data[key], bool):
                     raise ValidationError({key: "Нужно да или нет"})
                 setattr(cfg, key, request.data[key])
+        if "countries" in request.data:
+            cfg.countries = clean_countries(request.data["countries"])
+        if "main_expenses" in request.data:
+            cfg.main_expenses = clean_words(request.data["main_expenses"])
         if cfg.weight_on_time + cfg.weight_clean == 0:
             raise ValidationError({"weight_on_time": "Хотя бы один вес должен быть больше нуля"})
         cfg.save()

@@ -36,7 +36,7 @@ describe('Приложение водителя', () => {
     expect(await screen.findByText('Сейчас вы не в рейсе')).toBeInTheDocument()
   })
 
-  it('выезд: ничего вводить не нужно, показан пробег из прошлого рейса; завершение: пробег и моточасы обязательны', async () => {
+  it('выезд: ничего вводить не нужно, показан пробег из прошлого рейса; запись уходит без цифр', async () => {
     const m = loggedIn(
       [
         ['GET', '/api/driver/trips/4/', { body: DETAIL }],
@@ -50,7 +50,7 @@ describe('Приложение водителя', () => {
     expect(screen.getByText('вход со двора')).toBeInTheDocument()
     expect(screen.getByText(/Запчасти · 1200.00 кг/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Выехал' }))
-    let dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/Пробег машины сейчас: 104000 км/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Моточасы установки сейчас: 10.5/)).toBeInTheDocument()
     expect(within(dialog).queryByLabelText(/Пробег/)).not.toBeInTheDocument() // вводить нечего
@@ -58,17 +58,6 @@ describe('Приложение водителя', () => {
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST')).toBe(true) })
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ action: 'start' })
     await waitFor(() => { expect(screen.queryByRole('dialog')).not.toBeInTheDocument() })
-    await userEvent.click(await screen.findByRole('button', { name: 'Завершил рейс' }))
-    dialog = await screen.findByRole('dialog')
-    const confirm = within(dialog).getByRole('button', { name: 'Подтвердить' })
-    expect(confirm).toBeDisabled() // пробег и моточасы обязательны
-    await userEvent.type(within(dialog).getByLabelText(/Пробег машины, км/), '104900')
-    expect(confirm).toBeDisabled()
-    await userEvent.type(within(dialog).getByLabelText(/Моточасы установки \(123TT01\)/), '14,5')
-    expect(confirm).toBeEnabled()
-    await userEvent.click(confirm)
-    await waitFor(() => { expect(m.calls.filter((c) => c.method === 'POST')).toHaveLength(2) })
-    expect(m.calls.filter((c) => c.method === 'POST')[1]?.body).toEqual({ action: 'complete', vehicle_km: 104900, engine_hours: 14.5 })
   })
 
   it('профиль: данные карточки водителя и выход', async () => {
@@ -130,17 +119,33 @@ describe('Приложение водителя', () => {
     expect(screen.queryByRole('link', { name: 'Отчёт' })).not.toBeInTheDocument()
   })
 
-  it('после «Завершил рейс» сразу открывается отчёт по рейсу', async () => {
-    const going = { ...DETAIL, status: { id: 4, code: 'IN_PROGRESS', name: 'В пути' }, actions: ['complete'], odometer_required: false, engine_hours_required: false }
-    loggedIn([
-      ['GET', '/api/driver/trips/4/', { body: going }],
-      ['POST', '/api/driver/trips/4/action/', { body: { ...going, status: { id: 5, code: 'COMPLETED', name: 'Завершён' }, actions: [] } }],
-      ['GET', '/api/driver/trips/4/report/', { body: { fields: [], categories: [], currencies: [], report: { id: 1, status: 'draft', trip_id: 4, trip_number: 'ORD-1-1', driver_name: '', vehicle_plate: '', submitted_at: null, reviewed_at: null, review_note: '', totals: { by_currency: {}, liters: 0 }, values: {}, schema: [], lines: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' } } }],
-    ], { session: SESSION })
+  it('«Завершил рейс» открывает экран данных рейса: без пробега и моточасов дальше не пройти, потом остаток денег', async () => {
+    let done = false
+    const detail = () => ({ ...DETAIL, status: { id: 4, code: done ? 'COMPLETED' : 'IN_PROGRESS', name: 'В пути' }, actions: done ? [] : ['complete'], odometer_required: true, engine_hours_required: true, current_odometer_km: 104000 })
+    const report = { id: 1, status: 'draft', trip_id: 4, trip_number: 'ORD-1-1', driver_name: '', vehicle_plate: '', submitted_at: null, reviewed_at: null, review_note: '', totals: { by_currency: {}, liters: 0 }, values: {}, schema: [], lines: [], moves: [{ id: 2, kind: 'cash', amount: '100', currency: 'KZT', to_amount: null, to_currency: '', on: '2026-12-01', note: '' }], documents: [], sheet_header: {}, checks: [], updated_at: '1' }
+    const m = loggedIn([
+      ['GET', '/api/driver/trips/4/', () => ({ body: detail() })],
+      ['POST', '/api/driver/trips/4/action/', () => { done = true; return { body: detail() } }],
+      ['PUT', '/api/driver/trips/4/report/', (call: { body?: unknown }) => ({ body: { ...report, trip_data: (call.body as { trip_data: unknown }).trip_data } })],
+      ['GET', '/api/driver/trips/4/report/', { body: { fields: [], categories: [], currencies: [{ code: 'KZT', name: 'Тенге' }], report, form: { chips: [], countries: [{ code: 'KZ', name: 'Казахстан' }], reefer: true, last_currency: 'KZT', departed_on: null, arrived_on: null, started: true, completed: false } } }],
+    ] as never, { session: SESSION })
     renderApp('/driver/trips/4')
     await userEvent.click(await screen.findByRole('button', { name: 'Завершил рейс' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Подтвердить' }))
-    expect(await screen.findByText(/Рейс завершён. Сфотографируйте отчётный лист/)).toBeInTheDocument()
+    const next = await screen.findByRole('button', { name: 'Дальше' })
+    expect(next).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Пробег, км'), '103000')
+    await userEvent.type(screen.getByLabelText('Моточасы'), '14,5')
+    expect(screen.getByText(/Меньше, чем в начале рейса/)).toBeInTheDocument()
+    expect(next).toBeDisabled()
+    await userEvent.clear(screen.getByLabelText('Пробег, км'))
+    await userEvent.type(screen.getByLabelText('Пробег, км'), '104900')
+    await userEvent.click(next)
+    expect(await screen.findByRole('heading', { name: 'Сколько денег осталось?' })).toBeInTheDocument()
+    expect(m.calls.find((c) => c.path === '/api/driver/trips/4/action/')?.body).toEqual({ action: 'complete', vehicle_km: 104900, engine_hours: 14.5 })
+    await userEvent.type(screen.getByLabelText(/Тенге/), '0')
+    await userEvent.click(screen.getByRole('button', { name: 'К отчёту' }))
+    expect(await screen.findByRole('button', { name: 'Сдать отчёт' })).toBeEnabled()
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body).includes('"remaining":{"KZT":"0"}'))).toBe(true) })
   })
 
   it('перед «Выехал» - предупреждение о просроченном отчёте; при запрете кнопка недоступна', async () => {

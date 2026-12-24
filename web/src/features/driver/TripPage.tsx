@@ -18,7 +18,8 @@ import { usePocket } from '../pocket/usePocket'
 import type { DriverAction, DriverTripDetail } from './types'
 
 /** Действия по рейсу. Выезд: ничего вводить не нужно (пробег и моточасы берутся из прошлого рейса),
- * по желанию можно исправить. Завершение: пробег машины обязателен, моточасы - если есть установка. */
+ * по желанию можно исправить. Завершение: отдельные экраны отчёта (пробег, дни, остаток денег);
+ * окно с пробегом остаётся в карманном режиме, где отчётов нет. */
 function ActionBar({ trip }: { trip: DriverTripDetail }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -43,8 +44,7 @@ function ActionBar({ trip }: { trip: DriverTripDetail }) {
       if (vehicleKm.trim() !== '') body.vehicle_km = Number(vehicleKm)
       if (hours.trim() !== '') body.engine_hours = Number(hours.replace(',', '.'))
     }
-    // рейс завершён - сразу отчёт: лист у водителя в руках именно сейчас
-    run.mutate(body, { onSuccess: () => { close(); if (body.action === 'complete' && !pocket.pocket) void navigate(`/driver/trips/${String(trip.id)}/report?done=1`) } })
+    run.mutate(body, { onSuccess: close })
   }
   if (trip.actions.length === 0) return null
   const showKm = trip.odometer_required && (completing || (starting && fix))
@@ -53,7 +53,7 @@ function ActionBar({ trip }: { trip: DriverTripDetail }) {
     <>
       <div className="grid gap-2">
         {trip.actions.map((a) => (
-          <Button key={a} variant={a === 'unloading' ? 'secondary' : 'primary'} className="h-14! text-base!" onClick={() => { setPending(a) }}>
+          <Button key={a} variant={a === 'unloading' ? 'secondary' : 'primary'} className="h-14! text-base!" onClick={() => { if (a === 'complete' && !pocket.pocket) void navigate(`/driver/trips/${String(trip.id)}/report?view=finish`); else setPending(a) }}>
             {t(`driver.actions.${a}`)}
           </Button>
         ))}
@@ -119,7 +119,7 @@ export function TripPage() {
       </div>
       <ActionBar trip={trip} />
       <Link to={`/driver/trips/${String(trip.id)}/report`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium" data-testid="trip-report-link">
-        <ClipboardList className="size-4" aria-hidden="true" />{t('reports.driver.open')}
+        <ClipboardList className="size-4" aria-hidden="true" />{t(trip.actions.includes('complete') && trip.report_status !== 'rejected' ? 'driver.money.openEntry' : 'reports.driver.open')}
         {report ? <Badge tone={report.tone}>{t(`driver.reportStatus.${report.key}`)}</Badge> : null}
       </Link>
       {trip.vehicle_plate ? <Link to={`/driver/trips/${String(trip.id)}/inspection`} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface p-3 text-sm font-medium"><ClipboardCheck className="size-4" aria-hidden="true" />{t('maintenance.inspection.open')}</Link> : null}

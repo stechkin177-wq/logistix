@@ -12,6 +12,10 @@ const REPORT = {
 }
 const OFFICE = { modules: ['drivers', 'finance'], permissions: ['ocr.view', 'ocr.update', 'finance.create'] }
 
+const TRIP_FORM = { chips: ['Стоянка'], countries: [{ code: 'KZ', name: 'Казахстан' }, { code: 'RU', name: 'Россия' }], reefer: false, last_currency: 'KZT', departed_on: '2026-12-01', arrived_on: '2026-12-02', started: true, completed: true }
+const FILLED = { trip_data: { departed_on: '2026-12-01', arrived_on: '2026-12-02', remaining: {} }, moves: [] }
+const DRIVER = { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] }
+
 describe('Отчётность', () => {
   it('офис открывает отчёт и возвращает его с причиной', async () => {
     let body: unknown
@@ -32,99 +36,84 @@ describe('Отчётность', () => {
     await waitFor(() => { expect(body).toEqual({ decision: 'reject', note: 'Нет чека' }) })
   })
 
-  it('водитель заполняет отчёт: обязательное поле блокирует отправку, строка уходит в запросе', async () => {
-    let body: { values?: unknown; lines?: unknown[] } | undefined
-    const data = {
+  it('водитель: расход пишется одной строкой, обмен отдельно, обязательное поле держит сдачу', async () => {
+    let body: { values?: unknown; lines?: unknown[]; moves?: unknown[] } | undefined
+    let report: Record<string, unknown> = { ...REPORT, ...FILLED, status: 'draft', values: {}, lines: [], schema: [], updated_at: '1' }
+    const data = () => ({
       fields: [{ code: 'cargo_intact', label: 'Груз цел', kind: 'yesno', required: true, options: [] }],
-      categories: [{ code: 'ROAD', name: 'Дороги и сборы' }, { code: 'FUEL', name: 'Топливо' }],
-      currencies: [{ code: 'KZT', name: 'Тенге' }],
-      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [] },
-    }
+      categories: [{ code: 'ROAD', name: 'Дороги и сборы' }], currencies: [{ code: 'KZT', name: 'Тенге' }, { code: 'RUB', name: 'Рубль' }], report, form: TRIP_FORM,
+    })
+    const save = (call: { body?: unknown }) => { body = call.body as typeof body; report = { ...report, ...(call.body as object) }; return { body: report } }
     loggedIn([
-      ['GET', '/api/driver/trips/3/report/', { body: data }],
-      ['POST', '/api/driver/trips/3/report/submit/', (call: { body?: unknown }) => { body = call.body as typeof body; return { body: { ...REPORT, status: 'submitted' } } }],
-    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app'], permissions: ['driver.use'] } })
-    renderApp('/driver/trips/3/report')
-    const send = await screen.findByRole('button', { name: 'Отправить отчёт' })
+      ['GET', '/api/driver/trips/3/report/', () => ({ body: data() })],
+      ['PUT', '/api/driver/trips/3/report/', save],
+      ['POST', '/api/driver/trips/3/report/submit/', (call: { body?: unknown }) => { save(call); report = { ...report, status: 'submitted' }; return { body: report } }],
+    ] as never, { session: DRIVER })
+    renderApp('/driver/trips/3/report?view=entry')
+    await userEvent.type(await screen.findByLabelText('Сумма'), '1 200,5')
+    await userEvent.selectOptions(screen.getByLabelText('Валюта'), 'RUB') // валюта не зависит от страны
+    await userEvent.click(screen.getByRole('button', { name: 'Стоянка' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Записать' }))
+    await waitFor(() => { expect(body?.lines?.[0]).toMatchObject({ kind: 'expense', amount: '1200.50', currency: 'RUB', note: 'Стоянка', country: 'KZ' }) })
+    await userEvent.click(screen.getByRole('button', { name: 'Обмен' }))
+    await userEvent.type(screen.getByLabelText('Отдал'), '10000')
+    await userEvent.type(screen.getByLabelText('Получил'), '60000')
+    await userEvent.click(screen.getByRole('button', { name: 'Записать' }))
+    await waitFor(() => { expect(body?.moves?.[0]).toMatchObject({ kind: 'exchange', amount: '10000.00', to_amount: '60000.00' }) })
+    await userEvent.click(await screen.findByRole('button', { name: 'Назад' }))
+    const send = await screen.findByRole('button', { name: 'Сдать отчёт' })
     expect(send).toBeDisabled()
     await userEvent.selectOptions(screen.getByLabelText(/Груз цел/), 'yes')
-    await userEvent.click(screen.getByRole('button', { name: 'Добавить заправку' }))
-    const line = screen.getByTestId('report-line')
-    await userEvent.type(within(line).getByLabelText('Литры'), '40')
-    await userEvent.type(within(line).getByLabelText('Сумма'), '20000')
-    await userEvent.selectOptions(within(line).getByLabelText('Валюта'), 'KZT')
-    await userEvent.click(screen.getByRole('button', { name: 'Отправить отчёт' }))
-    await waitFor(() => { expect(body?.values).toEqual({ cargo_intact: true }) })
-    expect(body?.lines?.[0]).toMatchObject({ kind: 'fuel', liters: '40', amount: '20000', currency: 'KZT' })
+    await userEvent.click(screen.getByTestId('sum-left'))
+    for (const box of await screen.findAllByRole('textbox')) await userEvent.type(box, '0')
+    await userEvent.click(screen.getByRole('button', { name: 'К отчёту' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Сдать отчёт' }))
+    expect(await screen.findByText(/Офис проверит отчёт/)).toBeInTheDocument()
+    expect(body?.values).toEqual({ cargo_intact: true })
+    expect(screen.queryByText(/зарплат|долг/i)).not.toBeInTheDocument()
   })
 
-  it('водитель: фото листа даёт строки, сомнительное сверху, «Верно» уходит в черновике', async () => {
-    let put: { lines?: { id?: number; confirmed?: boolean }[] } | undefined
-    const sheetLine = { id: 11, kind: 'fuel', category: 'FUEL', category_name: 'Топливо', amount: '37355', currency: 'KZT', liters: '120', spent_on: '2026-11-18', note: 'Заправка тягача, 120 л', transferred: false, source: 'sheet', read_value: { amount: '37355.00' }, flags: ['цифра нечёткая'], driver_edited: false, driver_confirmed: false }
-    const base = {
-      fields: [], categories: [{ code: 'ROAD', name: 'Дороги и сборы' }, { code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }],
-      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' },
-    }
-    const after = { ...base.report, updated_at: '2', lines: [sheetLine], sheet_header: { end_odometer_km: 512300 }, documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }] }
-    let uploaded = false
-    const m = loggedIn([
-      ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Отчётный лист', handler: 'sheet' }] } }],
-      ['GET', '/api/driver/trips/3/report/', () => ({ body: uploaded ? { ...base, report: after } : base })],
-      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: after } }],
-      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: after } }],
-    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] } })
-    renderApp('/driver/trips/3/report?done=1')
-    expect(await screen.findByText(/Рейс завершён/)).toBeInTheDocument()
-    await userEvent.upload(await screen.findByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
-    await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/driver/trips/3/report/documents/')).toBe(true) })
-    const doubts = await screen.findByTestId('report-doubts')
-    expect(doubts).toHaveTextContent('цифра нечёткая')
-    expect(screen.getByTestId('sheet-header')).toHaveTextContent('512300')
-    expect(screen.getByTestId('report-doc')).toHaveTextContent('Сомнительных значений: 1')
-    await userEvent.click(within(doubts).getByRole('button', { name: 'Верно, как на листе' }))
-    expect(screen.queryByTestId('report-doubts')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
-    await waitFor(() => { expect(put?.lines?.[0]).toMatchObject({ id: 11, confirmed: true }) })
-  })
-
-  it('водитель: набранное не теряется, когда приходят строки листа; ручная строка-повтор подсвечена; черновик несёт known_docs', async () => {
-    let put: { known_docs?: number[]; values?: Record<string, unknown> } | undefined
-    const sheetLine = { id: 11, kind: 'expense', category: 'ROAD', category_name: 'Дороги', amount: '2500', currency: 'KZT', liters: null, spent_on: '2026-11-19', note: 'Платная дорога', transferred: false, source: 'sheet', read_value: { amount: '2500.00' }, flags: [], driver_edited: false, driver_confirmed: false }
+  it('водитель: лист даёт строки, набранное остаётся, сомнительное подтверждается одной кнопкой', async () => {
+    let put: { known_docs?: number[]; values?: Record<string, unknown>; lines?: { id?: number; confirmed?: boolean }[] } | undefined
+    const sheetLine = { id: 11, kind: 'fuel', category: 'FUEL', category_name: 'Топливо', amount: '37355', currency: 'KZT', liters: '120', spent_on: '2026-11-18', note: 'Заправка тягача', transferred: false, source: 'sheet', read_value: { amount: '37355.00' }, flags: ['цифра нечёткая'], driver_edited: false, driver_confirmed: false }
     const field = { code: 'remarks', label: 'Замечания', kind: 'text', required: false, options: [] }
-    const base = {
-      fields: [field], categories: [{ code: 'ROAD', name: 'Дороги' }, { code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }],
-      report: { ...REPORT, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' },
-    }
-    const after = { ...base.report, updated_at: '2', lines: [sheetLine], documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 0 }] }
+    const empty = { ...REPORT, ...FILLED, status: 'draft', values: {}, lines: [], schema: [], documents: [], sheet_header: {}, checks: [], updated_at: '1' }
+    const after = { ...empty, updated_at: '2', lines: [sheetLine], sheet_header: { end_odometer_km: 512300 }, documents: [{ id: 5, doc_type: 'report_sheet', doc_type_name: 'Отчётный лист', status: 'done', error: '', created_at: '2026-11-20T10:00:00Z', has_file: true, flags_count: 1 }] }
     let uploaded = false
+    const now = () => ({ ...(uploaded ? after : empty), values: put?.values ?? {} })
     loggedIn([
       ['GET', '/api/driver/report-types/', { body: { results: [{ code: 'report_sheet', name: 'Отчётный лист', handler: 'sheet' }] } }],
-      // сервер помнит сохранённые значения
-      ['GET', '/api/driver/trips/3/report/', () => ({ body: { ...base, report: { ...(uploaded ? after : base.report), values: put?.values ?? {} } } })],
-      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: after } }],
-      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: base.report } }],
-    ] as never, { session: { modules: ['logistics', 'drivers', 'driver_app', 'ocr'], permissions: ['driver.use'] } })
+      ['GET', '/api/driver/trips/3/report/', () => ({ body: { fields: [field], categories: [{ code: 'FUEL', name: 'Топливо' }], currencies: [{ code: 'KZT', name: 'Тенге' }], report: now(), form: TRIP_FORM } })],
+      ['POST', '/api/driver/trips/3/report/documents/', () => { uploaded = true; return { status: 201, body: now() } }],
+      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: now() } }],
+    ] as never, { session: DRIVER })
     renderApp('/driver/trips/3/report')
     await userEvent.type(await screen.findByLabelText('Замечания'), 'всё ок')
-    await userEvent.upload(screen.getByTestId('report-file-1'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
-    // перед фото набранное сохранено; после фото оно на месте, строка листа добавилась
-    await waitFor(() => { expect(put?.values).toEqual({ remarks: 'всё ок' }) })
-    // строка листа без сомнений - одной строкой; нажатие открывает форму
-    const row = await screen.findByRole('button', { name: 'Изменить: Платная дорога' })
-    expect(row.closest('[data-compact]')).toHaveTextContent('2500 KZT')
+    await userEvent.upload(await screen.findByTestId('report-file'), new File(['x'], 'sheet.jpg', { type: 'image/jpeg' }))
+    const doubts = await screen.findByTestId('report-doubts')
+    expect(doubts).toHaveTextContent('цифра нечёткая')
     expect(screen.getByLabelText('Замечания')).toHaveValue('всё ок')
-    await userEvent.click(row)
-    expect(await screen.findByDisplayValue('Платная дорога')).toBeInTheDocument()
-    // ручная строка с той же датой и суммой - предупреждение о двойном расходе
-    await userEvent.click(screen.getByText('Добавить строку вручную'))
-    await userEvent.click(screen.getByRole('button', { name: 'Добавить расход' }))
-    const manual = screen.getAllByTestId('report-line').at(-1) as HTMLElement
-    await userEvent.type(within(manual).getByLabelText('Сумма'), '2500')
-    await userEvent.clear(within(manual).getByLabelText('Дата'))
-    await userEvent.type(within(manual).getByLabelText('Дата'), '19.11.2026')
-    expect(await within(manual).findByTestId('line-duplicate')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
-    await waitFor(() => { expect(put?.known_docs).toEqual([5]) })
+    expect(screen.getByTestId('sheet-header')).toHaveTextContent('512300')
+    await userEvent.click(within(doubts).getByRole('button', { name: 'Верно, как на листе' }))
+    expect(screen.queryByTestId('report-doubts')).not.toBeInTheDocument()
+    await waitFor(() => { expect(put?.lines?.[0]).toMatchObject({ id: 11, confirmed: true }) })
+    expect(put).toMatchObject({ known_docs: [5], values: { remarks: 'всё ок' } })
+  })
+
+  it('водитель: чат записывает разобранное и переспрашивает', async () => {
+    Element.prototype.scrollIntoView = () => {} // в jsdom его нет
+    let put: { lines?: unknown[] } | undefined
+    const report = { ...REPORT, ...FILLED, status: 'draft', values: {}, lines: [], schema: [], updated_at: '1' }
+    loggedIn([
+      ['GET', '/api/driver/trips/3/report/', { body: { fields: [], categories: [], currencies: [{ code: 'KZT', name: 'Тенге' }], report, form: TRIP_FORM } }],
+      ['POST', '/api/driver/trips/3/report/chat/', { body: { heard: '', question: 'Тягач или реф?', options: ['Тягач', 'Реф'], entries: [{ type: 'line', kind: 'expense', category: '', note: 'Душ', amount: '200.00', currency: 'KZT', liters: null, spent_on: '2026-12-01', country: 'KZ', city: '', fuel_card: false, reefer: false, source: 'manual' }] } }],
+      ['PUT', '/api/driver/trips/3/report/', (call: { body?: unknown }) => { put = call.body as typeof put; return { body: { ...report, ...(call.body as object) } } }],
+    ] as never, { session: DRIVER })
+    renderApp('/driver/trips/3/report?view=chat')
+    await userEvent.type(await screen.findByLabelText('Напишите или скажите'), 'душ 200{Enter}')
+    expect(await screen.findByRole('button', { name: 'Тягач' })).toBeInTheDocument()
+    await waitFor(() => { expect(put?.lines).toHaveLength(1) })
+    expect(put?.lines?.[0]).toMatchObject({ note: 'Душ', amount: '200.00' })
   })
 
   it('офис: фото слева, замечания сверки сверху, «Принять и перенести в расходы» одним шагом', async () => {
@@ -148,7 +137,35 @@ describe('Отчётность', () => {
     expect(await screen.findByTestId('report-photos')).toBeInTheDocument()
     expect(screen.getByTestId('report-checks')).toHaveTextContent('Одометр: на листе 512300')
     await userEvent.click(screen.getByRole('button', { name: 'Принять и перенести в расходы' }))
-    await waitFor(() => { expect(body).toEqual({ decision: 'accept', transfer: true }) })
+    await waitFor(() => { expect(body).toEqual({ decision: 'accept', transfer: true, leave: {} }) })
+  })
+
+  it('офис: «Деньги рейса» - остаток делится на следующий рейс и кассу, долг водителю виден с зарплатой', async () => {
+    let body: unknown
+    const row = { carry: '0.00', cash: null, transfer: '60000.00', exchange: '0.00', spent: '32350.00', adjust: '0.00', expected: '27650.00', remaining: '27650.00', diff: '0.00', state: 'ok', next_trip: null, desk: null }
+    const full = { ...REPORT, checks: [], days: { KZ: 3 }, money: [{ ...row, currency: 'RUB' }, { ...row, currency: 'KZT', transfer: '0.00', spent: '13000.00', expected: '-13000.00', remaining: '0.00', diff: '-13000.00', state: 'debt' }], salary: { amount: 250000, currency: 'KZT', debts: [{ amount: 13000, currency: 'KZT' }], shortages: [], to_pay: 263000, km: 100, days: 3, issues: [] } }
+    loggedIn([
+      ['GET', /^\/api\/trip-reports\/(\?|$)/, { body: { results: [REPORT], counts: { submitted: 1 } } }],
+      ['GET', '/api/trip-reports/7/', { body: full }],
+      ['POST', '/api/trip-reports/7/review/', (call: { body?: unknown }) => { body = call.body; return { body: { ...full, status: 'accepted' } } }],
+    ] as never, { session: OFFICE })
+    renderApp('/reports')
+    await userEvent.click(await screen.findByTestId('report-row'))
+    const rub = await screen.findByTestId('money-RUB')
+    const kzt = screen.getByTestId('money-KZT')
+    expect(kzt).toHaveTextContent(/Долг водителю 13\s000/)
+    expect(kzt).toHaveTextContent('сам попадёт в зарплату')
+    expect(screen.getByTestId('report-pay')).toHaveTextContent(/К выдаче 263\s000/)
+    const desk = within(rub).getByLabelText('Сдал в кассу, RUB')
+    const accept = screen.getByRole('button', { name: /Принять/ })
+    await userEvent.clear(desk)
+    await userEvent.type(desk, '30000') // больше, чем осталось
+    expect(accept).toBeDisabled()
+    await userEvent.clear(desk)
+    await userEvent.type(desk, '7650')
+    expect(within(rub).getByLabelText('На следующий рейс, RUB')).toHaveValue('20000')
+    await userEvent.click(accept)
+    await waitFor(() => { expect(body).toMatchObject({ decision: 'accept', leave: { RUB: { carry: '20000', desk: '7650' } } }) })
   })
 
   it('строка списка: метки документов, глаз открывает просмотр, «Исправлен водителем» после возврата', async () => {

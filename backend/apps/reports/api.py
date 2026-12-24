@@ -2,8 +2,9 @@ from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.billing.permissions import ModuleRequired, company_enabled_modules
@@ -15,8 +16,8 @@ from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
 from apps.ocr.models import OcrDocType, OcrFile, ScannedDocument
 
-from . import accounting, cash, services, sheet
-from .models import DriverAdvance, TripReport
+from . import accounting, cash, moves, services, sheet, trip_data
+from .models import DriverAdvance, ReportingSettings, ReportLine, TripReport
 
 
 def _handbook_options(code: str) -> list[dict]:
@@ -28,13 +29,15 @@ def _handbook_options(code: str) -> list[dict]:
     ]
 
 
-def _totals(report: TripReport) -> dict:
+def _totals(report: TripReport, *, per_diem=True) -> dict:
     out: dict[str, float] = {}
     liters = 0.0
     for line in report.lines.all():
-        out[line.currency.code] = out.get(line.currency.code, 0) + float(line.amount)
         if line.liters:
             liters += float(line.liters)
+        if not line.amount or (not per_diem and line.source == ReportLine.PERDIEM):
+            continue
+        out[line.currency.code] = out.get(line.currency.code, 0) + float(line.amount)
     return {"by_currency": out, "liters": liters}
 
 
@@ -83,7 +86,13 @@ def report_json(report: TripReport, *, detail=True) -> dict:
                 accounting.advance_json(a)
                 for a in DriverAdvance.objects.filter(trip=trip).select_related("driver", "currency")
             ],
-            cash_entries=[cash.entry_json(e) for e in cash.entries_of(report)],
+            cash_entries=[
+                cash.entry_json(e) for e in cash.entries_of(report) if e.kind not in cash.LEFT_KINDS
+            ],
+            moves=[moves.move_json(m) for m in moves.moves_of(report)],
+            trip_data=report.trip_data or {},
+            days=trip_data.days_of(report),
+            money=cash.money_rows(report),
             lines=[
                 services.line_json(x) for x in report.lines.select_related("category", "currency")
             ],
@@ -97,9 +106,47 @@ def report_json(report: TripReport, *, detail=True) -> dict:
 def driver_json(report: TripReport) -> dict:
     """Отчёт для приложения водителя: замечания сверки, авансы, недостачи и долг компании перед
     ним видит только офис."""
+    out = report_json(report)
+    out["lines"] = [x for x in out["lines"] if x["source"] != ReportLine.PERDIEM]
+    out["trip_data"] = {k: v for k, v in out["trip_data"].items() if k != "received"}
     return {
-        **report_json(report), "checks": [], "advances": [], "cash_entries": [],
-        "warnings": 0, "notes": 0,
+        **out, "checks": [], "advances": [], "cash_entries": [], "money": [],
+        "totals": _totals(report, per_diem=False), "warnings": 0, "notes": 0,
+    }  # fmt: skip
+
+
+def frequent_notes(driver) -> list[str]:
+    """Слова, которыми водитель чаще всего подписывает расходы, - кнопки быстрого ввода."""
+    rows = (
+        ReportLine.objects.filter(
+            report__driver=driver, kind=ReportLine.EXPENSE, source=ReportLine.MANUAL
+        )
+        .exclude(note="").exclude(cash_entry__isnull=False)
+        .values_list("note").annotate(n=Count("id")).order_by("-n", "note")[:8]
+    )  # fmt: skip
+    return [note for note, _ in rows if len(note) <= 40]
+
+
+def form_json(report: TripReport, driver) -> dict:
+    from apps.drivers.mobile import refrigerated_units
+
+    cfg = ReportingSettings.objects.first() or ReportingSettings.objects.create()
+    main = [str(x) for x in cfg.main_expenses or []]
+    seen, chips = set(), []
+    for note in [*frequent_notes(driver), *main]:
+        if note.lower() not in seen:
+            seen.add(note.lower())
+            chips.append(note)
+    start, end = trip_data.period(report)
+    last = report.lines.filter(source=ReportLine.MANUAL).order_by("-id").select_related("currency").first()
+    return {
+        "chips": chips[:14],
+        "countries": [{"code": c["code"], "name": c["name"]} for c in cfg.countries or []],
+        "reefer": bool(refrigerated_units(report.trip)),
+        "last_currency": last.currency.code if last else "",
+        "departed_on": start.isoformat() if start else None,
+        "arrived_on": end.isoformat() if end else None,
+        "started": bool(start), "completed": report.trip.status.code == "COMPLETED",
     }  # fmt: skip
 
 
@@ -120,8 +167,10 @@ class DriverReportView(APIView):
 
     def get(self, request, pk):
         trip, report = self._report(request, pk)
+        moves.claim_carry(trip.driver_id)
         return Response(
             {
+                "form": form_json(report, current_driver(request)),
                 "fields": [services.field_json(f) for f in services.active_fields()],
                 "categories": _handbook_options("expense_category"),
                 "currencies": _handbook_options("currency"),
@@ -129,23 +178,24 @@ class DriverReportView(APIView):
             }
         )
 
-    def put(self, request, pk):
-        trip, report = self._report(request, pk)
+    def _save(self, report, request) -> None:
         services.save_draft(
             report, values=request.data.get("values"), lines=request.data.get("lines"),
-            known_docs=request.data.get("known_docs"),
-        )
+            known_docs=request.data.get("known_docs"), moves=request.data.get("moves"),
+            data=request.data.get("trip_data"),
+        )  # fmt: skip
+
+    def put(self, request, pk):
+        trip, report = self._report(request, pk)
+        self._save(report, request)
         return Response(driver_json(report))
 
 
 class DriverReportSubmitView(DriverReportView):
     def post(self, request, pk):
         trip, report = self._report(request, pk)
-        if "values" in request.data or "lines" in request.data:
-            services.save_draft(
-                report, values=request.data.get("values"), lines=request.data.get("lines"),
-            known_docs=request.data.get("known_docs"),
-            )
+        if {"values", "lines", "moves", "trip_data"} & set(request.data):
+            self._save(report, request)
         services.submit(report)
         from apps.notifications import services as ns
 
@@ -157,6 +207,36 @@ class DriverReportSubmitView(DriverReportView):
             link="/reports", actor=request.user,
         )  # fmt: skip
         return Response(driver_json(report))
+
+
+class ChatThrottle(UserRateThrottle):
+    scope = "driver_chat"
+
+
+class DriverReportChatView(DriverReportView):
+    """POST - фраза водителя (text или audio) -> проверенные записи. В отчёт ничего не пишет:
+    сохраняет телефон обычным черновиком, после того как водитель их увидел."""
+
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_throttles(self):
+        return [ChatThrottle()] if self.request.method == "POST" else []
+
+    def post(self, request, pk):
+        from . import chat
+
+        trip = _own_trip(request, pk)
+        driver = current_driver(request)
+        report = services.get_or_create_report(trip, driver)
+        _editable(report)
+        audio = request.FILES.get("audio")
+        if audio is not None and audio.size > chat.MAX_AUDIO:
+            raise ValidationError({"audio": "Запись слишком длинная: говорите до минуты"})
+        return Response(chat.answer(
+            report, form_json(report, driver), text=request.data.get("text"),
+            audio=audio.read() if audio else b"", history=request.data.get("history"),
+            country=request.data.get("country"), currency=request.data.get("currency"),
+        ))  # fmt: skip
 
 
 def _editable(report: TripReport) -> None:
@@ -260,7 +340,17 @@ class ReportDetailView(OfficeBase):
         body = report_json(report)
         if report.status != TripReport.ACCEPTED:  # офис видит сверку по текущим данным
             body["checks"] = services.checks_for_office(report)
+        body["salary"] = _salary(request, report)
         return Response(body)
+
+
+def _salary(request, report: TripReport) -> dict | None:
+    """Зарплата за рейс и что к ней добавит этот отчёт; только тем, кто видит финансы."""
+    if "finance" not in company_enabled_modules(request) or "finance.view" not in periods.request_perms(request):
+        return None
+    from . import payroll
+
+    return payroll.trip_preview(report)
 
 
 class ReportFixView(OfficeBase):
@@ -273,6 +363,7 @@ class ReportFixView(OfficeBase):
         services.apply_fix(report, request.data, request.user)
         body = report_json(report)
         body["checks"] = services.checks_for_office(report)
+        body["salary"] = _salary(request, report)
         return Response(body)
 
 
@@ -296,6 +387,7 @@ class ReportReviewView(OfficeBase):
                 accept=decision == "accept",
                 user=request.user,
                 note=request.data.get("note", ""),
+                leave=request.data.get("leave"),
             )
             # «Принять» в один шаг: расходы рейса создаются сразу (единственный путь в учёт)
             created = services.transfer_to_expenses(

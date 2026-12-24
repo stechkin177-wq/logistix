@@ -2,6 +2,7 @@
 
 import pytest
 
+from apps.core.handbooks.models import HandbookValue
 from apps.core.tenancy import tenant_context
 from apps.finance.models import Expense
 from apps.ocr.currency import detect
@@ -85,6 +86,7 @@ def test_other_lines_asked_only_on_foreign_trip(ctx):  # noqa: F811
 
 def test_currency_missing_in_handbook_is_not_lost(ctx):  # noqa: F811
     company, report, trip = ctx
+    HandbookValue.objects.filter(handbook__code="currency", code="BYN").delete()
     attach_sheet(
         report, make_sheet(company, trip["id"], raw(fuel_tractor=[fuel(currency="бел.руб")]))
     )

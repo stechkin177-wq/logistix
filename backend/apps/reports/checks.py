@@ -3,12 +3,16 @@
 Чистая функция над данными отчёта; нет данных для сверки - сверка молчит. Элемент:
 {"code", "level": "warning"|"info", "message", "path"?}."""
 
+import re
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
+
+from django.utils import timezone
 
 from apps.core.handbooks.models import HandbookValue
 from apps.ocr.currency import PRICE, by_price
 
-from . import cash
+from . import cash, trip_data
 from .models import ReportLine, TripReport
 from .sheet import (
     CURRENCY_FLAG,
@@ -37,16 +41,25 @@ def _fmt(value: Decimal) -> str:
 
 
 def _odometer(report: TripReport, header: dict) -> list[dict]:
+    from apps.drivers.mobile import odometer_required
     from apps.fleet.models import MileageReading
 
     sheet_km = _num(header.get("end_odometer_km"))
-    if sheet_km is None:
-        return []
     end = (
         MileageReading.objects.filter(trip=report.trip, source=MileageReading.TRIP_END)
         .order_by("-recorded_at", "-id")
         .first()
     )
+    if sheet_km is None and end is None and header and odometer_required(report.trip):
+        return [{
+            "code": "no_odometer", "level": "warning", "key": "no_odometer",
+            "title": "Нет пробега на конец рейса",
+            "message": "Пробег не прочитан с листа и не введён при завершении рейса.",
+            "options": [{"label": "Принять без пробега", "resolve": True}],
+            "edit": {"target": "header", "key": "end_odometer_km"},
+        }]  # fmt: skip
+    if sheet_km is None:
+        return []
     if end is None or abs(sheet_km - end.odometer_km) <= ODOMETER_TOLERANCE_KM:
         return []
     return [{
@@ -105,15 +118,19 @@ def _lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
                            f"стало {_fmt(line.amount)}",
             })  # fmt: skip
     # одинаковые строки: ручная повторяет строку листа или один лист снят дважды
-    first_doc: dict[tuple, int | None] = {}
-    for line in sheet_lines:
-        first_doc.setdefault((line.spent_on, line.amount, line.currency_id), line.source_doc_id)
     office = set(report.cash_entries.filter(line__isnull=False).values_list("line_id", flat=True))
-    for line in lines:
-        key = (line.spent_on, line.amount, line.currency_id)
-        if key not in first_doc or line.pk in office:
+    first: list[ReportLine] = []
+    for line in [*sheet_lines, *(x for x in lines if x.source == ReportLine.MANUAL)]:
+        if line.pk in office:
             continue
-        if line.source == ReportLine.MANUAL or first_doc[key] != line.source_doc_id:
+        twin = next(
+            (x for x in first if x.source_doc_id != line.source_doc_id and _same(x, line)), None
+        )
+        if twin is None:
+            if line.source == ReportLine.SHEET:
+                first.append(line)
+        else:
+            first.remove(twin)  # одна строка листа повторяет только одну запись
             out.append({
                 "code": "duplicate", "level": "warning", "key": f"duplicate:{line.pk}",
                 "line": line.pk, "title": "Похоже на повтор строки",
@@ -126,6 +143,159 @@ def _lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
                            f"{f' ({line.note})' if line.note else ''}",
             })  # fmt: skip
     return out
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:4] for w in re.findall(r"[а-яёa-z]{4,}", text.lower())}
+
+
+def _same(a: ReportLine, b: ReportLine) -> bool:
+    """Одна и та же трата, записанная дважды. Одинаковые сумма и день ещё не повтор: стоянка 500 и
+    душ 500. Строка листа без даты сравнивается без неё."""
+    undated = any((x.read_value or {}).get("undated") for x in (a, b))
+    if a.currency_id != b.currency_id or (a.spent_on != b.spent_on and not undated):
+        return False
+    if a.kind != b.kind or a.amount != b.amount:
+        return False
+    if a.kind == ReportLine.FUEL:
+        return a.liters == b.liters or (bool(a.amount) and None in (a.liters, b.liters))
+    left, right = _stems(a.note), _stems(b.note)
+    if left and right:
+        return bool(left & right)
+    return not undated or a.category_id == b.category_id
+
+
+def _dates(report: TripReport, lines: list[ReportLine]) -> list[dict]:
+    """Расходы вне дат рейса: опечатка в дате или расход другого рейса."""
+    start, end = trip_data.period(report)
+    out = []
+    for line in lines:
+        day = line.spent_on
+        if line.source == ReportLine.PERDIEM:
+            continue
+        late = end is not None and day > end + timedelta(days=1)
+        if late or (start is not None and day < start - timedelta(days=1)):
+            when = f"рейс закончился {end:%d.%m}" if late else f"рейс начался {start:%d.%m}"
+            out.append({
+                "code": "outside", "level": "info", "path": line.source_path,
+                "message": f"{line.note or 'Расход'} {cash.money(line.amount)} "
+                           f"{line.currency.code}: {day:%d.%m.%Y}, а {when}",
+            })  # fmt: skip
+    return out
+
+
+def _days(report: TripReport, lines: list[ReportLine]) -> list[dict]:
+    """Дни по странам против длины рейса и командировочные листа против нормы компании."""
+    if not any(cash.number(c.get("amount") or 0) for c in trip_data.countries()):
+        return []
+    days, out = trip_data.days_of(report), []
+    start, end = trip_data.period(report)
+    total, length = sum(days.values()), (end - start).days + 1 if start and end else None
+    if not days:
+        # отчёт без данных рейса (старый способ) суточных не касается
+        if (report.trip_data or {}).get("remaining") is not None:
+            out.append({
+                "code": "no_days", "level": "warning", "key": "no_days",
+                "title": "Нет дней по странам",
+                "message": "Водитель не указал дни в странах: командировочные не посчитаны.",
+                "options": [{"label": "Принять без командировочных", "resolve": True}],
+            })  # fmt: skip
+    elif length and abs(total - length) > 1:
+        out.append({
+            "code": "days", "level": "warning", "key": "days",
+            "title": "Дни не сходятся",
+            "message": f"По странам {total} дн., а рейс шёл {length} дн. "
+                       f"({start:%d.%m} - {end:%d.%m}). Командировочные считаются по дням в странах.",
+            "options": [{"label": f"Верно {total}", "resolve": True}],
+        })  # fmt: skip
+    for n in trip_data.norms(report):
+        mine = [
+            x for x in lines
+            if x.source != ReportLine.PERDIEM and trip_data.is_per_diem(x)
+            and x.currency.code == n["currency"]
+        ]
+        paid = sum((x.amount for x in mine), Decimal(0))
+        if not mine or abs(paid - n["amount"]) <= cash.tolerance(n["currency"]):
+            continue
+        due = _fmt(n["amount"])
+        item = {
+            "code": "per_diem", "level": "warning", "key": f"per_diem:{n['code']}",
+            "title": f"Командировочные {n['currency']} не по норме",
+            "message": f"{n['name']}: {n['days']} дн. x {cash.money(n['rate'])} = "
+                       f"{cash.money(n['amount'])}, в отчёте {cash.money(paid)} {n['currency']}",
+            "options": [{"label": f"{cash.money(paid)} · как в отчёте", "resolve": True}],
+        }  # fmt: skip
+        if len(mine) == 1:
+            item["options"].insert(0, {
+                "label": f"{cash.money(n['amount'])} · по норме", "resolve": True,
+                "set": {"target": "line", "line": mine[0].pk, "field": "amount", "value": due},
+            })  # fmt: skip
+        out.append(item)
+    return out
+
+
+def _pages(report: TripReport) -> list[dict]:
+    """Приложена только главная страница листа: расходы со второй не посчитаны."""
+    pages = {
+        str(((d.sheet or {}).get("raw") or {}).get("page_type") or "")
+        for d in active_documents(report) if (d.sheet or {}).get("raw")
+    }  # fmt: skip
+    if pages != {"main"} or report.lines.filter(source=ReportLine.MANUAL).exists():
+        return []
+    return [{
+        "code": "one_page", "level": "info",
+        "message": "Приложена только первая страница листа: расходов со второй в отчёте нет",
+    }]  # fmt: skip
+
+
+def _moves(report: TripReport) -> list[dict]:
+    """Перевод с листа, у которого не написана валюта."""
+    codes = list(
+        HandbookValue.objects.filter(handbook__code="currency", is_active=True)
+        .order_by("order", "id").values_list("code", flat=True)
+    )  # fmt: skip
+    return [
+        {
+            "code": "move_currency", "level": "warning", "key": f"move:{m.pk}",
+            "title": "Перевод: в какой валюте?",
+            "message": f"{m.note or 'Перевод на карту'}: {cash.money(m.amount)}, "
+                       "валюта на листе не указана",
+            "options": [
+                {"label": f"{cash.money(m.amount)} {code}", "resolve": True,
+                 "set": {"target": "move", "move": m.pk, "value": code}}
+                for code in codes
+            ],
+        }
+        for m in report.moves.filter(unsure=True)
+    ]  # fmt: skip
+
+
+def _previous(report: TripReport) -> list[dict]:
+    """Прошлый рейс водителя ещё не принят, а деньги с него остались: в этот они не попали."""
+    trip = report.trip
+    earlier = (
+        TripReport.objects.filter(
+            driver_id=report.driver_id, trip__completed_at__lt=trip.completed_at or timezone.now(),
+            status__in=[TripReport.SUBMITTED, TripReport.REJECTED],
+        )
+        .exclude(pk=report.pk).select_related("trip").order_by("-trip__completed_at").first()
+        if report.driver_id else None
+    )  # fmt: skip
+    if earlier is None:
+        return []
+    left = [
+        f"{cash.money(row.remaining)} {code}" for code, row in cash.balances(earlier).items()
+        if row.remaining and row.remaining > 0
+    ]  # fmt: skip
+    if not left:
+        return []
+    return [{
+        "code": "previous", "level": "warning", "key": f"previous:{earlier.pk}",
+        "title": f"Сначала примите отчёт {earlier.trip.number}",
+        "message": f"С рейса {earlier.trip.number} у водителя осталось {', '.join(left)}. "
+                   "После приёмки остаток сам перейдёт сюда.",
+        "options": [{"label": "Принять без остатка", "resolve": True}],
+    }]  # fmt: skip
 
 
 def currency_doubts(report: TripReport, lines: list[ReportLine], expected: dict) -> list[dict]:
@@ -214,6 +384,7 @@ def run(report: TripReport) -> list[dict]:
     header = report.sheet_header or {}
     lines = list(report.lines.select_related("currency", "category", "source_doc"))
     return [
-        *_odometer(report, header), *cash.checks(report, lines), *_lines(report, lines),
-        *_sheet_lines(report, lines),
+        *_previous(report), *_odometer(report, header), *cash.checks(report, lines),
+        *_moves(report), *_days(report, lines), *_lines(report, lines),
+        *_sheet_lines(report, lines), *_dates(report, lines), *_pages(report),
     ]  # fmt: skip

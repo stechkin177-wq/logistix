@@ -15,6 +15,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.core.audit import services as audit
+from apps.core.handbooks.models import HandbookValue
 from apps.drivers.models import Driver
 from apps.forwarding.models import Trip
 
@@ -79,7 +80,7 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
         .select_related("driver", "vehicle")
         .order_by("completed_at", "pk")
     )  # fmt: skip
-    km = trips_km(trips)
+    km = _basis(trips)
     accepted = set(
         TripReport.objects.filter(trip__in=trips, status=TripReport.ACCEPTED)
         .values_list("trip_id", flat=True)
@@ -137,6 +138,20 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
     return sorted(out, key=lambda r: (r["driver_name"], r["driver_id"]))
 
 
+def _basis(trips) -> dict[int, dict]:
+    """Пробег и даты рейсов. Даты из сданного отчёта важнее отметок «Выехал» и «Завершил»:
+    их проверил офис, а кнопку могли нажать на день позже."""
+    out = trips_km(trips)
+    reports = TripReport.objects.filter(
+        trip__in=trips, status__in=[TripReport.SUBMITTED, TripReport.ACCEPTED]
+    )
+    for trip_id, data in reports.values_list("trip_id", "trip_data"):
+        for key in ("departed_on", "arrived_on"):
+            if value := (data or {}).get(key):
+                out[trip_id][key] = date.fromisoformat(value)
+    return out
+
+
 def _accrual(rate, row: dict) -> Decimal:
     return rate.per_km * row["km"] + rate.per_day * row["days"] + rate.per_trip
 
@@ -160,7 +175,7 @@ def trip_accruals(driver_ids) -> dict[int, dict]:
         (p.driver_id, p.month): p
         for p in DriverPayout.objects.filter(driver_id__in=ids).select_related("currency")
     }
-    km = trips_km(trips)
+    km = _basis(trips)
     done: dict = defaultdict(lambda: defaultdict(list))
     for t in trips:
         done[t.driver_id][_local_day(t.completed_at).replace(day=1)].append(t)
@@ -192,12 +207,15 @@ def _trip_rows(trips, rate, km: dict, accepted: set, paid_days: set) -> list[dic
     for t in trips:
         info = km[t.pk]
         done = _local_day(t.completed_at)
-        began = _local_day(info["started_at"]) if info["started_at"] else done
-        days = {began + timedelta(days=i) for i in range(max(0, (done - began).days) + 1)} | {done}
+        last = info.get("arrived_on") or done
+        began = info.get("departed_on") or (
+            _local_day(info["started_at"]) if info["started_at"] else last
+        )
+        days = {began + timedelta(days=i) for i in range(max(0, (last - began).days) + 1)} | {last}
         issues = []
         if rate and rate.per_km and not info["km"]:
             issues.append("no_km")
-        if rate and rate.per_day and not info["started_at"]:
+        if rate and rate.per_day and not (info["started_at"] or info.get("departed_on")):
             issues.append("no_start")
         if t.pk not in accepted:
             issues.append("no_report")
@@ -261,6 +279,41 @@ def _month_row(driver, rows, rate, held, payout, fx: _Rates, missing: dict) -> t
         "trip_rows": rows, "held": items,
         "issues": sum(1 for r in rows if r["issues"]) + (1 if missing else 0),
     }, left if rate else None  # fmt: skip
+
+
+def trip_preview(report) -> dict:
+    """Окно приёмки: начисление за рейс, долг водителю и недостача по отчёту. Долг ещё не
+    принятого отчёта - расчётный: записью он станет при приёмке."""
+    trip = report.trip
+    found = trip_accruals([trip.driver_id]).get(trip.pk) or {}
+    rate = found.get("rate")
+    debts: dict[str, Decimal] = defaultdict(Decimal)
+    lacks: dict[str, Decimal] = defaultdict(Decimal)
+    for e in cash.entries_of(report):
+        if e.kind in ("own", "shortage"):
+            (debts if e.kind == "own" else lacks)[e.currency.code] += e.amount
+    if report.status != TripReport.ACCEPTED:
+        for row in cash.balances(report).values():
+            if row.state == "debt":
+                debts[row.code] -= row.diff
+    total = found.get("amount")
+    day = _local_day(trip.completed_at) if trip.completed_at else timezone.localdate()
+    if total is not None:
+        fx = _Rates()
+        currencies = {v.code: v for v in HandbookValue.objects.filter(handbook__code="currency")}
+        for sums, sign in ((debts, 1), (lacks, -1)):
+            for code, amount in sums.items():
+                value = fx.convert(report.company, amount, currencies[code], rate.currency, day)[0]
+                total = None if value is None or total is None else total + sign * value
+    pair = lambda sums: [{"amount": _money(v), "currency": c} for c, v in sums.items() if v]  # noqa: E731
+    return {
+        "amount": None if found.get("amount") is None else _money(found["amount"]),
+        "currency": rate.currency.code if rate else None,
+        "debts": pair(debts), "shortages": pair(lacks),
+        "to_pay": None if total is None else _money(total),
+        "km": found["row"]["km"] if found else 0, "days": found["row"]["days"] if found else 0,
+        "issues": [x for x in found["row"]["issues"] if x != "no_report"] if found else [],
+    }  # fmt: skip
 
 
 @transaction.atomic

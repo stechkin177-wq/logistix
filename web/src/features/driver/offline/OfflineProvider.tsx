@@ -15,25 +15,35 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<QueueItem[]>([])
   const [syncing, setSyncing] = useState(false)
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
-  const busy = useRef(false)
+  const running = useRef<Promise<void> | null>(null)
+  const again = useRef(false)
 
   const refresh = useCallback(async () => {
     if (userId) setItems(await listQueue(userId))
   }, [userId])
 
+  /** Возвращается, когда ушло всё, что лежало в очереди к моменту вызова (или связи нет). */
   const sync = useCallback(async () => {
-    if (!userId || busy.current) return
-    busy.current = true
-    setSyncing(true)
-    try {
-      const result = await flushQueue(userId)
-      if (result.sent > 0) await qc.invalidateQueries({ queryKey: ['driver'] })
-      setOnline(!result.offline)
-    } finally {
-      busy.current = false
-      setSyncing(false)
-      await refresh()
+    if (!userId) return
+    if (running.current) { again.current = true; await running.current; return }
+    const work = async () => {
+      setSyncing(true)
+      try {
+        for (let more = true; more; more = again.current) {
+          again.current = false
+          const result = await flushQueue(userId)
+          if (result.sent > 0) await qc.invalidateQueries({ queryKey: ['driver'] })
+          setOnline(!result.offline)
+          if (result.offline) break
+        }
+      } finally {
+        running.current = null
+        setSyncing(false)
+        await refresh()
+      }
     }
+    running.current = work()
+    await running.current
   }, [userId, qc, refresh])
 
   useEffect(() => { void sync() }, [sync])

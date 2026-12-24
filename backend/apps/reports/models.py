@@ -74,6 +74,9 @@ class TripReport(TenantModel):
     sheet_header = models.JSONField(default=dict, blank=True)
     checks = models.JSONField(default=list, blank=True)
     resolved = models.JSONField(default=list, blank=True)  # ключи замечаний, принятых офисом «как есть»
+    # что водитель ввёл с телефона (даты, страны, топливо в баке, остаток денег) - trip_data.clean;
+    # отдельно от sheet_header: шапка листа пересобирается при каждом новом фото
+    trip_data = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -96,7 +99,8 @@ class ReportLine(TenantModel):
     EXPENSE, FUEL = "expense", "fuel"
     KINDS = [(EXPENSE, "Расход"), (FUEL, "Заправка")]
     MANUAL, SHEET = "manual", "sheet"
-    SOURCES = [(MANUAL, "Вручную"), (SHEET, "Из отчётного листа")]
+    PERDIEM = "perdiem"  # суточные по норме компании: считает система, водитель их не видит
+    SOURCES = [(MANUAL, "Вручную"), (SHEET, "Из отчётного листа"), (PERDIEM, "Командировочные по норме")]
 
     report = models.ForeignKey(TripReport, on_delete=models.CASCADE, related_name="lines")
     kind = models.CharField(max_length=8, choices=KINDS, default=EXPENSE)
@@ -109,6 +113,11 @@ class ReportLine(TenantModel):
     liters = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     spent_on = models.DateField()
     note = models.CharField(max_length=255, blank=True)
+    # страна и валюта независимы: в Китае можно платить картой в тенге
+    country = models.CharField(max_length=2, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    fuel_card = models.BooleanField(default=False)  # платила топливная карта компании: только литры
+    reefer = models.BooleanField(default=False)  # заправлен рефрижератор, а не тягач
     expense = models.ForeignKey(
         "finance.Expense", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )  # создаётся при переносе в учёт
@@ -129,7 +138,8 @@ class ReportLine(TenantModel):
         ordering = ["position", "id"]
         constraints = [
             models.CheckConstraint(
-                condition=Q(source__in=["manual", "sheet"]), name="reportline_source_valid"
+                condition=Q(source__in=["manual", "sheet", "perdiem"]),
+                name="reportline_source_valid",
             ),
             models.CheckConstraint(condition=Q(amount__gte=0), name="reportline_amount_gte_0"),
             models.CheckConstraint(
@@ -139,13 +149,16 @@ class ReportLine(TenantModel):
 
 
 class ReportCashEntry(TenantModel):
-    """Чем объяснена разница наличных по отчёту (решение офиса или найденный системой обмен)."""
+    """Решение по деньгам отчёта: чем объяснена разница (офис или найденный системой обмен) и куда
+    ушёл остаток при приёмке - в следующий рейс (carry) или в кассу (desk)."""
 
     EXPENSE, EXCHANGE, HANDOVER = "expense", "exchange", "handover"
-    SHORTAGE, OWN = "shortage", "own"
+    SHORTAGE, OWN, TRANSFER = "shortage", "own", "transfer"
+    CARRY, DESK = "carry", "desk"
     KINDS = [
         (EXPENSE, "Расход без чека"), (EXCHANGE, "Обмен валюты"), (HANDOVER, "Сдано в кассу"),
         (SHORTAGE, "Недостача водителя"), (OWN, "Водитель доплатил своими"),
+        (TRANSFER, "Перевод водителю"), (CARRY, "На следующий рейс"), (DESK, "Остаток в кассу"),
     ]  # fmt: skip
 
     report = models.ForeignKey(TripReport, on_delete=models.CASCADE, related_name="cash_entries")
@@ -181,6 +194,73 @@ class ReportCashEntry(TenantModel):
         ]
 
 
+class ReportMove(TenantModel):
+    """Деньги рейса, кроме расходов: выдали наличными, перевели на карту водителя, обмен, остаток
+    прошлого рейса. Карта - личная карта водителя: перевод на неё - такой же приход, как наличные."""
+
+    CASH, TRANSFER, EXCHANGE, CARRY = "cash", "transfer", "exchange", "carry"
+    KINDS = [
+        (CASH, "Наличные"), (TRANSFER, "Перевод на карту"), (EXCHANGE, "Обмен валюты"),
+        (CARRY, "С прошлого рейса"),
+    ]  # fmt: skip
+    MANUAL, SHEET, SYSTEM = "manual", "sheet", "system"
+    SOURCES = [(MANUAL, "Вручную"), (SHEET, "Из отчётного листа"), (SYSTEM, "Система")]
+
+    report = models.ForeignKey(TripReport, on_delete=models.CASCADE, related_name="moves")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.ForeignKey("core.HandbookValue", on_delete=models.PROTECT, related_name="+")
+    # только у обмена: сколько и какой валюты водитель получил взамен
+    to_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    to_currency = models.ForeignKey(
+        "core.HandbookValue", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    on = models.DateField()
+    note = models.CharField(max_length=255, blank=True)
+    source = models.CharField(max_length=8, choices=SOURCES, default=MANUAL)
+    source_doc = models.ForeignKey(
+        "ocr.ScannedDocument", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    source_path = models.CharField(max_length=120, blank=True)
+    unsure = models.BooleanField(default=False)  # валюта на листе не указана, взята по умолчанию
+    # только у остатка прошлого рейса: решение офиса, из которого он пришёл
+    entry = models.OneToOneField(
+        ReportCashEntry, null=True, blank=True, on_delete=models.CASCADE, related_name="move"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["on", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="reportmove_amount_gt_0"),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="exchange", to_amount__gt=0, to_currency__isnull=False)
+                    | (~Q(kind="exchange") & Q(to_amount__isnull=True, to_currency__isnull=True))
+                ),
+                name="reportmove_exchange_pair",
+            ),
+        ]
+
+
+def default_countries() -> list[dict]:
+    """Страны рейсов и суточные в них: {code, name, amount, currency}; 0 - суточных нет."""
+    return [
+        {"code": code, "name": name, "amount": "0", "currency": currency}
+        for code, name, currency in (
+            ("KZ", "Казахстан", "KZT"), ("RU", "Россия", "RUB"), ("BY", "Беларусь", "BYN"),
+            ("CN", "Китай", "CNY"), ("EU", "Европа", "EUR"),
+        )
+    ]  # fmt: skip
+
+
+def default_main_expenses() -> list[str]:
+    return [
+        "Стоянка", "Платная дорога", "Душ, стирка", "Штраф, ГАИ", "Транспортная инспекция",
+        "Гостиница",
+    ]  # fmt: skip
+
+
 class ReportingSettings(TenantModel):
     """Настройки отчётности компании (одна запись): срок сдачи отчёта и веса рейтинга водителей."""
 
@@ -196,6 +276,9 @@ class ReportingSettings(TenantModel):
     block_departure = models.BooleanField(default=False)
     # начисленная зарплата водителя входит в расходы и прибыль рейса
     salary_in_trip = models.BooleanField(default=True)
+    # страны рейсов с нормой суточных и основные расходы (кнопки быстрого ввода у водителя)
+    countries = models.JSONField(default=default_countries, blank=True)
+    main_expenses = models.JSONField(default=default_main_expenses, blank=True)
     # набор полей формы по умолчанию создан (после этого форму можно очистить полностью)
     form_seeded = models.BooleanField(default=False)
 

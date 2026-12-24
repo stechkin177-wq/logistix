@@ -10,7 +10,7 @@ export type QueueItem = {
   /** Сервер отклонил отправку: ждёт решения водителя (исправить или удалить). */
   error?: string
 } & (
-  | { kind: 'report'; tripId: number; tripNumber: string; submit: boolean; draft: ReportDraft }
+  | { kind: 'report'; tripId: number; tripNumber: string; submit: boolean; draft: ReportDraft; /** метка правки: пока старая уходила, могла появиться новая */ rev?: string }
   | { kind: 'photo'; tripId: number | null; docType: string; name: string; blob: Blob }
   | { kind: 'reportPhoto'; tripId: number; docType: string; name: string; blob: Blob }
 )

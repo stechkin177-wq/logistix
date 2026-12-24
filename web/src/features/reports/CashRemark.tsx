@@ -11,13 +11,13 @@ const CURRENCIES = ['KZT', 'RUB', 'CNY', 'EUR', 'USD', 'BYN']
 type Panel = 'exchange' | 'misread' | null
 
 /** Разница наличных: сначала причина, которую нашла система, затем выбор офиса. Сумму можно разбить на части. */
-export function CashRemark({ gap, checkKey, busy, onFix }: { gap: CashGap; checkKey?: string; busy: boolean; onFix: (body: FixBody) => void }) {
+export function CashRemark({ gap, checkKey, settled, busy, onFix }: { gap: CashGap; checkKey?: string; /** разница закрыта: показываем только принятые решения */ settled?: boolean; busy: boolean; onFix: (body: FixBody) => void }) {
   const { t } = useTranslation()
   const diff = Number(gap.diff)
   const size = String(Math.abs(diff))
   const asked = gap.remaining === null
   const askedIn = gap.received === null
-  const open = !asked && !askedIn && Math.abs(diff) > 1
+  const open = !settled && !asked && !askedIn && Math.abs(diff) > 1
   const [amount, setAmount] = useState(size)
   const [manual, setManual] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
@@ -55,7 +55,7 @@ export function CashRemark({ gap, checkKey, busy, onFix }: { gap: CashGap; check
           ))}
         </ul>
       ) : null}
-      {asked ? (
+      {asked && !settled ? (
         <>
           <div className="grid grid-cols-1 gap-2">
             {diff > 0 ? <Button disabled={busy} onClick={() => { saveHeader('cash_remaining', gap.diff) }}>{t('reports.cash.asExpected', sum(diff))}</Button> : null}
@@ -64,7 +64,7 @@ export function CashRemark({ gap, checkKey, busy, onFix }: { gap: CashGap; check
           {headerField('cash_remaining')}
         </>
       ) : null}
-      {askedIn ? (
+      {askedIn && !settled ? (
         <>
           <div className="grid grid-cols-1 gap-2">
             {diff < 0 ? <Button disabled={busy} onClick={() => { saveHeader('cash_received', String(-diff)) }}>{t('reports.cash.inExpected', sum(-diff))}</Button> : null}
@@ -95,7 +95,12 @@ export function CashRemark({ gap, checkKey, busy, onFix }: { gap: CashGap; check
                 <Button disabled={busy} onClick={() => { decide('handover') }}>{t('reports.cash.handover')}</Button>
                 <Button variant="dangerSoft" disabled={busy} onClick={() => { decide('shortage') }}>{t('reports.cash.shortage')}</Button>
               </>
-            ) : <Button disabled={busy} onClick={() => { decide('own') }}>{t('reports.cash.own')}</Button>}
+            ) : (
+              <>
+                <Button disabled={busy} onClick={() => { decide('transfer') }}>{t('reports.cash.transfer')}</Button>
+                <Button disabled={busy} onClick={() => { decide('own') }}>{t('reports.cash.own')}</Button>
+              </>
+            )}
             <Button aria-expanded={panel === 'exchange'} onClick={() => { toggle('exchange') }}>{t('reports.cash.exchange')}</Button>
             <Button aria-expanded={panel === 'misread'} onClick={() => { toggle('misread') }}>{t('reports.cash.misread')}</Button>
           </div>

@@ -20,10 +20,11 @@ import { CurrencyFix } from './CurrencyFix'
 import { AdvanceDialog } from './AdvanceDialog'
 import { PayrollTab } from './PayrollTab'
 import { ReportRules } from './ReportRules'
-import { useReport, useReports, useReview, useToExpenses } from './hooks'
+import { useFixReport, useReport, useReports, useReview, useToExpenses } from './hooks'
+import { DaysBlock, MoneyTable, PayBlock, leaveOf, type CarryDraft } from './MoneyTable'
 import { ReportChecks, remarks } from './ReportChecks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
-import type { Report, ReportDocument } from './types'
+import type { FixBody, Report, ReportDocument } from './types'
 import { Badge } from '../../shared/ui/Badge'
 import { RemoteImage } from '../ocr/ImageViewer'
 import { getOcrImage } from '../ocr/api'
@@ -91,14 +92,19 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const docs = report?.documents ?? []
   const created = review.data?.created.length ?? (toExpenses.isSuccess ? toExpenses.data.created.length : 0)
   const unresolved = report ? remarks(report).filter((c) => !c.resolved).length : 0
-  const accept = () => { review.mutate({ id, decision: 'accept', transfer: canFinance && pending }) }
+  const fix = useFixReport()
+  const [carry, setCarry] = useState<CarryDraft>({})
+  const money = report?.money ?? []
+  const leave = leaveOf(money, carry)
+  const accept = () => { if (leave) review.mutate({ id, decision: 'accept', transfer: canFinance && pending, leave }) }
+  const onFix = (body: FixBody) => { fix.mutate({ id, ...body }) }
   return (
-    <Dialog open fullOnMobile width={docs.length > 0 ? 'max-w-6xl' : undefined} title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
+    <Dialog open fullOnMobile width={docs.length > 0 ? 'max-w-6xl' : money.length > 0 ? 'max-w-4xl' : undefined} title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
       footer={report?.status === 'submitted' && !rejecting ? (
         <>
           {unresolved > 0 ? <span className="mr-auto hidden text-xs text-muted sm:inline">{t('reports.fix.needAll')}</span> : null}
           <WriteButton permission="ocr.update" icon={Undo2} aria-label={t('reports.review.reject')} title={t('reports.review.reject')} disabled={review.isPending} onClick={() => { setRejecting(true) }} />
-          <WriteButton permission="ocr.update" variant="primary" icon={Check} aria-label={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} title={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} disabled={review.isPending || unresolved > 0} onClick={accept} />
+          <WriteButton permission="ocr.update" variant="primary" icon={Check} aria-label={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} title={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} disabled={review.isPending || unresolved > 0 || leave === null} onClick={accept} />
         </>
       ) : rejecting ? (
         <>
@@ -123,6 +129,10 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
             {created > 0 ? <Banner kind="info">{t('reports.review.transferred', { count: created })}</Banner> : null}
             {report.status === 'rejected' && report.review_note ? <Banner kind="warning">{t('reports.review.note', { note: report.review_note })}</Banner> : null}
             <ReportChecks report={report} />
+            <DaysBlock report={report} busy={fix.isPending} onFix={onFix} />
+            {fix.isError ? <Banner kind="error">{errorMessage(fix.error, t)}</Banner> : null}
+            <MoneyTable report={report} carry={carry} onCarry={setCarry} busy={fix.isPending} onFix={onFix} />
+            <PayBlock report={report} />
             <details className="rounded-card border border-line p-2"><summary className="cursor-pointer text-sm font-semibold">{t('reports.driver.header.title')}</summary><div className="mt-2"><SheetHeaderView report={report} /></div></details>
             <details className="rounded-card border border-line p-2" open={remarks(report).length === 0}><summary className="cursor-pointer text-sm font-semibold">{t('reports.lines.title')}</summary><div className="mt-2"><ReportView report={report} /></div></details>
             {(report.advances ?? []).length > 0 ? (

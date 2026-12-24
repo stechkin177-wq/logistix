@@ -35,14 +35,13 @@ from apps.core.api.auth import (
 from apps.core.api.branding import CompanyBrandingView, PublicBrandingView
 from apps.core.api.comments import CommentDetailView, SubjectCommentsView
 from apps.core.api.company import CompanySettingsView
-from apps.core.api.setup import CompanySetupDismissView, CompanySetupView
 from apps.core.api.document_types import DocumentTypeViewSet
 from apps.core.api.labels import LabelViewSet, SubjectLabelsView
 from apps.core.api.legal_entity import LegalEntityView, LegalEntityViewSet
 from apps.core.api.modules import (
     ActivityProfilesView,
-    CompanyActivityView,
     ApplyProfileView,
+    CompanyActivityView,
     CompanyModulesView,
     ModuleDisableView,
     ModuleEnableView,
@@ -51,6 +50,7 @@ from apps.core.api.platform_session import PlatformSessionView
 from apps.core.api.profile import InterfaceView, MyLoginsView, ProfileView
 from apps.core.api.roles import DepartmentViewSet, RoleViewSet
 from apps.core.api.session import SessionView
+from apps.core.api.setup import CompanySetupDismissView, CompanySetupView
 from apps.core.api.trash import TrashListView, TrashRestoreView
 from apps.core.api.users import MembershipViewSet
 from apps.core.audit.api import AuditLogViewSet
@@ -63,8 +63,8 @@ from apps.documents.api.templates import TemplateViewSet
 from apps.drivers import pocket
 from apps.drivers.api import DriverDocumentViewSet, DriverRemindersView, DriverViewSet
 from apps.drivers.mobile import MeView as DriverMeView
-from apps.drivers.mobile import ReportArchiveView as DriverReportArchiveView
 from apps.drivers.mobile import PendingReportsView as DriverPendingReportsView
+from apps.drivers.mobile import ReportArchiveView as DriverReportArchiveView
 from apps.drivers.mobile import ReportDetailView as DriverReportDetailView
 from apps.drivers.mobile import ReportImageView as DriverReportImageView
 from apps.drivers.mobile import ReportListView as DriverReportListView
@@ -118,13 +118,12 @@ from apps.forwarding.address_api import PartyAddressViewSet
 from apps.forwarding.api import CarrierViewSet, ClientViewSet
 from apps.forwarding.consignments.api import ConsignmentViewSet
 from apps.forwarding.contracts_api import ContractViewSet
-from apps.forwarding.order_documents_api import OrderDocumentViewSet
 from apps.forwarding.dashboard import DashboardSummaryView
 from apps.forwarding.dashboard_board import DashboardLogisticsView
-from apps.forwarding.loads_plan import DashboardLoadsPlanView
-from apps.forwarding.global_search import GlobalSearchView
-from apps.reports import dashboard_cards, profit_month
 from apps.forwarding.finance_lines.api import OrderServiceViewSet, ServiceTemplateViewSet
+from apps.forwarding.global_search import GlobalSearchView
+from apps.forwarding.loads_plan import DashboardLoadsPlanView
+from apps.forwarding.order_documents_api import OrderDocumentViewSet
 from apps.forwarding.orders.api import OrderViewSet
 from apps.forwarding.party_api import CarrierVehicleViewSet, ContactViewSet
 from apps.forwarding.requisites_api import BankAccountViewSet
@@ -156,6 +155,7 @@ from apps.ocr.api import SettingsTestView as OcrSettingsTestView
 from apps.ocr.api import SettingsView as OcrSettingsView
 from apps.reports import api as reports_api
 from apps.reports import api_money as money_api
+from apps.reports import dashboard_cards, profit_month
 from apps.reports.currency_fix import ReportCurrencyView
 
 router = SimpleRouter()
@@ -301,6 +301,7 @@ urlpatterns = [
     path("api/driver/trips/<int:pk>/", DriverTripDetailView.as_view()),
     path("api/driver/trips/<int:pk>/report/", reports_api.DriverReportView.as_view()),
     path("api/driver/trips/<int:pk>/report/submit/", reports_api.DriverReportSubmitView.as_view()),
+    path("api/driver/trips/<int:pk>/report/chat/", reports_api.DriverReportChatView.as_view()),
     path(
         "api/driver/trips/<int:pk>/report/documents/",
         reports_api.DriverReportDocumentsView.as_view(),

@@ -26,6 +26,7 @@ REPORT_SHEET_PROMPT = """Это фото или PDF-скан бумажного 
 
 Верни ТОЛЬКО JSON, без пояснений. Переписывай именно то, что написано рукой. Ничего не додумывай, не вычисляй, не исправляй.
 Пустые клетки — null. Числа: десятичная запятая -> точка, пробелы внутри числа убирай (50 000 -> 50000).
+Точка или запятая между тысячами — не дробь (100.000 -> 100000, 1.106.988 -> 1106988). Прочерк в клетке денег верни строкой "-".
 Если в клетке написано выражение вроде 60+30 — верни его как строку "60+30". Даты — как написано (ДД.ММ или ДД.ММ.ГГ).
 Цифры читай особенно внимательно (путаются 3/5, 7/4, 1/7, 0/6, 2/8, 4/9): если сомневаешься в цифре — всё равно верни своё
 лучшее прочтение, но добавь путь к этому значению в "uncertain".
@@ -41,8 +42,8 @@ REPORT_SHEET_PROMPT = """Это фото или PDF-скан бумажного 
  "page_type": "main" | "expenses" | "other",
  "header": {"driver": str, "start_date": str, "start_odometer_km": num, "end_date": str, "end_odometer_km": num,
             "remaining_fuel_tractor_l": num, "remaining_fuel_reefer_l": num, "reefer_engine_hours": num},
- "cash_received": {"KZT": num, "RUB": num, "CNY": num, "EUR": num},
- "cash_remaining": {"KZT": num, "RUB": num, "CNY": num, "EUR": num},
+ "cash_received": {"KZT": num, "RUB": num, "CNY": num, "USD": num, "EUR": num, "BYN": num},
+ "cash_remaining": {"KZT": num, "RUB": num, "CNY": num, "USD": num, "EUR": num, "BYN": num},
  "transfers": [{"date": str, "amount": num, "currency": "KZT|RUB|CNY|EUR|BYN|USD", "description": str}],
  "fuel_tractor": [{"date": str, "liters": num, "price": num, "amount": num, "currency": str, "country": "KZ|RU|CN|EU|BY", "note": str}],
  "fuel_reefer":  [{"date": str, "liters": num, "price": num, "amount": num, "currency": str, "country": "KZ|RU|CN|EU|BY", "note": str}],

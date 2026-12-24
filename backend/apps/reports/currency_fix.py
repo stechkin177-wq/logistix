@@ -87,7 +87,11 @@ def _recount_cash(report: TripReport) -> bool:
     report.checks = services.checks_for_office(report)
     codes = ("cash_remaining", "cash_empty", "cash_unreceived")
     open_ = any(c["code"] in codes and not c["resolved"] for c in report.checks)
-    back = open_ and report.cash_entries.filter(auto=False).exists()
+    by_hand = report.cash_entries.filter(auto=False).exclude(kind__in=cash.LEFT_KINDS)
+    back = open_ and by_hand.exists()
+    if not back:  # долг водителю - по новым суммам; куда ушёл остаток, офис уже решил
+        cash.settle(report, cash.decided(report), only_decided=True)
+        report.checks = services.checks_for_office(report)
     if back:
         report.status = TripReport.SUBMITTED
     report.save()

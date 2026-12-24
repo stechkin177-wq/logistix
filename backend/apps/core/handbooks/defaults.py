@@ -71,6 +71,7 @@ DEFAULTS: dict[str, dict] = {
             ("Доллар США", "USD"),
             ("Евро", "EUR"),
             ("Китайский юань", "CNY"),
+            ("Белорусский рубль", "BYN"),
         ),
     },
     "expense_category": {

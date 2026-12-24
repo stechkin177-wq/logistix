@@ -58,7 +58,7 @@ def test_reason_closes_gap_and_can_be_undone(ctx, kind):
     sheet(report, {"RUB": 60000}, {"RUB": 28000})
     item = remark(report)
     assert item["title"] == "Куда ушли 32 000 RUB?" and item["resolved"] is False
-    assert "Получено 60 000 − расходы 0 = 60 000, на листе остаток 28 000 RUB" in item["message"]
+    assert "Получено 60 000 − расходы 0 = 60 000, остаток 28 000 RUB" in item["message"]
     assert decide(api, report, kind).status_code == 200
     report.refresh_from_db()
     done = remark(report)
