@@ -192,12 +192,14 @@ class PlatformContactsView(APIView):
         return paginator.get_paginated_response([
             {
                 "id": c.pk, "full_name": c.user.full_name, "phone": c.user.phone,
+                "company_id": c.company_id,
                 "company": c.company.name if c.company else "",
                 "bin": c.company.bin if c.company else "",
                 "activity": c.company.activity if c.company else None,
                 "review": c.company.review if c.company else None,
                 "verified_via": c.verified_via, "verified_at": c.verified_at,
-                "marketing": c.marketing_at is not None, "person": c.person, "created_at": c.created_at,
+                "marketing": c.marketing_at is not None, "person": c.person,
+                "ecp": c.ecp_role, "created_at": c.created_at,
             }
             for c in page
         ])  # fmt: skip
@@ -218,7 +220,7 @@ class PlatformContactsExportView(APIView):
         sheet = book.create_sheet("Номера")
         sheet.append([
             "Имя", "Телефон", "Компания", "БИН/ИИН", "Тип", "Доступ", "Чем подтверждён номер",
-            "Согласен на рассылку", "Дата",
+            "ЭЦП", "Согласен на рассылку", "Дата",
         ])  # fmt: skip
         for c in rows:
             firm = c.company
@@ -228,6 +230,7 @@ class PlatformContactsExportView(APIView):
                 firm.bin if firm else "", firm.get_activity_display() if firm else "",
                 firm.get_review_display() if firm else "",
                 c.get_verified_via_display() or "Не подтверждён",
+                c.get_ecp_role_display() if c.ecp_role else "",
                 "Да" if c.marketing_at else "Нет", c.created_at.strftime("%d.%m.%Y"),
             ])  # fmt: skip
         response = HttpResponse(content_type=CONTENT_TYPE)

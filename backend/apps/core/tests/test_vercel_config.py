@@ -5,6 +5,8 @@ import re
 import tomllib
 from pathlib import Path
 
+from apps.core import egov
+
 REPO = Path(__file__).resolve().parents[4]
 BACKEND = REPO / "backend"
 WEB = REPO / "web"
@@ -51,7 +53,8 @@ def test_backend_vercel_json():
     cfg = _load(path)
     assert cfg["regions"] == ["fra1"]
     fn = cfg["functions"]["config/wsgi.py"]
-    assert isinstance(fn["maxDuration"], int) and 1 <= fn["maxDuration"] <= 60
+    # ожидание подписи в eGov (egov.run) дольше обычных запросов
+    assert egov.RUN_SECONDS + 30 <= fn["maxDuration"] <= 300
     for pat in ("**/tests/**", "staticfiles/**", "**/__pycache__/**"):
         assert pat in fn["excludeFiles"]
     # миграции и collectstatic не запускаются при сборке

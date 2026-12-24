@@ -63,6 +63,7 @@ export function SignupPage() {
               </div>
               <div><Checkbox label={t('platform.signup.companyEnabled')} checked={data.company_enabled} disabled={!canManage || save.isPending} onChange={(e) => { save.mutate({ company_enabled: e.target.checked }) }} /></div>
               <div><Checkbox label={t('platform.signup.companyApproval')} checked={data.company_approval} disabled={!canManage || save.isPending} onChange={(e) => { save.mutate({ company_approval: e.target.checked }) }} /></div>
+              <div><Checkbox label={t('platform.signup.egov')} checked={data.egov_enabled === true} disabled={!canManage || save.isPending} onChange={(e) => { save.mutate({ egov_enabled: e.target.checked }) }} /></div>
               <div className="sm:w-1/3">
                 <Select
                   label={t('platform.signup.companyPlan')}

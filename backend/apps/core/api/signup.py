@@ -46,6 +46,7 @@ class SignupView(APIView):
                 "open": bool(types),
                 "activities": types,
                 "channels": messenger_auth.channels(),
+                "egov": signup.get_settings().egov_enabled,
                 "terms": bool(signup.get_settings().terms_text.strip()),
             }
         )
@@ -53,8 +54,9 @@ class SignupView(APIView):
     def post(self, request):
         user, company = signup.register(request.data, audit.client_ip(request) or "")
         done = {"phone": user.phone, "company": company.name, "review": company.review}
-        if request.data.get("secret") and company.review == Company.APPROVED:
-            done.update(company_login(request, user).data)  # номер подтверждён: сразу внутри
+        proven = request.data.get("secret") or request.data.get("egov")
+        if proven and company.review == Company.APPROVED:
+            done.update(company_login(request, user).data)  # подтверждён: сразу внутри
         return Response(done, status=201)
 
 
@@ -76,6 +78,7 @@ class PlatformSignupView(APIView):
             "company_enabled": row.company_enabled,
             "company_approval": row.company_approval,
             "company_plan_code": row.company_plan_code,
+            "egov_enabled": row.egov_enabled,
             "activities": signup.open_activities(),
             "terms_text": row.terms_text,
             "per_ip_per_day": row.per_ip_per_day,
@@ -94,7 +97,7 @@ class PlatformSignupView(APIView):
     def patch(self, request):
         row = signup.get_settings()
         data = request.data
-        for key in ("enabled", "company_enabled", "company_approval"):
+        for key in ("enabled", "company_enabled", "company_approval", "egov_enabled"):
             if key in data:
                 if not isinstance(data[key], bool):
                     raise ValidationError({key: "Ожидается да или нет"})

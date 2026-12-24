@@ -348,8 +348,9 @@ class PlatformCompanyView(APIView):
 
     @staticmethod
     def _payload(company):
-        from apps.core.models import Membership
+        from apps.core.models import Membership, SignupContact
 
+        signed = SignupContact.objects.filter(company=company).exclude(ecp_role="").first()
         owner = (
             Membership.objects.filter(company=company).select_related("user").order_by("id").first()
         )
@@ -359,6 +360,7 @@ class PlatformCompanyView(APIView):
             "created_at": company.created_at,
             "owner_name": owner.user.full_name if owner else "",
             "owner_phone": (owner.user.phone or owner.user.email or "") if owner else "",
+            "ecp": signed.ecp_role if signed else "",
         }  # fmt: skip
 
     def get(self, request, pk):

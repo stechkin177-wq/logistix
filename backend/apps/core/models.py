@@ -687,6 +687,8 @@ class SignupSettings(models.Model):
     company_plan_code = models.CharField(
         max_length=64, blank=True, default="", help_text="Пусто - тариф по умолчанию"
     )
+    # подтверждение компаний подписью ЭЦП (eGov): подписавшие входят без проверки
+    egov_enabled = models.BooleanField(default=True)
     per_ip_per_day = models.PositiveSmallIntegerField(default=3)
     per_day_total = models.PositiveSmallIntegerField(default=100)
     # условия и обработка персональных данных: публичная страница /terms (пусто - ссылки нет)
@@ -740,6 +742,40 @@ class WhatsAppChannel(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class EgovSign(models.Model):
+    """Подпись ЭЦП при регистрации (``egov.py``). Живёт до суток: потом стирается вместе с ИИН."""
+
+    HEAD, SIGNER, EMPLOYEE, PERSON = "head", "signer", "employee", "person"
+    ROLES = [
+        (HEAD, "Руководитель"),
+        (SIGNER, "С правом подписи"),
+        (EMPLOYEE, "Сотрудник"),
+        (PERSON, "Физлицо или ИП"),
+    ]
+
+    secret_hash = models.CharField(max_length=64, unique=True)
+    ip_hash = models.CharField(max_length=64)
+    app_name = models.CharField(max_length=100, blank=True)
+    data_url = models.URLField(max_length=300)
+    sign_url = models.URLField(max_length=300)
+    nonce = models.CharField(max_length=200, blank=True)  # есть - приложение забрало данные
+    run_token = models.CharField(max_length=16, blank=True)
+    run_until = models.DateTimeField(null=True, blank=True)
+    # причина отказа: canceled - человек отказался, invalid - подпись не прошла, service - нет связи
+    failure = models.CharField(max_length=16, blank=True)
+    iin = models.CharField(max_length=12, blank=True)
+    bin = models.CharField(max_length=12, blank=True)
+    full_name = models.CharField(max_length=150, blank=True)
+    company_name = models.CharField(max_length=200, blank=True)
+    role = models.CharField(max_length=16, choices=ROLES, blank=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["ip_hash", "created_at"], name="egovsign_ip_time_idx")]
+
+
 class SignupContact(models.Model):
     """Кто зарегистрировался сам: номер, чем он подтверждён и какие согласия даны."""
 
@@ -753,6 +789,8 @@ class SignupContact(models.Model):
     terms_at = models.DateTimeField(null=True, blank=True)
     marketing_at = models.DateTimeField(null=True, blank=True)  # согласие на рассылку (отдельно)
     person = models.BooleanField(default=False)  # физлицо без ИП и ТОО
+    ecp_role = models.CharField(max_length=16, choices=EgovSign.ROLES, blank=True, default="")
+    ecp_at = models.DateTimeField(null=True, blank=True)  # личность подтверждена ЭЦП
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
 

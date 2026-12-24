@@ -41,7 +41,9 @@ export interface PlatformCompany {
 }
 
 export type Review = 'pending' | 'approved' | 'rejected'
-export interface PlatformCompanyCard { id: number; name: string; bin: string; activity: Activity; review: Review; created_at: string; owner_name: string; owner_phone: string }
+export interface PlatformCompanyCard { id: number; name: string; bin: string; activity: Activity; review: Review; created_at: string; owner_name: string; owner_phone: string; ecp?: EcpRole }
+/** Чей ключ ЭЦП подтвердил компанию при регистрации; пусто - без ЭЦП. */
+export type EcpRole = '' | 'head' | 'signer' | 'employee' | 'person'
 
 export interface PeriodRow { plan: string; reason: string; starts_at: string; ends_at: string | null; price: string; currency: string; is_free?: boolean }
 

@@ -80,3 +80,48 @@ describe('Регистрация', () => {
     expect(await screen.findByText('Заявка на рассмотрении')).toBeInTheDocument()
   })
 })
+
+describe('Регистрация с ЭЦП', () => {
+  const open = ['GET', '/api/auth/signup/', { body: { open: true, activities: ['solo', 'carrier', 'forwarder'], channels: [], egov: true } }] as [string, string, { body: unknown }]
+  const start = ['POST', '/api/auth/egov/', { status: 201, body: { secret: 's1', qr: 'data:image/png;base64,AA==', mobile: 'https://m.egov.kz/m', business: 'https://m.egov.kz/b', expires_at: new Date(Date.now() + 9e5).toISOString() } }] as [string, string, { status: number; body: unknown }]
+  const run = ['POST', '/api/auth/egov/run/', { body: { ok: true } }] as [string, string, { body: unknown }]
+  const choose = async (name: RegExp) => {
+    await userEvent.click(await screen.findByRole('radio', { name }))
+    await userEvent.click(screen.getByRole('button', { name: 'Дальше' }))
+  }
+
+  it('подписанная компания: данные заблокированы, вместо БИН уходит секрет подписи', async () => {
+    window.sessionStorage.clear()
+    let checks = 0
+    const m = mockFetch([
+      ['GET', '/api/branding/', { body: BRANDING }], open, start, run,
+      ['POST', '/api/auth/egov/check/', () => ({ body: ++checks === 1 ? { status: 'waiting', running: false, opened: false } : { status: 'signed', full_name: 'Иванов Иван', company_name: 'ТОО "Пример"', bin: '123456789013', company: true } })],
+      ['POST', '/api/auth/signup/', { status: 400, body: { bin: ['Компания с этим БИН/ИИН уже есть'] } }],
+    ])
+    renderApp('/register')
+    await choose(/^Экспедитор/)
+    await userEvent.click(await screen.findByRole('button', { name: 'Через eGov' }))
+    expect(await screen.findByRole('link', { name: /eGov Business/ })).toHaveAttribute('href', 'https://m.egov.kz/b')
+    expect(await screen.findByText('ТОО "Пример"', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(m.calls.some((c) => c.path === '/api/auth/egov/run/')).toBe(true)
+    expect(screen.queryByLabelText('БИН или ИИН')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Телефон'), '7005550102')
+    await userEvent.type(screen.getByLabelText('Придумайте пароль'), 'Solo-pass-2026!x')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Согласен/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Начать работу' }))
+    expect(await screen.findByText('Компания с этим БИН/ИИН уже есть')).toBeInTheDocument()
+    expect(m.calls.find((c) => c.path === '/api/auth/signup/' && c.method === 'POST')?.body).toMatchObject({ activity: 'forwarder', egov: 's1' })
+  }, 15_000)
+
+  it('одиночке ЭЦП не предлагаем, компания может заполнить вручную', async () => {
+    window.sessionStorage.clear()
+    mockFetch([['GET', '/api/branding/', { body: BRANDING }], open])
+    renderApp('/register')
+    await choose(/^Водитель-одиночка/)
+    expect(await screen.findByLabelText('Номер тягача')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    await choose(/^Перевозчик/)
+    await userEvent.click(await screen.findByRole('button', { name: 'Заполнить вручную' }))
+    expect(await screen.findByLabelText('БИН или ИИН')).toBeInTheDocument()
+  })
+})

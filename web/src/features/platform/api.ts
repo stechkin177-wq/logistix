@@ -1,7 +1,7 @@
 import type { Activity } from '../company/activity'
 import { api } from '../../shared/api/client'
 import type { Paginated } from '../../shared/ui/Pagination'
-import type { AdminPlan, Catalog, ChangePreview, HistoryRow, PlatformCompany, PlatformCompanyCard, PlatformDashboard, SubscriptionInfo } from './types'
+import type { AdminPlan, Catalog, ChangePreview, EcpRole, HistoryRow, PlatformCompany, PlatformCompanyCard, PlatformDashboard, SubscriptionInfo } from './types'
 
 export const listPlans = (signal?: AbortSignal) => api.get<AdminPlan[]>('/platform/plans/', undefined, { signal })
 export const getCatalog = (signal?: AbortSignal) => api.get<Catalog>('/platform/catalog/', undefined, { signal })
@@ -36,9 +36,9 @@ export const getTelegramBot = (signal?: AbortSignal) => api.get<TelegramBotState
 export const connectTelegramBot = (token: string) => api.put<TelegramBotState>('/platform/telegram/', { token })
 export const disconnectTelegramBot = () => api.delete<TelegramBotState>('/platform/telegram/')
 
-export interface SignupSettings { enabled: boolean; plan_code: string; company_enabled: boolean; company_approval: boolean; company_plan_code: string; activities: Activity[]; per_ip_per_day: number; per_day_total: number; terms_text: string; plan_found: boolean; driver_cabinet?: boolean; plans: { code: string; name: string }[] }
+export interface SignupSettings { enabled: boolean; plan_code: string; company_enabled: boolean; company_approval: boolean; company_plan_code: string; activities: Activity[]; per_ip_per_day: number; per_day_total: number; terms_text: string; egov_enabled?: boolean; plan_found: boolean; driver_cabinet?: boolean; plans: { code: string; name: string }[] }
 export const getSignupSettings = (signal?: AbortSignal) => api.get<SignupSettings>('/platform/signup/', undefined, { signal })
-export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' | 'plan_code' | 'company_enabled' | 'company_approval' | 'company_plan_code' | 'terms_text' | 'per_ip_per_day' | 'per_day_total'>>) => api.patch<SignupSettings>('/platform/signup/', body)
+export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' | 'plan_code' | 'company_enabled' | 'company_approval' | 'egov_enabled' | 'company_plan_code' | 'terms_text' | 'per_ip_per_day' | 'per_day_total'>>) => api.patch<SignupSettings>('/platform/signup/', body)
 
 export interface BoardSettings { enabled: boolean; ttl_hours: number; contact_views_per_day: number; max_active_per_company: number; active_count: number }
 export const getBoardSettings = (signal?: AbortSignal) => api.get<BoardSettings>('/platform/board/', undefined, { signal })
@@ -57,4 +57,4 @@ export const saveWhatsApp = (body: { phone: string; app_secret: string }) => api
 export const disconnectWhatsApp = () => api.delete<WhatsAppState>('/platform/whatsapp/')
 
 /** База номеров: кто зарегистрировался сам и чем подтвердил номер. */
-export interface SignupContact { id: number; full_name: string; phone: string; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; person?: boolean; created_at: string }
+export interface SignupContact { id: number; full_name: string; phone: string; company_id?: number | null; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; person?: boolean; ecp?: EcpRole; created_at: string }

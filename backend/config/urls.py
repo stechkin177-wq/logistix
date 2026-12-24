@@ -19,6 +19,7 @@ from apps.billing.api import (
     UsageView,
 )
 from apps.board import api as board_api
+from apps.core.api import egov as egov_api
 from apps.core.api import messenger_auth as entry_api
 from apps.core.api import signup as signup_api
 from apps.core.api.auth import (
@@ -382,6 +383,9 @@ urlpatterns = [
     path("api/trips/<int:pk>/finance/", TripFinanceView.as_view()),
     path("api/auth/login/", LoginView.as_view()),
     path("api/auth/signup/", signup_api.SignupView.as_view()),
+    path("api/auth/egov/", egov_api.EgovStartView.as_view()),
+    path("api/auth/egov/check/", egov_api.EgovCheckView.as_view()),
+    path("api/auth/egov/run/", egov_api.EgovRunView.as_view()),
     path("api/auth/messenger/", entry_api.MessengerStartView.as_view()),
     path("api/auth/messenger/check/", entry_api.MessengerCheckView.as_view()),
     path("api/auth/terms/", entry_api.TermsView.as_view()),

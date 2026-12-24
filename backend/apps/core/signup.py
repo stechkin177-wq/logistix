@@ -28,9 +28,10 @@ from apps.billing.models import BillingEvent, Plan
 from apps.billing.plans import PlanError, default_plan
 from apps.billing.subscriptions import start_subscription
 from apps.core import activity as activities
-from apps.core import messenger_auth
+from apps.core import egov, messenger_auth
 from apps.core.models import (
     Company,
+    EgovSign,
     LegalEntity,
     MessengerLogin,
     SignupContact,
@@ -112,7 +113,18 @@ def _is_person(data: dict, solo: bool) -> bool:
     return data.get("person") is True and not solo
 
 
-def _clean(data: dict, attempt: MessengerLogin | None, *, solo: bool = True) -> dict:
+def _signed_data(data: dict, sign: EgovSign) -> dict:
+    """Подписанное ЭЦП важнее введённого: имя, БИН/ИИН и название берём из сертификата."""
+    person = not sign.bin and data.get("person") is True
+    return {
+        **data, "full_name": sign.full_name, "bin": sign.bin or sign.iin, "person": person,
+        "company_name": "" if person else sign.company_name or data.get("company_name"),
+    }  # fmt: skip
+
+
+def _clean(
+    data: dict, attempt: MessengerLogin | None, *, solo: bool = True, signed: bool = False
+) -> dict:
     out = {}
     name = str(data.get("full_name") or "").strip()
     company = str(data.get("company_name") or "").strip()
@@ -136,7 +148,12 @@ def _clean(data: dict, attempt: MessengerLogin | None, *, solo: bool = True) -> 
         raise ValidationError({"bin": "БИН/ИИН - 12 цифр"})
     elif not valid_bin(bin_code):
         raise ValidationError({"bin": "Такого БИН/ИИН не бывает. Проверьте цифры"})
-    elif Company.objects.filter(bin=bin_code).exclude(review=Company.REJECTED).exists():
+    elif (
+        Company.objects.filter(bin=bin_code)
+        # чужая непроверенная заявка с этим БИН не мешает тому, кто подтвердил его подписью
+        .exclude(review__in=[Company.REJECTED, *([Company.PENDING] if signed else [])])
+        .exists()
+    ):
         raise ValidationError(
             {"bin": "Компания с этим БИН/ИИН уже есть. Попросите доступ у её администратора"}
         )
@@ -193,7 +210,7 @@ def _create_user(clean: dict):
     )
 
 
-def _remember(user, company, attempt: MessengerLogin | None, data: dict) -> None:
+def _remember(user, company, attempt: MessengerLogin | None, data: dict, sign=None) -> None:
     """База номеров: чем подтверждён, согласия; чат Telegram сразу привязан к аккаунту."""
     now = timezone.now()
     SignupContact.objects.create(
@@ -202,7 +219,11 @@ def _remember(user, company, attempt: MessengerLogin | None, data: dict) -> None
         verified_at=now if attempt else None,
         marketing_at=now if data.get("marketing") is True else None,
         person=_is_person(data, company.activity == Company.SOLO),
+        ecp_role=sign.role if sign else "", ecp_at=now if sign else None,
     )  # fmt: skip
+    if sign is not None:
+        sign.used_at = now
+        sign.save(update_fields=["used_at"])
     if attempt is not None:
         messenger_auth.finish(attempt)
         messenger_auth.link_chat(attempt, user, company)
@@ -217,17 +238,22 @@ def register(data: dict, ip: str):
         return register_solo(data, ip, attempt)
     if activity not in activities.PROFILE_MODULES:
         raise ValidationError({"activity": "Выберите, чем занимается компания"})
-    return register_company(data, activity, ip, attempt)
+    sign = None
+    if data.get("egov") and get_settings().egov_enabled:
+        sign = egov.signed(data["egov"])
+        data = _signed_data(data, sign)
+    return register_company(data, activity, ip, attempt, sign)
 
 
 @transaction.atomic
-def register_company(data: dict, activity: str, ip: str, attempt=None):
-    """Компания с сайта: модули по типу, владелец - администратор, доступ после подтверждения."""
+def register_company(data: dict, activity: str, ip: str, attempt=None, sign=None):
+    """Компания с сайта: модули по типу, владелец - администратор. Доступ сразу, если личность
+    подтверждена ЭЦП, иначе после подтверждения платформой."""
     row = get_settings()
     if activity not in open_activities():
         raise SignupClosed()
     plan = company_plan(row)
-    clean = _clean(data, attempt, solo=False)
+    clean = _clean(data, attempt, solo=False, signed=sign is not None)
     ip_hash = _guard(row, ip)
     user = _create_user(clean)
     company = create_company_with_defaults(
@@ -236,14 +262,14 @@ def register_company(data: dict, activity: str, ip: str, attempt=None):
     )  # fmt: skip
     with tenant_context(company.id):
         LegalEntity.objects.filter(is_default=True).update(bin=clean["bin"], phone=clean["phone"])
-    if row.company_approval or attempt is None:
+    if sign is None and (row.company_approval or attempt is None):
         company.review = Company.PENDING
         company.save(update_fields=["review"])
     SignupLog.objects.create(ip_hash=ip_hash, phone_hash=_hash(clean["phone"]), company=company)
-    _remember(user, company, attempt, data)
+    _remember(user, company, attempt, data, sign)
     events.record(
         BillingEvent.COMPANY, company.pk, "signup",
-        {"activity": activity, "review": company.review}, user,
+        {"activity": activity, "review": company.review, "ecp": sign.role if sign else ""}, user,
     )  # fmt: skip
     return user, company
 
@@ -259,6 +285,9 @@ def review_company(company: Company, decision: str, user=None) -> Company:
         return locked
     if locked.review == Company.APPROVED:
         raise ValidationError({"review": "Компания уже подтверждена"})
+    twin = Company.objects.filter(bin=locked.bin, review=Company.APPROVED).exclude(pk=locked.pk)
+    if decision == Company.APPROVED and locked.bin and twin.exists():
+        raise ValidationError({"review": "Компания с этим БИН/ИИН уже работает"})
     was, locked.review = locked.review, decision
     locked.save(update_fields=["review"])
     if decision == Company.APPROVED:

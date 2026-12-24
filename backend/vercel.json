@@ -7,7 +7,7 @@
   ],
   "functions": {
     "config/wsgi.py": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "excludeFiles": "{**/tests/**,**/test_*.py,**/conftest.py,**/__pycache__/**,staticfiles/**,media/**,.pytest_cache/**,.ruff_cache/**,.venv/**,venv/**,.env*}"
     }
   }

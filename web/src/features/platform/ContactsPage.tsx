@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/errors'
+import { usePlatformSession } from '../../shared/auth/usePlatformSession'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Badge } from '../../shared/ui/Badge'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
@@ -9,10 +10,14 @@ import { DateTime } from '../../shared/ui/DateTime'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { ExcelButton } from '../../shared/ui/ExcelButton'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
+import { IconButton } from '../../shared/ui/IconButton'
+import { Check } from '../../shared/ui/icons'
 import { PAGE_SIZES, Pagination, type Paginated } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import type { SignupContact } from './api'
+import { EcpBadge } from './EcpBadge'
+import { usePatchCompany } from './hooks'
 import { ManageHeader } from './ManageHeader'
 
 const VIAS = ['telegram', 'whatsapp', 'manual', 'none'] as const
@@ -24,9 +29,17 @@ const SCHEMA = {
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
 }
 
+function ApproveButton({ company }: { company: number }) {
+  const { t } = useTranslation()
+  const patch = usePatchCompany(company)
+  return <IconButton icon={Check} label={t('platform.review.approve')} disabled={patch.isPending} onClick={() => { patch.mutate({ review: 'approved' }) }} />
+}
+
 /** «Номера»: кто зарегистрировался сам, чем подтверждён телефон и есть ли согласие на рассылку. */
 export function ContactsPage() {
   const { t } = useTranslation()
+  const { session } = usePlatformSession()
+  const canManage = Boolean(session?.permissions.includes('platform.companies.manage'))
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const filter = { search: state.search.trim() || undefined, via: state.via || undefined, marketing: state.marketing || undefined }
   const list = useQuery({
@@ -35,7 +48,8 @@ export function ContactsPage() {
   })
   const phone = (c: SignupContact) => <a href={`tel:${c.phone}`} className="font-medium whitespace-nowrap text-brand-700 hover:underline dark:text-brand-300">{c.phone}</a>
   const via = (c: SignupContact) => <Badge tone={c.verified_via ? 'success' : 'warning'}>{t(`platform.contacts.viaName.${c.verified_via || 'none'}`)}</Badge>
-  const access = (c: SignupContact) => c.review ? <Badge tone={c.review === 'approved' ? 'success' : c.review === 'pending' ? 'warning' : 'danger'}>{t(`platform.review.${c.review}`)}</Badge> : null
+  // подписавший ЭЦП вошёл сам; остальных можно открыть прямо из списка
+  const access = (c: SignupContact) => c.ecp && c.review === 'approved' ? <EcpBadge role={c.ecp} /> : c.review ? <span className="inline-flex items-center gap-1"><Badge tone={c.review === 'approved' ? 'success' : c.review === 'pending' ? 'warning' : 'danger'}>{t(`platform.review.${c.review}`)}</Badge>{c.review === 'pending' && c.company_id && canManage ? <ApproveButton company={c.company_id} /> : null}</span> : null
   const columns: Column<SignupContact>[] = [
     { key: 'name', header: t('platform.contacts.name'), cell: (c) => <span className="font-medium">{c.full_name}</span> },
     { key: 'phone', header: t('platform.contacts.phone'), cell: phone },
@@ -77,7 +91,7 @@ export function ContactsPage() {
               <p>{phone(c)}</p>
               <p className="truncate text-xs text-muted">{[c.person ? t('platform.contacts.person') : c.company, c.activity ? t(`activity.short.${c.activity}`) : ''].filter(Boolean).join(', ')}</p>
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1">{via(c)}{c.review === 'approved' ? null : access(c)}</div>
+            <div className="flex shrink-0 flex-col items-end gap-1">{via(c)}{c.review === 'approved' && !c.ecp ? null : access(c)}</div>
           </div>
         )}
       />
