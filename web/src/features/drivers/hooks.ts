@@ -33,7 +33,9 @@ export function useSaveDriver() {
 }
 
 export function useDeleteDriver() {
-  const invalidate = useInvalidate()
+  const qc = useQueryClient()
+  // удалённую карточку не перезапрашиваем - её уже нет
+  const invalidate = (_d: unknown, id: number) => qc.invalidateQueries({ queryKey: ['drivers'], predicate: (q) => q.queryKey[2] !== id })
   return useMutation({ meta: { toast: 'toasts.drivers.driverDeleted', trash: true }, mutationFn: (id: number) => deleteDriver(id), onSuccess: invalidate })
 }
 

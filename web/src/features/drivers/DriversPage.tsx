@@ -5,7 +5,6 @@ import { usePageFallback } from '../../shared/hooks/usePageFallback'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
-import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
@@ -14,7 +13,7 @@ import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { DriverDrawer } from './DriverDrawer'
-import { useDeleteDriver, useDriverList } from './hooks'
+import { useDriverList } from './hooks'
 import { DRIVER_STATUSES, licenceOf, type Driver, type DriverStatus } from './types'
 import { DateTime } from '../../shared/ui/DateTime'
 import { NowCell } from '../../shared/ui/NowCell'
@@ -53,10 +52,8 @@ export function DriversPage() {
   }
   const list = useDriverList(state)
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
-  const remove = useDeleteDriver()
   const canCreate = useCanWrite('drivers.create')
   const [editor, setEditor] = useState<{ driver: Driver | null; nonce: number } | null>(null)
-  const [toDelete, setToDelete] = useState<Driver | null>(null)
   // «Требует внимания» (как у техники): просроченные и скоро истекающие документы водителей
   const { hasPermission } = useSession()
   const [warningsOpen, setWarningsOpen] = useState(true)
@@ -180,18 +177,7 @@ export function DriversPage() {
         onPage={(page) => { setState({ page }) }}
         onPageSize={(pageSize) => { setState({ pageSize }) }}
       />
-      {editor ? <DriverDrawer key={editor.nonce} driver={editor.driver} onClose={() => { setEditor(null) }} onDelete={() => { setToDelete(editor.driver); setEditor(null) }} /> : null}
-      <ConfirmDialog
-        open={toDelete !== null}
-        danger
-        title={t('drivers.deleteTitle')}
-        message={t('drivers.deleteMessage', { name: toDelete?.full_name ?? '' })}
-        confirmLabel={t('common.delete')}
-        busy={remove.isPending}
-        error={remove.isError ? errorMessage(remove.error, t) : undefined}
-        onCancel={() => { setToDelete(null); remove.reset() }}
-        onConfirm={() => { if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => { setToDelete(null) } }) }}
-      />
+      {editor ? <DriverDrawer key={editor.nonce} driver={editor.driver} onClose={() => { setEditor(null) }} /> : null}
     </div>
   )
 }

@@ -219,3 +219,21 @@ def test_payout_api_and_permissions(rc):  # noqa: F811
     assert row["payout"]["id"] == made.json()["id"] and row["left"] == 0
     assert api.delete(f"/api/driver-payouts/{made.json()['id']}/").status_code == 204
     assert api.get("/api/payroll/").json()["results"][0]["payout"] is None
+
+
+def test_removed_driver_still_gets_last_salary(rc, make_company):  # noqa: F811
+    """Водителя убрали в корзину: вход закрыт, но расчёт остаётся и месяц можно выплатить."""
+    company, api, driver, drv, trip = rc
+    now = timezone.localdate()
+    with tenant_context(company.pk):
+        Trip.objects.filter(pk=trip["id"]).update(completed_at=timezone.now())
+        rate(driver, per_trip=1000)
+        driver.delete()
+    assert drv.get("/api/driver/trips/").status_code == 403
+    row = api.get("/api/payroll/").json()["results"][0]
+    assert row["driver_id"] == driver.pk and row["to_pay"] == 1000
+    body = {"driver": driver.pk, "month": now.isoformat()[:7], "amount": "1000",
+            "expected": "1000", "paid_on": now.isoformat()}  # fmt: skip
+    assert api.post("/api/driver-payouts/", body, format="json").status_code == 201
+    other, _, other_api = make_company("Чужая", modules=["logistics", "drivers", "finance"])
+    assert other_api.post("/api/driver-payouts/", body, format="json").status_code == 404

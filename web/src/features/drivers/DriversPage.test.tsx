@@ -14,6 +14,24 @@ const DRIVER = {
 }
 
 describe('Водители', () => {
+  it('значок в шапке страницы убирает водителя после подтверждения и возвращает в список', async () => {
+    const trip = { id: 9, number: 'R-9', status: 'В пути', code: 'IN_PROGRESS' }
+    const { calls } = loggedIn([
+      ['GET', /^\/api\/drivers\/\?/, { body: page([DRIVER]) }],
+      ['GET', '/api/drivers/5/', { body: { ...DRIVER, user: 7, current_trip: trip } }],
+      ['DELETE', '/api/drivers/5/', { status: 204 }],
+    ], { session: { modules: MODULES } })
+    renderApp('/drivers/5')
+    await userEvent.click(await screen.findByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Водитель сейчас в рейсе R-9.')
+    expect(dialog).toHaveTextContent('Вход в приложение закроется.')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/drivers/5/')).toBe(true)
+  })
+
   it('меню и список: строка водителя, статус и удостоверение', async () => {
     loggedIn([['GET', /^\/api\/drivers\/\?/, { body: page([DRIVER]) }]], { session: { modules: MODULES } })
     renderApp('/drivers')

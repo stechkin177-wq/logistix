@@ -327,7 +327,7 @@ def pay(driver: Driver, month: date, amount: Decimal, paid_on: date, expected, u
         raise ValidationError({"paid_on": "Дата выплаты ещё не наступила"})
     if paid_on < month:
         raise ValidationError({"paid_on": "Дата выплаты раньше начала месяца"})
-    Driver.objects.select_for_update().get(pk=driver.pk)
+    Driver.all_objects.select_for_update().get(pk=driver.pk)
     rate = DriverRate.objects.select_for_update().filter(driver=driver).first()
     row = next(iter(payroll(month, driver.pk)), None)
     if row and row["payout"]:

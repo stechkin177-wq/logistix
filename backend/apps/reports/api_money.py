@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
+from apps.core.tenancy import get_current_company_id
 from apps.drivers.models import Driver
 from apps.forwarding.models import Trip
 
@@ -101,7 +102,12 @@ class PayoutsView(FinanceBase):
     write_permission = "finance.create"
 
     def post(self, request):
-        driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        # уволенному (в корзине) последняя зарплата и долг выплачиваются так же
+        # (all_objects не ограничен компанией сам)
+        driver = get_object_or_404(
+            Driver.all_objects.filter(company_id=get_current_company_id()),
+            pk=request.data.get("driver"),
+        )
         if not request.data.get("month"):
             raise ValidationError({"month": "Укажите месяц"})
         try:

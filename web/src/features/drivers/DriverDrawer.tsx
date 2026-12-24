@@ -48,15 +48,15 @@ const initial = (d: Driver | null): FormState => ({
 const KNOWN = /^(full_name|phone|iin|license_number|license_categories|license_expires|status|notes|report_block_off)$/
 
 /** Карточка водителя: основное, документы водителя и справка (через общую систему документов). */
-export function DriverDrawer({ driver, onClose, onDelete }: { driver: Driver | null; onClose: () => void; onDelete?: () => void }) {
-  return <DriverEditor driver={driver} onClose={onClose} onDelete={onDelete} />
+export function DriverDrawer({ driver, onClose }: { driver: Driver | null; onClose: () => void }) {
+  return <DriverEditor driver={driver} onClose={onClose} />
 }
 
 /**
  * Форма водителя. В окне (по умолчанию) - форма, доступ в приложение и документы, кнопки внизу окна.
  * На странице водителя (inline) - без окна: part="form" - форма и доступ, part="documents" - документы.
  */
-export function DriverEditor({ driver, onClose, onDelete, inline = false, part = 'all' }: { driver: Driver | null; onClose: () => void; onDelete?: () => void; inline?: boolean; part?: 'all' | 'form' | 'documents' }) {
+export function DriverEditor({ driver, onClose, inline = false, part = 'all' }: { driver: Driver | null; onClose: () => void; inline?: boolean; part?: 'all' | 'form' | 'documents' }) {
   const { t } = useTranslation()
   const [form, setForm] = useState(() => initial(driver))
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
@@ -93,7 +93,6 @@ export function DriverEditor({ driver, onClose, onDelete, inline = false, part =
   const f = errors.fields
   const buttons = (
     <>
-      {driver && onDelete ? <DeleteButton permission="drivers.delete" label={t('common.delete')} onClick={onDelete} className="mr-auto" /> : null}
       {inline ? null : <Button onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>}
       <WriteButton permission={permission} variant="primary" onClick={submit} disabled={save.isPending || !canSave}>
         {save.isPending ? t('common.saving') : t('common.save')}

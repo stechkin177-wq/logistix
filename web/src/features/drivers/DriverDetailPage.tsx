@@ -2,16 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
+import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
 import { Badge } from '../../shared/ui/Badge'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DateTime } from '../../shared/ui/DateTime'
 import { EmptyState } from '../../shared/ui/EmptyState'
+import { DeleteButton } from '../../shared/ui/IconButton'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TripsOfList } from '../../shared/ui/TripsOfList'
 import { getDriver } from './api'
 import { DriverEditor } from './DriverDrawer'
+import { useDeleteDriver } from './hooks'
 import { licenceOf } from './types'
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -33,6 +37,8 @@ export function DriverDetailPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { hasPermission } = useSession()
+  const remove = useDeleteDriver()
+  const [deleting, setDeleting] = useState(false)
   const id = Number(useParams().id)
   const valid = Number.isInteger(id) && id > 0
   const [tab, setTab] = useState<TabKey>('main')
@@ -57,6 +63,7 @@ export function DriverDetailPage() {
         subtitle={t('drivers.one')}
         back={{ to: '/drivers', label: t('nav.drivers') }}
         meta={<Badge tone={d.status === 'active' ? 'success' : 'neutral'}>{t(`drivers.status.${d.status}`)}</Badge>}
+        actions={hasPermission('drivers.delete') ? <DeleteButton permission="drivers.delete" label={t('common.delete')} onClick={() => { setDeleting(true) }} /> : undefined}
       />
       <dl aria-label={t('drivers.summary')} className="flex flex-wrap gap-x-10 gap-y-3 rounded-card border border-line bg-surface px-4 py-3 shadow-card">
         <Fact label={t('common.now')}>
@@ -73,6 +80,21 @@ export function DriverDetailPage() {
         {tab === 'documents' ? <DriverEditor driver={d} inline part="documents" onClose={() => { void navigate('/drivers') }} /> : null}
         {tab === 'trips' ? <TripsOfList filter={{ driver: d.id }} /> : null}
       </div>
+      <ConfirmDialog
+        open={deleting}
+        danger
+        title={t('drivers.deleteTitle')}
+        message={[
+          trip ? t('drivers.deleteOnTrip', { number: trip.number }) : '',
+          t('drivers.deleteMessage', { name: d.full_name }),
+          d.user ? t('drivers.deleteAccess') : '',
+        ].filter(Boolean).join(' ')}
+        confirmLabel={t('common.delete')}
+        busy={remove.isPending}
+        error={remove.isError ? errorMessage(remove.error, t) : undefined}
+        onConfirm={() => { remove.mutate(d.id, { onSuccess: () => void navigate('/drivers', { replace: true }) }) }}
+        onCancel={() => { setDeleting(false); remove.reset() }}
+      />
     </div>
   )
 }
