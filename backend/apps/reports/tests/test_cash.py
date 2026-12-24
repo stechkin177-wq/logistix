@@ -164,6 +164,22 @@ def test_reject_drops_decisions(ctx):
     assert report.cash_entries.count() == 0 and report.lines.count() == 0
 
 
+def test_driver_sees_no_money_decisions(rc):  # noqa: F811
+    """Долг компании, недостачи и замечания сверки - только для офиса."""
+    company, api, _, drv, trip = rc
+    drv.get(url(trip))
+    with tenant_context(company.pk):
+        report = TripReport.objects.get(trip_id=trip["id"])
+        report.values = {"cargo_intact": True}
+        sheet(report, {"KZT": 10000}, {"KZT": 0}, (10400, "KZT"))
+        assert decide(api, report, "own", "400", "KZT").status_code == 200
+    seen = drv.get(url(trip)).json()["report"]
+    assert seen["checks"] == [] == seen["cash_entries"] == seen["advances"]
+    assert seen["warnings"] == 0 == seen["notes"]
+    office = api.get(f"/api/trip-reports/{report.pk}/").json()
+    assert office["cash_entries"][0]["kind"] == "own" and office["checks"]
+
+
 def test_shortage_and_own_money_change_salary_after_accept(ctx):
     company, api, trip, report = ctx
     sheet(report, {"RUB": 60000, "KZT": 10000}, {"RUB": 28000, "KZT": 0}, (10400, "KZT"))

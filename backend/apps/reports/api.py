@@ -94,6 +94,15 @@ def report_json(report: TripReport, *, detail=True) -> dict:
 # --- водитель ---
 
 
+def driver_json(report: TripReport) -> dict:
+    """Отчёт для приложения водителя: замечания сверки, авансы, недостачи и долг компании перед
+    ним видит только офис."""
+    return {
+        **report_json(report), "checks": [], "advances": [], "cash_entries": [],
+        "warnings": 0, "notes": 0,
+    }  # fmt: skip
+
+
 class DriverReportView(APIView):
     """Форма отчёта по своему рейсу: GET - форма и текущий отчёт, PUT - сохранить черновик."""
 
@@ -116,7 +125,7 @@ class DriverReportView(APIView):
                 "fields": [services.field_json(f) for f in services.active_fields()],
                 "categories": _handbook_options("expense_category"),
                 "currencies": _handbook_options("currency"),
-                "report": report_json(report),
+                "report": driver_json(report),
             }
         )
 
@@ -126,7 +135,7 @@ class DriverReportView(APIView):
             report, values=request.data.get("values"), lines=request.data.get("lines"),
             known_docs=request.data.get("known_docs"),
         )
-        return Response(report_json(report))
+        return Response(driver_json(report))
 
 
 class DriverReportSubmitView(DriverReportView):
@@ -141,13 +150,13 @@ class DriverReportSubmitView(DriverReportView):
         from apps.notifications import services as ns
 
         if services.auto_accept(report, company=request.membership.company):
-            return Response(report_json(report))
+            return Response(driver_json(report))
         ns.notify(
             "trip_report.submitted", ns.office_users("ocr.update"),
             {"number": trip.number, "driver": report.driver.full_name if report.driver_id else ""},
             link="/reports", actor=request.user,
         )  # fmt: skip
-        return Response(report_json(report))
+        return Response(driver_json(report))
 
 
 def _editable(report: TripReport) -> None:
@@ -175,7 +184,7 @@ class DriverReportDocumentsView(DriverReportView):
         trip, report = self._report(request, pk)
         client_id = str(request.data.get("client_id") or "")[:40]
         if client_id and report.documents.filter(client_id=client_id).exists():
-            return Response(report_json(report), status=200)  # повтор из офлайн-очереди
+            return Response(driver_json(report), status=200)  # повтор из офлайн-очереди
         _editable(report)
         upload = request.FILES.get("file")
         data, content_type = ocr_services.read_upload(upload)
@@ -191,7 +200,7 @@ class DriverReportDocumentsView(DriverReportView):
         )  # fmt: skip
         if kind.handler == OcrDocType.SHEET and doc.status == ScannedDocument.DONE:
             sheet.attach_sheet(report, doc)
-        return Response(report_json(report), status=201)
+        return Response(driver_json(report), status=201)
 
 
 class DriverReportDocumentView(DriverReportDocumentsView):
@@ -208,7 +217,7 @@ class DriverReportDocumentView(DriverReportDocumentsView):
             raise NotFound()
         _editable(report)
         sheet.detach_doc(report, doc)
-        return Response(report_json(report))
+        return Response(driver_json(report))
 
 
 # --- офис ---

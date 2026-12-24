@@ -273,7 +273,9 @@ def test_advance_goes_to_driver_trip_report(rc):
     assert r.status_code == 201, r.content
     assert r.json()["trip_id"] == trip["id"]  # рейс не указан - последний рейс водителя
     report = drv.get(url(trip)).json()["report"]
-    assert [a["amount"] for a in report["advances"]] == ["50000.00"]
+    assert report["advances"] == []  # водителю аванс и зарплату не показываем
+    office = api.get(f"/api/trip-reports/{report['id']}/").json()
+    assert [a["amount"] for a in office["advances"]] == ["50000.00"]
 
 
 def test_office_fix_line_and_resolve_check(rc):

@@ -46,6 +46,13 @@ def make_sheet(company, trip_id, sheet=SHEET):
     )
 
 
+
+def stored_checks(response):
+    """Замечания сданного отчёта: водителю сервер их не отдаёт."""
+    assert response.status_code == 200
+    return TripReport.all_objects.get(pk=response.json()["id"]).checks
+
+
 @pytest.fixture
 def ctx(rc):  # noqa: F811
     from apps.core.tenancy import tenant_context
@@ -317,7 +324,7 @@ def test_submit_stores_checks_and_office_sees_fresh(rco):
     _, api, _, drv, trip = rco
     upload(drv, trip)
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
-    assert "flagged" in {c["code"] for c in sent.json()["checks"]}
+    assert "flagged" in {c["code"] for c in stored_checks(sent)}
     office = api.get(f"/api/trip-reports/{sent.json()['id']}/").json()
     assert "flagged" in {c["code"] for c in office["checks"]}
 
@@ -371,7 +378,7 @@ def test_removed_sheet_line_flagged(rco):
     lines = upload(drv, trip).json()["lines"]
     saved = drv.put(url(trip), {"lines": lines[1:]}, format="json").json()
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
-    removed = [c for c in sent.json()["checks"] if c["code"] == "removed"]
+    removed = [c for c in stored_checks(sent) if c["code"] == "removed"]
     assert removed and removed[0]["level"] == "warning" and "37355" in removed[0]["message"]
     assert len(saved["lines"]) == 1
 
@@ -443,7 +450,7 @@ def test_driver_confirms_flag(rco):
     saved = drv.put(url(trip), {"lines": lines}, format="json").json()["lines"]
     assert saved[0]["driver_confirmed"] is True and saved[0]["flags"] == ["цифра нечёткая"]
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
-    codes = {c["code"]: c for c in sent.json()["checks"]}
+    codes = {c["code"]: c for c in stored_checks(sent)}
     assert "flagged" not in codes  # водитель сверил - но офис видит, что значение было сомнительным
     assert codes["confirmed"]["level"] == "info"
     assert "цифра нечёткая" in codes["confirmed"]["message"]
