@@ -4,7 +4,7 @@ import os
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.core.models import User
+from apps.core.models import Membership, User
 from apps.core.phone import normalize_phone
 
 
@@ -19,7 +19,17 @@ class Command(BaseCommand):
             raise CommandError("Учётка с такой почтой не найдена")
         other = User.objects.filter(phone=phone).exclude(pk=user.pk).first()
         if other is not None:
-            raise CommandError(f"Номер уже занят учёткой id {other.pk}, ничего не изменено")
+            # без имён и номеров: журнал сборки читают люди
+            roles = [
+                f"{m.role.name} в «{m.company.name}» (id {m.company_id}, активно: {m.is_active})"
+                for m in Membership.objects.filter(user=other).select_related("role", "company")
+            ]
+            raise CommandError(
+                f"Номер уже занят учёткой id {other.pk}, ничего не изменено. "
+                f"Почта есть: {bool(other.email)}; активна: {other.is_active}; "
+                f"платформа: {other.platform_role or 'нет'}; вход: {other.last_login}; "
+                f"роли: {'; '.join(roles) or 'нет'}"
+            )
         user.phone = phone
         user.save(update_fields=["phone"])
         self.stdout.write(f"Телефон для входа назначен учётке id {user.pk}")
