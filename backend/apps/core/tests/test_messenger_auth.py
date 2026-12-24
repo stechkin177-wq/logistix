@@ -32,7 +32,10 @@ pytestmark = pytest.mark.django_db
 START, CHECK, SIGNUP = "/api/auth/messenger/", "/api/auth/messenger/check/", "/api/auth/signup/"
 HOOK = "/api/whatsapp/webhook/"
 CHROME = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0 Safari/537.36"
-SOLO = {"activity": "solo", "full_name": "Ержан Тестов", "consent": True}
+PASSWORD = "Solo-pass-2026!x"
+SOLO = {
+    "activity": "solo", "full_name": "Ержан Тестов", "consent": True, "password": PASSWORD,
+}  # fmt: skip
 BIN = "123456789013"
 
 
@@ -102,7 +105,7 @@ def test_buttons_only_for_connected_channels(entry):
     assert entry.post(START, {"channel": "telegram"}, format="json").status_code == 400
 
 
-def test_telegram_signs_up_solo_without_password_and_logs_in_next_time(entry, sent):
+def test_telegram_signs_up_solo_and_logs_in_next_time(entry, sent):
     secret, row = begin(entry)
     assert check(entry, secret).json() == {"status": "waiting"}
     tg(501, text=f"/start login_{row.code}")
@@ -120,7 +123,7 @@ def test_telegram_signs_up_solo_without_password_and_logs_in_next_time(entry, se
     assert done.status_code == 201, done.content
     assert done.json()["review"] == "approved" and done.json()["access"]
     user = User.objects.get(phone="+77005550102")
-    assert not user.has_usable_password()
+    assert user.check_password(PASSWORD)  # потом можно войти и по номеру с паролем
     contact = SignupContact.objects.get(user=user)
     assert contact.verified_via == "telegram" and contact.marketing_at and contact.terms_at
     assert TelegramChat.objects.get(user=user).chat_id == 501
@@ -299,10 +302,30 @@ def test_terms_text_is_public(entry):
     assert entry.get(SIGNUP).json()["terms"] is True
 
 
+def test_password_is_required_with_confirmed_number(entry):
+    body = {**SOLO, "password": "", "secret": confirm(entry)}
+    refused = entry.post(SIGNUP, body, format="json")
+    assert refused.status_code == 400 and "password" in refused.json()
+
+
+def test_person_without_a_company(entry):
+    body = {**SOLO, "activity": "carrier", "person": True, "secret": confirm(entry)}
+    for wrong in ("", "971240001315"):  # пусто; БИН вместо ИИН
+        refused = entry.post(SIGNUP, {**body, "bin": wrong}, format="json")
+        assert refused.status_code == 400 and "bin" in refused.json()
+    done = entry.post(SIGNUP, {**body, "bin": "900101300017"}, format="json")
+    assert done.status_code == 201, done.content
+    contact = SignupContact.objects.get(user__phone="+77005550102")
+    assert contact.person and contact.company.name == "Ержан Тестов"
+
+
 def test_first_password_without_the_old_one(entry):
     body = {**SOLO, "secret": confirm(entry)}
     api = APIClient()
     token = entry.post(SIGNUP, body, format="json").json()["access"]
+    user = User.objects.get(phone="+77005550102")
+    user.set_unusable_password()  # запись, заведённая без пароля
+    user.save(update_fields=["password"])
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
     assert api.get("/api/session/").json()["user"]["has_password"] is False
     new = {"new_password": "Mine-pass-2026!x"}

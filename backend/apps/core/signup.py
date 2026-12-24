@@ -107,29 +107,44 @@ def valid_bin(value: str) -> bool:
     return check == digits[11]
 
 
+def _is_person(data: dict, solo: bool) -> bool:
+    """Физлицо без ИП и ТОО (например, самозанятый экспедитор): вместо названия - имя, вместо БИН - ИИН."""
+    return data.get("person") is True and not solo
+
+
 def _clean(data: dict, attempt: MessengerLogin | None, *, solo: bool = True) -> dict:
     out = {}
     name = str(data.get("full_name") or "").strip()
     company = str(data.get("company_name") or "").strip()
     bin_code = str(data.get("bin") or "").strip()
-    if solo:
+    person = _is_person(data, solo)
+    if solo or person:
         company = company or name
+    if solo:
+        pass
     elif len(company) < 2:
-        raise ValidationError({"company_name": "Укажите название компании"})
+        raise ValidationError(
+            {"full_name": "Укажите имя"}
+            if person
+            else {"company_name": "Укажите наименование компании"}
+        )
+    elif person and not re.fullmatch(
+        r"[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])[0-9]{6}", bin_code
+    ):
+        raise ValidationError({"bin": "Укажите ИИН - 12 цифр"})
     elif not re.fullmatch(r"[0-9]{12}", bin_code):
         raise ValidationError({"bin": "БИН/ИИН - 12 цифр"})
     elif not valid_bin(bin_code):
         raise ValidationError({"bin": "Такого БИН/ИИН не бывает. Проверьте цифры"})
     elif Company.objects.filter(bin=bin_code).exclude(review=Company.REJECTED).exists():
         raise ValidationError(
-            {"bin": "Компания с этим БИН уже есть. Попросите доступ у её администратора"}
+            {"bin": "Компания с этим БИН/ИИН уже есть. Попросите доступ у её администратора"}
         )
     if not 2 <= len(name) <= 150:
         raise ValidationError({"full_name": "Укажите имя (от 2 символов)"})
     if len(company) > 200:
         raise ValidationError({"company_name": "Слишком длинное название"})
-    password = None
-    if attempt is not None:  # номер подтверждён мессенджером: входят через него же, без пароля
+    if attempt is not None:  # номер подтверждён мессенджером
         phone = attempt.phone
     else:
         try:
@@ -138,11 +153,11 @@ def _clean(data: dict, attempt: MessengerLogin | None, *, solo: bool = True) -> 
             raise ValidationError(
                 {"phone": "Введите номер телефона, например +7 700 111 22 33"}
             ) from None
-        password = str(data.get("password") or "")
-        try:
-            validate_password(password)
-        except DjangoValidationError as exc:
-            raise ValidationError({"password": list(exc.messages)}) from None
+    password = str(data.get("password") or "")
+    try:
+        validate_password(password)
+    except DjangoValidationError as exc:
+        raise ValidationError({"password": list(exc.messages)}) from None
     if data.get("consent") is not True:
         raise ValidationError({"consent": "Нужно согласие с условиями"})
     plate = str(data.get("plate") or "").strip().upper().replace(" ", "")
@@ -186,6 +201,7 @@ def _remember(user, company, attempt: MessengerLogin | None, data: dict) -> None
         verified_via=attempt.channel if attempt else "",
         verified_at=now if attempt else None,
         marketing_at=now if data.get("marketing") is True else None,
+        person=_is_person(data, company.activity == Company.SOLO),
     )  # fmt: skip
     if attempt is not None:
         messenger_auth.finish(attempt)

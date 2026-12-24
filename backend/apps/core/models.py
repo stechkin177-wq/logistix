@@ -752,6 +752,7 @@ class SignupContact(models.Model):
     verified_at = models.DateTimeField(null=True, blank=True)
     terms_at = models.DateTimeField(null=True, blank=True)
     marketing_at = models.DateTimeField(null=True, blank=True)  # согласие на рассылку (отдельно)
+    person = models.BooleanField(default=False)  # физлицо без ИП и ТОО
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
 

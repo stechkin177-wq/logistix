@@ -8,7 +8,7 @@ import { LanguageSwitch } from '../../shared/ui/LanguageSwitch'
 function RouteArt() {
   const id = useId()
   return (
-    <svg aria-hidden="true" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" className="absolute max-md:right-0 max-md:top-10 max-md:h-56 max-md:w-42 md:inset-0 md:size-full">
+    <svg aria-hidden="true" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" className="absolute max-md:right-0 max-md:top-14 max-md:h-28 max-md:w-21 md:inset-0 md:size-full">
       <defs>
         <linearGradient id={id} x1="0" y1="1" x2="1" y2="0">
           <stop stopColor="#fff" stopOpacity=".15" />
@@ -46,7 +46,7 @@ export function EntryLayout({ children, compact = false }: { children: ReactNode
   return (
     <div className="flex min-h-dvh flex-col bg-surface text-ink md:flex-row">
       <aside
-        className={`relative isolate shrink-0 overflow-hidden bg-brand-900 bg-cover bg-center px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white md:flex md:w-[52%] md:flex-col md:p-12 ${compact ? 'max-md:hidden' : 'max-md:h-64'}`}
+        className={`relative isolate shrink-0 overflow-hidden bg-brand-900 bg-cover bg-center px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white md:flex md:w-[52%] md:flex-col md:p-12 ${compact ? 'max-md:hidden' : 'max-md:h-46.5'}`}
         style={{ backgroundImage: branding.background_url
           ? `linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .55)), url("${branding.background_url}")`
           : 'radial-gradient(120% 90% at 85% 0%, var(--color-brand-500), var(--color-brand-700) 45%, var(--color-brand-900))' }}
@@ -58,13 +58,13 @@ export function EntryLayout({ children, compact = false }: { children: ReactNode
             : <span aria-hidden="true" className="inline-flex size-10 items-center justify-center rounded-xl bg-white text-lg font-bold text-brand-700">{branding.app_name.charAt(0).toUpperCase()}</span>}
           <span className="text-lg font-semibold">{branding.app_name}</span>
         </div>
-        <div className="relative max-md:mt-16 md:mt-auto">
+        <div className="relative max-md:mt-3.5 md:mt-auto">
           <p className="max-w-lg text-xl/7 font-bold tracking-tight text-balance md:text-4xl/12">{t('auth.slogan')}</p>
           <p className="mt-3 text-white/75 max-md:hidden">{t('auth.sloganFor')}</p>
         </div>
       </aside>
       <main className={`relative flex grow flex-col bg-surface px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:justify-center md:px-10 ${compact ? 'pt-[calc(1rem+env(safe-area-inset-top))]' : 'max-md:-mt-7 max-md:rounded-t-[1.75rem] pt-7'}`}>
-        <LanguageSwitch className={`${compact ? 'max-md:self-end' : 'max-md:absolute! max-md:-top-52 max-md:right-3 max-md:[&_*]:text-white!'} md:absolute! md:right-6 md:top-6`} />
+        <LanguageSwitch className={`${compact ? 'max-md:self-end' : 'max-md:absolute! max-md:-top-34.5 max-md:right-3 max-md:[&_*]:text-white!'} md:absolute! md:right-6 md:top-6`} />
         <div className="mx-auto w-full max-w-sm space-y-6 md:py-16">{children}</div>
       </main>
     </div>

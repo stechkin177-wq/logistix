@@ -57,4 +57,4 @@ export const saveWhatsApp = (body: { phone: string; app_secret: string }) => api
 export const disconnectWhatsApp = () => api.delete<WhatsAppState>('/platform/whatsapp/')
 
 /** База номеров: кто зарегистрировался сам и чем подтвердил номер. */
-export interface SignupContact { id: number; full_name: string; phone: string; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; created_at: string }
+export interface SignupContact { id: number; full_name: string; phone: string; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; person?: boolean; created_at: string }

@@ -22,7 +22,7 @@ function dump(storage: Storage): string {
 
 async function submitLogin(login: string, password: string) {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('Email или телефон'), login)
+  await user.type(await screen.findByLabelText('Телефон или email'), login)
   await user.type(screen.getByLabelText('Пароль'), password)
   await user.click(screen.getByRole('button', { name: 'Войти' }))
 }
@@ -31,7 +31,7 @@ describe('RequireAuth', () => {
   it('без токенов перенаправляет на /login с сохранением цели', async () => {
     mockFetch(common)
     const { router } = renderApp('/orders?status=new')
-    await screen.findByLabelText('Email или телефон')
+    await screen.findByLabelText('Телефон или email')
     expect(router.state.location.pathname).toBe('/login')
     expect(router.state.location.search).toBe('?next=%2Forders%3Fstatus%3Dnew')
   })
@@ -167,7 +167,7 @@ describe('вход', () => {
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
     const before = m.calls.length
     await userEvent.setup().click(screen.getByRole('button', { name: 'Выйти' }))
-    await screen.findByLabelText('Email или телефон')
+    await screen.findByLabelText('Телефон или email')
     // выход не обращается к API (кроме публичной проверки «открыта ли регистрация» на странице входа)
     expect(m.calls.slice(before).filter((c) => c.path.startsWith('/api/auth') && c.path !== '/api/auth/signup/').length).toBe(0)
   })
@@ -186,7 +186,7 @@ describe('вход', () => {
   it('публичное оформление запрашивается до входа по host', async () => {
     const m = mockFetch(common)
     renderApp('/login')
-    await screen.findByLabelText('Email или телефон')
+    await screen.findByLabelText('Телефон или email')
     await waitFor(() => {
       expect(m.calls.some((c) => c.path === '/api/branding/?host=localhost')).toBe(true)
     })

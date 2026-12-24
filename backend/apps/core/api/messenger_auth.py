@@ -197,7 +197,7 @@ class PlatformContactsView(APIView):
                 "activity": c.company.activity if c.company else None,
                 "review": c.company.review if c.company else None,
                 "verified_via": c.verified_via, "verified_at": c.verified_at,
-                "marketing": c.marketing_at is not None, "created_at": c.created_at,
+                "marketing": c.marketing_at is not None, "person": c.person, "created_at": c.created_at,
             }
             for c in page
         ])  # fmt: skip

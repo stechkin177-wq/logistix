@@ -40,7 +40,7 @@ export function ContactsPage() {
     { key: 'name', header: t('platform.contacts.name'), cell: (c) => <span className="font-medium">{c.full_name}</span> },
     { key: 'phone', header: t('platform.contacts.phone'), cell: phone },
     { key: 'via', header: t('platform.contacts.via'), cell: via },
-    { key: 'company', header: t('platform.contacts.company'), cell: (c) => <span>{c.company}{c.bin ? <span className="block text-xs text-muted">{c.bin}</span> : null}</span> },
+    { key: 'company', header: t('platform.contacts.company'), cell: (c) => <span>{c.company}{c.bin || c.person ? <span className="block text-xs text-muted">{[c.person ? t('platform.contacts.person') : '', c.bin].filter(Boolean).join(', ')}</span> : null}</span> },
     { key: 'type', header: t('platform.contacts.type'), cell: (c) => c.activity ? t(`activity.short.${c.activity}`) : null },
     { key: 'access', header: t('platform.contacts.access'), cell: access },
     { key: 'marketing', header: t('platform.contacts.marketing'), cell: (c) => c.marketing ? t('platform.contacts.marketingYes') : null },
@@ -75,7 +75,7 @@ export function ContactsPage() {
             <div className="min-w-0 space-y-0.5">
               <p className="truncate font-medium">{c.full_name}</p>
               <p>{phone(c)}</p>
-              <p className="truncate text-xs text-muted">{[c.company, c.activity ? t(`activity.short.${c.activity}`) : ''].filter(Boolean).join(', ')}</p>
+              <p className="truncate text-xs text-muted">{[c.person ? t('platform.contacts.person') : c.company, c.activity ? t(`activity.short.${c.activity}`) : ''].filter(Boolean).join(', ')}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">{via(c)}{c.review === 'approved' ? null : access(c)}</div>
           </div>

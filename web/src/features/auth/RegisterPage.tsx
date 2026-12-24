@@ -17,7 +17,9 @@ import { IconButton } from '../../shared/ui/IconButton'
 import { Spinner } from '../../shared/ui/Spinner'
 import type { LoginResponse } from '../../shared/api/types'
 import { EntryLayout, EntryTitle } from './EntryLayout'
-import { CHANNEL_NAME, loadAttempt, saveAttempt, type Channel } from './messenger'
+import { CHANNEL_CLASS, CHANNEL_NAME, ChannelIcon, ENTRY_BUTTON, loadAttempt, saveAttempt, type Attempt, type Channel } from './messenger'
+import { MessengerWait } from './MessengerWait'
+import { useMessengerEntry } from './useMessengerEntry'
 
 /** Кому открыта самостоятельная регистрация (решает платформа); ответ публичный. */
 export const useSignupOpen = () => useQuery({ queryKey: ['signup', 'open'], queryFn: ({ signal }) => api.get<{ open: boolean; activities?: Activity[]; channels?: Channel[]; terms?: boolean }>('/auth/signup/', undefined, { auth: false, signal }), staleTime: 60_000 })
@@ -32,28 +34,32 @@ function errorKey(error: unknown): string {
   return 'errors.unknown'
 }
 
+const LINK = 'rounded font-semibold text-brand-700 outline-brand-500 hover:underline focus-visible:outline-2 dark:text-brand-300'
 const FIELD = 'h-12! rounded-xl!'
 const BIG = 'h-12! w-full rounded-xl! text-[0.9375rem]!'
 
-/** Регистрация в два шага: «чем вы занимаетесь» и данные. Номер, подтверждённый мессенджером, уже известен
-    (ни телефона, ни пароля не спрашиваем); без мессенджера это заявка, доступ открывает платформа. */
+/** Регистрация: сначала номер (мессенджер или заявка без него), затем «чем вы занимаетесь» и анкета.
+    Подтверждённый номер в анкете не спрашиваем; без мессенджера это заявка, доступ открывает платформа. */
 export function RegisterPage() {
   const { t } = useTranslation()
   const { acceptLogin } = useAuth()
   const { status } = useSession()
   const navigate = useNavigate()
   const open = useSignupOpen()
-  const [proof, setProof] = useState(() => { const saved = loadAttempt(); return saved?.phone ? saved : null })
+  const [proof, setProof] = useState<Attempt | null>(() => { const saved = loadAttempt(); return saved?.phone ? saved : null })
   const [form, setForm] = useState({ full_name: '', phone: '', password: '', company_name: '', bin: '', plate: '', trailer_plate: '' })
   const [picked, setPicked] = useState<Activity | ''>('')
   const [details, setDetails] = useState(false)
+  const [person, setPerson] = useState(false)
+  const [byRequest, setByRequest] = useState(false)
+  const messenger = useMessengerEntry({ onNew: setProof, onLogin: () => { void navigate('/', { replace: true }) } })
   const [sent, setSent] = useState<Channel | 'phone' | null>(null)
   const [consent, setConsent] = useState(false)
   const [marketing, setMarketing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
-  if (status === 'authenticated' && !busy) return <Navigate to="/" replace />
+  if (status === 'authenticated' && !busy && !messenger.busy) return <Navigate to="/" replace />
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => { setForm({ ...form, [key]: event.target.value }) }
   const types = ACTIVITIES.filter((a) => (open.data?.activities ?? ['solo']).includes(a))
   const activity: Activity | '' = picked || (types.length === 1 && types[0] ? types[0] : '')
@@ -66,9 +72,10 @@ export function RegisterPage() {
     setFieldErrors({})
     try {
       const body = {
-        activity, full_name: form.full_name, company_name: form.company_name, consent, marketing,
-        ...(proof ? { secret: proof.secret } : { phone: form.phone, password: form.password }),
-        ...(solo ? { plate: form.plate, trailer_plate: form.trailer_plate } : { bin: form.bin.trim() }),
+        activity, full_name: form.full_name, password: form.password, consent, marketing,
+        ...(proof ? { secret: proof.secret } : { phone: form.phone }),
+        ...(solo ? { plate: form.plate, trailer_plate: form.trailer_plate } : { bin: form.bin.trim(), person }),
+        company_name: person && !solo ? '' : form.company_name,
       }
       const done = await api.post<{ review?: string } & Partial<LoginResponse>>('/auth/signup/', body, { auth: false })
       saveAttempt(null)
@@ -80,14 +87,19 @@ export function RegisterPage() {
         // подтверждение номера устарело: начинаем вход заново
         saveAttempt(null)
         setProof(null)
-        setFormError(error.fields.secret.join(' '))
-      } else if (error instanceof ApiError && error.status === 400 && Object.keys(error.fields).length > 0) setFieldErrors(error.fields)
-      else setFormError(t(errorKey(error)))
+        messenger.setError(error.fields.secret.join(' '))
+      } else if (error instanceof ApiError && error.status === 400 && Object.keys(error.fields).length > 0) {
+        setFieldErrors(error.fields)
+        // отказ по полю, которого сейчас нет на экране, показываем сверху
+        const hidden = ['activity', ...(proof ? ['phone'] : []), ...(person && !solo ? ['company_name'] : [])]
+        const text = hidden.flatMap((key) => error.fields[key] ?? []).join(' ')
+        if (text) setFormError(text)
+      } else setFormError(t(errorKey(error)))
     } finally {
       setBusy(false)
     }
   }
-  const ready = form.full_name.trim().length >= 2 && (proof !== null || (form.phone.trim() !== '' && form.password !== '')) && consent && (solo || (form.company_name.trim().length >= 2 && form.bin.trim() !== ''))
+  const ready = form.full_name.trim().length >= 2 && form.password !== '' && (proof !== null || form.phone.trim() !== '') && consent && (solo || ((person || form.company_name.trim().length >= 2) && form.bin.trim() !== ''))
 
   if (sent) {
     return (
@@ -100,7 +112,29 @@ export function RegisterPage() {
       </EntryLayout>
     )
   }
-  const leave = () => { saveAttempt(null); void navigate('/login') }
+  const channels = open.data?.open ? open.data.channels ?? [] : []
+  if (messenger.attempt) return <EntryLayout><MessengerWait attempt={messenger.attempt} {...messenger.wait} /></EntryLayout>
+  if (channels.length > 0 && !proof && !byRequest) {
+    return (
+      <EntryLayout>
+        <EntryTitle title={t('register.title')} text={t('register.confirmFirst')} />
+        {messenger.error ? <Banner kind="error">{messenger.error}</Banner> : null}
+        <div className="space-y-2.5">
+          {channels.map((channel) => (
+            <button key={channel} type="button" disabled={messenger.busy} onClick={() => void messenger.start(channel)} className={`${ENTRY_BUTTON} ${CHANNEL_CLASS[channel]}`}>
+              <ChannelIcon channel={channel} />{t('auth.via', { name: CHANNEL_NAME[channel] })}
+            </button>
+          ))}
+        </div>
+        <button type="button" className={`mx-auto block text-sm ${LINK}`} onClick={() => { messenger.setError(null); setByRequest(true) }}>{t('auth.noMessenger')}</button>
+        <p className="pt-2 text-center text-sm text-muted">{t('register.haveAccount')} <Link className={LINK} to="/login">{t('auth.submit')}</Link></p>
+      </EntryLayout>
+    )
+  }
+  const leave = () => {
+    saveAttempt(null)
+    if (channels.length > 0) { setProof(null); setByRequest(false) } else void navigate('/login')
+  }
   return (
     <EntryLayout compact>
       <div className="flex items-center gap-3">
@@ -120,7 +154,7 @@ export function RegisterPage() {
       ) : null}
       {open.data?.open && !choosing ? (
         <form className="space-y-4" noValidate onSubmit={(e) => void submit(e)}>
-          <EntryTitle title={t(solo ? 'register.aboutYou' : 'register.aboutCompany')} text={proof ? undefined : t('register.byRequest')} />
+          <EntryTitle title={t(solo || person ? 'register.aboutYou' : 'register.aboutCompany')} text={proof ? undefined : t('register.byRequest')} />
           {formError ? <Banner kind="error">{formError}</Banner> : null}
           {proof ? (
             <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
@@ -129,11 +163,9 @@ export function RegisterPage() {
           ) : null}
           <Input label={t('register.fullName')} name="full_name" autoComplete="name" required className={FIELD} value={form.full_name} error={fieldErrors.full_name?.join(' ')} onChange={set('full_name')} />
           {proof ? null : (
-            <>
               <Input label={t('register.phone')} name="phone" type="tel" autoComplete="tel" required className={FIELD} value={form.phone} error={fieldErrors.phone?.join(' ')} onChange={set('phone')} />
-              <Input label={t('register.password')} name="password" type="password" autoComplete="new-password" required className={FIELD} value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
-            </>
           )}
+          <Input label={t('register.newPassword')} name="password" type="password" autoComplete="new-password" required className={FIELD} value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
           {solo ? (
             <>
               <Input label={t('register.company')} name="company_name" className={FIELD} value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
@@ -144,8 +176,9 @@ export function RegisterPage() {
             </>
           ) : (
             <>
-              <Input label={t('register.bin')} name="bin" inputMode="numeric" maxLength={12} required className={FIELD} value={form.bin} error={fieldErrors.bin?.join(' ')} onChange={set('bin')} />
-              <Input label={t('register.companyName')} name="company_name" autoComplete="organization" required className={FIELD} value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
+              <Checkbox label={t('register.person')} checked={person} onChange={(e) => { setPerson(e.target.checked); setFieldErrors({}) }} />
+              <Input label={t(person ? 'register.iin' : 'register.bin')} name="bin" inputMode="numeric" maxLength={12} required className={FIELD} value={form.bin} error={fieldErrors.bin?.join(' ')} onChange={set('bin')} />
+              {person ? null : <Input label={t('register.companyName')} name="company_name" autoComplete="organization" required className={FIELD} value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />}
             </>
           )}
           <div className="space-y-2">
