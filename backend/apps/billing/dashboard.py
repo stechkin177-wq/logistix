@@ -83,9 +83,9 @@ def platform_dashboard(now=None, period=None) -> dict:
         ).values_list("starts_at", "price")
     )
     created_rows = list(
-        Company.objects.filter(created_at__date__gte=first, created_at__date__lte=last).values_list(
-            "created_at", flat=True
-        )
+        Company.objects.filter(created_at__date__gte=first, created_at__date__lte=last)
+        .exclude(review=Company.DELETED)
+        .values_list("created_at", flat=True)
     )
     tz = timezone.get_current_timezone()
     bucket_of = (
@@ -113,7 +113,8 @@ def platform_dashboard(now=None, period=None) -> dict:
         cursor += timedelta(days=1)
     period_revenue = sum(revenue_by.values(), Decimal(0))
 
-    companies_total = Company.objects.count()
+    alive = Company.objects.exclude(review=Company.DELETED)
+    companies_total = alive.count()
     week = now - timedelta(days=7)
     recent = BillingEvent.objects.order_by("-id")[:LIST_LIMIT]
     return {
@@ -121,7 +122,7 @@ def platform_dashboard(now=None, period=None) -> dict:
         "period": {"from": first, "to": last, "granularity": "day" if daily else "month"},
         "companies": {
             "total": companies_total,
-            "with_bin": Company.objects.exclude(bin="").count(),
+            "with_bin": alive.exclude(bin="").count(),
             "new_period": len(created_rows),
         },
         "subscriptions": {

@@ -15,7 +15,7 @@ import { ManageHeader } from './ManageHeader'
 
 const TONE: Record<string, 'neutral' | 'success' | 'warning' | 'danger' | 'info'> = {
   create: 'success', publish: 'success', renew: 'success', unblock: 'success', restore: 'success',
-  delete: 'danger', block: 'danger', login_failed: 'danger', totp_failed: 'danger',
+  delete: 'danger', contact_delete: 'danger', block: 'danger', login_failed: 'danger', totp_failed: 'danger',
   archive: 'warning', unpublish: 'warning',
   update: 'info', change_plan: 'info', set_default: 'info',
 }

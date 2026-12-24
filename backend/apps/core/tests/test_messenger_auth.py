@@ -17,6 +17,7 @@ from apps.core import messenger_auth, signup
 from apps.core.api.auth import issue_tokens
 from apps.core.models import (
     Company,
+    Membership,
     MessengerLogin,
     SignupContact,
     SignupSettings,
@@ -334,3 +335,47 @@ def test_first_password_without_the_old_one(entry):
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {changed.json()['access']}")
     again = api.post("/api/auth/password/", {"new_password": "Other-pass-2026!x"}, format="json")
     assert again.status_code == 400
+
+
+def test_delete_company_closes_login_and_frees_phone(entry):
+    body = {**SOLO, "secret": confirm(entry)}
+    access = entry.post(SIGNUP, body, format="json").json()["access"]
+    api, member = owner_api(), APIClient(HTTP_AUTHORIZATION=f"Bearer {access}")
+    assert member.get("/api/auth/me/").status_code == 200
+    company = Company.objects.get(name="Ержан Тестов")
+    url = f"/api/platform/companies/{company.pk}/"
+    assert owner_api("admin").delete(url).status_code == 403
+    assert api.delete(url).status_code == 204
+    assert api.delete(url).status_code == 404
+    assert member.get("/api/auth/me/").status_code in (401, 403)
+    assert not SignupContact.objects.exists() and not TelegramChat.objects.exists()
+    ids = [c["id"] for c in api.get("/api/platform/companies/", {"page_size": 100}).json()["results"]]
+    assert company.pk not in ids
+    # номер свободен: тот же человек регистрируется заново
+    again = entry.post(SIGNUP, {**SOLO, "phone": "+77005550102"}, format="json")
+    assert again.status_code == 201
+
+
+def test_delete_contact_with_and_without_colleagues(entry):
+    entry.post(SIGNUP, {**SOLO, "secret": confirm(entry)}, format="json")
+    api, contact = owner_api(), SignupContact.objects.get()
+    colleague = User.objects.create_user(phone="+77005550999", password="x")
+    company, url = contact.company, f"/api/platform/contacts/{contact.pk}/"
+    second = Membership.objects.create(user=colleague, company=company)
+    assert api.get("/api/platform/contacts/").json()["results"][0]["has_colleagues"] is True
+    assert "единственный администратор" in str(api.delete(url).json())
+    second.role = Membership.objects.get(user=contact.user).role
+    second.save()
+    assert api.delete(url).status_code == 204
+    company.refresh_from_db()
+    contact.user.refresh_from_db()
+    assert company.review == "approved" and not contact.user.is_active and not contact.user.phone
+    assert Membership.objects.get(user=colleague).is_active
+    # последний человек уходит вместе с компанией; учётку Центра управления удалить нельзя
+    last = SignupContact.objects.create(user=colleague, company=company)
+    User.objects.filter(pk=colleague.pk).update(platform_role="admin")
+    assert api.delete(f"/api/platform/contacts/{last.pk}/").status_code == 400
+    User.objects.filter(pk=colleague.pk).update(platform_role="")
+    assert api.delete(f"/api/platform/contacts/{last.pk}/").status_code == 204
+    company.refresh_from_db()
+    assert company.review == "deleted"

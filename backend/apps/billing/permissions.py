@@ -27,7 +27,7 @@ def enforce_review(company):
     """Компания с сайта работает только после подтверждения платформой."""
     if company.review == company.PENDING:
         raise CompanyPending()
-    if company.review == company.REJECTED:
+    if company.review in (company.REJECTED, company.DELETED):
         raise CompanyRejected()
 
 

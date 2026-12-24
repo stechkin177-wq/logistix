@@ -167,7 +167,13 @@ class Company(models.Model):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
-    REVIEWS = [(PENDING, "Ждёт подтверждения"), (APPROVED, "Подтверждена"), (REJECTED, "Отклонена")]
+    DELETED = "deleted"  # удалена платформой: вход закрыт, в списках нет, данные остаются в базе
+    REVIEWS = [
+        (PENDING, "Ждёт подтверждения"),
+        (APPROVED, "Подтверждена"),
+        (REJECTED, "Отклонена"),
+        (DELETED, "Удалена"),
+    ]
 
     name = models.CharField(max_length=255)
     bin = models.CharField(max_length=12, blank=True)

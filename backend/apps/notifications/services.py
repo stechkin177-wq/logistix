@@ -176,7 +176,7 @@ def send_report_reminders(now=None) -> int:
 
     now = now or timezone.now()
     sent = 0
-    for company_id in Company.objects.values_list("id", flat=True):
+    for company_id in Company.objects.exclude(review="deleted").values_list("id", flat=True):
         with tenant_context(company_id):
             if not module_enabled(company_id):
                 continue

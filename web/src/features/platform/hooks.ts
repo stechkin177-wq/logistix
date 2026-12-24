@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  changePlan, connectTelegramBot, disconnectWhatsApp, getWhatsApp, saveWhatsApp, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getCompanyCard, patchCompany, getSubscription, listCompanies, listHistory, listPlans,
+  changePlan, connectTelegramBot, disconnectWhatsApp, getWhatsApp, saveWhatsApp, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getCompanyCard, deleteCompany, deleteContact, patchCompany, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
@@ -21,6 +21,14 @@ export function usePatchCompany(id: number) {
     mutationFn: (body: Parameters<typeof patchCompany>[1]) => patchCompany(id, body),
     onSuccess: invalidate,
   })
+}
+export function useDeleteCompany() {
+  const invalidate = useInvalidate()
+  return useMutation({ meta: { toast: 'toasts.platform.companyDeleted' }, mutationFn: deleteCompany, onSuccess: invalidate })
+}
+export function useDeleteContact() {
+  const invalidate = useInvalidate()
+  return useMutation({ meta: { toast: 'toasts.platform.contactDeleted' }, mutationFn: deleteContact, onSuccess: invalidate })
 }
 export const useSubscription = (company: number) =>
   useQuery({ queryKey: ['platform', 'subscription', company], queryFn: ({ signal }) => getSubscription(company, signal) })

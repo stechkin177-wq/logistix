@@ -151,7 +151,7 @@ def _clean(
     elif (
         Company.objects.filter(bin=bin_code)
         # чужая непроверенная заявка с этим БИН не мешает тому, кто подтвердил его подписью
-        .exclude(review__in=[Company.REJECTED, *([Company.PENDING] if signed else [])])
+        .exclude(review__in=[Company.REJECTED, Company.DELETED, *([Company.PENDING] if signed else [])])
         .exists()
     ):
         raise ValidationError(

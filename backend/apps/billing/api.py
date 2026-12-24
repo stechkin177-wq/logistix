@@ -189,7 +189,7 @@ class UsageView(APIView):
 def _company(company_id):
     from apps.core.models import Company
 
-    company = Company.objects.filter(pk=company_id).first()
+    company = Company.objects.filter(pk=company_id).exclude(review=Company.DELETED).first()
     if company is None or not hasattr(company, "subscription"):
         raise NotFound()
     return company
@@ -292,7 +292,11 @@ class PlatformCompaniesView(APIView):
         from apps.core.models import Company
         from apps.core.pagination import StandardPagination
 
-        qs = Company.objects.select_related("subscription__plan").filter(subscription__isnull=False)
+        qs = (
+            Company.objects.select_related("subscription__plan")
+            .filter(subscription__isnull=False)
+            .exclude(review=Company.DELETED)
+        )
         if q := (request.query_params.get("q") or "").strip():
             digits = "".join(ch for ch in q if ch.isdigit())
             cond = Q(name__icontains=q)
@@ -365,6 +369,12 @@ class PlatformCompanyView(APIView):
 
     def get(self, request, pk):
         return Response(self._payload(_company(pk)))
+
+    def delete(self, request, pk):
+        from apps.core import removal
+
+        removal.remove_company(_company(pk), request.user)
+        return Response(status=204)
 
     def patch(self, request, pk):
         from apps.core import activity, signup
@@ -482,7 +492,9 @@ class PlatformSeatRequestsView(APIView):
     def get(self, request):
         from apps.core.pagination import StandardPagination
 
-        qs = SeatRequest.objects.select_related("company", "requested_by")
+        qs = SeatRequest.objects.select_related("company", "requested_by").exclude(
+            company__review="deleted"
+        )
         if state := (request.query_params.get("status") or "").strip():
             if state not in dict(SeatRequest.STATUSES):
                 raise ValidationError({"status": "Допустимо: new, done, rejected"})

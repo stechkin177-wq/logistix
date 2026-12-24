@@ -15,6 +15,8 @@ export const reorderPlans = (codes: string[]) => api.post<AdminPlan[]>('/platfor
 export const listCompanies = (q: string, plan: string, state: string, activity: string, page: number, pageSize: number, signal?: AbortSignal) =>
   api.get<Paginated<PlatformCompany>>('/platform/companies/', { q, plan, state: state === 'pending' ? '' : state, review: state === 'pending' ? 'pending' : '', activity, page, page_size: pageSize }, { signal })
 export const getCompanyCard = (id: number, signal?: AbortSignal) => api.get<PlatformCompanyCard>(`/platform/companies/${String(id)}/`, undefined, { signal })
+export const deleteCompany = (id: number) => api.delete(`/platform/companies/${String(id)}/`)
+export const deleteContact = (id: number) => api.delete(`/platform/contacts/${String(id)}/`)
 export const patchCompany = (id: number, body: { activity?: Activity; review?: 'approved' | 'rejected' }) => api.patch<PlatformCompanyCard>(`/platform/companies/${String(id)}/`, body)
 export const getSubscription = (company: number, signal?: AbortSignal) =>
   api.get<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/`, undefined, { signal })
@@ -57,4 +59,4 @@ export const saveWhatsApp = (body: { phone: string; app_secret: string }) => api
 export const disconnectWhatsApp = () => api.delete<WhatsAppState>('/platform/whatsapp/')
 
 /** База номеров: кто зарегистрировался сам и чем подтвердил номер. */
-export interface SignupContact { id: number; full_name: string; phone: string; company_id?: number | null; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; person?: boolean; ecp?: EcpRole; created_at: string }
+export interface SignupContact { id: number; full_name: string; phone: string; company_id?: number | null; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; person?: boolean; ecp?: EcpRole; has_colleagues?: boolean; created_at: string }

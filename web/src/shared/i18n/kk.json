@@ -661,6 +661,8 @@
       "botConnected": "Telegram-бот қосылды",
       "botDisconnected": "Telegram-бот ажыратылды",
       "review": { "approved": "Компания расталды", "rejected": "Өтінім қабылданбады" },
+      "companyDeleted": "Компания алынды",
+      "contactDeleted": "Нөмір алынды",
       "activityChanged": "Компания түрі өзгертілді",
       "signupSaved": "Тіркелу баптаулары сақталды",
       "boardSaved": "Тақта баптаулары сақталды",
@@ -3165,6 +3167,9 @@
       "waiting": "Растауды күтуде: {{count}}"
     },
     "companies": {
+      "delete": "Алып тастау: {{name}}",
+      "deleteTitle": "Компанияны алып тастау керек пе?",
+      "deleteText": "«{{name}}» тізімдерден жоғалады, қызметкерлері енді кіре алмайды. Олардың нөмірлері мен БСН жаңа тіркеуге босайды. Рейстер мен есептер базада қалады.",
       "company": "Компания",
       "plan": "Тариф",
       "currentPrice": "Ағымдағы кезең бағасы",
@@ -3236,6 +3241,7 @@
         "block": "бұғаттау",
         "unblock": "бұғатты алу",
         "signup": "сайттан өтінім",
+        "contact_delete": "нөмір алынды",
         "review": "өтінім бойынша шешім",
         "activity": "түрін өзгерту",
         "login": "кіру",
@@ -3310,7 +3316,7 @@
       }
     },
     "whatsapp": {"title": "WhatsApp арқылы кіру", "intro": "Адам нөміріңізге өзі жазады, сондықтан ақы төленбейді. WhatsApp Business нөмірі мен Meta қолданбасы қажет.", "on": "Жұмыс істейді", "partial": "Meta-ға мекенжайды қосу қалды", "off": "Қосылмаған", "phone": "WhatsApp нөмірі", "secret": "Қолданба құпиясы", "secretHint": "Meta for Developers → қолданба → Settings → Basic.", "secretKept": "Құпия сақталған. Ауыстыру үшін жаңасын енгізіңіз.", "step": "Meta-да WhatsApp → Configuration ашып, осы екі мәнді қойыңыз және «messages» жазылымын қосыңыз. Кіру бетіндегі батырма өзі пайда болады.", "url": "Мекенжай", "verify": "Тексеру токені"},
-    "contacts": {"search": "Аты, телефон, компания немесе БСН", "name": "Аты", "phone": "Телефон", "company": "Компания", "type": "Түрі", "access": "Қолжетімділік", "via": "Нөмір расталды", "date": "Күні", "marketing": "Тарату", "person": "Жеке тұлға", "marketingYes": "Келіседі", "marketingOnly": "Таратуға келіскендер", "anyMarketing": "Тарату: барлығы", "ecpRole": {"head": "ЭЦҚ, басшы", "signer": "ЭЦҚ, қол қою құқығы", "employee": "ЭЦҚ, қызметкер", "person": "ЭЦҚ, жеке"}, "viaName": {"telegram": "Telegram", "whatsapp": "WhatsApp", "manual": "Қолмен", "none": "Расталмаған"}, "empty": "Әзірге ешкім тіркелмеген"},
+    "contacts": {"actions": "Әрекеттер", "delete": "Алып тастау: {{name}}", "deleteYes": "Алып тастау", "deleteTitle": "Нөмірді алып тастау керек пе?", "deleteText": "{{name}}, {{phone}}: кіру жабылады, нөмір жаңа тіркеуге босайды.", "deleteKeeps": "«{{company}}» компаниясы жұмысын жалғастырады.", "deleteWith": "Онымен бірге «{{company}}» компаниясы да алынады: онда басқа қызметкер жоқ.", "search": "Аты, телефон, компания немесе БСН", "name": "Аты", "phone": "Телефон", "company": "Компания", "type": "Түрі", "access": "Қолжетімділік", "via": "Нөмір расталды", "date": "Күні", "marketing": "Тарату", "person": "Жеке тұлға", "marketingYes": "Келіседі", "marketingOnly": "Таратуға келіскендер", "anyMarketing": "Тарату: барлығы", "ecpRole": {"head": "ЭЦҚ, басшы", "signer": "ЭЦҚ, қол қою құқығы", "employee": "ЭЦҚ, қызметкер", "person": "ЭЦҚ, жеке"}, "viaName": {"telegram": "Telegram", "whatsapp": "WhatsApp", "manual": "Қолмен", "none": "Расталмаған"}, "empty": "Әзірге ешкім тіркелмеген"},
     "signup": {
       "termsTitle": "Шарттар және деректерді өңдеу",
       "terms": "Шарттар мәтіні",

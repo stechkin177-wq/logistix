@@ -6,17 +6,17 @@ import re
 import secrets
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.http import HttpResponse
 from openpyxl import Workbook
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core import audit, messenger_auth, platform, signup
+from apps.core import audit, messenger_auth, platform, removal, signup
 from apps.core.branding import branding_for_host
-from apps.core.models import SignupContact
+from apps.core.models import Membership, SignupContact
 from apps.core.pagination import StandardPagination
 
 from .auth import company_login
@@ -161,7 +161,14 @@ EXPORT_LIMIT = 10_000
 
 
 def contacts(request):
-    qs = SignupContact.objects.select_related("user", "company").order_by("-created_at", "-id")
+    others = Membership.objects.filter(company=OuterRef("company"), is_active=True).exclude(
+        user=OuterRef("user")
+    )
+    qs = (
+        SignupContact.objects.select_related("user", "company")
+        .annotate(has_colleagues=Exists(others))
+        .order_by("-created_at", "-id")
+    )
     if text := request.query_params.get("search", "").strip():
         digits = re.sub(r"[^0-9]", "", text)
         where = Q(user__full_name__icontains=text) | Q(company__name__icontains=text)
@@ -200,9 +207,24 @@ class PlatformContactsView(APIView):
                 "verified_via": c.verified_via, "verified_at": c.verified_at,
                 "marketing": c.marketing_at is not None, "person": c.person,
                 "ecp": c.ecp_role, "created_at": c.created_at,
+                "has_colleagues": c.has_colleagues,
             }
             for c in page
         ])  # fmt: skip
+
+
+class PlatformContactView(APIView):
+    """DELETE: убирает номер и вход человека; компания без других сотрудников уходит вместе с ним."""
+
+    permission_classes = [IsAuthenticated, platform.PlatformAccess]
+    platform_write = platform.COMPANIES
+
+    def delete(self, request, pk):
+        contact = SignupContact.objects.select_related("user", "company").filter(pk=pk).first()
+        if contact is None:
+            raise NotFound()
+        removal.remove_contact(contact, request.user)
+        return Response(status=204)
 
 
 class PlatformContactsExportView(APIView):

@@ -392,6 +392,7 @@ urlpatterns = [
     path("api/whatsapp/webhook/", entry_api.WhatsAppWebhookView.as_view()),
     path("api/platform/whatsapp/", entry_api.PlatformWhatsAppView.as_view()),
     path("api/platform/contacts/", entry_api.PlatformContactsView.as_view()),
+    path("api/platform/contacts/<int:pk>/", entry_api.PlatformContactView.as_view()),
     path("api/platform/contacts/export/", entry_api.PlatformContactsExportView.as_view()),
     path("api/platform/signup/", signup_api.PlatformSignupView.as_view()),
     path("api/platform/board/", board_api.PlatformBoardView.as_view()),

@@ -74,9 +74,8 @@ def send_deadline_reminders() -> int:
     from apps.core.tenancy import tenant_context
 
     sent = 0
-    for company_id in Company.objects.filter(auto_deadline_reminders=True).values_list(
-        "id", flat=True
-    ):
+    companies = Company.objects.filter(auto_deadline_reminders=True).exclude(review="deleted")
+    for company_id in companies.values_list("id", flat=True):
         with tenant_context(company_id):
             if module_enabled(company_id):
                 sent += send_for_company()

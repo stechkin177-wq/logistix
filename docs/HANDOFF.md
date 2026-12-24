@@ -79,6 +79,9 @@
 - Репозиторий ПУБЛИЧНЫЙ: телефоны и личные данные в код, коммиты и этот файл не писать.
 - Смена логина владельца на телефон: команда `set_login_phone`, проект migrate, переменные `LOGIN_EMAIL`, `LOGIN_PHONE` (после запуска очистить), `LOGIN_PHONE_TAKE_FROM=<id>` – только с согласия владельца. Выполнено 25.12: номер снят с учётки id 6 и назначен owner@demo.local (id 1), переменные очищены.
 
+- 25.12, НЕ выкачено (migrate core 0068, api, web): удаление на платформе, значок в «Подписках» и «Номерах» (только владелец платформы). `apps/core/removal.py`: компания получает `review="deleted"`, вход закрыт, телефон, почта и БИН свободны, рабочие данные остаются в базе; прежние логины в журнале (`BillingEvent` delete / contact_delete). Номер единственного сотрудника удаляется вместе с компанией; единственного администратора при других сотрудниках и учётку платформы удалить нельзя.
+- Мобильная версия руководителя: показаны варианты макета, ждём выбора.
+
 ## Как выкатывать (только по «выкатывай»)
 Vercel, команда `team_00AJ8oqjE1F33wEOn1h7kOqD`. Проекты по порядку: migrate `prj_2DJdJp8zkoVi5874m6XGDLBGfpyN` → api `prj_NkJa68zwD1VxIreY3q80qLGUmjll` → web `prj_AVBwMut0ZqPvZZ1VYLRF5RcHsDpg`. Если миграций/бэкенда нет (`git diff --stat <прошлый> HEAD -- backend`) — пропускать migrate и api.
 1. Загрузить инструменты: ToolSearch `select:mcp__Vercel__update_project,mcp__Vercel__create_deployment,mcp__Vercel__get_deployment`.

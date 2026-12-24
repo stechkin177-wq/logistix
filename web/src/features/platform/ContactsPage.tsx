@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../shared/api/client'
@@ -5,19 +6,20 @@ import { errorMessage } from '../../shared/api/errors'
 import { usePlatformSession } from '../../shared/auth/usePlatformSession'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Badge } from '../../shared/ui/Badge'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateTime } from '../../shared/ui/DateTime'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { ExcelButton } from '../../shared/ui/ExcelButton'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
 import { IconButton } from '../../shared/ui/IconButton'
-import { Check } from '../../shared/ui/icons'
+import { Check, Trash2 } from '../../shared/ui/icons'
 import { PAGE_SIZES, Pagination, type Paginated } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import type { SignupContact } from './api'
 import { EcpBadge } from './EcpBadge'
-import { usePatchCompany } from './hooks'
+import { useDeleteContact, usePatchCompany } from './hooks'
 import { ManageHeader } from './ManageHeader'
 
 const VIAS = ['telegram', 'whatsapp', 'manual', 'none'] as const
@@ -40,6 +42,8 @@ export function ContactsPage() {
   const { t } = useTranslation()
   const { session } = usePlatformSession()
   const canManage = Boolean(session?.permissions.includes('platform.companies.manage'))
+  const [doomed, setDoomed] = useState<SignupContact | null>(null)
+  const remove = useDeleteContact()
   const [state, setState] = useUrlState(SCHEMA, { pageKey: 'page' })
   const filter = { search: state.search.trim() || undefined, via: state.via || undefined, marketing: state.marketing || undefined }
   const list = useQuery({
@@ -50,15 +54,15 @@ export function ContactsPage() {
   const via = (c: SignupContact) => <Badge tone={c.verified_via ? 'success' : 'warning'}>{t(`platform.contacts.viaName.${c.verified_via || 'none'}`)}</Badge>
   // подписавший ЭЦП вошёл сам; остальных можно открыть прямо из списка
   const access = (c: SignupContact) => c.ecp && c.review === 'approved' ? <EcpBadge role={c.ecp} /> : c.review ? <span className="inline-flex items-center gap-1"><Badge tone={c.review === 'approved' ? 'success' : c.review === 'pending' ? 'warning' : 'danger'}>{t(`platform.review.${c.review}`)}</Badge>{c.review === 'pending' && c.company_id && canManage ? <ApproveButton company={c.company_id} /> : null}</span> : null
+  const trash = (c: SignupContact) => canManage ? <IconButton icon={Trash2} tone="danger" label={t('platform.contacts.delete', { name: c.full_name })} onClick={() => { remove.reset(); setDoomed(c) }} /> : null
+  const doomedText = doomed ? [t('platform.contacts.deleteText', { name: doomed.full_name, phone: doomed.phone }), doomed.company_id ? t(doomed.has_colleagues ? 'platform.contacts.deleteKeeps' : 'platform.contacts.deleteWith', { company: doomed.company }) : ''].filter(Boolean).join(' ') : ''
   const columns: Column<SignupContact>[] = [
-    { key: 'name', header: t('platform.contacts.name'), cell: (c) => <span className="font-medium">{c.full_name}</span> },
-    { key: 'phone', header: t('platform.contacts.phone'), cell: phone },
-    { key: 'via', header: t('platform.contacts.via'), cell: via },
-    { key: 'company', header: t('platform.contacts.company'), cell: (c) => <span>{c.company}{c.bin || c.person ? <span className="block text-xs text-muted">{[c.person ? t('platform.contacts.person') : '', c.bin].filter(Boolean).join(', ')}</span> : null}</span> },
-    { key: 'type', header: t('platform.contacts.type'), cell: (c) => c.activity ? t(`activity.short.${c.activity}`) : null },
+    { key: 'name', header: t('platform.contacts.name'), cell: (c) => <><span className="block font-medium">{c.full_name}</span>{phone(c)}</> },
+    { key: 'via', header: t('platform.contacts.via'), cell: (c) => <>{via(c)}{c.marketing ? <span className="block text-xs text-muted">{t('platform.contacts.marketing')}: {t('platform.contacts.marketingYes').toLowerCase()}</span> : null}</> },
+    { key: 'company', header: t('platform.contacts.company'), cell: (c) => <span>{c.company}{c.activity || c.bin || c.person ? <span className="block text-xs text-muted">{[c.activity ? t(`activity.short.${c.activity}`) : '', c.person ? t('platform.contacts.person') : '', c.bin].filter(Boolean).join(', ')}</span> : null}</span> },
     { key: 'access', header: t('platform.contacts.access'), cell: access },
-    { key: 'marketing', header: t('platform.contacts.marketing'), cell: (c) => c.marketing ? t('platform.contacts.marketingYes') : null },
     { key: 'date', header: t('platform.contacts.date'), cell: (c) => <DateTime value={c.created_at} dateOnly /> },
+    { key: 'actions', header: <span className="sr-only">{t('platform.contacts.actions')}</span>, align: 'right', cell: trash },
   ]
   return (
     <div className="space-y-3">
@@ -91,11 +95,17 @@ export function ContactsPage() {
               <p>{phone(c)}</p>
               <p className="truncate text-xs text-muted">{[c.person ? t('platform.contacts.person') : c.company, c.activity ? t(`activity.short.${c.activity}`) : ''].filter(Boolean).join(', ')}</p>
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1">{via(c)}{c.review === 'approved' && !c.ecp ? null : access(c)}</div>
+            <div className="flex shrink-0 items-start gap-1">
+              <div className="flex flex-col items-end gap-1">{via(c)}{c.review === 'approved' && !c.ecp ? null : access(c)}</div>
+              {trash(c)}
+            </div>
           </div>
         )}
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
+      <ConfirmDialog open={doomed !== null} danger title={t('platform.contacts.deleteTitle')} confirmLabel={t('platform.contacts.deleteYes')} message={doomedText} busy={remove.isPending}
+        error={remove.isError ? errorMessage(remove.error, t) : undefined}
+        onCancel={() => { setDoomed(null) }} onConfirm={() => { if (doomed) remove.mutate(doomed.id, { onSuccess: () => { setDoomed(null) } }) }} />
     </div>
   )
 }
