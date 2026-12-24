@@ -9,7 +9,7 @@ import { HeaderSlotContext, HintSlotContext } from '../../shared/ui/headerBleed'
 import { LanguageSwitch } from '../../shared/ui/LanguageSwitch'
 import { ThemeToggle } from '../../shared/ui/ThemeToggle'
 import { initials } from '../../layout/ProfileMenu'
-import { ChevronDown, CreditCard, History, Landmark, KeyRound, LogOut, Radar, Send, ShieldCheck, UserPlus, Users } from '../../shared/ui/icons'
+import { ChevronDown, CreditCard, History, Landmark, KeyRound, LogOut, Phone, Radar, Send, ShieldCheck, UserPlus, Users } from '../../shared/ui/icons'
 import { Toaster } from '../../shared/ui/Toaster'
 import { WorkspaceSwitcher } from '../../layout/WorkspaceSwitcher'
 import { ChangePasswordDialog } from '../account/ChangePasswordDialog'
@@ -25,6 +25,7 @@ const LINKS = [
   { to: '/platform/history', labelKey: 'platform.manage.tabs.history', icon: History, match: ['/platform/history'] },
   { to: '/platform/telegram', labelKey: 'platform.manage.tabs.telegram', icon: Send, match: ['/platform/telegram'] },
   { to: '/platform/signup', labelKey: 'platform.manage.tabs.signup', icon: UserPlus, match: ['/platform/signup'] },
+  { to: '/platform/contacts', labelKey: 'platform.manage.tabs.contacts', icon: Phone, match: ['/platform/contacts'] },
   { to: '/platform/board', labelKey: 'platform.manage.tabs.board', icon: Radar, match: ['/platform/board'] },
   { to: '/platform/seats', labelKey: 'platform.manage.tabs.seats', icon: Users, match: ['/platform/seats'] },
 ]  // главная (дашборд) открывается по умолчанию и по нажатию на «Logistix»

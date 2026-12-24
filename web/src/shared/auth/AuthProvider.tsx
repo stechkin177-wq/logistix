@@ -111,8 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient, navigate])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ hasTokens, blocked, context, login, completeTotp, logout, switchCompany, switchToPlatform }),
-    [hasTokens, blocked, context, login, completeTotp, logout, switchCompany, switchToPlatform],
+    () => ({ hasTokens, blocked, context, login, completeTotp, acceptLogin: finishLogin, logout, switchCompany, switchToPlatform }),
+    [hasTokens, blocked, context, login, completeTotp, finishLogin, logout, switchCompany, switchToPlatform],
   )
 
   return (

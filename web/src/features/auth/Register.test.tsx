@@ -15,12 +15,11 @@ describe('Регистрация', () => {
     expect(screen.queryByLabelText('Ваше имя')).not.toBeInTheDocument()
   })
 
-  it('открыта: на входе есть ссылка; форма отправляет данные и затем входит по телефону и паролю', async () => {
+  it('открыта без мессенджеров: на входе есть ссылка; одиночка отправляет заявку и ждёт', async () => {
     const m = mockFetch([
       brand,
       ['GET', '/api/auth/signup/', { body: { open: true } }],
-      ['POST', '/api/auth/signup/', { status: 201, body: { phone: '+77005550102', company: 'ИП Ержан' } }],
-      ['POST', '/api/auth/login/', { status: 401, body: { detail: 'x' } }],
+      ['POST', '/api/auth/signup/', { status: 201, body: { phone: '+77005550102', company: 'ИП Ержан', review: 'pending' } }],
     ])
     renderApp('/login')
     expect(await screen.findByRole('link', { name: 'Зарегистрироваться' })).toHaveAttribute('href', '/register')
@@ -29,12 +28,12 @@ describe('Регистрация', () => {
     await userEvent.type(screen.getByLabelText(/Телефон/), '8 700 555 01 02')
     await userEvent.type(screen.getByLabelText(/Пароль/), 'Solo-pass-2026!x')
     await userEvent.type(screen.getByLabelText('Номер тягача'), '886AIA14')
-    const submit = screen.getByRole('button', { name: 'Зарегистрироваться' })
+    const submit = screen.getByRole('button', { name: 'Отправить заявку' })
     expect(submit).toBeDisabled()
     await userEvent.click(screen.getByLabelText('Согласен с условиями и обработкой данных'))
     await userEvent.click(submit)
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/auth/signup/' && c.method === 'POST')?.body).toMatchObject({ full_name: 'Ержан Тестов', phone: '8 700 555 01 02', plate: '886AIA14', consent: true }) })
-    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/auth/login/')).toBe(true) })
+    expect(await screen.findByText('Заявка отправлена')).toBeInTheDocument()
   })
 
   it('ошибки сервера показываются у полей', async () => {
@@ -44,7 +43,7 @@ describe('Регистрация', () => {
     await userEvent.type(screen.getByLabelText(/Телефон/), '87005550102')
     await userEvent.type(screen.getByLabelText(/Пароль/), 'x')
     await userEvent.click(screen.getByLabelText('Согласен с условиями и обработкой данных'))
-    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить заявку' }))
     expect(await screen.findByText('Этот номер уже зарегистрирован. Войдите в систему')).toBeInTheDocument()
   })
 
@@ -58,6 +57,7 @@ describe('Регистрация', () => {
     expect(await screen.findAllByRole('radio')).toHaveLength(4)
     expect(screen.queryByLabelText(/Ваше имя/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: /^Экспедитор ?Нанимаем/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Дальше' }))
     expect(screen.queryByLabelText('Номер тягача')).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/Ваше имя/), 'Айгуль')
     await userEvent.type(screen.getByLabelText(/Телефон/), '87005550201')

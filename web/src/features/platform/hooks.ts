@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  changePlan, connectTelegramBot, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getCompanyCard, patchCompany, getSubscription, listCompanies, listHistory, listPlans,
+  changePlan, connectTelegramBot, disconnectWhatsApp, getWhatsApp, saveWhatsApp, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getCompanyCard, patchCompany, getSubscription, listCompanies, listHistory, listPlans,
   planAction, previewChange, renew, reorderPlans, updatePlan,
 } from './api'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
@@ -72,6 +72,16 @@ export function useConnectTelegramBot() {
 export function useDisconnectTelegramBot() {
   const qc = useQueryClient()
   return useMutation({ meta: { toast: 'toasts.platform.botDisconnected' }, mutationFn: disconnectTelegramBot, onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'telegram'] }) })
+}
+
+export const useWhatsApp = () => useQuery({ queryKey: ['platform', 'whatsapp'], queryFn: ({ signal }) => getWhatsApp(signal) })
+export function useSaveWhatsApp() {
+  const qc = useQueryClient()
+  return useMutation({ meta: { toast: 'toasts.platform.whatsappSaved' }, mutationFn: saveWhatsApp, onSuccess: (data) => { qc.setQueryData(['platform', 'whatsapp'], data) } })
+}
+export function useDisconnectWhatsApp() {
+  const qc = useQueryClient()
+  return useMutation({ meta: { toast: 'toasts.platform.whatsappOff' }, mutationFn: disconnectWhatsApp, onSuccess: (data) => { qc.setQueryData(['platform', 'whatsapp'], data) } })
 }
 
 export const useSignupSettings = () => useQuery({ queryKey: ['platform', 'signup'], queryFn: ({ signal }) => getSignupSettings(signal) })

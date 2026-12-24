@@ -41,6 +41,8 @@ class SessionView(APIView):
                     "email": user.email,
                     "phone": user.phone,
                     "full_name": user.full_name,
+                    # вошедший через мессенджер мог не задавать пароль: форма не спросит текущий
+                    "has_password": user.has_usable_password(),
                     "platform_role": user.platform_role,  # только для переключателя контекста
                     "platform_totp": platform.requires_totp(user),  # при переходе нужен код TOTP
                 },

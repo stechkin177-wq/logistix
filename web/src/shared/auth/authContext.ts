@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { LoginResponse } from '../api/types'
 import type { AuthContextKind } from './tokens'
 
 /** Итог первого шага входа: вошли, либо нужен код TOTP (setup - первое подключение аутентификатора). */
@@ -15,6 +16,8 @@ export interface AuthContextValue {
   login: (login: string, password: string) => Promise<LoginResult>
   /** Второй шаг входа: код из приложения-аутентификатора. */
   completeTotp: (challenge: string, code: string) => Promise<AuthContextKind>
+  /** Вход без пароля: сервер уже выдал токены (номер подтверждён через мессенджер). */
+  acceptLogin: (data: LoginResponse) => Promise<AuthContextKind>
   logout: () => void
   switchCompany: (companyId: number) => Promise<void>
   /** В Центр управления; владельцу нужен свежий код TOTP. */

@@ -1,4 +1,4 @@
-import { useEffect, useState, type SyntheticEvent } from 'react'
+import { useState, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -6,18 +6,21 @@ import { api } from '../../shared/api/client'
 import { ApiError } from '../../shared/api/errors'
 import { useAuth } from '../../shared/auth/useAuth'
 import { useSession } from '../../shared/auth/useSession'
-import { holdLightTheme } from '../../shared/branding/applyBranding'
-import { useBranding } from '../../shared/branding/useBranding'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { ActivityPicker } from '../company/ActivityPicker'
 import { ACTIVITIES, type Activity } from '../company/activity'
 import { Input } from '../../shared/ui/Input'
+import { ArrowLeft, CircleCheck } from '../../shared/ui/icons'
+import { IconButton } from '../../shared/ui/IconButton'
 import { Spinner } from '../../shared/ui/Spinner'
+import type { LoginResponse } from '../../shared/api/types'
+import { EntryLayout, EntryTitle } from './EntryLayout'
+import { CHANNEL_NAME, loadAttempt, saveAttempt, type Channel } from './messenger'
 
 /** Кому открыта самостоятельная регистрация (решает платформа); ответ публичный. */
-export const useSignupOpen = () => useQuery({ queryKey: ['signup', 'open'], queryFn: ({ signal }) => api.get<{ open: boolean; activities?: Activity[] }>('/auth/signup/', undefined, { auth: false, signal }), staleTime: 60_000 })
+export const useSignupOpen = () => useQuery({ queryKey: ['signup', 'open'], queryFn: ({ signal }) => api.get<{ open: boolean; activities?: Activity[]; channels?: Channel[]; terms?: boolean }>('/auth/signup/', undefined, { auth: false, signal }), staleTime: 60_000 })
 
 function errorKey(error: unknown): string {
   if (error instanceof ApiError) {
@@ -29,97 +32,131 @@ function errorKey(error: unknown): string {
   return 'errors.unknown'
 }
 
-/** Регистрация: сначала «чем вы занимаетесь», затем поля этого типа. Одиночка сразу входит в приложение
-    водителя; компания ждёт подтверждения платформы (если оно включено). */
+const FIELD = 'h-12! rounded-xl!'
+const BIG = 'h-12! w-full rounded-xl! text-[0.9375rem]!'
+
+/** Регистрация в два шага: «чем вы занимаетесь» и данные. Номер, подтверждённый мессенджером, уже известен
+    (ни телефона, ни пароля не спрашиваем); без мессенджера это заявка, доступ открывает платформа. */
 export function RegisterPage() {
   const { t } = useTranslation()
-  const { login } = useAuth()
+  const { acceptLogin } = useAuth()
   const { status } = useSession()
   const navigate = useNavigate()
-  const branding = useBranding()
   const open = useSignupOpen()
+  const [proof, setProof] = useState(() => { const saved = loadAttempt(); return saved?.phone ? saved : null })
   const [form, setForm] = useState({ full_name: '', phone: '', password: '', company_name: '', bin: '', plate: '', trailer_plate: '' })
   const [picked, setPicked] = useState<Activity | ''>('')
-  const [sent, setSent] = useState(false)
+  const [details, setDetails] = useState(false)
+  const [sent, setSent] = useState<Channel | 'phone' | null>(null)
   const [consent, setConsent] = useState(false)
+  const [marketing, setMarketing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 767px)').matches) return
-    return holdLightTheme()
-  }, [])
   if (status === 'authenticated' && !busy) return <Navigate to="/" replace />
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => { setForm({ ...form, [key]: event.target.value }) }
   const types = ACTIVITIES.filter((a) => (open.data?.activities ?? ['solo']).includes(a))
   const activity: Activity | '' = picked || (types.length === 1 && types[0] ? types[0] : '')
   const solo = activity === 'solo'
+  const choosing = types.length > 1 && !details
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault()
     setBusy(true)
     setFormError(null)
     setFieldErrors({})
     try {
-      const body = solo
-        ? { activity, full_name: form.full_name, phone: form.phone, password: form.password, company_name: form.company_name, plate: form.plate, trailer_plate: form.trailer_plate, consent }
-        : { activity, full_name: form.full_name, phone: form.phone, password: form.password, company_name: form.company_name, bin: form.bin.trim(), consent }
-      const done = await api.post<{ review?: string }>('/auth/signup/', body, { auth: false })
-      if (done.review === 'pending') { setSent(true); return }
-      await login(form.phone.trim(), form.password)
+      const body = {
+        activity, full_name: form.full_name, company_name: form.company_name, consent, marketing,
+        ...(proof ? { secret: proof.secret } : { phone: form.phone, password: form.password }),
+        ...(solo ? { plate: form.plate, trailer_plate: form.trailer_plate } : { bin: form.bin.trim() }),
+      }
+      const done = await api.post<{ review?: string } & Partial<LoginResponse>>('/auth/signup/', body, { auth: false })
+      saveAttempt(null)
+      if (!done.access) { setSent(proof?.channel ?? 'phone'); return }
+      await acceptLogin(done as LoginResponse)
       void navigate(solo ? '/driver' : '/', { replace: true })
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && Object.keys(error.fields).length > 0) setFieldErrors(error.fields)
+      if (error instanceof ApiError && error.status === 400 && error.fields.secret) {
+        // подтверждение номера устарело: начинаем вход заново
+        saveAttempt(null)
+        setProof(null)
+        setFormError(error.fields.secret.join(' '))
+      } else if (error instanceof ApiError && error.status === 400 && Object.keys(error.fields).length > 0) setFieldErrors(error.fields)
       else setFormError(t(errorKey(error)))
     } finally {
       setBusy(false)
     }
   }
-  const ready = form.full_name.trim().length >= 2 && form.phone.trim() !== '' && form.password !== '' && consent && (solo || (form.company_name.trim().length >= 2 && form.bin.trim() !== ''))
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas p-4">
-      <div className="w-full max-w-sm space-y-4 rounded-card border border-line bg-surface p-7 shadow-pop">
-        <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="inline-flex size-9 items-center justify-center rounded-md bg-brand-600 text-sm font-bold text-brand-fg">{branding.app_name.charAt(0).toUpperCase()}</span>
-          <h1 className="text-lg font-semibold">{branding.app_name}</h1>
+  const ready = form.full_name.trim().length >= 2 && (proof !== null || (form.phone.trim() !== '' && form.password !== '')) && consent && (solo || (form.company_name.trim().length >= 2 && form.bin.trim() !== ''))
+
+  if (sent) {
+    return (
+      <EntryLayout compact>
+        <div role="status" className="flex flex-col items-center gap-4 py-16 text-center">
+          <span className="inline-flex size-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"><CircleCheck className="size-8" aria-hidden="true" /></span>
+          <EntryTitle title={t('register.sentTitle')} text={sent === 'phone' ? t('register.sentText') : t(`register.sent.${sent}`)} />
         </div>
-        {open.isPending ? <Spinner /> : null}
-        {open.data && !open.data.open ? <Banner kind="info">{t('register.closed')}</Banner> : null}
-        {sent ? (
-          <div role="status" className="space-y-1.5">
-            <h2 className="text-base font-semibold">{t('register.sentTitle')}</h2>
-            <p className="text-sm text-muted">{t('register.sentText')}</p>
-          </div>
+        <Link className="mx-auto block w-fit text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300" to="/login">{t('register.toLogin')}</Link>
+      </EntryLayout>
+    )
+  }
+  const leave = () => { saveAttempt(null); void navigate('/login') }
+  return (
+    <EntryLayout compact>
+      <div className="flex items-center gap-3">
+        <IconButton icon={ArrowLeft} label={t('common.back')} onClick={() => { if (details) setDetails(false); else leave() }} />
+        {types.length > 1 ? (
+          <span aria-hidden="true" className="grid grow grid-cols-2 gap-2"><i className="h-1 rounded-full bg-brand-600" /><i className={`h-1 rounded-full ${details ? 'bg-brand-600' : 'bg-line'}`} /></span>
         ) : null}
-        {open.data?.open && !sent ? (
-          <form className="space-y-3" noValidate onSubmit={(e) => void submit(e)}>
-            {types.length > 1 ? <ActivityPicker legend={t('register.who')} options={types} value={activity} onChange={(v) => { setPicked(v); setFieldErrors({}); setFormError(null) }} /> : null}
-            {activity ? (
-              <>
-                {solo ? <p className="text-sm text-muted">{t('register.intro')}</p> : null}
-                {formError ? <Banner kind="error">{formError}</Banner> : null}
-                <Input label={t('register.fullName')} name="full_name" autoComplete="name" required value={form.full_name} error={fieldErrors.full_name?.join(' ')} onChange={set('full_name')} />
-                <Input label={t('register.phone')} name="phone" type="tel" autoComplete="tel" required value={form.phone} error={fieldErrors.phone?.join(' ')} onChange={set('phone')} />
-                <Input label={t('register.password')} name="password" type="password" autoComplete="new-password" required value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
-                {solo ? null : (
-                  <>
-                    <Input label={t('register.companyName')} name="company_name" autoComplete="organization" required value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
-                    <Input label={t('register.bin')} name="bin" inputMode="numeric" maxLength={12} required value={form.bin} error={fieldErrors.bin?.join(' ')} onChange={set('bin')} />
-                  </>
-                )}
-                {solo ? <Input label={t('register.company')} name="company_name" value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} /> : null}
-                {solo ? <div className="grid grid-cols-2 gap-2">
-                  <Input label={t('register.plate')} name="plate" value={form.plate} error={fieldErrors.plate?.join(' ')} onChange={set('plate')} />
-                  <Input label={t('register.trailer')} name="trailer_plate" value={form.trailer_plate} onChange={set('trailer_plate')} />
-                </div> : null}
-                <Checkbox label={t('register.consent')} checked={consent} onChange={(e) => { setConsent(e.target.checked) }} />
-                {fieldErrors.consent ? <p className="text-xs text-red-700">{fieldErrors.consent.join(' ')}</p> : null}
-                <Button type="submit" variant="primary" className="w-full" disabled={busy || !ready}>{busy ? t('common.loading') : t(solo ? 'register.submit' : 'register.apply')}</Button>
-              </>
-            ) : null}
-          </form>
-        ) : null}
-        <p className="text-center text-sm"><Link className="text-brand-700 underline" to="/login">{t(sent ? 'register.toLogin' : 'register.haveAccount')}</Link></p>
       </div>
-    </div>
+      {open.isPending ? <Spinner /> : null}
+      {open.data && !open.data.open ? <Banner kind="info">{t('register.closed')}</Banner> : null}
+      {open.data?.open && choosing ? (
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (activity) setDetails(true) }}>
+          <EntryTitle title={t('register.who')} />
+          <ActivityPicker hideLegend legend={t('register.who')} options={types} value={activity} onChange={(v) => { setPicked(v); setFieldErrors({}); setFormError(null) }} />
+          <Button type="submit" variant="primary" className={BIG} disabled={!activity}>{t('register.next')}</Button>
+        </form>
+      ) : null}
+      {open.data?.open && !choosing ? (
+        <form className="space-y-4" noValidate onSubmit={(e) => void submit(e)}>
+          <EntryTitle title={t(solo ? 'register.aboutYou' : 'register.aboutCompany')} text={proof ? undefined : t('register.byRequest')} />
+          {formError ? <Banner kind="error">{formError}</Banner> : null}
+          {proof ? (
+            <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+              <CircleCheck className="size-4.5 shrink-0" aria-hidden="true" /><span className="font-semibold">{proof.phone}</span><span className="ml-auto text-xs">{CHANNEL_NAME[proof.channel]}</span>
+            </p>
+          ) : null}
+          <Input label={t('register.fullName')} name="full_name" autoComplete="name" required className={FIELD} value={form.full_name} error={fieldErrors.full_name?.join(' ')} onChange={set('full_name')} />
+          {proof ? null : (
+            <>
+              <Input label={t('register.phone')} name="phone" type="tel" autoComplete="tel" required className={FIELD} value={form.phone} error={fieldErrors.phone?.join(' ')} onChange={set('phone')} />
+              <Input label={t('register.password')} name="password" type="password" autoComplete="new-password" required className={FIELD} value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
+            </>
+          )}
+          {solo ? (
+            <>
+              <Input label={t('register.company')} name="company_name" className={FIELD} value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
+              <div className="grid grid-cols-2 gap-2">
+                <Input label={t('register.plate')} name="plate" className={FIELD} value={form.plate} error={fieldErrors.plate?.join(' ')} onChange={set('plate')} />
+                <Input label={t('register.trailer')} name="trailer_plate" className={FIELD} value={form.trailer_plate} onChange={set('trailer_plate')} />
+              </div>
+            </>
+          ) : (
+            <>
+              <Input label={t('register.bin')} name="bin" inputMode="numeric" maxLength={12} required className={FIELD} value={form.bin} error={fieldErrors.bin?.join(' ')} onChange={set('bin')} />
+              <Input label={t('register.companyName')} name="company_name" autoComplete="organization" required className={FIELD} value={form.company_name} error={fieldErrors.company_name?.join(' ')} onChange={set('company_name')} />
+            </>
+          )}
+          <div className="space-y-2">
+            <Checkbox label={t('register.consent')} checked={consent} onChange={(e) => { setConsent(e.target.checked) }} />
+            {open.data.terms ? <Link to="/terms" target="_blank" className="ml-11 block w-fit text-sm text-brand-700 hover:underline dark:text-brand-300">{t('register.readTerms')}</Link> : null}
+            {fieldErrors.consent ? <p className="text-xs text-red-700">{fieldErrors.consent.join(' ')}</p> : null}
+            <Checkbox label={t('register.marketing')} checked={marketing} onChange={(e) => { setMarketing(e.target.checked) }} />
+          </div>
+          <Button type="submit" variant="primary" className={BIG} disabled={busy || !ready}>{busy ? t('common.loading') : t(solo && proof ? 'register.submit' : 'register.apply')}</Button>
+        </form>
+      ) : null}
+    </EntryLayout>
   )
 }

@@ -10,6 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core import messenger_auth
 from apps.core.models import Membership
 from apps.ocr import crypto
 
@@ -202,6 +203,18 @@ def handle_update(update: dict) -> None:
     text = (message.get("text") or "").strip()
     name = " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x)
     linked = TelegramChat.objects.filter(chat_id=chat_id).exists()
+    start = f"/start {messenger_auth.START_PREFIX}"
+    if message.get("contact") or text.startswith(start):  # вход на сайт с подтверждением номера
+        reply, markup = (
+            messenger_auth.telegram_contact(chat_id, message)
+            if message.get("contact")
+            else messenger_auth.telegram_start(chat_id, text[len(start) :].strip())
+        )
+        try:
+            _reply(chat_id, reply, markup)
+        except telegram.TelegramError:
+            logger.warning("Ответ боту не отправлен (chat %s)", chat_id)
+        return
     if message.get("photo") or _image_document(message):
         try:
             handle_photo(chat_id, message)

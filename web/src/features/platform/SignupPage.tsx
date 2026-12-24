@@ -7,7 +7,7 @@ import { Card, CardHeader } from '../../shared/ui/Card'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
-import { TextField } from '../../shared/ui/TextField'
+import { TextArea, TextField } from '../../shared/ui/TextField'
 import { useSaveSignupSettings, useSignupSettings } from './hooks'
 import { ManageHeader } from './ManageHeader'
 
@@ -37,6 +37,7 @@ export function SignupPage() {
                   {data.enabled && data.plan_found ? t('platform.signup.open') : data.enabled ? t('platform.signup.noPlan') : t('platform.signup.closed')}
                 </Badge>
               </div>
+              {data.plan_found && data.driver_cabinet === false ? <Banner kind="warning">{t('platform.signup.noCabinet')}</Banner> : null}
               <Checkbox
                 label={t('platform.signup.enabled')}
                 checked={data.enabled}
@@ -91,6 +92,16 @@ export function SignupPage() {
                   onBlur={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n !== data.per_day_total) save.mutate({ per_day_total: n }) }}
                 />
               </div>
+              <h3 className="border-t border-line pt-4 text-sm font-semibold">{t('platform.signup.termsTitle')}</h3>
+              <TextArea
+                key={`terms-${String(data.terms_text.length)}`}
+                label={t('platform.signup.terms')}
+                hint={t('platform.signup.termsHint')}
+                rows={8}
+                defaultValue={data.terms_text}
+                disabled={!canManage}
+                onBlur={(e) => { if (e.target.value.trim() !== data.terms_text) save.mutate({ terms_text: e.target.value }) }}
+              />
               {save.isError ? <Banner kind="error">{errorMessage(save.error, t)}</Banner> : null}
               {!canManage ? <p className="text-xs text-muted">{t('platform.signup.ownerOnly')}</p> : null}
               <p className="text-xs text-muted">{t('platform.signup.note')}</p>

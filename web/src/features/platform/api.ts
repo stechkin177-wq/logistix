@@ -36,9 +36,9 @@ export const getTelegramBot = (signal?: AbortSignal) => api.get<TelegramBotState
 export const connectTelegramBot = (token: string) => api.put<TelegramBotState>('/platform/telegram/', { token })
 export const disconnectTelegramBot = () => api.delete<TelegramBotState>('/platform/telegram/')
 
-export interface SignupSettings { enabled: boolean; plan_code: string; company_enabled: boolean; company_approval: boolean; company_plan_code: string; activities: Activity[]; per_ip_per_day: number; per_day_total: number; plan_found: boolean; plans: { code: string; name: string }[] }
+export interface SignupSettings { enabled: boolean; plan_code: string; company_enabled: boolean; company_approval: boolean; company_plan_code: string; activities: Activity[]; per_ip_per_day: number; per_day_total: number; terms_text: string; plan_found: boolean; driver_cabinet?: boolean; plans: { code: string; name: string }[] }
 export const getSignupSettings = (signal?: AbortSignal) => api.get<SignupSettings>('/platform/signup/', undefined, { signal })
-export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' | 'plan_code' | 'company_enabled' | 'company_approval' | 'company_plan_code' | 'per_ip_per_day' | 'per_day_total'>>) => api.patch<SignupSettings>('/platform/signup/', body)
+export const saveSignupSettings = (body: Partial<Pick<SignupSettings, 'enabled' | 'plan_code' | 'company_enabled' | 'company_approval' | 'company_plan_code' | 'terms_text' | 'per_ip_per_day' | 'per_day_total'>>) => api.patch<SignupSettings>('/platform/signup/', body)
 
 export interface BoardSettings { enabled: boolean; ttl_hours: number; contact_views_per_day: number; max_active_per_company: number; active_count: number }
 export const getBoardSettings = (signal?: AbortSignal) => api.get<BoardSettings>('/platform/board/', undefined, { signal })
@@ -49,3 +49,12 @@ export type BoardCityBody = Omit<BoardCity, 'id'>
 export const listBoardCities = (q: string, signal?: AbortSignal) => api.get<{ total: number; results: BoardCity[] }>('/platform/board/cities/', q ? { q } : undefined, { signal })
 export const createBoardCity = (body: BoardCityBody) => api.post<BoardCity>('/platform/board/cities/', body)
 export const deleteBoardCity = (id: number) => api.delete(`/platform/board/cities/${String(id)}/`)
+
+/** Вход через WhatsApp: секрет приложения Meta пишется, но не читается. */
+export interface WhatsAppState { configured: boolean; phone: string; webhook_ok: boolean; webhook_url: string; verify_token: string }
+export const getWhatsApp = (signal?: AbortSignal) => api.get<WhatsAppState>('/platform/whatsapp/', undefined, { signal })
+export const saveWhatsApp = (body: { phone: string; app_secret: string }) => api.put<WhatsAppState>('/platform/whatsapp/', body)
+export const disconnectWhatsApp = () => api.delete<WhatsAppState>('/platform/whatsapp/')
+
+/** База номеров: кто зарегистрировался сам и чем подтвердил номер. */
+export interface SignupContact { id: number; full_name: string; phone: string; company: string; bin: string; activity: Activity | null; review: 'pending' | 'approved' | 'rejected' | null; verified_via: '' | 'telegram' | 'whatsapp' | 'manual'; verified_at: string | null; marketing: boolean; created_at: string }

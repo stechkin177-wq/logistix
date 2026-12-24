@@ -185,13 +185,15 @@ function AutomationBlock({ settings }: { settings: CompanySettings }) {
 /** Безопасность: смена собственного пароля (раньше была в меню профиля). */
 function SecurityBlock() {
   const { t } = useTranslation()
+  const { session } = useSession()
+  const first = session?.user.has_password === false
   const [open, setOpen] = useState(false)
   return (
     <Card aria-label={t('account.securityTitle')}>
       <CardHeader title={t('account.securityTitle')} hint={t('account.securityHint')} />
       <CardBody>
-        <Button icon={KeyRound} onClick={() => { setOpen(true) }}>{t('account.changePassword')}</Button>
-        {open ? <ChangePasswordDialog onClose={() => { setOpen(false) }} /> : null}
+        <Button icon={KeyRound} onClick={() => { setOpen(true) }}>{t(first ? 'account.setPassword' : 'account.changePassword')}</Button>
+        {open ? <ChangePasswordDialog first={first} onClose={() => { setOpen(false) }} /> : null}
       </CardBody>
     </Card>
   )

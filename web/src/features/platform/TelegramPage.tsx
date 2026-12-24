@@ -10,6 +10,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { useConnectTelegramBot, useDisconnectTelegramBot, useTelegramBot } from './hooks'
 import { ManageHeader } from './ManageHeader'
+import { WhatsAppCard } from './WhatsAppCard'
 
 /** Общий Telegram-бот платформы: токен вводит владелец (он не показывается обратно), вебхук ставится сам. */
 export function TelegramPage() {
@@ -52,6 +53,7 @@ export function TelegramPage() {
           ) : <p className="text-xs text-muted">{t('platform.telegram.ownerOnly')}</p>}
         </div>
       </Card>
+      <WhatsAppCard canManage={canManage} />
     </div>
   )
 }

@@ -7,8 +7,11 @@ from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.billing.models import Plan
-from apps.core import audit, platform, signup
+from apps.core import audit, messenger_auth, platform, signup
+from apps.core.models import Company
 from apps.core.phone import normalize_phone
+
+from .auth import company_login
 
 
 class SignupThrottle(SimpleRateThrottle):
@@ -17,7 +20,8 @@ class SignupThrottle(SimpleRateThrottle):
     scope = "signup"
 
     def get_cache_key(self, request, view):
-        raw = request.data.get("phone") if hasattr(request.data, "get") else None
+        data = request.data if hasattr(request.data, "get") else {}
+        raw = data.get("phone") or data.get("secret")  # подтверждённому номеру поле не нужно
         try:
             value = normalize_phone(raw) if isinstance(raw, str) else "-"
         except ValueError:
@@ -37,13 +41,21 @@ class SignupView(APIView):
 
     def get(self, request):
         types = signup.open_activities()
-        return Response({"open": bool(types), "activities": types})
+        return Response(
+            {
+                "open": bool(types),
+                "activities": types,
+                "channels": messenger_auth.channels(),
+                "terms": bool(signup.get_settings().terms_text.strip()),
+            }
+        )
 
     def post(self, request):
         user, company = signup.register(request.data, audit.client_ip(request) or "")
-        return Response(
-            {"phone": user.phone, "company": company.name, "review": company.review}, status=201
-        )
+        done = {"phone": user.phone, "company": company.name, "review": company.review}
+        if request.data.get("secret") and company.review == Company.APPROVED:
+            done.update(company_login(request, user).data)  # номер подтверждён: сразу внутри
+        return Response(done, status=201)
 
 
 class PlatformSignupView(APIView):
@@ -65,9 +77,14 @@ class PlatformSignupView(APIView):
             "company_approval": row.company_approval,
             "company_plan_code": row.company_plan_code,
             "activities": signup.open_activities(),
+            "terms_text": row.terms_text,
             "per_ip_per_day": row.per_ip_per_day,
             "per_day_total": row.per_day_total,
             "plan_found": plans.filter(code=row.plan_code).exists(),
+            # без кабинета водителя одиночка зарегистрируется и увидит пустой экран
+            "driver_cabinet": plans.filter(
+                code=row.plan_code, modules__contains=["driver_app"]
+            ).exists(),
             "plans": [{"code": p.code, "name": p.name} for p in plans],
         }
 
@@ -87,9 +104,12 @@ class PlatformSignupView(APIView):
                 continue
             code = str(data[key] or "").strip()
             blank_ok = key == "company_plan_code" and not code  # пусто - тариф по умолчанию
-            if not blank_ok and not Plan.objects.filter(
-                code=code, is_active=True, archived_at__isnull=True
-            ).exists():
+            if (
+                not blank_ok
+                and not Plan.objects.filter(
+                    code=code, is_active=True, archived_at__isnull=True
+                ).exists()
+            ):
                 raise ValidationError({key: "Нет опубликованного тарифа с таким кодом"})
             setattr(row, key, code)
         for key, low, high in (("per_ip_per_day", 1, 100), ("per_day_total", 1, 10000)):
@@ -101,5 +121,10 @@ class PlatformSignupView(APIView):
                 if not low <= value <= high:
                     raise ValidationError({key: f"От {low} до {high}"})
                 setattr(row, key, value)
+        if "terms_text" in data:
+            text = str(data["terms_text"] or "").strip()
+            if len(text) > 50_000:
+                raise ValidationError({"terms_text": "Слишком длинный текст"})
+            row.terms_text = text
         row.save()
         return Response(self._state())

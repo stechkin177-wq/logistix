@@ -19,7 +19,7 @@ URL = "/api/auth/signup/"
 LOGIN = "/api/auth/login/"
 BODY = {
     "activity": "carrier", "full_name": "Айгуль Тестова", "phone": "+77005550201",
-    "password": "Firm-pass-2026!x", "company_name": "ТОО Тест-Транс", "bin": "123456789012",
+    "password": "Firm-pass-2026!x", "company_name": "ТОО Тест-Транс", "bin": "123456789013",
     "consent": True,
 }  # fmt: skip
 ALL = ["forwarding", "fleet", "finance", "documents", "logistics", "drivers", "driver_app", "ocr"]
@@ -112,15 +112,19 @@ def test_reject_and_approve_later(owner):
     assert owner.patch(url, {"review": "rejected"}, format="json").status_code == 400
 
 
-def test_without_approval_access_is_immediate():
+def test_unconfirmed_phone_waits_even_without_approval():
     SignupSettings.objects.update(company_approval=False)
-    assert signup().json()["review"] == "approved"
-    assert login().status_code == 200
+    assert signup().json()["review"] == "pending"
+    assert login().status_code == 403
 
 
 @pytest.mark.parametrize(
     "patch,field",
-    [({"bin": "123"}, "bin"), ({"company_name": ""}, "company_name"), ({"activity": "x"}, "activity")],
+    [
+        ({"bin": "123"}, "bin"),
+        ({"company_name": ""}, "company_name"),
+        ({"activity": "x"}, "activity"),
+    ],
 )
 def test_validation(patch, field):
     resp = signup(**patch)
@@ -140,8 +144,8 @@ def test_plan_without_fleet_offers_only_forwarder():
 
 
 def make(kind="carrier"):
-    SignupSettings.objects.update(company_approval=False)
     signup(activity=kind)
+    Company.objects.filter(name=BODY["company_name"]).update(review=Company.APPROVED)
     return Company.objects.get(name=BODY["company_name"])
 
 
@@ -181,10 +185,15 @@ def test_company_admin_changes_type_by_api():
     resp = api.post("/api/company/activity/", {"activity": "forwarder_carrier"}, format="json")
     assert resp.status_code == 200 and "forwarding" in resp.json()["modules"]
     assert api.get("/api/company/settings/").json()["activity"] == "forwarder_carrier"
-    assert api.patch("/api/company/settings/", {"activity": "carrier"}, format="json").json()[
-        "activity"
-    ] == "forwarder_carrier"  # прямой записью тип не меняется
-    assert api.post("/api/company/activity/", {"activity": "solo"}, format="json").status_code == 400
+    assert (
+        api.patch("/api/company/settings/", {"activity": "carrier"}, format="json").json()[
+            "activity"
+        ]
+        == "forwarder_carrier"
+    )  # прямой записью тип не меняется
+    assert (
+        api.post("/api/company/activity/", {"activity": "solo"}, format="json").status_code == 400
+    )
 
 
 def test_solo_grows_into_carrier(owner):

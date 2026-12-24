@@ -37,7 +37,8 @@ def test_report_uploaded_goes_to_office_and_reviewed_back_to_driver(nc):
     trip = trip_for(api, company, driver)
     doc = send(drv_api, trip=trip["id"]).json()
     office = [n for n in api.get(BASE).json()["results"] if n["event"] == "report.uploaded"]
-    assert len(office) == 1 and "Иванов" in office[0]["title"] and office[0]["link"] == "/ocr"
+    assert len(office) == 1 and "Иванов" in office[0]["title"]
+    assert office[0]["link"] == "/reports?tab=docs"
     assert "report.uploaded" not in events_of(drv_api)  # водитель себе не пишет
     api.post(f"/api/ocr/documents/{doc['id']}/review/", {}, format="json")
     assert "report.reviewed" in events_of(drv_api)

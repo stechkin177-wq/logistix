@@ -7,8 +7,8 @@
 создаёт пользователя, компанию с тарифом из настроек платформы, роль «Владелец-водитель»,
 карточку водителя и технику. Защита от массового создания: журнал регистраций с хэшами IP и
 телефона, суточные лимиты на один IP и на всю платформу (значения задаёт владелец платформы).
-Подтверждение телефона без платных СМС отложено до Telegram-бота; пока регистрация по умолчанию
-выключена и включается платформой осознанно.
+Телефон подтверждается через мессенджер (``messenger_auth``), без платных СМС. Без подтверждения
+любая регистрация - заявка: доступ открывает платформа.
 """
 
 import hashlib
@@ -28,7 +28,15 @@ from apps.billing.models import BillingEvent, Plan
 from apps.billing.plans import PlanError, default_plan
 from apps.billing.subscriptions import start_subscription
 from apps.core import activity as activities
-from apps.core.models import Company, LegalEntity, SignupLog, SignupSettings
+from apps.core import messenger_auth
+from apps.core.models import (
+    Company,
+    LegalEntity,
+    MessengerLogin,
+    SignupContact,
+    SignupLog,
+    SignupSettings,
+)
 from apps.core.permissions_catalog import SOLO_PERMISSIONS, SOLO_ROLE_NAME
 from apps.core.phone import normalize_phone
 from apps.core.services import create_company_with_defaults
@@ -88,7 +96,18 @@ def open_activities() -> list[str]:
     return sorted(out, key=order.index)
 
 
-def _clean(data: dict, *, solo: bool = True) -> dict:
+def valid_bin(value: str) -> bool:
+    """Контрольная цифра БИН/ИИН Казахстана (12 цифр)."""
+    if not re.fullmatch(r"[0-9]{12}", value) or len(set(value)) == 1:
+        return False
+    digits = [int(ch) for ch in value]
+    check = sum(w * d for w, d in zip(range(1, 12), digits, strict=False)) % 11
+    if check == 10:
+        check = sum(w * d for w, d in zip([*range(3, 12), 1, 2], digits, strict=False)) % 11
+    return check == digits[11]
+
+
+def _clean(data: dict, attempt: MessengerLogin | None, *, solo: bool = True) -> dict:
     out = {}
     name = str(data.get("full_name") or "").strip()
     company = str(data.get("company_name") or "").strip()
@@ -99,21 +118,31 @@ def _clean(data: dict, *, solo: bool = True) -> dict:
         raise ValidationError({"company_name": "Укажите название компании"})
     elif not re.fullmatch(r"[0-9]{12}", bin_code):
         raise ValidationError({"bin": "БИН/ИИН - 12 цифр"})
+    elif not valid_bin(bin_code):
+        raise ValidationError({"bin": "Такого БИН/ИИН не бывает. Проверьте цифры"})
+    elif Company.objects.filter(bin=bin_code).exclude(review=Company.REJECTED).exists():
+        raise ValidationError(
+            {"bin": "Компания с этим БИН уже есть. Попросите доступ у её администратора"}
+        )
     if not 2 <= len(name) <= 150:
         raise ValidationError({"full_name": "Укажите имя (от 2 символов)"})
     if len(company) > 200:
         raise ValidationError({"company_name": "Слишком длинное название"})
-    try:
-        phone = normalize_phone(str(data.get("phone") or ""))
-    except ValueError:
-        raise ValidationError(
-            {"phone": "Введите номер телефона, например +7 700 111 22 33"}
-        ) from None
-    password = str(data.get("password") or "")
-    try:
-        validate_password(password)
-    except DjangoValidationError as exc:
-        raise ValidationError({"password": list(exc.messages)}) from None
+    password = None
+    if attempt is not None:  # номер подтверждён мессенджером: входят через него же, без пароля
+        phone = attempt.phone
+    else:
+        try:
+            phone = normalize_phone(str(data.get("phone") or ""))
+        except ValueError:
+            raise ValidationError(
+                {"phone": "Введите номер телефона, например +7 700 111 22 33"}
+            ) from None
+        password = str(data.get("password") or "")
+        try:
+            validate_password(password)
+        except DjangoValidationError as exc:
+            raise ValidationError({"password": list(exc.messages)}) from None
     if data.get("consent") is not True:
         raise ValidationError({"consent": "Нужно согласие с условиями"})
     plate = str(data.get("plate") or "").strip().upper().replace(" ", "")
@@ -149,24 +178,40 @@ def _create_user(clean: dict):
     )
 
 
-def register(data: dict, ip: str):
-    """Регистрирует одиночку или компанию по типу ``activity`` (без типа - одиночку)."""
-    activity = data.get("activity") or Company.SOLO
-    if activity == Company.SOLO:
-        return register_solo(data, ip)
-    if activity not in activities.PROFILE_MODULES:
-        raise ValidationError({"activity": "Выберите, чем занимается компания"})
-    return register_company(data, activity, ip)
+def _remember(user, company, attempt: MessengerLogin | None, data: dict) -> None:
+    """База номеров: чем подтверждён, согласия; чат Telegram сразу привязан к аккаунту."""
+    now = timezone.now()
+    SignupContact.objects.create(
+        user=user, company=company, terms_at=now,
+        verified_via=attempt.channel if attempt else "",
+        verified_at=now if attempt else None,
+        marketing_at=now if data.get("marketing") is True else None,
+    )  # fmt: skip
+    if attempt is not None:
+        messenger_auth.finish(attempt)
+        messenger_auth.link_chat(attempt, user, company)
 
 
 @transaction.atomic
-def register_company(data: dict, activity: str, ip: str):
+def register(data: dict, ip: str):
+    """Регистрирует одиночку или компанию по типу ``activity`` (без типа - одиночку)."""
+    attempt = messenger_auth.confirmed(data["secret"]) if data.get("secret") else None
+    activity = data.get("activity") or Company.SOLO
+    if activity == Company.SOLO:
+        return register_solo(data, ip, attempt)
+    if activity not in activities.PROFILE_MODULES:
+        raise ValidationError({"activity": "Выберите, чем занимается компания"})
+    return register_company(data, activity, ip, attempt)
+
+
+@transaction.atomic
+def register_company(data: dict, activity: str, ip: str, attempt=None):
     """Компания с сайта: модули по типу, владелец - администратор, доступ после подтверждения."""
     row = get_settings()
     if activity not in open_activities():
         raise SignupClosed()
     plan = company_plan(row)
-    clean = _clean(data, solo=False)
+    clean = _clean(data, attempt, solo=False)
     ip_hash = _guard(row, ip)
     user = _create_user(clean)
     company = create_company_with_defaults(
@@ -175,10 +220,11 @@ def register_company(data: dict, activity: str, ip: str):
     )  # fmt: skip
     with tenant_context(company.id):
         LegalEntity.objects.filter(is_default=True).update(bin=clean["bin"], phone=clean["phone"])
-    if row.company_approval:
+    if row.company_approval or attempt is None:
         company.review = Company.PENDING
         company.save(update_fields=["review"])
     SignupLog.objects.create(ip_hash=ip_hash, phone_hash=_hash(clean["phone"]), company=company)
+    _remember(user, company, attempt, data)
     events.record(
         BillingEvent.COMPANY, company.pk, "signup",
         {"activity": activity, "review": company.review}, user,
@@ -203,18 +249,25 @@ def review_company(company: Company, decision: str, user=None) -> Company:
         plan = locked.subscription.plan
         locked.subscription.delete()  # до подтверждения компания не работала: срок с нуля
         start_subscription(locked, plan)
+        # владелец платформы проверил заявку сам: номер считается проверенным вручную
+        contacts = SignupContact.objects.filter(company=locked)
+        contacts.filter(verified_via="").update(
+            verified_via=SignupContact.MANUAL, verified_at=timezone.now()
+        )
+        users = [c.user for c in contacts.select_related("user")]
+        transaction.on_commit(lambda: messenger_auth.notify_approved(users))
     events.record(BillingEvent.COMPANY, locked.pk, "review", {"review": [was, decision]}, user)
     return locked
 
 
 @transaction.atomic
-def register_solo(data: dict, ip: str):
+def register_solo(data: dict, ip: str, attempt=None):
     """Регистрирует одиночку; возвращает (пользователь, компания)."""
     row = get_settings()
     plan = _plan(row)
     if not row.enabled or plan is None:
         raise SignupClosed()
-    clean = _clean(data)
+    clean = _clean(data, attempt)
     ip_hash = _guard(row, ip)
     user = _create_user(clean)
     modules = [m for m in (plan.modules or []) if m not in ("forwarding",)]
@@ -224,6 +277,9 @@ def register_solo(data: dict, ip: str):
     )  # fmt: skip
     Company.objects.filter(pk=company.pk).update(activity=Company.SOLO)
     company.activity = Company.SOLO
+    if attempt is None:  # номер никто не проверил: одиночку тоже открывает платформа
+        company.review = Company.PENDING
+        company.save(update_fields=["review"])
     from apps.drivers.models import Driver
     from apps.fleet.models import Vehicle
 
@@ -234,4 +290,5 @@ def register_solo(data: dict, ip: str):
         if clean["trailer_plate"]:
             Vehicle.objects.create(plate=clean["trailer_plate"], kind=Vehicle.TRAILER)
     SignupLog.objects.create(ip_hash=ip_hash, phone_hash=_hash(clean["phone"]), company=company)
+    _remember(user, company, attempt, data)
     return user, company

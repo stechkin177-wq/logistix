@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 from apps.billing.models import Plan, Subscription
 from apps.core.models import Company, Membership, SignupSettings, User
 from apps.core.permissions_catalog import SOLO_PERMISSIONS, SOLO_ROLE_NAME
+from apps.core.signup import review_company
 from apps.core.tenancy import tenant_context
 from apps.drivers.models import Driver
 from apps.fleet.models import Vehicle
@@ -36,7 +37,8 @@ def test_closed_by_default(db):
     cache.clear()
     api = APIClient()
     SignupSettings.objects.create(enabled=False, company_enabled=False)
-    assert api.get(URL).json() == {"open": False, "activities": []}
+    state = api.get(URL).json()
+    assert state["open"] is False and state["activities"] == []
     assert api.post(URL, BODY, format="json").status_code == 403
 
 
@@ -57,10 +59,12 @@ def test_registers_solo_with_company_role_driver_and_vehicles(opened):
             ("886AIA14", "tractor"),
             ("TR123", "trailer"),
         ]
-    login = api.post(
-        "/api/auth/login/", {"login": "+77005550102", "password": BODY["password"]}, format="json"
-    )
-    assert login.status_code == 200
+    # номер не подтверждён мессенджером: кабинет открывает платформа
+    body = {"login": "+77005550102", "password": BODY["password"]}
+    refused = api.post("/api/auth/login/", body, format="json")
+    assert refused.status_code == 403 and refused.json()["code"] == "company_pending"
+    review_company(company, Company.APPROVED)
+    assert api.post("/api/auth/login/", body, format="json").status_code == 200
 
 
 @pytest.mark.parametrize(

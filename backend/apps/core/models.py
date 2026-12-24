@@ -689,6 +689,8 @@ class SignupSettings(models.Model):
     )
     per_ip_per_day = models.PositiveSmallIntegerField(default=3)
     per_day_total = models.PositiveSmallIntegerField(default=100)
+    # условия и обработка персональных данных: публичная страница /terms (пусто - ссылки нет)
+    terms_text = models.TextField(blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
 
@@ -699,6 +701,58 @@ class SignupLog(models.Model):
     phone_hash = models.CharField(max_length=64)
     company = models.ForeignKey("Company", null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class MessengerLogin(models.Model):
+    """Попытка входа через мессенджер: человек сам подтверждает свой номер сообщением нам.
+
+    ``code`` уходит в сообщение, ``secret`` (хранится хэш) знает только начавший вход браузер:
+    одного кода из сообщения для входа недостаточно."""
+
+    TELEGRAM = "telegram"
+    WHATSAPP = "whatsapp"
+    CHANNELS = [(TELEGRAM, "Telegram"), (WHATSAPP, "WhatsApp")]
+
+    channel = models.CharField(max_length=16, choices=CHANNELS)
+    code = models.CharField(max_length=16, unique=True)
+    secret_hash = models.CharField(max_length=64, unique=True)
+    ip_hash = models.CharField(max_length=64)
+    device = models.CharField(max_length=80, blank=True)
+    chat_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    phone = models.CharField(max_length=32, blank=True)
+    # причина отказа: foreign - номер не +7, hidden - мессенджер не передал номер
+    failure = models.CharField(max_length=16, blank=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["ip_hash", "created_at"], name="msglogin_ip_time_idx")]
+
+
+class WhatsAppChannel(models.Model):
+    """Приём входящих WhatsApp для входа (единственная строка). Сообщений мы не отправляем."""
+
+    phone = models.CharField(max_length=20, blank=True)  # только цифры, для ссылки wa.me
+    app_secret_enc = models.TextField(blank=True)  # проверка подписи Meta
+    verify_token = models.CharField(max_length=64, blank=True)
+    webhook_ok = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SignupContact(models.Model):
+    """Кто зарегистрировался сам: номер, чем он подтверждён и какие согласия даны."""
+
+    MANUAL = "manual"
+    VIA = [*MessengerLogin.CHANNELS, (MANUAL, "Проверен вручную")]
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="+")
+    company = models.ForeignKey("Company", null=True, on_delete=models.SET_NULL, related_name="+")
+    verified_via = models.CharField(max_length=16, choices=VIA, blank=True, default="")
+    verified_at = models.DateTimeField(null=True, blank=True)
+    terms_at = models.DateTimeField(null=True, blank=True)
+    marketing_at = models.DateTimeField(null=True, blank=True)  # согласие на рассылку (отдельно)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
 
 class UserInterface(TenantModel):

@@ -93,6 +93,31 @@ class LoginThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": ident}
 
 
+def company_login(request, user, memberships=None):
+    """Вход пользователя компании, личность которого уже подтверждена (пароль или мессенджер)."""
+    if memberships is None:
+        memberships = list(memberships_of(user).order_by("id"))
+    if not user.is_active:
+        raise PermissionDenied("Нет доступа ни к одной компании")
+    if not memberships:
+        raise PermissionDenied("Нет доступа ни к одной компании")
+    # токен выдаётся на первую подтверждённую компанию, чья подписка не заблокирована
+    approved = [m for m in memberships if m.company.review == Company.APPROVED]
+    usable = [m for m in approved if company_status(m.company_id) != Subscription.BLOCKED]
+    if not usable:
+        if not approved:
+            enforce_review(memberships[0].company)
+        raise SubscriptionBlocked()
+    audit.log_login(request, user, usable[0].company_id)
+    return Response(
+        {
+            **issue_tokens(user, usable[0].company_id),
+            "context": platform.CTX_COMPANY,
+            "companies": companies_payload(memberships),
+        }
+    )
+
+
 class LoginView(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
@@ -158,23 +183,7 @@ class LoginView(APIView):
                     "companies": companies_payload(memberships),
                 }
             )
-        if not memberships:
-            raise PermissionDenied("Нет доступа ни к одной компании")
-        # токен выдаётся на первую подтверждённую компанию, чья подписка не заблокирована
-        approved = [m for m in memberships if m.company.review == Company.APPROVED]
-        usable = [m for m in approved if company_status(m.company_id) != Subscription.BLOCKED]
-        if not usable:
-            if not approved:
-                enforce_review(memberships[0].company)
-            raise SubscriptionBlocked()
-        audit.log_login(request, user, usable[0].company_id)
-        return Response(
-            {
-                **issue_tokens(user, usable[0].company_id),
-                "context": platform.CTX_COMPANY,
-                "companies": companies_payload(memberships),
-            }
-        )
+        return company_login(request, user, memberships)
 
 
 def _platform_auth_event(request, user, action, extra=None):
@@ -291,8 +300,13 @@ class PasswordChangeThrottle(UserRateThrottle):
 
 
 class PasswordChangeSerializer(serializers.Serializer):
+    # у вошедшего через мессенджер пароля ещё нет: тогда текущий не спрашивается
     old_password = serializers.CharField(trim_whitespace=False, write_only=True)
     new_password = serializers.CharField(trim_whitespace=False, write_only=True)
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].required = user.has_usable_password()
 
 
 class PasswordChangeView(PlatformAwareGate, APIView):
@@ -305,11 +319,11 @@ class PasswordChangeView(PlatformAwareGate, APIView):
     throttle_classes = [PasswordChangeThrottle]
 
     def post(self, request):
-        ser = PasswordChangeSerializer(data=request.data)
+        ser = PasswordChangeSerializer(data=request.data, user=request.user)
         ser.is_valid(raise_exception=True)
-        old, new = ser.validated_data["old_password"], ser.validated_data["new_password"]
+        old, new = ser.validated_data.get("old_password", ""), ser.validated_data["new_password"]
         user = request.user
-        if not user.check_password(old):
+        if user.has_usable_password() and not user.check_password(old):
             raise serializers.ValidationError({"old_password": "Неверный текущий пароль"})
         if old == new:
             raise serializers.ValidationError(

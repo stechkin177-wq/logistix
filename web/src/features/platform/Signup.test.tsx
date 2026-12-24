@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { platformLoggedIn } from '../../test/harness'
 import { renderApp } from '../../test/renderApp'
 
-const STATE = { enabled: false, plan_code: 'solo', company_enabled: true, company_approval: true, company_plan_code: '', activities: ['carrier', 'forwarder'], per_ip_per_day: 3, per_day_total: 100, plan_found: true, plans: [{ code: 'solo', name: 'Одиночка' }, { code: 'start', name: 'Старт' }] }
+const STATE = { enabled: false, plan_code: 'solo', company_enabled: true, company_approval: true, company_plan_code: '', activities: ['carrier', 'forwarder'], per_ip_per_day: 3, per_day_total: 100, terms_text: '', plan_found: true, driver_cabinet: true, plans: [{ code: 'solo', name: 'Одиночка' }, { code: 'start', name: 'Старт' }] }
 
 describe('Центр управления: регистрация', () => {
   it('показывает состояние и включает регистрацию', async () => {

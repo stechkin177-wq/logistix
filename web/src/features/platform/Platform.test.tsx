@@ -76,7 +76,7 @@ describe('Панель платформы', () => {
     expect(within(nav).queryByText('Дашборд')).not.toBeInTheDocument()  // главная открывается по умолчанию и по нажатию на «Logistix»
     expect(screen.getAllByRole('link', { name: /Logistix/ })[0]).toHaveAttribute('href', '/platform/dashboard')
     // разделы управления - прямо в левой панели
-    for (const name of ['Подписки', 'Тарифы', 'История изменений', 'Telegram', 'Регистрация', 'Доска', 'Запросы мест']) expect(within(nav).getByText(name)).toBeInTheDocument()
+    for (const name of ['Подписки', 'Тарифы', 'История изменений', 'Мессенджеры', 'Номера', 'Регистрация', 'Доска', 'Запросы мест']) expect(within(nav).getByText(name)).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Основное меню' })).not.toBeInTheDocument()
     // имя и роль в блоке аккаунта идут отдельными строками
     expect(await screen.findByText('Владелец')).toBeInTheDocument()
