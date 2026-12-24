@@ -17,7 +17,7 @@ def test_phone_is_added_and_never_taken_from_another(monkeypatch, capsys):
 
     User.objects.create_user(phone="+77005550188", password="s3cret-pass-1")
     monkeypatch.setenv("LOGIN_PHONE", "+77005550188")
-    with pytest.raises(CommandError):
+    with pytest.raises(CommandError, match="Почта есть: False; активна: True"):
         call_command("set_login_phone")
     user.refresh_from_db()
     assert user.phone == "+77005550177"
