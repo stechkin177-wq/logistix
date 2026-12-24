@@ -117,7 +117,7 @@ describe('Регистрация с ЭЦП', () => {
     window.sessionStorage.clear()
     mockFetch([['GET', '/api/branding/', { body: BRANDING }], open])
     renderApp('/register')
-    await choose(/^Водитель-одиночка/)
+    await choose(/^Водитель-собственник/)
     expect(await screen.findByLabelText('Номер тягача')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Назад' }))
     await choose(/^Перевозчик/)

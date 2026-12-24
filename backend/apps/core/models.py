@@ -158,10 +158,10 @@ class Company(models.Model):
     FORWARDER = "forwarder"
     MIXED = "forwarder_carrier"
     ACTIVITIES = [
-        (SOLO, "Водитель-одиночка"),
+        (SOLO, "Водитель-собственник"),
         (CARRIER, "Перевозчик"),
         (FORWARDER, "Экспедитор"),
-        (MIXED, "Экспедитор со своими машинами"),
+        (MIXED, "Транспортно-экспедиторская компания"),
     ]
     # заявка с сайта: доступ открывается после подтверждения платформой
     PENDING = "pending"
