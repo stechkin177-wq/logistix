@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { BarSlotContext, HeaderSlotContext, HintSlotContext, TitleSlotContext } from '../shared/ui/headerBleed'
+import { HeaderSlotContext, HintSlotContext, TitleSlotContext } from '../shared/ui/headerBleed'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { MessengerWatcher } from '../features/messenger/MessengerWatcher'
@@ -33,7 +33,6 @@ export function AppLayout() {
     return () => { observer.disconnect() }
   }, [])
   const [hintSlot, setHintSlot] = useState<HTMLElement | null>(null)
-  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
 
   return (
@@ -64,7 +63,7 @@ export function AppLayout() {
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar actionsRef={setBarSlot} titleRef={setTitleSlot} />
+        <TopBar titleRef={setTitleSlot} />
         {/* шапка страницы живёт здесь, вне прокрутки: основной экран начинается строго под ней */}
         <div style={{ paddingRight: scrollbar }} className="shrink-0 touch-none empty:hidden">
           <div ref={setSlot} className="mx-auto flex w-full max-w-[1500px] flex-col px-3 pt-2 empty:hidden md:px-5 md:pt-2" />
@@ -79,11 +78,9 @@ export function AppLayout() {
             {/* key: при смене компании страницы монтируются заново и не держат чужие данные */}
             <HeaderSlotContext.Provider value={slot}>
               <HintSlotContext.Provider value={hintSlot}>
-                <BarSlotContext.Provider value={barSlot}>
-                  <TitleSlotContext.Provider value={titleSlot}>
-                    <Outlet key={session?.company.id} />
-                  </TitleSlotContext.Provider>
-                </BarSlotContext.Provider>
+                <TitleSlotContext.Provider value={titleSlot}>
+                  <Outlet key={session?.company.id} />
+                </TitleSlotContext.Provider>
               </HintSlotContext.Provider>
             </HeaderSlotContext.Provider>
           </div>

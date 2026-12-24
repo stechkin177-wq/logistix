@@ -9,8 +9,5 @@ export const HeaderSlotContext = createContext<HTMLElement | null | undefined>(u
 /** Место под пояснение к странице: первая строка прокручиваемой области (создаёт AppLayout). */
 export const HintSlotContext = createContext<HTMLElement | null | undefined>(undefined)
 
-/** Место под кнопки страницы в верхней полосе, рядом с названием раздела (создаёт AppLayout). */
-export const BarSlotContext = createContext<HTMLElement | null | undefined>(undefined)
-
-/** Место под название страницы в верхней полосе на компьютере, слева от кнопок (создаёт AppLayout). */
+/** Место под название раздела в верхней полосе на компьютере (создаёт AppLayout). Кнопки и значки страниц сюда не ставим: полоса системная. */
 export const TitleSlotContext = createContext<HTMLElement | null | undefined>(undefined)

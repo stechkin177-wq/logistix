@@ -20,10 +20,10 @@ export function currentSection(pathname: string, items: NavItem[]): NavItem | un
 }
 
 /**
- * Верхняя полоса: на телефоне слева название текущего раздела; на компьютере слева название страницы с подписью и кнопки страницы,
- * справа - переключатель языка и аккаунт с кнопкой «Выйти».
+ * Верхняя полоса - системная: слева название раздела, справа поиск, подсказка, уведомления, язык и профиль.
+ * Кнопки, значки и статусы страниц сюда не ставим - их место на самой странице (правило владельца).
  */
-export function TopBar({ actionsRef, titleRef }: { actionsRef?: (el: HTMLDivElement | null) => void; titleRef?: (el: HTMLDivElement | null) => void }) {
+export function TopBar({ titleRef }: { titleRef?: (el: HTMLDivElement | null) => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const { pathname } = useLocation()
@@ -38,10 +38,8 @@ export function TopBar({ actionsRef, titleRef }: { actionsRef?: (el: HTMLDivElem
           {inProfile ? t('nav.profileTitle') : t(section.labelKey)}
         </p>
       ) : null}
-      {/* название страницы (PageHeader переносит его сюда на компьютере) */}
+      {/* название раздела (его ставит PageHeader на компьютере) */}
       <div ref={titleRef} className="hidden min-w-0 flex-1 md:flex" />
-      {/* кнопки текущей страницы (PageHeader переносит их сюда), на телефоне они в прокручиваемой части */}
-      <div ref={actionsRef} className="hidden min-w-0 shrink flex-wrap items-center justify-end gap-2 md:flex md:empty:hidden" />
       <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
         <MobileSearch />
         <HintButton />
