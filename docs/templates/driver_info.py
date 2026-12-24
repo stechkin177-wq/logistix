@@ -52,11 +52,9 @@ H2 = "<h2 style='margin:3.2mm 0 1mm'>"
 
 
 def trip_table(d):
-    rows = []
-    for t, k in (("Выезд", "start"), ("Приезд", "end")):
-        v = d.get(k) or ("",) * 5
-        rows.append([("", f"<b>{t}</b>"), ("m w", v[0]), *(("r w", num(x)) for x in v[1:])])
-    return tab([24, 30, 0, 0, 0, 0], ["", "Дата", "Пробег, км", "Топливо тягач, л", "Топливо реф, л", "Моточасы реф"], rows, 8.4)
+    start, end = d.get("start") or ("",), d.get("end") or ("",) * 5
+    cells = [("m w", start[0]), ("m w", end[0]), *(("r w", num(x)) for x in end[1:])]
+    return tab([0] * 6, ["Дата выезда", "Дата приезда", "Пробег, км", "Топливо тягач, л", "Топливо реф, л*", "Моточасы реф*"], [cells], 9.4)
 
 
 def top(d):
@@ -66,9 +64,9 @@ def top(d):
 def by_sections(d):
     days = d.get("days") or {}
     day = tab([0] * 7, [land for *_, land in CUR] + ["Всего дней"], [[("m w", days.get(c)) for c, *_ in CUR] + [("m w", sum(days.values()) or "")]], 8.4)
-    money = tab([36, 0, 0, 0, 0], ["Валюта", "Было с прошлого рейса", "Выдали наличными", "Осталось наличными", "Осталось на карте"],
+    money = tab([36, 0, 0, 0], ["Валюта", "Было с прошлого рейса", "Выдали наличными", "Осталось вместе с картой"],
                 [[("", f"<b>{c}</b>&ensp;{n}"), ("r w", num((d.get("prev") or {}).get(c))), ("r w", num((d.get("cash") or {}).get(c))),
-                  ("r w", cash_left(d, c)), ("r w", num((d.get("on_card") or {}).get(c)))] for c, n, _ in CUR], 10)
+                  ("r w", num(rest(d, c)) if d and c in d["days"] else "")] for c, n, _ in CUR], 10.4)
     tr, sw = d.get("transfers") or [], d.get("swap") or []
     transfers = tab([18, 0, 18], ["Дата", "Сумма", "Валюта"], [[("m w", v[0]), ("r w", num(v[1])), ("m w", v[2])] for v in (get(tr, i, 3) for i in range(11))], 8.4)
     swap = tab([18, 0, 13, 0, 13], ["Дата", "Отдал", "Вал.", "Получил", "Вал."],
@@ -90,7 +88,7 @@ def by_sections(d):
            + '</div><div style="flex:1"><h2 style="margin:0 0 1mm">6. По топливной карте</h2>' + card + "</div></div>"
            + H2 + "7. Основные расходы</h2>" + main + H2 + "8. Прочие расходы <span style='font-weight:400;font-size:9pt'>– всё, чего нет выше, своими словами</span></h2>"
            + f'<div style="display:flex;gap:4mm"><div style="flex:1">{part(0)}</div><div style="flex:1">{part(13)}</div></div>')
-    return doc([sheet(one, 1, "по разделам. Т – тягач, Р – реф"), sheet(two, 2, "по разделам. Т – тягач, Р – реф")])
+    return doc([sheet(one, 1, "отчётный лист. * заполнять, если прицеп-рефрижератор"), sheet(two, 2, "отчётный лист. Т – тягач, Р – реф")])
 
 
 def by_country(d):
