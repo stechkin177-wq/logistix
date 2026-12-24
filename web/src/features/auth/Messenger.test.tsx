@@ -30,6 +30,19 @@ describe('Вход через мессенджер', () => {
     expect(await screen.findByRole('heading', { name: 'Чем вы занимаетесь?' })).toBeInTheDocument()
   })
 
+  it('телефон с маской; email - только по служебному адресу', async () => {
+    mockFetch([brand, open])
+    const page = renderApp('/login')
+    const phone = await screen.findByLabelText('Номер телефона')
+    await userEvent.type(phone, '777')
+    expect(phone).toHaveValue('+7 (777')
+    await userEvent.type(screen.getByLabelText('Пароль'), 'x')
+    expect(screen.getByRole('button', { name: 'Войти' })).toBeDisabled()
+    page.unmount()
+    renderApp('/login/email')
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument()
+  })
+
   it('вход с незнакомым номером предлагает анкету, номер второй раз не подтверждается', async () => {
     mockFetch([brand, open, start, check({ status: 'new', phone: '+77005550102', channel: 'telegram' })])
     renderApp('/login')

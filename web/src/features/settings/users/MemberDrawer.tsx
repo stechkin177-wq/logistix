@@ -12,6 +12,7 @@ import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Select } from '../../../shared/ui/Select'
+import { usePhoneMask } from '../../../shared/ui/phoneMask'
 import { TextField } from '../../../shared/ui/TextField'
 import { pushToast } from '../../../shared/ui/toast'
 import { WriteButton } from '../../../shared/ui/WriteButton'
@@ -67,6 +68,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
   const roles = useRoles()
   const { departments } = useDepartments()
   const [login, setLogin] = useState('')
+  const loginMask = usePhoneMask(login, setLogin)
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
   // новый сотрудник по умолчанию получает ссылку и сам выбирает пароль; без приглашения пароль задаёт администратор
@@ -176,7 +178,7 @@ export function MemberDrawer({ member, onClose }: { member: CompanyUser | null; 
         {editing ? null : (
           <>
             <Banner kind="info">{t('users.attachHint')}</Banner>
-            <TextField label={t('users.login')} required value={login} error={f.login} hint={t('users.loginHint')} autoComplete="off" onChange={(e) => { setLogin(e.target.value) }} />
+            <TextField {...loginMask} label={t('users.loginPhone')} required error={f.login} hint={t('users.loginHint')} autoComplete="off" />
             <TextField label={t('users.fullName')} value={fullName} error={f.full_name} onChange={(e) => { setFullName(e.target.value) }} />
             <Toggle label={t('users.inviteToggle')} checked={invite} onChange={(e) => { setInvite(e.target.checked) }} />
             {invite ? <p className="text-xs text-muted">{t('users.inviteToggleHint')}</p> : (

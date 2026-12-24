@@ -196,6 +196,7 @@ export function createRoutes(): RouteObject[] {
       errorElement: <RouteErrorPage />,
       children: [
         { path: '/login', element: <LoginPage /> },
+        { path: '/login/email', element: <LoginPage email /> },
         { path: '/register', element: <RegisterPage /> },
         { path: '/terms', element: <TermsPage /> },
         { path: '/setup-password', element: <SetupPasswordPage /> },

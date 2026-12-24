@@ -14,6 +14,7 @@ import { ACTIVITIES, type Activity } from '../company/activity'
 import { Input } from '../../shared/ui/Input'
 import { ArrowLeft, CircleCheck } from '../../shared/ui/icons'
 import { IconButton } from '../../shared/ui/IconButton'
+import { isFullPhone, usePhoneMask } from '../../shared/ui/phoneMask'
 import { Spinner } from '../../shared/ui/Spinner'
 import type { LoginResponse } from '../../shared/api/types'
 import { EntryLayout, EntryTitle } from './EntryLayout'
@@ -48,6 +49,7 @@ export function RegisterPage() {
   const open = useSignupOpen()
   const [proof, setProof] = useState<Attempt | null>(() => { const saved = loadAttempt(); return saved?.phone ? saved : null })
   const [form, setForm] = useState({ full_name: '', phone: '', password: '', company_name: '', bin: '', plate: '', trailer_plate: '' })
+  const phone = usePhoneMask(form.phone, (value) => { setForm({ ...form, phone: value }) })
   const [picked, setPicked] = useState<Activity | ''>('')
   const [details, setDetails] = useState(false)
   const [person, setPerson] = useState(false)
@@ -99,7 +101,7 @@ export function RegisterPage() {
       setBusy(false)
     }
   }
-  const ready = form.full_name.trim().length >= 2 && form.password !== '' && (proof !== null || form.phone.trim() !== '') && consent && (solo || ((person || form.company_name.trim().length >= 2) && form.bin.trim() !== ''))
+  const ready = form.full_name.trim().length >= 2 && form.password !== '' && (proof !== null || isFullPhone(form.phone)) && consent && (solo || ((person || form.company_name.trim().length >= 2) && form.bin.trim() !== ''))
 
   if (sent) {
     return (
@@ -163,7 +165,7 @@ export function RegisterPage() {
           ) : null}
           <Input label={t('register.fullName')} name="full_name" autoComplete="name" required className={FIELD} value={form.full_name} error={fieldErrors.full_name?.join(' ')} onChange={set('full_name')} />
           {proof ? null : (
-              <Input label={t('register.phone')} name="phone" type="tel" autoComplete="tel" required className={FIELD} value={form.phone} error={fieldErrors.phone?.join(' ')} onChange={set('phone')} />
+              <Input label={t('register.phone')} name="phone" autoComplete="tel" required className={FIELD} {...phone} error={fieldErrors.phone?.join(' ')} />
           )}
           <Input label={t('register.newPassword')} name="password" type="password" autoComplete="new-password" required className={FIELD} value={form.password} error={fieldErrors.password?.join(' ')} onChange={set('password')} />
           {solo ? (

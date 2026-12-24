@@ -8,6 +8,7 @@ import { useSession } from '../../shared/auth/useSession'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Input } from '../../shared/ui/Input'
+import { isFullPhone, usePhoneMask } from '../../shared/ui/phoneMask'
 import { Spinner } from '../../shared/ui/Spinner'
 import { EntryLayout, EntryTitle } from './EntryLayout'
 import { loginErrorKey } from './loginError'
@@ -19,7 +20,8 @@ import { useMessengerEntry } from './useMessengerEntry'
 
 const LINK = 'rounded font-semibold text-brand-700 outline-brand-500 hover:underline focus-visible:outline-2 dark:text-brand-300'
 
-export function LoginPage() {
+/** Вход по телефону. `email` - служебный адрес /login/email для прежних аккаунтов без телефона. */
+export function LoginPage({ email = false }: { email?: boolean }) {
   const { t } = useTranslation()
   const { login, completeTotp, context, hasTokens } = useAuth()
   const { status } = useSession()
@@ -27,6 +29,7 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const signupOpen = useSignupOpen()
   const [loginValue, setLoginValue] = useState('')
+  const phone = usePhoneMask(loginValue, setLoginValue)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -105,14 +108,13 @@ export function LoginPage() {
           </Banner>
         ) : null}
         <Input
-          label={t('auth.login')}
+          {...(email ? { type: 'email', value: loginValue, onChange: (event: { target: { value: string } }) => { setLoginValue(event.target.value) } } : phone)}
+          label={t(email ? 'auth.email' : 'auth.login')}
           name="login"
           autoComplete="username"
           autoFocus
           className="h-12! rounded-xl!"
-          value={loginValue}
           error={fieldErrors.login?.join(' ')}
-          onChange={(event) => { setLoginValue(event.target.value) }}
         />
         <Input
           label={t('auth.password')}
@@ -124,7 +126,7 @@ export function LoginPage() {
           error={fieldErrors.password?.join(' ')}
           onChange={(event) => { setPassword(event.target.value) }}
         />
-        <Button type="submit" variant="primary" className="h-12! w-full rounded-xl! text-[0.9375rem]!" disabled={busy || !loginValue || !password}>
+        <Button type="submit" variant="primary" className="h-12! w-full rounded-xl! text-[0.9375rem]!" disabled={busy || !(email ? loginValue : isFullPhone(loginValue)) || !password}>
           {busy ? t('common.loading') : t('auth.submit')}
         </Button>
         {channels.length > 0 ? (

@@ -22,7 +22,7 @@ function dump(storage: Storage): string {
 
 async function submitLogin(login: string, password: string) {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('Телефон или email'), login)
+  await user.type(await screen.findByLabelText('Номер телефона'), login)
   await user.type(screen.getByLabelText('Пароль'), password)
   await user.click(screen.getByRole('button', { name: 'Войти' }))
 }
@@ -31,7 +31,7 @@ describe('RequireAuth', () => {
   it('без токенов перенаправляет на /login с сохранением цели', async () => {
     mockFetch(common)
     const { router } = renderApp('/orders?status=new')
-    await screen.findByLabelText('Телефон или email')
+    await screen.findByLabelText('Номер телефона')
     expect(router.state.location.pathname).toBe('/login')
     expect(router.state.location.search).toBe('?next=%2Forders%3Fstatus%3Dnew')
   })
@@ -53,11 +53,11 @@ describe('вход', () => {
       ['GET', '/api/session/', { body: makeSession() }],
     ])
     const { router } = renderApp('/login?next=%2Ftrips')
-    await submitLogin('admin@example.kz', 'secret')
+    await submitLogin('7001112233', 'secret')
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/trips')
     })
-    expect(m.calls.find((c) => c.path === '/api/auth/login/')?.body).toEqual({ login: 'admin@example.kz', password: 'secret' })
+    expect(m.calls.find((c) => c.path === '/api/auth/login/')?.body).toEqual({ login: '+7 (700) 111-22-33', password: 'secret' })
     expect(getAccess()).toBe('ACC')
     expect(getRefresh()).toBe('REF')
     expect(window.sessionStorage.getItem('logistix.refresh')).toBe('REF')
@@ -76,7 +76,7 @@ describe('вход', () => {
       ['GET', '/api/platform/catalog/', { body: { modules: [], features: [], limits: [] } }],
     ])
     const { router } = renderApp('/login')
-    await submitLogin('o@x.kz', 'pass')
+    await submitLogin('7001112233', 'pass')
     await screen.findByRole('navigation', { name: 'Центр управления' })
     await waitFor(() => { expect(router.state.location.pathname).toBe('/platform/dashboard') })
     expect(window.sessionStorage.getItem('logistix.context')).toBe('platform')
@@ -92,7 +92,7 @@ describe('вход', () => {
       ['GET', '/api/platform/catalog/', { body: { modules: [], features: [], limits: [] } }],
     ])
     const { router } = renderApp('/login')
-    await submitLogin('o@x.kz', 'pass')
+    await submitLogin('7001112233', 'pass')
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Код из приложения'), '123456')
     expect(getAccess()).toBeNull() // до кода токенов нет
@@ -111,7 +111,7 @@ describe('вход', () => {
       ['POST', '/api/auth/totp/', { status: 401, body: { detail: 'Неверный код', code: 'totp_invalid' } }],
     ])
     renderApp('/login')
-    await submitLogin('o@x.kz', 'pass')
+    await submitLogin('7001112233', 'pass')
     expect(await screen.findByTestId('totp-secret')).toHaveTextContent('JBSWY3DPEHPK3PXP')
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('Код из приложения'), '000000')
@@ -127,7 +127,7 @@ describe('вход', () => {
       ['GET', '/api/session/', { status: 500, body: { detail: 'boom' } }],
     ])
     renderApp('/login')
-    await submitLogin('admin@example.kz', 'secret')
+    await submitLogin('7001112233', 'secret')
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(getAccess()).toBeNull()
     expect(getRefresh()).toBeNull()
@@ -140,7 +140,7 @@ describe('вход', () => {
       ['POST', '/api/auth/login/', { status: 401, body: { detail: 'Неверный логин или пароль', code: 'authentication_failed' } }],
     ])
     renderApp('/login')
-    await submitLogin('admin@example.kz', 'wrong')
+    await submitLogin('7001112233', 'wrong')
     expect(await screen.findByRole('alert')).toHaveTextContent('Неверный логин или пароль')
     expect(getAccess()).toBeNull()
     expect(getRefresh()).toBeNull()
@@ -152,7 +152,7 @@ describe('вход', () => {
       ['POST', '/api/auth/login/', { status: 400, body: { login: ['Некорректный номер телефона'] } }],
     ])
     renderApp('/login')
-    await submitLogin('123', 'x')
+    await submitLogin('7001112233', 'x')
     expect(await screen.findByText('Некорректный номер телефона')).toBeInTheDocument()
   })
 
@@ -162,12 +162,12 @@ describe('вход', () => {
       ['POST', '/api/auth/login/', { status: 403, body: { detail: 'Подписка компании заблокирована', code: 'subscription_blocked' } }],
     ])
     renderApp('/login')
-    await submitLogin('admin@example.kz', 'secret')
+    await submitLogin('7001112233', 'secret')
     expect(await screen.findByRole('heading', { name: 'Доступ приостановлен' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
     const before = m.calls.length
     await userEvent.setup().click(screen.getByRole('button', { name: 'Выйти' }))
-    await screen.findByLabelText('Телефон или email')
+    await screen.findByLabelText('Номер телефона')
     // выход не обращается к API (кроме публичной проверки «открыта ли регистрация» на странице входа)
     expect(m.calls.slice(before).filter((c) => c.path.startsWith('/api/auth') && c.path !== '/api/auth/signup/').length).toBe(0)
   })
@@ -186,7 +186,7 @@ describe('вход', () => {
   it('публичное оформление запрашивается до входа по host', async () => {
     const m = mockFetch(common)
     renderApp('/login')
-    await screen.findByLabelText('Телефон или email')
+    await screen.findByLabelText('Номер телефона')
     await waitFor(() => {
       expect(m.calls.some((c) => c.path === '/api/branding/?host=localhost')).toBe(true)
     })

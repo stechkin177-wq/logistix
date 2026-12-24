@@ -25,7 +25,7 @@ const fillNew = async (login: string, invite = false) => {
   const dialog = await screen.findByRole('dialog')
   // по умолчанию включено приглашение по ссылке; для сценариев с паролем его выключаем
   if (!invite) await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Отправить приглашение со ссылкой' }))
-  await userEvent.type(within(dialog).getByLabelText(/^Email или телефон/), login)
+  await userEvent.type(within(dialog).getByLabelText(/^Телефон для входа/), login)
   await within(dialog).findByRole('option', { name: 'Менеджер' })
   await userEvent.selectOptions(within(dialog).getByLabelText(/^Роль/), '2')
   return dialog
@@ -43,21 +43,21 @@ describe('Сотрудники', () => {
   it('создание нового пользователя отправляет пароль и имя', async () => {
     const m = loggedIn([['POST', '/api/users/', { status: 201, body: { id: 3, user_id: 3, email: 'n@x.kz', full_name: 'Новый', role: 2, is_active: true } }], ...base])
     renderApp('/settings/users')
-    const dialog = await fillNew('n@x.kz')
+    const dialog = await fillNew('7001112233')
     await userEvent.type(within(dialog).getByLabelText('Имя'), 'Новый')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'S3cret-pass!')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'n@x.kz', full_name: 'Новый', role: 2, departments: [], password: 'S3cret-pass!' }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: '+7 (700) 111-22-33', full_name: 'Новый', role: 2, departments: [], password: 'S3cret-pass!' }) })
     expect(await screen.findByText('Сотрудник создан')).toBeInTheDocument()
   })
 
   it('приглашение: пароль не отправляется, показывается ссылка для сотрудника', async () => {
     const m = loggedIn([['POST', '/api/users/', { status: 201, body: { id: 3, user_id: 3, email: 'n@x.kz', full_name: 'Новый', role: 2, is_active: true, invite_pending: true, invite: { uid: 'Mw', token: 'abc-123', expires_in_hours: 2 } } }], ...base])
     renderApp('/settings/users')
-    const dialog = await fillNew('n@x.kz', true)
+    const dialog = await fillNew('7001112233', true)
     expect(within(dialog).queryByLabelText(/^Пароль/)).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'n@x.kz', role: 2, invite: true }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: '+7 (700) 111-22-33', role: 2, invite: true }) })
     expect(m.calls.find((c) => c.method === 'POST')?.body).not.toHaveProperty('password')
     const link = await screen.findByLabelText('Ссылка')
     expect(link).toHaveValue(`${window.location.origin}/setup-password?uid=Mw&token=abc-123`)
@@ -66,17 +66,17 @@ describe('Сотрудники', () => {
   it('присоединение существующего: отправляется его действующий пароль, ответ без профиля даёт «добавлен»', async () => {
     const m = loggedIn([['POST', '/api/users/', { status: 201, body: { id: 3, user_id: 9, role: 2, role_name: 'Менеджер', department: null, is_active: true, login: 'old@x.kz' } }], ...base])
     renderApp('/settings/users')
-    const dialog = await fillNew('old@x.kz')
+    const dialog = await fillNew('7001112233')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'their-own-pass')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: 'old@x.kz', full_name: '', role: 2, departments: [], password: 'their-own-pass' }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ login: '+7 (700) 111-22-33', full_name: '', role: 2, departments: [], password: 'their-own-pass' }) })
     expect(await screen.findByText(/Существующий пользователь old@x.kz добавлен в компанию/)).toBeInTheDocument()
   })
 
   it('пароль показан в обоих сценариях с пояснением; текста «пароль не нужен» нет', async () => {
     loggedIn(base)
     renderApp('/settings/users')
-    const dialog = await fillNew('x@x.kz')
+    const dialog = await fillNew('7001112233')
     const field = within(dialog).getByLabelText(/^Пароль/)
     expect(field).toHaveAttribute('type', 'password')
     expect(field).toHaveAttribute('autocomplete', 'new-password')
@@ -87,7 +87,7 @@ describe('Сотрудники', () => {
   it('без пароля форма не отправляется: ошибка у поля', async () => {
     const m = loggedIn(base)
     renderApp('/settings/users')
-    const dialog = await fillNew('x@x.kz')
+    const dialog = await fillNew('7001112233')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await within(dialog).findByText('Обязательное поле')).toBeInTheDocument()
     expect(m.calls.find((c) => c.method === 'POST')).toBeUndefined()
@@ -96,17 +96,17 @@ describe('Сотрудники', () => {
   it('неверный пароль существующего аккаунта (400 login) показывается у логина', async () => {
     loggedIn([['POST', '/api/users/', { status: 400, body: { login: ['Пользователь уже зарегистрирован; для добавления нужен его действующий пароль'] } }], ...base])
     renderApp('/settings/users')
-    const dialog = await fillNew('old@x.kz')
+    const dialog = await fillNew('7001112233')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'wrong-pass-1')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await within(dialog).findByText(/нужен его действующий пароль/)).toBeInTheDocument()
-    expect(within(dialog).getByLabelText(/^Email или телефон/)).toHaveAttribute('aria-invalid', 'true')
+    expect(within(dialog).getByLabelText(/^Телефон для входа/)).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('«для нового пользователя нужен пароль» ложится на поле', async () => {
     loggedIn([['POST', '/api/users/', { status: 400, body: { password: ['Для нового пользователя нужен пароль'] } }], ...base])
     renderApp('/settings/users')
-    const dialog = await fillNew('n@x.kz')
+    const dialog = await fillNew('7001112233')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'x')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await within(dialog).findByText('Для нового пользователя нужен пароль')).toBeInTheDocument()
@@ -116,7 +116,7 @@ describe('Сотрудники', () => {
   it('лимит тарифа (402 limit_exceeded) показывается понятным текстом', async () => {
     loggedIn([['POST', '/api/users/', { status: 402, body: { detail: 'Достигнут лимит тарифа', code: 'limit_exceeded' } }], ...base])
     renderApp('/settings/users')
-    const dialog = await fillNew('n@x.kz')
+    const dialog = await fillNew('7001112233')
     await userEvent.type(within(dialog).getByLabelText(/^Пароль/), 'x')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await within(dialog).findByText(/Достигнут лимит пользователей по тарифу/)).toBeInTheDocument()

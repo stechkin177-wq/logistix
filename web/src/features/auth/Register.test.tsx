@@ -32,7 +32,7 @@ describe('Регистрация', () => {
     expect(submit).toBeDisabled()
     await userEvent.click(screen.getByLabelText('Согласен с условиями и обработкой данных'))
     await userEvent.click(submit)
-    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/auth/signup/' && c.method === 'POST')?.body).toMatchObject({ full_name: 'Ержан Тестов', phone: '8 700 555 01 02', plate: '886AIA14', consent: true }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/auth/signup/' && c.method === 'POST')?.body).toMatchObject({ full_name: 'Ержан Тестов', phone: '+7 (700) 555-01-02', plate: '886AIA14', consent: true }) })
     expect(await screen.findByText('Заявка отправлена')).toBeInTheDocument()
   })
 
@@ -74,7 +74,7 @@ describe('Регистрация', () => {
   it('вход до подтверждения показывает «Заявка на рассмотрении»', async () => {
     mockFetch([brand, ['GET', '/api/auth/signup/', { body: { open: false } }], ['POST', '/api/auth/login/', { status: 403, body: { detail: 'x', code: 'company_pending' } }]])
     renderApp('/login')
-    await userEvent.type(await screen.findByLabelText(/Телефон или email/), '87005550201')
+    await userEvent.type(await screen.findByLabelText('Номер телефона'), '87005550201')
     await userEvent.type(screen.getByLabelText('Пароль'), 'x')
     await userEvent.click(screen.getByRole('button', { name: 'Войти' }))
     expect(await screen.findByText('Заявка на рассмотрении')).toBeInTheDocument()
