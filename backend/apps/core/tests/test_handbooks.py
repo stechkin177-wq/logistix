@@ -106,6 +106,7 @@ def test_other_seeded_contents(company):
         ("Доллар США", "USD"),
         ("Евро", "EUR"),
         ("Китайский юань", "CNY"),
+        ("Белорусский рубль", "BYN"),
     ]
     countries = {v.code: v.name for v in values_of(company, "country")}
     assert len(countries) == 20
@@ -222,12 +223,12 @@ def test_handbooks_cannot_be_created_or_changed_via_api(admin_client):
 
 def test_values_list_filters(admin_client):
     r = admin_client.get("/api/handbook-values/?handbook=currency")
-    assert [v["code"] for v in r.json()] == ["KZT", "RUB", "USD", "EUR", "CNY"]
+    assert [v["code"] for v in r.json()] == ["KZT", "RUB", "USD", "EUR", "CNY", "BYN"]
     assert r.json()[0]["handbook"] == "currency"
     vid = r.json()[1]["id"]
     admin_client.patch(f"/api/handbook-values/{vid}/", {"is_active": False}, format="json")
     r = admin_client.get("/api/handbook-values/?handbook=currency&is_active=true")
-    assert [v["code"] for v in r.json()] == ["KZT", "USD", "EUR", "CNY"]
+    assert [v["code"] for v in r.json()] == ["KZT", "USD", "EUR", "CNY", "BYN"]
     r = admin_client.get("/api/handbook-values/?handbook=currency&is_active=false")
     assert [v["code"] for v in r.json()] == ["RUB"]
 
