@@ -2863,6 +2863,7 @@
     "searchPlaceholder": "Госномер, марка или VIN",
     "empty": "Техники пока нет",
     "emptyHint": "Добавьте тягачи и полуприцепы",
+    "deleteOnTrip": "Машина сейчас в рейсе {{number}}.",
     "deleteTitle": "Удалить технику?",
     "deleteMessage": "Техника «{{name}}» уйдёт в корзину. История сохранится.",
     "deleteNamed": "Удалить технику {{name}}",

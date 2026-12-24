@@ -24,6 +24,29 @@ const base: MockRoutes = [
 ]
 
 describe('Техника', () => {
+  it('значок в шапке карточки убирает технику после подтверждения и возвращает в список', async () => {
+    const trip = { id: 9, number: 'R-9', status: 'В пути', code: 'IN_PROGRESS' }
+    const { calls } = loggedIn(
+      [...base.slice(0, 2), ['GET', '/api/vehicles/3/', { body: { ...VEHICLE, current_trip: trip } }], ['DELETE', '/api/vehicles/3/', { status: 204 }]],
+      { session: { modules: MODULES } },
+    )
+    renderApp('/vehicles/3')
+    await userEvent.click(await screen.findByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Машина сейчас в рейсе R-9.')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/vehicles/3/')).toBe(true)
+  })
+
+  it('без права на удаление значка нет', async () => {
+    loggedIn([...base], { session: { modules: MODULES, permissions: ['fleet.view', 'fleet.update'] } })
+    renderApp('/vehicles/3')
+    await screen.findByRole('tablist', { name: 'Разделы карточки техники' })
+    expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+  })
+
   it('список, предупреждения на главном экране и отметка у машины', async () => {
     loggedIn([...base], { session: { modules: MODULES } })
     renderApp('/vehicles')

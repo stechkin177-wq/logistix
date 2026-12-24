@@ -7,7 +7,6 @@ import { usePageFallback } from '../../shared/hooks/usePageFallback'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
-import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
@@ -15,7 +14,7 @@ import { PAGE_SIZES, Pagination } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { useDeleteVehicle, useReminders, useVehicleList } from './hooks'
+import { useReminders, useVehicleList } from './hooks'
 import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type Vehicle, type VehicleKind } from './types'
 import { VehicleDrawer } from './VehicleDrawer'
 import { PageHeader } from '../../shared/ui/PageHeader'
@@ -55,12 +54,10 @@ export function VehiclesPage() {
   const navigate = useNavigate()
   usePageFallback(list.error, state.page, () => { setState({ page: 1 }) })
   const reminders = useReminders()
-  const remove = useDeleteVehicle()
   const canCreate = useCanWrite('fleet.create')
   const [warningsOpen, setWarningsOpen] = useState(false)
   const openNew = useNewFromUrl()
   const [editor, setEditor] = useState<{ vehicle: Vehicle | null; nonce: number } | null>(() => (openNew && canCreate ? { vehicle: null, nonce: 1 } : null))
-  const [toDelete, setToDelete] = useState<Vehicle | null>(null)
   const filtered = state.q !== '' || state.kind !== '' || state.status !== ''
 
   const byVehicle = useMemo(() => {
@@ -204,18 +201,7 @@ export function VehiclesPage() {
         onPage={(page) => { setState({ page }) }}
         onPageSize={(pageSize) => { setState({ pageSize }) }}
       />
-      {editor ? <VehicleDrawer key={editor.nonce} vehicle={editor.vehicle} onClose={() => { setEditor(null) }} onDelete={() => { setToDelete(editor.vehicle); setEditor(null) }} /> : null}
-      <ConfirmDialog
-        open={toDelete !== null}
-        danger
-        title={t('fleet.deleteTitle')}
-        message={t('fleet.deleteMessage', { name: toDelete?.plate ?? '' })}
-        confirmLabel={t('common.delete')}
-        busy={remove.isPending}
-        error={remove.isError ? errorMessage(remove.error, t) : undefined}
-        onCancel={() => { setToDelete(null); remove.reset() }}
-        onConfirm={() => { if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => { setToDelete(null) } }) }}
-      />
+      {editor ? <VehicleDrawer key={editor.nonce} vehicle={editor.vehicle} onClose={() => { setEditor(null) }} /> : null}
     </div>
   )
 }

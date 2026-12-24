@@ -141,9 +141,9 @@ export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, a
     return <>{sr}{inFilters}{bar}{below}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
   }
   const moved = compact && (actions || subtitle) ? (
-    <div className="space-y-2">
-      {subtitle ? <p className="text-xs text-muted">{subtitle}</p> : null}
-      {actions ? <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {subtitle ? <p className="min-w-0 text-xs text-muted">{subtitle}</p> : null}
+      {actions ? <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
     </div>
   ) : null
   return (
