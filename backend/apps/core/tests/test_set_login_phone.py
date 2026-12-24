@@ -21,3 +21,10 @@ def test_phone_is_added_and_never_taken_from_another(monkeypatch, capsys):
         call_command("set_login_phone")
     user.refresh_from_db()
     assert user.phone == "+77005550177"
+
+    other = User.objects.get(phone="+77005550188")
+    monkeypatch.setenv("LOGIN_PHONE_TAKE_FROM", str(other.pk))
+    call_command("set_login_phone")
+    user.refresh_from_db()
+    other.refresh_from_db()
+    assert user.phone == "+77005550188" and other.phone is None and other.is_active
