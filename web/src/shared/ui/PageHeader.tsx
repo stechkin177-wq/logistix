@@ -53,7 +53,7 @@ export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, a
   }, [text, appName])
   // название раздела уже стоит в верхней полосе: повторять его второй строкой не нужно
   const section = slot && session ? currentSection(pathname, visibleNav(session)) : undefined
-  const duplicate = Boolean(section && text !== null && text === t(section.labelKey) && !back && !meta && !subtitle)
+  const duplicate = Boolean(section && text !== null && text === t(section.labelKey) && !back && !meta)
   // «назад» возвращает туда, откуда пришли (например, из заказа - в «Операции» финансов), а не всегда в список
   const goBack = (e: MouseEvent) => {
     const steps = stepsBack(pathname)
@@ -137,7 +137,12 @@ export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, a
     const sr = <h1 className="sr-only">{title}</h1>
     // кнопки стоят в строке фильтров справа от поиска; нет строки фильтров - над содержимым
     const inFilters = actions && filterSlot ? createPortal(actions, filterSlot) : null
-    const below = !filterSlot && actions && hintSlot ? createPortal(<div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>, hintSlot) : null
+    const loose = actions && !filterSlot
+    const below = (loose || subtitle) && hintSlot ? createPortal(
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {subtitle ? <p className="min-w-0 text-xs text-muted">{subtitle}</p> : null}
+        {loose ? <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+      </div>, hintSlot) : null
     return <>{sr}{inFilters}{below}{hintNode && hintSlot ? createPortal(hintNode, hintSlot) : null}</>
   }
   const moved = compact && (actions || subtitle) ? (

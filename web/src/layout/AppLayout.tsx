@@ -68,7 +68,7 @@ export function AppLayout() {
         <div style={{ paddingRight: scrollbar }} className="shrink-0 touch-none empty:hidden">
           <div ref={setSlot} className="mx-auto flex w-full max-w-[1500px] flex-col px-3 pt-2 empty:hidden md:px-5 md:pt-2" />
         </div>
-        <main ref={mainRef} className="thin-scroll min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] p-3 pb-20 pt-0 md:p-5 md:pb-5 md:pt-0">
+        <main ref={mainRef} className="thin-scroll min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom))] pt-0 md:p-5 md:pb-5 md:pt-0">
           <div className="mx-auto w-full max-w-[1500px] space-y-3 pt-3">
             <div ref={setHintSlot} className="space-y-3 empty:hidden" />
             {/* предупреждения - в колонке страницы, ровно по её краям */}

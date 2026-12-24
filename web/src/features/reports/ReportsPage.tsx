@@ -195,7 +195,8 @@ function ReportsList() {
                   <span className="block truncate text-sm text-muted">{r.trip_number}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
                   {sub(r) ? <span className="block truncate text-xs text-muted">{sub(r)}</span> : null}
                 </button>
-                <span className="flex flex-wrap items-center justify-end gap-1.5 max-md:w-full max-md:justify-start">
+                <span className="max-md:self-start md:order-last"><StatusBadge status={r.status} /></span>
+                <span className="flex flex-wrap items-center justify-end gap-1.5 empty:hidden max-md:w-full max-md:justify-start">
                   {docLabels(docs).map((label) => <Badge key={label} tone="neutral">{label}</Badge>)}
                   {docs.some((d) => d.has_file) ? (
                     <button type="button" aria-label={t('reports.viewDocs')} title={t('reports.viewDocs')} onClick={(e) => { e.stopPropagation(); setViewing(r) }}
@@ -204,7 +205,6 @@ function ReportsList() {
                     </button>
                   ) : null}
                   {r.status === 'submitted' && (r.warnings ?? 0) > 0 ? <Badge tone="warning">{t('reports.office.warningsShort', { count: r.warnings })}</Badge> : null}
-                  <StatusBadge status={r.status} />
                   {r.status === 'submitted' && (r.returns_count ?? 0) > 0 ? <Badge tone="accent">{t('reports.fixedByDriver')}</Badge> : null}
                 </span>
               </div>

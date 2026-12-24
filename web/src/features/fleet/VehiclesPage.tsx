@@ -1,3 +1,4 @@
+import { DateTime } from '../../shared/ui/DateTime'
 import { useNavigate } from 'react-router'
 import { useMemo, useState } from 'react'
 import { useNewFromUrl } from '../../shared/hooks/useNewFromUrl'
@@ -130,7 +131,7 @@ export function VehiclesPage() {
                 }}>
                   <b className="font-semibold">{r.plate}</b>
                   <span className="text-muted">{r.title}
-                    {r.due_date ? ` · ${t('fleet.until')} ${r.due_date}` : ''}
+                    {r.due_date ? <> · {t('fleet.until')} <DateTime value={r.due_date} dateOnly /></> : null}
                     {r.due_km != null ? ` · ${String(r.due_km)} ${t('fleet.km')}` : ''}
                   </span>
                   <Badge tone={r.state === 'overdue' ? 'danger' : 'warning'}>{r.state === 'overdue' ? t('fleet.overdue') : t('fleet.dueSoon')}</Badge>

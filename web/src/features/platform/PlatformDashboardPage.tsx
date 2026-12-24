@@ -146,7 +146,7 @@ export function PlatformDashboardPage() {
             <Stat icon={Users} label={t('platform.dashboard.users')} value={String(d.users.total)} sub={t('platform.dashboard.perCompany', { value: d.users.per_company_avg })} />
           </section>
 
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <Card title={t('platform.dashboard.revenueByPeriod')} icon={TrendingUp}>
                 <RevenueChart data={d.revenue} granularity={d.period.granularity} />
@@ -171,7 +171,7 @@ export function PlatformDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <Card title={t('platform.dashboard.byPlan')} icon={Wallet} action={<Link to="/platform/plans" className="text-xs text-brand-700 hover:underline dark:text-brand-300">{t('platform.dashboard.toPlans')}</Link>}>
               <ul className="space-y-3">
                 {d.plans.map((p) => (
@@ -206,7 +206,7 @@ export function PlatformDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <Card title={t('platform.dashboard.expiringList')} icon={Clock}>
               <CompanyList rows={d.subscriptions.expiring} empty={t('platform.dashboard.nothing')} />
             </Card>

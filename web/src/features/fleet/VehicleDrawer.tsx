@@ -1,3 +1,4 @@
+import { DateTime } from '../../shared/ui/DateTime'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
@@ -71,7 +72,7 @@ function VehicleWarnings({ vehicle, onOpen }: { vehicle: Vehicle; onOpen: (tab: 
           <li key={`${r.type}-${String(i)}`}>
             <button type="button" className="text-left hover:underline" onClick={() => { onOpen(TAB_OF[r.type]) }}>
               {r.title}
-              {r.due_date ? ` · ${t('fleet.until')} ${r.due_date}` : ''}
+              {r.due_date ? <> · {t('fleet.until')} <DateTime value={r.due_date} dateOnly /></> : null}
               {r.due_km != null ? ` · ${String(r.due_km)} ${t('fleet.km')}` : ''}
             </button>{' '}
             <Badge tone={r.state === 'overdue' ? 'danger' : 'warning'}>{r.state === 'overdue' ? t('fleet.overdue') : t('fleet.dueSoon')}</Badge>

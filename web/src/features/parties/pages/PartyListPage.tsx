@@ -82,7 +82,7 @@ export function PartyListPage({ kind }: { kind: PartyKind }) {
       sortKey: 'name',
       cell: (p) => (
         <span className="block">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 max-md:justify-end">
             <Link to={`/${kind}/${String(p.id)}`} className="name-link">
               {p.name}
             </Link>

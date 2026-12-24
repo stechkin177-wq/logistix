@@ -1,3 +1,4 @@
+import { formatDate } from '../../shared/format/datetime'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { serverErrors } from '../../shared/forms/serverErrors'
@@ -95,5 +96,5 @@ export function TypedDocumentForm({ subject, issuedKey, permission, owner, creat
 
 /** Строка списка: тип (название у записи, а для старых - прежний вид), номер, срок. */
 export function documentSummary(d: { doc_type_name?: string; number?: string; expires_at?: string | null }, legacy: string, until: string): string {
-  return `${d.doc_type_name || legacy} ${d.number ?? ''}${d.expires_at ? ` · ${until} ${d.expires_at}` : ''}`.replace(/\s+/g, ' ').trim()
+  return `${d.doc_type_name || legacy} ${d.number ?? ''}${d.expires_at ? ` · ${until} ${formatDate(d.expires_at, undefined)}` : ''}`.replace(/\s+/g, ' ').trim()
 }
