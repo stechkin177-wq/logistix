@@ -64,7 +64,7 @@ export function PlansPage() {
                   <button type="button" className="block max-w-full truncate text-left text-base font-semibold name-link" onClick={() => { setEditor({ plan: p, nonce: Date.now() }) }}>
                     {p.name} <span className="text-xs font-normal text-muted">({p.code})</span>
                   </button>
-                  <p className="mt-0.5 text-sm text-ink">{money(p.price, p.currency)} / {t(`platform.plans.periods.${p.billing_type}`)}</p>
+                  <p className="mt-0.5 text-sm text-ink">{money(p.price, p.currency)}{p.billing_type ? ` / ${t(`platform.plans.periods.${p.billing_type}`)}` : ''}</p>
                 </div>
                 <span className="flex shrink-0 flex-wrap justify-end gap-1">
                   <Badge tone={TONE[p.status]}>{t(`platform.plans.status.${p.status}`)}</Badge>
