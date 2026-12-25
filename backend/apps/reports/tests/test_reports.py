@@ -199,6 +199,9 @@ def test_payroll_rates_advances_and_permissions(rc):
     assert row["trips"] == 1 and row["days"] == 1 and row["km"] == 0
     assert row["accrued"] == 1500.0 and row["advances"] == {"KZT": 700.0} and row["to_pay"] == 800.0
     assert len(api.get("/api/driver-advances/").json()["results"]) == 1
+    of_trip = api.get(f"/api/driver-advances/?trip={made.json()['trip_id']}").json()["results"]
+    assert len(of_trip) == 1
+    assert api.get("/api/driver-advances/?trip=999999").json()["results"] == []
     assert api.delete(f"/api/driver-advances/{made.json()['id']}/").status_code == 204
     assert api.get("/api/payroll/").json()["results"][0]["to_pay"] == 1500.0
     # водитель к деньгам доступа не имеет

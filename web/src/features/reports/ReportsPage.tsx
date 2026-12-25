@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { useIsMobile } from '../../shared/hooks/useIsMobile'
+import { CHIP_ICON, PhoneChips } from '../../shared/ui/PhoneChips'
+import { ReportBadge } from './ReportBadge'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
 import { useFormat } from '../../shared/format/useFormat'
@@ -13,7 +16,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Check, ClipboardList, Eye, Undo2 } from '../../shared/ui/icons'
+import { Check, ClipboardList, Eye, Settings, Undo2 } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
 import { CurrencyFix } from './CurrencyFix'
@@ -168,13 +171,28 @@ function DocsViewer({ report, onClose }: { report: Report; onClose: () => void }
   )
 }
 
+/** Сколько готовых отчётов показывать на телефоне под теми, что ждут проверки. */
+const RECENT = 5
+
 function ReportsList() {
   const { t } = useTranslation()
-  const { dateTime } = useFormat()
+  const { dateTime, date } = useFormat()
   const [open, setOpen] = useState<number | null>(() => { const v = Number(new URLSearchParams(window.location.search).get('open')); return Number.isInteger(v) && v > 0 ? v : null })
   const [viewing, setViewing] = useState<Report | null>(null)
   const query = useReports('')
-  const rows = [...(query.data?.results ?? [])].sort((x, y) => Number(y.status === 'submitted') - Number(x.status === 'submitted'))
+  const isMobile = useIsMobile()
+  const { session } = useSession()
+  const [all, setAll] = useState(false)
+  const every = query.data?.results ?? []
+  const of = (status: Report['status']) => every.filter((r) => r.status === status)
+  // сначала то, что ждёт решения; не сходится - выше остальных
+  const toCheck = of('submitted').sort((x, y) => Number((y.warnings ?? 0) > 0) - Number((x.warnings ?? 0) > 0))
+  const done = of('accepted')
+  const groups = [
+    { key: 'check', rows: toCheck },
+    { key: 'driver', rows: of('rejected') },
+    { key: 'done', rows: isMobile && !all ? done.slice(0, RECENT) : done },
+  ].filter((g) => g.rows.length > 0)
   const sub = (r: Report): string => {
     if (r.status === 'rejected' && r.review_note) return t('reports.sub.returned', { note: r.review_note })
     if (r.status === 'accepted' && r.reviewed_by_name) return t('reports.sub.accepted', { name: r.reviewed_by_name })
@@ -184,18 +202,47 @@ function ReportsList() {
   return (
     <div className="space-y-3">
       <CurrencyFix onOpen={setOpen} />
-      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : rows.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
+      {isMobile ? (
+        <PhoneChips
+          label={t('reports.statusTabs')}
+          chips={[
+            { key: 'check', label: t('reports.groups.check'), count: toCheck.length, active: !all, onClick: () => { setAll(false) } },
+            { key: 'all', label: t('orders.tabAll'), active: all, onClick: () => { setAll(true) } },
+          ]}
+          end={session?.permissions.includes('ocr.view') ? <Link to="/reports?tab=form" className={CHIP_ICON} aria-label={t('reports.tabs.form')} title={t('reports.tabs.form')}><Settings className="size-[18px]" aria-hidden="true" /></Link> : undefined}
+        />
+      ) : null}
+      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : every.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
+        <div className="space-y-4">
+          {groups.map((g) => (
+            <section key={g.key} aria-label={t(`reports.groups.${g.key}`)}>
+              <h2 className={`mb-2 px-1 text-sm font-semibold text-muted ${isMobile && g.key === 'check' ? 'sr-only' : ''}`}>{t(`reports.groups.${g.key}`)}</h2>
+              {isMobile ? (
+                <ul className="divide-y divide-line rounded-card border border-line bg-surface shadow-card">
+                  {g.rows.map((r) => (
+                    <li key={r.id} data-testid="report-row">
+                      <button type="button" onClick={() => { setOpen(r.id) }} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{r.driver_name || r.vehicle_plate || r.trip_number}</span>
+                          <span className="block truncate text-[13px] text-muted">{[r.route || r.trip_number, r.submitted_at ? date(r.submitted_at).slice(0, 5) : ''].filter(Boolean).join(', ')}</span>
+                        </span>
+                        <ReportBadge report={r} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
         <div className="grid grid-cols-1 gap-2">
-          {rows.map((r: Report) => {
+          {g.rows.map((r: Report) => {
             const docs = r.documents ?? []
             return (
               <div key={r.id} data-testid="report-row" onClick={() => { setOpen(r.id) }} className="flex cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card border border-line bg-surface px-4 py-3 hover:border-brand-600">
                 <button type="button" className="min-w-0 flex-1 cursor-pointer text-left">
                   <span className="block truncate font-semibold">{[r.driver_name, r.vehicle_plate].filter(Boolean).join(' · ') || r.trip_number}</span>
-                  <span className="block truncate text-sm text-muted">{r.trip_number}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
+                  <span className="block truncate text-sm text-muted">{[r.trip_number, r.route].filter(Boolean).join(' · ')}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
                   {sub(r) ? <span className="block truncate text-xs text-muted">{sub(r)}</span> : null}
                 </button>
-                <span className="max-md:self-start md:order-last"><StatusBadge status={r.status} /></span>
+                <span className="order-last"><ReportBadge report={r} /></span>
                 <span className="flex flex-wrap items-center justify-end gap-1.5 empty:hidden max-md:w-full max-md:justify-start">
                   {docLabels(docs).map((label) => <Badge key={label} tone="neutral">{label}</Badge>)}
                   {docs.some((d) => d.has_file) ? (
@@ -210,6 +257,10 @@ function ReportsList() {
               </div>
             )
           })}
+        </div>
+              )}
+            </section>
+          ))}
         </div>
       )}
       {open !== null ? <ReportDialog id={open} onClose={() => { setOpen(null) }} /> : null}
@@ -237,10 +288,15 @@ export function ReportsPage() {
   // вкладки «Документы рейсов» в шапке нет (файлы смотрятся из строки отчёта), но прямая ссылка ?tab=docs по-прежнему открывает журнал сканов
   const docsOpen = wanted === 'docs' && has('ocr.view') && Boolean(session?.modules.includes('ocr'))
   const active = docsOpen ? 'docs' : tabs.some((x) => x.key === wanted) ? (wanted as string) : (tabs[0]?.key ?? 'list')
+  const isMobile = useIsMobile()
+  // телефон: первый экран - отчёты; зарплата открывается из «Финансов», форма - значком справа от вкладок
+  const inner = isMobile && active !== 'list'
   return (
     <div className="space-y-3">
-      <PageHeader icon={ClipboardList} title={t('reports.title')} hint="reports" />
-      <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />
+      {inner
+        ? <PageHeader icon={ClipboardList} title={t(`reports.tabs.${active}`)} back={active === 'payroll' ? { to: '/finance', label: t('nav.finance') } : { to: '/reports', label: t('reports.title') }} />
+        : <PageHeader icon={ClipboardList} title={t('reports.title')} hint={isMobile ? undefined : 'reports'} />}
+      {isMobile ? null : <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />}
       {active === 'list' ? <ReportsList /> : null}
       {active === 'payroll' ? <PayrollTab /> : null}
       {active === 'docs' ? <OcrDocsTab /> : null}

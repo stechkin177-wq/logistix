@@ -43,6 +43,9 @@ export const deletePayout = (id: number) => api.delete(`/driver-payouts/${String
 export const getRates = (signal?: AbortSignal) => api.get<{ results: DriverRate[]; currencies: { code: string; name: string }[] }>('/driver-rates/', undefined, { signal })
 export const saveRate = (body: { driver: number; currency: string; per_km: string; per_day: string; per_trip: string }) => api.put<DriverRate>('/driver-rates/', body)
 export const getAdvances = (p: Period, signal?: AbortSignal) => api.get<{ results: Advance[] }>('/driver-advances/', q(p), { signal })
+/** Всё выданное водителю по рейсу и отчёт рейса (для экрана рейса на телефоне). */
+export const getTripAdvances = (trip: number, signal?: AbortSignal) => api.get<{ results: Advance[] }>('/driver-advances/', { trip }, { signal })
+export const listTripReports = (trip: number, signal?: AbortSignal) => api.get<{ results: Report[] }>('/trip-reports/', { trip }, { signal })
 export const addAdvance = (body: { driver: number; trip?: number | null; amount: string; currency: string; given_on: string; note: string }) => api.post<Advance>('/driver-advances/', body)
 export const deleteAdvance = (id: number) => api.delete(`/driver-advances/${String(id)}/`)
 export const getRating = (p: Period, signal?: AbortSignal) => api.get<{ results: RatingRow[]; settings: RatingSettings }>('/driver-rating/', q(p), { signal })

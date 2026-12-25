@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from zoneinfo import ZoneInfo
 
 from rest_framework import serializers
 
@@ -6,6 +7,7 @@ from apps.core.audit.services import client_ip
 from apps.core.handbooks.models import HandbookValue
 from apps.core.handbooks.services import status_colors
 from apps.core.labels import serialize_labels
+from apps.core.models import Company
 from apps.core.tenancy import get_current_company_id
 from apps.drivers.models import Driver
 from apps.fleet.models import Vehicle
@@ -13,6 +15,7 @@ from apps.fleet.models import Vehicle
 from ..fields import ActiveHandbookField, CompanyUserField, CurrentTolerantField
 from ..models import Carrier, Contact, Contract, Trip, TripConsignment
 from . import odometer
+from .plan import trip_plan
 from .resources import validate_assignment
 from .services import (
     add_consignments,
@@ -153,9 +156,17 @@ class TripSerializer(serializers.ModelSerializer):
     consignments = serializers.SerializerMethodField()
     legs = serializers.SerializerMethodField()
     labels = serializers.SerializerMethodField()
+    plan = serializers.SerializerMethodField()
 
     def get_labels(self, obj):
         return serialize_labels(self, obj, "forwarding.trip")
+
+    def get_plan(self, obj):
+        """Маршрут, дни погрузки и выгрузки, опоздание - строка рейса на телефоне."""
+        root = self.root
+        if not hasattr(root, "_plan_tz"):
+            root._plan_tz = ZoneInfo(Company.objects.get(pk=obj.company_id).timezone)
+        return trip_plan(obj, root._plan_tz)
 
     def get_status_bg_color(self, obj):
         return status_colors("trip_status", obj.status)["status_bg_color"]
@@ -200,6 +211,7 @@ class TripSerializer(serializers.ModelSerializer):
             "consignments",
             "legs",
             "labels",
+            "plan",
             "created_by",
             "created_at",
             "updated_at",

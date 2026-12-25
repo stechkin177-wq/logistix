@@ -6,8 +6,10 @@ import { registerFilterActionsSlot } from './filterActionsSlot'
 
 /** Строка фильтров: поля переносятся на узких экранах; «Сбросить» очищает всё. */
 export function FilterBar({
-  children, onReset, canReset = true, actions, search,
+  children, onReset, canReset = true, actions, search, phone,
 }: {
+  /** Телефон: всю панель открывает значок страницы - 'closed' не видна, 'open' сразу со всеми полями. */
+  phone?: 'open' | 'closed'
   children?: ReactNode
   /** Поле поиска: на телефоне остаётся на виду, остальные фильтры - под кнопкой «Фильтры». */
   search?: ReactNode
@@ -25,13 +27,13 @@ export function FilterBar({
       onSubmit={(event: SyntheticEvent) => {
         event.preventDefault()
       }}
-      className="md:sticky md:top-0 md:z-20 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3 shadow-card"
+      className={`${phone === 'closed' ? 'max-md:hidden ' : ''}md:sticky md:top-0 md:z-20 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3 shadow-card`}
     >
       {search}
-      <Button className="h-8! gap-1! px-2.5! text-xs! md:hidden" icon={SlidersHorizontal} aria-expanded={open} onClick={() => { setOpen(!open) }}>
+      {phone ? null : <Button className="h-8! gap-1! px-2.5! text-xs! md:hidden" icon={SlidersHorizontal} aria-expanded={open} onClick={() => { setOpen(!open) }}>
         {t('common.filters')}
-      </Button>
-      <div className={open ? 'contents' : 'hidden md:contents'}>
+      </Button>}
+      <div className={open || phone ? 'contents' : 'hidden md:contents'}>
         {children}
         {onReset ? (
           <Button onClick={onReset} disabled={!canReset}>

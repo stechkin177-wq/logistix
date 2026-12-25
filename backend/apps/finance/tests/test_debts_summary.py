@@ -155,6 +155,7 @@ def test_api_permissions_isolation_and_shape(make_company, company, admin_client
     r = admin_client.get("/api/finance/debts/clients/")
     assert r.status_code == 200 and r.data["results"][0]["balance_kzt"] == "50.00"
     assert r.data["results"][0]["invoices_count"] == 1
+    assert "next_due" in r.data["results"][0]
     assert admin_client.get("/api/finance/debts/carriers/").status_code == 200
     s = admin_client.get("/api/finance/summary/")
     assert (

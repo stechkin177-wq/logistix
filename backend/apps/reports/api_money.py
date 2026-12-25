@@ -167,9 +167,12 @@ class AdvancesView(FinanceBase):
 
     def get(self, request):
         period, start, end = _period(request)
-        qs = DriverAdvance.objects.filter(given_on__gte=start, given_on__lte=end).select_related(
-            "driver", "trip", "currency"
-        )
+        qs = DriverAdvance.objects.select_related("driver", "trip", "currency")
+        trip = request.query_params.get("trip", "")
+        if trip.isdigit():  # всё выданное по рейсу, без периода
+            qs = qs.filter(trip_id=int(trip))
+        else:
+            qs = qs.filter(given_on__gte=start, given_on__lte=end)
         return Response({"period": period, "results": [acc.advance_json(a) for a in qs]})
 
     def post(self, request):

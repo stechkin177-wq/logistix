@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 
 from django.db import OperationalError, transaction
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery
 from rest_framework import status as http_status
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -14,6 +14,7 @@ from apps.core.audit.services import client_ip
 from apps.core.labels import apply_label_filter
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
+from apps.fleet.models import Vehicle
 
 from ..exports import export_trips
 from ..finance_lines.models import zone_from_name
@@ -59,14 +60,16 @@ TRIP_STAGES = {"moving": ("IN_PROGRESS", "UNLOADING"), "waiting": ("PLANNED", "A
 
 
 def filter_trips(qs, params):
-    """status (id), stage (moving - в пути и на выгрузке, waiting - ждут погрузки; как «Сейчас»
+    """status (id), stage (active - незавершённые, moving - в пути и на выгрузке, waiting - ждут погрузки; как «Сейчас»
     на дашборде), carrier (id), driver (id водителя), vehicle (id тягача),
     order (id заказа с грузом в рейсе), consignment (id груза), only_consolidated (1),
     q (номер, перевозчик, название груза)."""
     qs = apply_label_filter(qs, params)
     if (status := int_param(params, "status")) is not None:
         qs = qs.filter(status_id=status)
-    if (stage := TRIP_STAGES.get(params.get("stage", ""))) is not None:
+    if params.get("stage") == "active":  # все незавершённые: «В рейсе» на телефоне
+        qs = qs.filter(status__is_final=False)
+    elif (stage := TRIP_STAGES.get(params.get("stage", ""))) is not None:
         qs = qs.filter(status__code__in=stage)
     if (carrier := int_param(params, "carrier")) is not None:
         qs = qs.filter(carrier_id=carrier)
@@ -114,6 +117,13 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         return TripCreateSerializer if self.action == "create" else TripSerializer
 
     def get_permissions(self):
+        if self.action == "free_vehicles":
+            return [
+                ModuleRequired("logistics")(),
+                ModuleRequired("fleet")(),
+                permission_required("trips.view")(),
+                permission_required("fleet.view")(),
+            ]
         if self.action in ("export", "status_counts"):
             return [ModuleRequired("logistics")(), permission_required("trips.view")()]
         if self.action in UPDATE_ACTIONS:
@@ -127,6 +137,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 # действующие грузы: груз и его заказ не удалены; одним запросом вместе с заказом
                 queryset=Consignment.objects.filter(order__deleted_at__isnull=True)
                 .select_related("order")
+                .prefetch_related("points")
                 .order_by("id"),
             ),
             Prefetch(
@@ -161,6 +172,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         return Response(
             {
                 "total": sum(counts.values()),
+                "active": sum(counts.get(v.pk, 0) for v in statuses if not v.is_final),
                 "consolidated": qs.filter(is_consolidated=True).count(),
                 "by_status": [
                     {
@@ -171,6 +183,33 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                     }
                     for v in statuses.order_by("order", "id")
                 ],
+            }
+        )
+
+    @action(detail=False, methods=["get"], url_path="free-vehicles")
+    def free_vehicles(self, request):
+        """Свободные машины: своя исправная техника (без прицепов), которой нет в незавершённых
+        рейсах; рядом - водитель последнего рейса машины."""
+        busy = Trip.objects.filter(vehicle=OuterRef("pk"), status__is_final=False)
+        last = Trip.objects.filter(vehicle=OuterRef("pk")).order_by("-created_at", "-pk")
+        vehicles = (
+            Vehicle.objects.filter(status=Vehicle.ACTIVE)
+            .exclude(kind="trailer")
+            .filter(~Exists(busy))
+            .annotate(last_driver=Subquery(last.values("driver_name")[:1]))
+            .order_by("plate")
+        )
+        return Response(
+            {
+                "results": [
+                    {
+                        "id": v.pk,
+                        "plate": v.plate,
+                        "name": " ".join(x for x in (v.make, v.model) if x),
+                        "driver": v.last_driver or "",
+                    }
+                    for v in vehicles
+                ]
             }
         )
 

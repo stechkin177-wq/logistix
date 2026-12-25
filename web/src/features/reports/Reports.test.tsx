@@ -182,7 +182,7 @@ describe('Отчётность', () => {
     const row = await screen.findByTestId('report-row')
     expect(within(row).getByText('Лист')).toBeInTheDocument()
     expect(within(row).getByText('Чек ×2')).toBeInTheDocument()
-    expect(within(row).getByText('На проверке')).toBeInTheDocument()
+    expect(within(row).getByText('Проверить')).toBeInTheDocument()
     expect(within(row).getByText('Исправлен водителем')).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Посмотреть документы' }))
     expect(await screen.findByRole('dialog', { name: /Документы отчёта TR-3/ })).toBeInTheDocument()

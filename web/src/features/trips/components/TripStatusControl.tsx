@@ -26,7 +26,9 @@ const ODOMETER_STEPS = ['IN_PROGRESS', 'COMPLETED']
  * Статус рейса: с правом trips.update - выпадающий список (POST /trips/{id}/status/), иначе значок.
  * Выход из «Завершён» доступен только с правом trips.revert_completed и запрашивает причину.
  */
-export function TripStatusControl({ trip, layout }: {
+export function TripStatusControl({ trip, layout, big = false }: {
+  /** Кнопка следующего шага во всю ширину, действием: «Отметить прибытие на выгрузку». */
+  big?: boolean
   trip: Pick<Trip, 'id' | 'number' | 'status' | 'status_name' | 'status_bg_color' | 'status_text_color'>
   /** Своя раскладка: кнопка следующего шага и список статусов выдаются раздельно (короткая строка на телефоне). */
   layout?: (parts: { next: ReactNode; select: ReactNode }) => ReactNode
@@ -86,8 +88,8 @@ export function TripStatusControl({ trip, layout }: {
   }
 
   const nextNode = nextStatus ? (
-    <Button variant="primary" className="h-7! shrink-0 rounded-full! px-2.5! text-xs!" onClick={stepForward} disabled={change.isPending}>
-      {t('trips.nextStep', { status: nextStatus.name })}
+    <Button variant="primary" className={big ? 'h-12! w-full rounded-card! text-base! font-semibold! shadow-lg' : 'h-7! shrink-0 rounded-full! px-2.5! text-xs!'} onClick={stepForward} disabled={change.isPending}>
+      {big ? t(`trips.track.next.${nextStatus.code}`) : t('trips.nextStep', { status: nextStatus.name })}
     </Button>
   ) : null
   const selectNode = (

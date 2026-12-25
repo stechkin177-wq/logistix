@@ -13,6 +13,9 @@ import { RatesTab } from './RatesTab'
 import { ReconcileTab } from './ReconcileTab'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { FinanceDebtTiles } from './FinanceDebtTiles'
+import { MoneyPhone } from './MoneyPhone'
+import { useSearchParams } from 'react-router'
+import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { ClipboardCheck, ClipboardList, Coins, CreditCard, ReceiptText, Scale, TrendingDown, TrendingUp, Wallet, type LucideIcon } from '../../shared/ui/icons'
 
 const TAB_KEYS = ['invoices', 'payments', 'operations', 'debts', 'reconcile', 'rates', 'incomes', 'expenses'] as const
@@ -44,6 +47,18 @@ export function FinancePage() {
   const { engine } = useFinanceEngine()
   const visible = TAB_KEYS.filter((key) => engine === 'new' || !NEW_ONLY.includes(key))
   const active: TabKey = visible.includes(state.tab) ? state.tab : 'invoices'
+  const [params] = useSearchParams()
+  const isMobile = useIsMobile()
+  // телефон: первый экран - долги и строки разделов, раздел открывается отдельно со стрелкой назад
+  if (isMobile) {
+    if (!params.has('tab') || active === 'debts') return <MoneyPhone />
+    return (
+      <div className="space-y-3">
+        <PageHeader icon={TAB_ICONS[active]} title={t(`finance.tabs.${active}`)} back={{ to: '/finance', label: t('nav.finance') }} />
+        {PANELS[active]()}
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
       <PageHeader icon={Wallet} title={t('nav.finance')} hint="finance" />

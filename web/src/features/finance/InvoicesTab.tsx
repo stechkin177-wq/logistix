@@ -20,7 +20,8 @@ import { useInvoiceFormParam } from './invoiceFormParam'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceListFilters } from './types'
 import { Plus } from '../../shared/ui/icons'
-import { fromCents, toCents } from './invoiceMath'
+import { useShortMoney } from './profit'
+import { fromCents, invoiceTotals, toCents } from './invoiceMath'
 import { LinkButton } from '../../shared/ui/LinkButton'
 
 import { QuickTabs } from '../../shared/ui/QuickTabs'
@@ -47,6 +48,7 @@ export const INVOICES_SCHEMA = {
 export function InvoicesTab() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const short = useShortMoney()
   const invoiceForm = useInvoiceFormParam()
   const { hasModule } = useSession()
   const forwarding = hasModule('forwarding') // «Полученные» и «Счёт перевозчика» - только у экспедитора
@@ -151,6 +153,16 @@ export function InvoicesTab() {
       </FilterBar>
       <DataTable
         fit
+        mobileRow={(i) => (
+          <div className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{i.client?.name ?? i.carrier?.name}</span>
+              <span className="block truncate text-[13px] text-muted">{[invoiceLabel(i, t), forwarding ? t(`finance.direction.${i.direction}`) : '', i.due_date && i.status === 'issued' ? t('finance.phone.until', { date: i.due_date.split('-').reverse().slice(0, 2).join('.') }) : ''].filter(Boolean).join(', ')}</span>
+              <span className="mt-0.5 block text-[15px] font-bold tabular-nums">{short(invoiceTotals(i).gross, i.currency.code)}</span>
+            </span>
+            <StatusBadge status={i.display_status} />
+          </div>
+        )}
         onRowClick={(i) => { void navigate(`/finance/invoices/${String(i.id)}`) }}
         caption={t('finance.tabs.invoices')}
         columns={columns}

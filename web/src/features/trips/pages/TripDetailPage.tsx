@@ -37,10 +37,13 @@ import { TripStatusControl } from '../components/TripStatusControl'
 import { TripProgressPanel } from '../components/TripTrack'
 import { useDeleteTrip, useTrip } from '../hooks'
 import type { Trip } from '../types'
+import { TripPhone } from '../components/TripPhone'
+import { useIsMobile } from '../../../shared/hooks/useIsMobile'
 import { DeleteButton } from '../../../shared/ui/IconButton'
 
 const TABS = ['main', 'cargo', 'route', 'finance', 'documents', 'comments', 'history'] as const
-const SCHEMA = { tab: codecs.oneOf(TABS, 'main') }
+// на телефоне без вкладки - экран рейса целиком (TripPhone), с вкладкой - только она
+const SCHEMA = { tab: codecs.oneOf(['', ...TABS] as const, '') }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -104,6 +107,7 @@ function Content({ trip }: { trip: Trip }) {
   const [deleting, setDeleting] = useState(false)
   const [advancing, setAdvancing] = useState(false)
 
+  const isMobile = useIsMobile()
   const commentsCount = useCommentsCount('trip', trip.id)
   const canFinance = hasPermission('finance.view') && hasModule('finance')
   const canDocs = hasModule('documents') && hasPermission('documents.view')
@@ -118,11 +122,13 @@ function Content({ trip }: { trip: Trip }) {
   ]
   const active = tabs.some((x) => x.key === state.tab) ? state.tab : 'main'
 
+  if (isMobile && state.tab === '') return <TripPhone trip={trip} />
+
   return (
     <div className="space-y-4">
       <PageHeader
         icon={Route}
-        back={{ to: '/trips', label: t('nav.trips') }}
+        back={isMobile ? { to: `/trips/${String(trip.id)}`, label: trip.number } : { to: '/trips', label: t('nav.trips') }}
         title={trip.number}
         meta={
           <>
@@ -151,8 +157,8 @@ function Content({ trip }: { trip: Trip }) {
         }
       />
       {advancing && trip.driver != null ? <AdvanceDialog driver={trip.driver} trip={trip.id} onClose={() => { setAdvancing(false) }} /> : null}
-      <TripProgressPanel trip={trip} />
-      <Summary trip={trip} />
+      {isMobile ? null : <TripProgressPanel trip={trip} />}
+      {isMobile ? null : <Summary trip={trip} />}
       <Tabs tabs={tabs} pinned active={active} label={t('trips.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'main' }, { replace: true }) }} />
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
         {active === 'main' ? (

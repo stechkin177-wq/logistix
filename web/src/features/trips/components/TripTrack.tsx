@@ -12,12 +12,11 @@ export function TripTrack({ code }: { code?: string }) {
   const { t } = useTranslation()
   const at = TRIP_FLOW.indexOf((code ?? '') as (typeof TRIP_FLOW)[number])
   if (code === 'CANCELLED') return <span className="text-xs text-muted">{t('trips.track.cancelled')}</span>
-  const done = at === TRIP_FLOW.length - 1
   return (
     <span className="flex min-w-36 flex-col gap-1" aria-label={at >= 0 ? t('trips.track.label', { n: at + 1, total: TRIP_FLOW.length }) : undefined}>
       <span className="flex gap-0.5" aria-hidden="true">
         {TRIP_FLOW.map((step, i) => (
-          <span key={step} className={`h-1.5 flex-1 rounded-full ${i <= at ? (done ? 'bg-emerald-500' : 'bg-brand-600') : 'bg-slate-200 dark:bg-slate-700'}`} />
+          <span key={step} className={`h-1 flex-1 rounded-full ${i <= at ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} />
         ))}
       </span>
     </span>

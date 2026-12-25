@@ -171,6 +171,8 @@ export interface Report {
   status: ReportStatus
   trip_id: number
   trip_number: string
+  /** «Алматы → Москва» - в списке отчётов */
+  route?: string
   driver_name: string
   vehicle_plate: string
   submitted_at: string | null

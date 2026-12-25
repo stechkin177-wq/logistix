@@ -80,6 +80,8 @@ export interface Trip {
   completed_at: string | null
   orders: { id: number; number: string }[]
   consignments: TripCargo[]
+  /** Маршрут и плановые дни (YYYY-MM-DD); late - на сколько дней опаздывает незавершённый рейс. */
+  plan?: { from: string; to: string; load: string | null; unload: string | null; late: number }
   /** Участки рейса (может отсутствовать у старых ответов). */
   legs?: TripLeg[]
   created_at: string
@@ -91,7 +93,7 @@ export interface TripListParams {
   order: number | null
   status: number | null
   /** Этап: moving - в пути и на выгрузке, waiting - ждут погрузки (как «Сейчас» на дашборде). */
-  stage?: '' | 'moving' | 'waiting'
+  stage?: '' | 'active' | 'moving' | 'waiting'
   carrier: number | null
   consolidated: boolean
   label?: number | null

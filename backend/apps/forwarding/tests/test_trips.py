@@ -791,7 +791,7 @@ def test_list_default_order_pagination_and_filters(admin_client, company):
 # перевозчиком и статусом), одним запросом грузы с заказами, одним запросом участки (этап 1.5-C)
 # = 6 измеренных запросов, остальное запас; число запросов не зависит от числа рейсов и грузов
 # +1 запрос меток на страницу (labels_map), не на строку
-TRIP_LIST_QUERY_BOUND = 10
+TRIP_LIST_QUERY_BOUND = 12  # +2: остановки грузов и пояс компании для срока рейса (plan)
 
 
 def test_list_query_count_is_flat(admin_client, company, django_assert_max_num_queries):

@@ -12,6 +12,7 @@ from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 from apps.drivers.mobile import _own_trip, current_driver, driver_permissions
 from apps.finance import periods
+from apps.forwarding.trips.plan import trip_routes
 from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
 from apps.ocr.models import OcrDocType, OcrFile, ScannedDocument
@@ -331,7 +332,11 @@ class ReportListView(OfficeBase):
             .values_list("status")
             .annotate(n=Count("id"))
         )
-        return Response({"results": [report_json(r, detail=False) for r in rows], "counts": counts})
+        out = [report_json(r, detail=False) for r in rows]
+        routes = trip_routes({r.trip_id for r in rows})
+        for row in out:
+            row["route"] = routes.get(row["trip_id"], "")
+        return Response({"results": out, "counts": counts})
 
 
 class ReportDetailView(OfficeBase):

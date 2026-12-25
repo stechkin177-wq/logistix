@@ -1,4 +1,6 @@
-from django.db.models import Count, F
+from datetime import date
+
+from django.db.models import Count, F, Min
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -71,16 +73,17 @@ def new_debts_response(request, direction, today) -> dict:
     return debts_base.debts_report(direction, as_of)
 
 
-def open_invoice_counts(direction: str) -> dict[int, int]:
-    """Число выставленных счетов с остатком по контрагентам (колонка «Счетов» в долгах)."""
+def open_invoices(direction: str) -> dict[int, tuple[int, date | None]]:
+    """Выставленные счета с остатком по контрагентам: сколько их и ближайший срок оплаты."""
     field = "client_id" if direction == "out" else "carrier_id"
     qs = svc.annotate_paid(Invoice.objects.filter(direction=direction, status="issued"))
-    return dict(
+    rows = (
         qs.filter(paid__lt=F("total_gross"))
         .order_by()
-        .values_list(field)
-        .annotate(n=Count("id"))
+        .values(party=F(field))
+        .annotate(n=Count("id"), due=Min("due_date"))
     )
+    return {r["party"]: (r["n"], r["due"]) for r in rows}
 
 
 def debts_view_response(request, direction, today, legacy_rows) -> Response:
@@ -89,9 +92,9 @@ def debts_view_response(request, direction, today, legacy_rows) -> Response:
     else:
         data = jsonable(new_debts_response(request, direction, today))
     if report_period(request) is None:  # снимок закрытого периода - без текущих счетов
-        counts = open_invoice_counts(direction)
+        open_ = open_invoices(direction)
         for row in data["results"]:
-            row["invoices_count"] = counts.get(row["id"], 0)
+            row["invoices_count"], row["next_due"] = open_.get(row["id"], (0, None))
     return Response(data)
 
 

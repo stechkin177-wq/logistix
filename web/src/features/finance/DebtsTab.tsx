@@ -11,6 +11,7 @@ import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { EmptyState } from '../../shared/ui/EmptyState'
+import { DateTime } from '../../shared/ui/DateTime'
 import { Money } from '../../shared/ui/Money'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
 import { Select } from '../../shared/ui/Select'
@@ -69,6 +70,7 @@ export function DebtsTab() {
       ),
   }
   const countColumn: Column<DebtRow> = { key: 'count', header: t('finance.debts.invoicesCount'), align: 'right', cell: (d) => d.invoices_count }
+  const dueColumn: Column<DebtRow> = { key: 'due', className: 'whitespace-nowrap', header: t('finance.invoices.dueDate'), cell: (d) => (d.next_due ? <DateTime value={d.next_due} dateOnly /> : null) }
   const limitColumns: Column<DebtRow>[] = isClients
     ? [
         { key: 'limit', header: t('finance.debts.limit'), align: 'right' as const, cell: (d: DebtRow) => (Number(d.credit_limit ?? 0) > 0 ? <Money value={d.credit_limit} /> : t('finance.debts.noLimit')) },
@@ -81,6 +83,7 @@ export function DebtsTab() {
   const baseColumns: Column<DebtRow>[] = [
     nameColumn,
     countColumn,
+    dueColumn,
     { key: 'balance', header: t('finance.fx.balanceOriginal'), cell: (d) => perCurrency(d.balance, money) },
     {
       key: 'balanceBase',
@@ -98,6 +101,7 @@ export function DebtsTab() {
   const legacyColumns: Column<DebtRow>[] = [
     nameColumn,
     countColumn,
+    dueColumn,
     { key: 'issued', header: t('finance.debts.issued'), align: 'right', cell: (d) => <Money value={d.issued_kzt} /> },
     { key: 'paid', header: t('finance.debts.paid'), align: 'right', cell: (d) => <Money value={d.paid_kzt} /> },
     { key: 'balance', header: t('finance.debts.balance'), align: 'right', cell: (d) => <Money value={d.balance_kzt} /> },

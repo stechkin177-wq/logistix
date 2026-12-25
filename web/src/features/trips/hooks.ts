@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../../shared/api/client'
 import { addToTrip, changeTripStatus, createTrip, deleteTrip, getTrip, listTrips, patchTrip, reassignTrip, type TripStatusExtra } from './api'
 import type { TripCreatePayload, TripListParams, TripPatchPayload } from './types'
 
@@ -10,6 +11,13 @@ export function useTripList(params: TripListParams, enabled = true) {
     enabled,
   })
 }
+
+/** Свободные машины: свои, исправные, без незавершённого рейса. */
+export const useFreeVehicles = (enabled: boolean) => useQuery({
+  queryKey: ['trips', 'free-vehicles'],
+  queryFn: ({ signal }) => api.get<{ results: { id: number; plate: string; name: string; driver: string }[] }>('/trips/free-vehicles/', undefined, { signal }),
+  enabled,
+})
 
 export function useTrip(id: number | null) {
   return useQuery({

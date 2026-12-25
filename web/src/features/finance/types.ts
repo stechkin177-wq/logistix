@@ -344,6 +344,8 @@ export interface DebtRow {
   by_currency: Record<string, { issued: string; paid: string; balance: string }>
   /** Число выставленных счетов с остатком; нет в снимке закрытого периода. */
   invoices_count?: number
+  /** Ближайший срок оплаты среди неоплаченных счетов. */
+  next_due?: string | null
   credit_limit?: string
   limit_usage_pct?: string | null
   /** Новая модель (engine=new): остатки в исходных валютах и эквиваленты в базовой валюте. */
