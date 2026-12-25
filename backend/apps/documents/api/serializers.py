@@ -67,6 +67,20 @@ def _ref(obj, field):
     return {"id": obj.pk, field: getattr(obj, field)} if obj else None
 
 
+def _party(doc):
+    """Кто вторая сторона документа: колонка «Клиент» журнала."""
+    names = ["party_carrier"] if doc.kind == "carrier_order" else []
+    names += ["party_counterparty", "party_client", "party_recipient"]
+    for name in names:
+        if value := getattr(doc, name, None):
+            return value
+    if doc.client:
+        return doc.client.name
+    orders = getattr(doc, "trip_orders", None)  # CMR выдаётся по рейсу: клиенты его заказов
+    clients = [o.get("client") for o in orders or [] if isinstance(o, dict)]
+    return ", ".join(dict.fromkeys(name for name in clients if name))
+
+
 def issued_data(doc):
     version = doc.template_version
     return {
@@ -75,6 +89,7 @@ def issued_data(doc):
         "number": doc.number,
         "issue_date": doc.issue_date,
         "language": doc.language,
+        "party": _party(doc),
         "client": _ref(doc.client, "name"),
         "order": _ref(doc.order, "number"),
         "trip": _ref(doc.trip, "number"),

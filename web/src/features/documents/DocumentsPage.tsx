@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { errorMessage } from '../../shared/api/errors'
 import { codecs, useUrlState } from '../../shared/hooks/useUrlState'
-import { Banner } from '../../shared/ui/Banner'
 import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { DateInput } from '../../shared/ui/DateInput'
 import { FilterBar, FilterItem } from '../../shared/ui/FilterBar'
@@ -16,8 +14,11 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { useIssued } from './hooks'
 import { useDocumentSends } from '../mail/hooks'
 import { SendDocumentMail } from '../mail/SendDocumentMail'
-import { DownloadButtons, IssuedDialog } from './IssuedDialog'
+import { DocumentViewer } from './DocumentViewer'
+import { TrashDocument } from './TrashDocument'
+import { IssuedDialog } from './IssuedDialog'
 import { LetterDrawer } from './LetterDrawer'
+import { documentName } from './documentName'
 import { DOCUMENT_KINDS, type IssuedDocument, type IssuedFilters } from './types'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { FileText } from '../../shared/ui/icons'
@@ -37,24 +38,7 @@ export const ISSUED_SCHEMA = {
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
 }
 
-const LINK = 'text-brand-700 underline dark:text-brand-300'
-
-function Sources({ doc }: { doc: IssuedDocument }) {
-  const links = [
-    doc.invoice ? <Link key="invoice" className={LINK} to={`/finance/invoices/${String(doc.invoice.id)}`}>{doc.invoice.number}</Link> : null,
-    doc.order ? <Link key="order" className={LINK} to={`/orders/${String(doc.order.id)}`}>{doc.order.number}</Link> : null,
-    doc.trip ? <Link key="trip" className={LINK} to={`/trips?q=${encodeURIComponent(doc.trip.number)}`}>{doc.trip.number}</Link> : null,
-    doc.client ? <Link key="client" className={LINK} to={`/clients?q=${encodeURIComponent(doc.client.name)}`}>{doc.client.name}</Link> : null,
-  ].filter((x) => x !== null)
-  if (links.length === 0) return <>—</>
-  return (
-    <span className="inline-flex flex-wrap gap-x-2">
-      {links.map((link, i) => <span key={link.key}>{i > 0 ? '· ' : ''}{link}</span>)}
-    </span>
-  )
-}
-
-/** Журнал выданных документов: фильтры в адресе, скачивание DOCX/PDF, письмо на бланке. */
+/** Журнал выданных документов: фильтры в адресе, короткие строки, содержимое и всё остальное - в окне просмотра. */
 export function DocumentsPage() {
   const { t } = useTranslation()
   const [state, setState] = useUrlState(ISSUED_SCHEMA, { pageKey: 'page' })
@@ -70,20 +54,20 @@ export function DocumentsPage() {
   const sends = useDocumentSends((list.data?.results ?? []).map((d) => d.id))
   const [letterOpen, setLetterOpen] = useState(false)
   const [issued, setIssued] = useState<IssuedDocument | null>(null)
-  const [downloadError, setDownloadError] = useState('')
+  const [viewing, setViewing] = useState<IssuedDocument | null>(null)
 
+  const party = (d: IssuedDocument) => d.party || d.client?.name || ''
+  const open = (d: IssuedDocument) => (
+    <button type="button" className="text-left font-medium name-link" aria-label={t('documents.view.openNamed', { name: documentName(t, d) })} onClick={() => { setViewing(d) }}>
+      {t(`documents.kind.${d.kind}`)}
+    </button>
+  )
+  const actions = (d: IssuedDocument) => <span className="flex items-center justify-end gap-0.5"><SendDocumentMail doc={d} sentAt={sends.data?.[String(d.id)]} /><TrashDocument doc={d} size="sm" /></span>
   const columns: Column<IssuedDocument>[] = [
-    { key: 'date', header: t('documents.issued.date'), cell: (d) => <DateTime value={d.issue_date} dateOnly /> },
-    { key: 'kind', header: t('documents.issued.kind'), cell: (d) => t(`documents.kind.${d.kind}`) },
-    { key: 'number', header: t('documents.issued.number'), cell: (d) => <span className="font-medium">{d.number}</span> },
-    { key: 'source', header: t('documents.issued.source'), cell: (d) => <Sources doc={d} /> },
-    { key: 'by', header: t('documents.issued.createdBy'), cell: (d) => d.created_by?.full_name },
-    {
-      key: 'files',
-      header: <span className="sr-only">{t('documents.issued.files')}</span>,
-      headerLabel: t('documents.issued.files'),
-      cell: (d) => <div className="flex items-center justify-end gap-1"><SendDocumentMail doc={d} sentAt={sends.data?.[String(d.id)]} /><DownloadButtons doc={d} onError={setDownloadError} /></div>,
-    },
+    { key: 'date', header: t('documents.issued.date'), className: 'w-32 whitespace-nowrap text-muted', cell: (d) => <DateTime value={d.issue_date} dateOnly /> },
+    { key: 'kind', header: t('documents.issued.kind'), className: 'w-64', cell: open },
+    { key: 'client', header: t('documents.issued.client'), cell: party },
+    { key: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, headerLabel: t('common.actions'), className: 'w-20', cell: actions },
   ]
 
   return (
@@ -122,12 +106,22 @@ export function DocumentsPage() {
           <DateInput label={t('documents.issued.dateTo')} placeholder={t('documents.issued.dateTo')} hideLabel value={state.date_to} onChange={(value) => { setState({ date_to: value }) }} />
         </FilterItem>
       </FilterBar>
-      {downloadError ? <Banner kind="error">{downloadError}</Banner> : null}
       <DataTable
         caption={t('nav.documents')}
         columns={columns}
         rows={list.data?.results}
         rowKey={(d) => d.id}
+        rowClassName={() => '[&>td]:md:py-1'}
+        onRowClick={setViewing}
+        mobileRow={(d) => (
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 grow">
+              <div className="flex items-baseline justify-between gap-2 text-sm">{open(d)}<span className="shrink-0 text-xs text-muted"><DateTime value={d.issue_date} dateOnly /></span></div>
+              {party(d) ? <div className="truncate text-xs text-muted">{party(d)}</div> : null}
+            </div>
+            {actions(d)}
+          </div>
+        )}
         loading={list.isPending}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => { void list.refetch() }}
@@ -140,6 +134,7 @@ export function DocumentsPage() {
           onIssued={(doc) => { setLetterOpen(false); setIssued(doc) }}
         />
       ) : null}
+      {viewing ? <DocumentViewer key={viewing.id} doc={viewing} onClose={() => { setViewing(null) }} /> : null}
       {issued ? <IssuedDialog doc={issued} onClose={() => { setIssued(null) }} /> : null}
     </div>
   )

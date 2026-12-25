@@ -11,24 +11,25 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { useDocumentSends } from '../mail/hooks'
 import { SendDocumentMail } from '../mail/SendDocumentMail'
 import { useIssued } from './hooks'
-import { DownloadButtons } from './IssuedDialog'
-import type { IssuedFilters } from './types'
+import { DocumentViewer } from './DocumentViewer'
+import { TrashDocument } from './TrashDocument'
+import { documentName } from './documentName'
+import type { IssuedDocument, IssuedFilters } from './types'
 
 type Source = Pick<IssuedFilters, 'order' | 'trip' | 'client' | 'without_order_docs'>
 
-/** Документы, выданные по записи (заказ, рейс, клиент): список со скачиванием и кнопки выдачи нового. */
+/** Документы, выданные по записи (заказ, рейс, клиент): короткие строки с окном просмотра и кнопки выдачи нового. */
 export function EntityDocuments({ source, actions, hint }: { source: Source; actions?: ReactNode; hint?: string }) {
   const { t } = useTranslation()
   const { hasPermission, hasModule } = useSession()
   const canList = hasModule('documents') && hasPermission('documents.view')
   const list = useIssued({ ...source, kind: '', date_from: '', date_to: '', search: '', page: 1, pageSize: 50 }, canList)
-  const [downloadError, setDownloadError] = useState('')
+  const [viewing, setViewing] = useState<IssuedDocument | null>(null)
   const rows = list.data?.results ?? []
   const sends = useDocumentSends(rows.map((d) => d.id))
 
   return (
     <div className="space-y-3">
-      {downloadError ? <Banner kind="error">{downloadError}</Banner> : null}
       <Card>
         <CardHeader title={t('documents.title')} hint={hint} actions={actions} />
         {!canList ? <EmptyState icon={FileText} title={t('documents.entityNoList')} /> : null}
@@ -38,17 +39,19 @@ export function EntityDocuments({ source, actions, hint }: { source: Source; act
         {rows.length > 0 ? (
           <ul className="divide-y divide-line text-sm">
             {rows.map((doc) => (
-              <li key={doc.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium">{doc.number}</span>
-                  <span className="ml-2 text-muted">{t(`documents.kind.${doc.kind}`)} · <DateTime value={doc.issue_date} dateOnly /></span>
-                </span>
-                <span className="flex flex-wrap items-center gap-1"><SendDocumentMail doc={doc} sentAt={sends.data?.[String(doc.id)]} /><DownloadButtons doc={doc} onError={setDownloadError} /></span>
+              <li key={doc.id} className="flex items-center gap-2 px-4 py-1.5 transition-colors hover:bg-surface-2">
+                <button type="button" className="flex min-w-0 grow items-baseline gap-3 text-left" aria-label={t('documents.view.openNamed', { name: documentName(t, doc) })} onClick={() => { setViewing(doc) }}>
+                  <span className="shrink-0 text-muted"><DateTime value={doc.issue_date} dateOnly /></span>
+                  <span className="truncate font-medium">{t(`documents.kind.${doc.kind}`)}</span>
+                  {doc.party || doc.client ? <span className="truncate text-muted max-sm:hidden">{doc.party || doc.client?.name}</span> : null}
+                </button>
+                <span className="flex shrink-0 items-center gap-0.5"><SendDocumentMail doc={doc} sentAt={sends.data?.[String(doc.id)]} /><TrashDocument doc={doc} size="sm" /></span>
               </li>
             ))}
           </ul>
         ) : null}
       </Card>
+      {viewing ? <DocumentViewer key={viewing.id} doc={viewing} onClose={() => { setViewing(null) }} /> : null}
     </div>
   )
 }

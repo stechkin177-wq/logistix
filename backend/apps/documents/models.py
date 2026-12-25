@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.db.models import Q
 
 from apps.core.models import SoftDeleteModel, TenantModel
@@ -17,6 +17,16 @@ KINDS = [
 NUMBERED_KINDS = ["contract", "carrier_order", "act", "cmr", "letter", "reconcile_act"]
 
 KIND_CHOICES = [(k, k) for k in KINDS]
+KIND_NAMES = {
+    "contract": "Договор",
+    "order_request": "Заявка клиента",
+    "carrier_order": "Договор-заявка перевозчику",
+    "act": "Акт",
+    "invoice_print": "Счёт на оплату",
+    "cmr": "CMR",
+    "letter": "Письмо на бланке",
+    "reconcile_act": "Акт сверки",
+}
 LANGUAGES = ["ru", "kk"]
 PAGE_SIZES = ["A4", "A5", "Letter"]
 PAGE_SIZE_CHOICES = [(s, s) for s in PAGE_SIZES]
@@ -213,11 +223,29 @@ class IssuedDocument(TenantModel, SoftDeleteModel):
         ]
 
     def __str__(self):
-        return self.title or f"{self.kind} {self.number}"
+        name = KIND_NAMES.get(self.kind, self.kind)
+        if self.number.startswith(name):  # «CMR-2026-00001», а не «CMR CMR-2026-00001»
+            name = ""
+        return self.title or f"{name} {self.number}".strip()
 
     def trash_subtitle(self) -> str:
-        """Вторая строка в корзине: вид и номер документа."""
-        return " · ".join(x for x in (self.kind, self.number) if x)
+        """Вторая строка в корзине: номер (если его нет в названии) и клиент."""
+        number = self.number if self.number not in str(self) else ""
+        return " · ".join(x for x in (number, self.client.name if self.client else "") if x)
+
+    def restore(self):
+        """Строка документа заказа ушла в корзину вместе с документом - вместе и возвращается.
+
+        Если в заказе за это время появился другой документ с тем же номером, строка остаётся в
+        корзине: возвращается только сам документ (виден в журнале)."""
+        from apps.forwarding.models import Contract
+
+        super().restore()
+        try:
+            with transaction.atomic():
+                Contract.trash.filter(document=self, order__isnull=False).update(deleted_at=None)
+        except IntegrityError:
+            pass
 
 
 REVISION_KINDS = ["created", "edited", "regenerated", "restored"]

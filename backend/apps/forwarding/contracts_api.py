@@ -114,7 +114,14 @@ class ContractSerializer(serializers.ModelSerializer):
     def get_editable(self, obj):
         """Содержимое можно править в редакторе, если документ выдан из HTML-шаблона."""
         doc = obj.document if obj.document_id else None
-        return bool(doc and doc.template_version.is_html)
+        return bool(doc and doc.deleted_at is None and doc.template_version.is_html)
+
+    def to_representation(self, instance):
+        """Печатная форма в корзине: у договора её как бы нет, можно выдать новую."""
+        data = super().to_representation(instance)
+        if instance.document_id and instance.document.deleted_at is not None:
+            data["document"] = None
+        return data
 
     def get_is_expired(self, obj):
         return obj.valid_until is not None and obj.valid_until < date.today()

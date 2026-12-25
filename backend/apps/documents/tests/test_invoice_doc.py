@@ -1,14 +1,18 @@
 """Печатная форма счёта как редактируемый документ: правка, ревизии, расхождение."""
 
+from datetime import date
+
 import pytest
 from django.core.cache import cache
 
 from apps.core.tenancy import tenant_context
 from apps.documents import invoice_doc
 from apps.documents.models import IssuedDocument
+from apps.documents.tests.test_api import sources
 from apps.documents.tests.test_services import cargo, make_order
 from apps.finance.models import Invoice
 from apps.finance.tests.helpers import issue_invoice, make_client
+from apps.forwarding.models import Contract
 from apps.forwarding.tests.test_parties import client_with_role
 
 pytestmark = pytest.mark.django_db
@@ -177,3 +181,66 @@ def test_status_of_legacy_document_uses_updated_at(admin_client, company):
         assert (
             invoice_doc.status_of(IssuedDocument.objects.get(pk=doc.pk))["manual_edited"] is False
         )
+
+
+def test_legacy_docx_document_goes_to_trash_too(admin_client, company):
+    r = admin_client.post(I, {"kind": "contract", "client": make_client(company).pk}, format="json")
+    doc_id = r.data["id"]
+    assert r.data["party"] == r.data["client"]["name"]
+    with tenant_context(company.pk):
+        version = IssuedDocument.objects.get(pk=doc_id).template_version
+        type(version).objects.filter(pk=version.pk).update(format="docx", content=b"x")
+    assert admin_client.delete(f"{I}{doc_id}/").status_code == 204
+    entry = admin_client.get("/api/trash/?code=documents").data["results"][0]
+    assert entry["label"].startswith("Договор")
+    assert admin_client.post(f"/api/trash/documents/{doc_id}/restore/").status_code == 200
+    assert admin_client.get(f"{I}{doc_id}/").status_code == 200
+
+
+def test_party_contract_survives_trashed_print_form(admin_client, company):
+    """Документ договора в корзине: сам договор остаётся, но печатной формы у него нет."""
+    client = make_client(company)
+    doc_id = admin_client.post(I, {"kind": "contract", "client": client.pk}, format="json").data[
+        "id"
+    ]
+    with tenant_context(company.pk):
+        contract, _ = Contract.objects.get_or_create(
+            document_id=doc_id,
+            defaults={"client": client, "number": "Т-1", "date": date(2026, 11, 2)},
+        )
+    url = f"/api/contracts/{contract.pk}/"
+    assert admin_client.get(url).data["document"] == doc_id
+    assert admin_client.delete(f"{I}{doc_id}/").status_code == 204
+    data = admin_client.get(url).data
+    assert data["document"] is None and data["editable"] is False
+    admin_client.post(f"/api/trash/documents/{doc_id}/restore/")
+    assert admin_client.get(url).data["document"] == doc_id
+
+
+def test_restore_brings_back_order_document_row(admin_client, company):
+    client = make_client(company)
+    order = make_order(company, client)
+    doc_id = admin_client.post(I, {"kind": "contract", "client": client.pk}, format="json").data[
+        "id"
+    ]
+    with tenant_context(company.pk):
+        row = Contract.objects.create(
+            client=client, order=order, document_id=doc_id, number="З-9", date=date(2026, 11, 2)
+        )
+    admin_client.delete(f"{I}{doc_id}/")
+    with tenant_context(company.pk):
+        assert not Contract.objects.filter(pk=row.pk).exists()
+    admin_client.post(f"/api/trash/documents/{doc_id}/restore/")
+    with tenant_context(company.pk):
+        assert Contract.objects.filter(pk=row.pk).exists()
+
+
+def test_party_of_trip_documents(admin_client, company):
+    """Журнал показывает вторую сторону: у CMR - клиенты заказов рейса, у письма - адресата."""
+    s = sources(company)
+    r = admin_client.post(I, {"kind": "cmr", **s["cmr"]}, format="json")
+    assert r.status_code == 201, r.data
+    letter = {"recipient": "ТОО Адресат", "subject": "Т", "body": "Текст"}
+    admin_client.post(I, {"kind": "letter", "letter": letter}, format="json")
+    parties = {d["kind"]: d["party"] for d in admin_client.get(I).data["results"]}
+    assert parties == {"cmr": "ТОО Клиент", "letter": "ТОО Адресат"}

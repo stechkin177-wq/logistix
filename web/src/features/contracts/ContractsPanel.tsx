@@ -26,10 +26,10 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { downloadIssued, listTemplates } from '../documents/api'
-import { downloadIssuedPdf } from '../documents/IssuedDialog'
+import { downloadIssuedPdf } from '../documents/download'
 import { useCapabilities } from '../documents/hooks'
+import { DocumentPages } from '../documents/DocumentPages'
 import { printHtml } from '../documents/print'
-import type { IssuedDocument } from '../documents/types'
 import { downloadContractFile, issueContractDocument, removeContractFile, uploadContractFile } from './api'
 import { useContracts, useDeleteContract, useSaveContract } from './hooks'
 import type { Contract, PartyOwner } from './types'
@@ -244,13 +244,14 @@ export function MenuItem({ icon: Icon, danger, disabled, onClick, children }: { 
 }
 
 /** Просмотр документа: выданный по шаблону - готовая страница (с печатью), загруженный файл - PDF или картинка в окне. */
-export function PreviewDialog({ contract, onClose, loadFile = downloadContractFile, onEdit }: {
+export function PreviewDialog({ contract, onClose, loadFile = downloadContractFile, onEdit, onDownload }: {
   contract: Contract
   onClose: () => void
   /** Как получить прикреплённый файл (у документов заказа свой адрес). */
   loadFile?: (id: number) => Promise<{ blob: Blob; filename: string | null }>
   /** Есть - в окне появляется «Править» (открыть документ в редакторе). */
   onEdit?: () => void
+  onDownload?: () => void
 }) {
   const { t } = useTranslation()
   const [content, setContent] = useState<{ kind: 'html'; html: string } | { kind: 'url'; url: string; image: boolean } | { kind: 'none' } | null>(null)
@@ -282,20 +283,21 @@ export function PreviewDialog({ contract, onClose, loadFile = downloadContractFi
   return (
     <Dialog
       open
+      fullOnMobile
       width="max-w-4xl"
       title={contract.title || contract.template_name || contract.file_name || contract.number}
       onClose={onClose}
       footer={
         <>
-          {content?.kind === 'html' ? <Button icon={Printer} onClick={() => { printHtml(content.html) }}>{t('contracts.print')}</Button> : null}
-          {onEdit ? <Button icon={Pencil} onClick={onEdit}>{t('contracts.editContent')}</Button> : null}
-          <Button onClick={onClose}>{t('common.close')}</Button>
+          {onEdit ? <IconButton icon={FilePenLine} label={t('contracts.editContent')} onClick={onEdit} /> : null}
+          {content?.kind === 'html' ? <IconButton icon={Printer} label={t('contracts.print')} onClick={() => { printHtml(content.html) }} /> : null}
+          {onDownload ? <IconButton icon={Download} label={t('contracts.download')} onClick={onDownload} /> : null}
         </>
       }
     >
       {error ? <Banner kind="error">{error}</Banner> : null}
       {!error && content === null ? <Spinner label={t('common.loading')} /> : null}
-      {content?.kind === 'html' ? <iframe title={contract.number} sandbox="" srcDoc={content.html} className="h-[60vh] w-full rounded-control border border-line bg-white" /> : null}
+      {content?.kind === 'html' ? <DocumentPages title={contract.number} html={content.html} /> : null}
       {content?.kind === 'url' && !content.image ? <iframe title={contract.number} src={content.url} className="h-[60vh] w-full rounded-control border border-line" /> : null}
       {content?.kind === 'url' && content.image ? <img src={content.url} alt={contract.number} className="mx-auto max-h-[60vh]" /> : null}
       {content?.kind === 'none' ? <p className="text-sm text-muted">{t('contracts.noPreview')}</p> : null}
@@ -337,7 +339,7 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
         const { blob, filename } = await downloadContractFile(c.id)
         saveBlob(blob, safeFilename(filename, c.file_name || c.number))
       } else if (c.document !== null) {
-        await downloadIssuedPdf({ id: c.document, number: c.number, format: 'html' } as IssuedDocument, caps.data?.pdf_available === true)
+        await downloadIssuedPdf({ id: c.document, number: c.number, format: 'html' }, caps.data?.pdf_available === true)
       }
     } catch (error) {
       setActionError(errorMessage(error, t))
@@ -434,7 +436,7 @@ export function ContractsPanel({ owner }: { owner: PartyOwner }) {
         </>
       ) : null}
       {editor ? <ContractDialog key={editor.nonce} owner={owner} contract={editor.contract} onClose={() => { setEditor(null) }} /> : null}
-      {preview ? <PreviewDialog contract={preview} onClose={() => { setPreview(null) }} onEdit={preview.editable && canEditContent ? () => { const id = preview.document ?? 0; setPreview(null); setEditing(id) } : undefined} /> : null}
+      {preview ? <PreviewDialog contract={preview} onClose={() => { setPreview(null) }} onEdit={preview.editable && canEditContent ? () => { const id = preview.document ?? 0; setPreview(null); setEditing(id) } : undefined} onDownload={preview.has_file || preview.document !== null ? () => { void download(preview) } : undefined} /> : null}
       {editing !== null ? <DocumentEditorDialog id={editing} onClose={() => { setEditing(null); void refresh() }} /> : null}
       <ConfirmDialog
         open={toDelete !== null}

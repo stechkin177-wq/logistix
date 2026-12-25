@@ -96,6 +96,8 @@ export interface IssuedDocument {
   number: string
   issue_date: string
   language: string
+  /** Вторая сторона документа: клиент, перевозчик договора-заявки или адресат письма. */
+  party?: string
   client: { id: number; name: string } | null
   order: { id: number; number: string } | null
   trip: { id: number; number: string } | null

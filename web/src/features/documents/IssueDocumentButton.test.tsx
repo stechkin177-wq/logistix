@@ -38,32 +38,23 @@ describe('Выдача документов: заказ', () => {
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5 })
   })
 
-  it('DOCX и PDF скачиваются через авторизованный запрос, PDF скрыта без pdf_available', async () => {
+  it('после выдачи сразу открывается просмотр; скачивание - по значку авторизованным запросом', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     const m = loggedIn([
-      ...orderRoutes, caps(true),
+      ...orderRoutes, caps(false),
       ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ id: 4, number: 'ЗК-7' }) }],
       ['GET', /^\/api\/documents\/issued\/4\/download\//, { body: 'x', headers: { 'Content-Disposition': 'attachment; filename="a.docx"' } }],
     ])
     renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
-    const dialog = await screen.findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: /Скачать PDF/ }))
-    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/4/download/?format=pdf')).toBe(true) })
-    await userEvent.click(within(dialog).getByRole('button', { name: /Скачать DOCX/ }))
+    const dialog = await screen.findByRole('dialog', { name: /ЗК-7 выдан/ })
+    await within(dialog).findByText(/сохранён в формате Word/)
+    expect(m.calls.some((c) => c.path.includes('download'))).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/4/download/?format=docx')).toBe(true) })
     expect(m.calls.find((c) => c.path.includes('download'))?.headers.Authorization).toBe('Bearer a')
-  })
-
-  it('без pdf_available в диалоге только DOCX', async () => {
-    loggedIn([...orderRoutes, caps(false), ['POST', '/api/documents/issued/', { status: 201, body: makeIssued({ number: 'ЗК-7' }) }]])
-    renderWithProviders(<IssueDocumentButton kind="order_request" source={{ order: 5 }} label="Заявка клиента" />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Заявка клиента' }))
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByRole('button', { name: /Скачать DOCX/ })
-    expect(within(dialog).queryByRole('button', { name: /Скачать PDF/ })).not.toBeInTheDocument()
   })
 
   it('без documents.create кнопка отключена', async () => {
@@ -149,10 +140,6 @@ describe('Выдача документов: выбор шаблона и печ
     await userEvent.click(within(dialog).getByRole('button', { name: 'Выдать' }))
     expect(await screen.findByText('Документ ЗК-9 выдан')).toBeInTheDocument()
     expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'order_request', order: 5, template: 1, seals: [4, 5] })
-    // HTML-документ: формата DOCX нет
-    const issued = screen.getByRole('dialog', { name: /выдан/ })
-    expect(within(issued).getByRole('button', { name: /Скачать PDF/ })).toBeInTheDocument()
-    expect(within(issued).queryByRole('button', { name: /Скачать DOCX/ })).not.toBeInTheDocument()
   })
 
   it('смена шаблона в диалоге подгружает его печати', async () => {

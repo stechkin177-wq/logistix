@@ -14,6 +14,6 @@ export {
   // редактор шаблонов документов
   AlignCenter, Mic, Square, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Braces, Code, Highlighter, IndentDecrease, IndentIncrease,
   Italic, Link, List, ListChevronsUpDown, ListOrdered, Maximize2, Minimize2, PanelBottom, PanelRightClose, PanelRightOpen, PanelTop,
-  Paintbrush, Pilcrow, Redo2, RefreshCw, RemoveFormatting, Scaling, Stamp, Strikethrough, Table, Type, Underline, Undo2, WrapText,
+  Paintbrush, Pilcrow, Redo2, RefreshCw, RemoveFormatting, Scaling, Stamp, Strikethrough, Table, Type, Underline, Undo2, WrapText, ZoomIn, ZoomOut,
 } from 'lucide-react'
 export type { LucideIcon } from 'lucide-react'

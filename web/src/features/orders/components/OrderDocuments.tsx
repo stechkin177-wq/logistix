@@ -26,9 +26,9 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 import { MenuItem, PreviewDialog, RowMenu } from '../../contracts/ContractsPanel'
 import { listTemplates } from '../../documents/api'
 import { DocumentEditorDialog } from '../../documents/DocumentPage'
-import { downloadIssuedPdf } from '../../documents/IssuedDialog'
+import { downloadIssuedPdf } from '../../documents/download'
 import { useCapabilities } from '../../documents/hooks'
-import type { DocumentKind, IssuedDocument } from '../../documents/types'
+import type { DocumentKind } from '../../documents/types'
 import { ComposeMailDialog } from '../../mail/ComposeMailDialog'
 import { useDocumentSends, useMailStatus } from '../../mail/hooks'
 import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
@@ -317,7 +317,7 @@ export function OrderDocuments({ order }: { order: Order }) {
         const { blob, filename } = await downloadOrderDocumentFile(d.id)
         saveBlob(blob, safeFilename(filename, d.file_name || d.number))
       } else if (d.document !== null) {
-        await downloadIssuedPdf({ id: d.document, number: d.number, kind: d.document_kind ?? 'order_request', format: 'html' } as IssuedDocument, caps.data?.pdf_available === true)
+        await downloadIssuedPdf({ id: d.document, number: d.number, format: 'html' }, caps.data?.pdf_available === true)
       }
     } catch (error) {
       setActionError(errorMessage(error, t))
@@ -427,6 +427,7 @@ export function OrderDocuments({ order }: { order: Order }) {
           loadFile={downloadOrderDocumentFile}
           onClose={() => { setPreview(null) }}
           onEdit={preview.editable && hasPermission('documents.create') ? () => { const id = preview.document ?? 0; setPreview(null); openEditor(id) } : undefined}
+          onDownload={preview.has_file || preview.document !== null ? () => { void download(preview) } : undefined}
         />
       ) : null}
       {editing !== null ? <DocumentEditorDialog id={editing} onClose={() => { setEditing(null) }} /> : null}

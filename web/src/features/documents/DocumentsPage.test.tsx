@@ -6,6 +6,7 @@ import { page } from '../../test/fixtures'
 import { loggedIn, type MockRoutes } from '../../test/harness'
 import { ALL_PERMISSIONS } from '../../test/permissions'
 import { renderApp } from '../../test/renderApp'
+import { pdfMaker } from './pdf'
 import { printer } from './print'
 
 const caps = (pdf: boolean): MockRoutes[number] => ['GET', '/api/documents/capabilities/', { body: { pdf_available: pdf } }]
@@ -17,85 +18,116 @@ afterEach(() => {
 })
 
 describe('Журнал документов', () => {
-  it('выводит номера и ссылки на источники', async () => {
-    loggedIn([issuedList([makeIssued(), makeIssued({ id: 2, kind: 'order_request', number: 'ЗК-1', invoice: null, client: null, order: { id: 5, number: 'ORD-5' } })]), caps(true)])
+  const htmlDoc = makeIssued({ format: 'html', party: 'ТОО Ромашка', template_name: 'Акт с печатью' })
+  const pageRoute: MockRoutes[number] = ['GET', '/api/documents/issued/1/download/?format=html', { body: '<p>Акт АКТ-2026-00001</p>', headers: { 'Content-Type': 'text/html' } }]
+  const open = async (name = /^Открыть: Акт/) => {
+    await userEvent.click(await screen.findByRole('button', { name }))
+    return screen.findByRole('dialog')
+  }
+
+  it('в строке только дата, вид и клиент; остальное - в окне просмотра', async () => {
+    loggedIn([issuedList([htmlDoc]), caps(false), pageRoute])
     renderApp('/documents')
     const table = await screen.findByRole('table')
-    const row = (await within(table).findByText('АКТ-2026-00001')).closest('tr')!
-    expect(within(row).getByRole('link', { name: 'СЧ-2026-00003' })).toHaveAttribute('href', '/finance/invoices/3')
+    const row = (await within(table).findByText('ТОО Ромашка')).closest('tr')!
     expect(within(row).getByText('Акт')).toBeInTheDocument()
-    const second = within(table).getByText('ЗК-1').closest('tr')!
-    expect(within(second).getByRole('link', { name: 'ORD-5' })).toHaveAttribute('href', '/orders/5')
+    expect(within(row).queryByText('АКТ-2026-00001')).not.toBeInTheDocument()
+    expect(within(row).queryByText('Админ Админов')).not.toBeInTheDocument()
+    const dialog = await open()
+    expect(within(dialog).getByText('АКТ-2026-00001')).toBeInTheDocument()
+    expect(within(dialog).getByText('Админ Админов')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'СЧ-2026-00003' })).toHaveAttribute('href', '/finance/invoices/3')
+    expect(within(dialog).getByText('Акт с печатью')).toBeInTheDocument()
   })
 
-  it('кнопка PDF скрыта при pdf_available=false и видна при true', async () => {
-    loggedIn([issuedList(), caps(false)])
-    const first = renderApp('/documents')
-    expect(await screen.findByRole('button', { name: /Скачать DOCX/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Скачать PDF/ })).not.toBeInTheDocument()
-    first.unmount()
-    vi.unstubAllGlobals()
-    loggedIn([issuedList(), caps(true)])
-    renderApp('/documents')
-    expect(await screen.findByRole('button', { name: /Скачать PDF/ })).toBeInTheDocument()
-  })
-
-  it('скачивание вызывает нужный URL с форматом', async () => {
-    URL.createObjectURL = vi.fn(() => 'blob:x')
-    URL.revokeObjectURL = vi.fn()
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
-    const m = loggedIn([
-      issuedList(), caps(true),
-      ['GET', /^\/api\/documents\/issued\/1\/download\//, { body: 'x', headers: { 'Content-Disposition': 'attachment; filename="act.pdf"' } }],
-    ])
-    renderApp('/documents')
-    await userEvent.click(await screen.findByRole('button', { name: /Скачать PDF/ }))
-    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/1/download/?format=pdf')).toBe(true) })
-    await userEvent.click(screen.getByRole('button', { name: /Скачать DOCX/ }))
-    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/1/download/?format=docx')).toBe(true) })
-  })
-
-  it('HTML-документ: только «PDF», без серверного PDF - печать страницы ?format=html браузером', async () => {
+  it('открытие показывает содержимое и ничего не печатает и не скачивает; печать - по значку', async () => {
     const print = vi.spyOn(printer, 'print').mockImplementation(() => undefined)
-    const m = loggedIn([
-      issuedList([makeIssued({ format: 'html', template_name: 'Акт с печатью' })]), caps(false),
-      ['GET', '/api/documents/issued/1/download/?format=html', { body: '<p>Акт АКТ-2026-00001</p>', headers: { 'Content-Type': 'text/html' } }],
-    ])
+    const make = vi.spyOn(pdfMaker, 'make')
+    loggedIn([issuedList([htmlDoc]), caps(false), pageRoute])
     renderApp('/documents')
-    const button = await screen.findByRole('button', { name: /Скачать PDF/ })
-    expect(screen.queryByRole('button', { name: /Скачать DOCX/ })).not.toBeInTheDocument()
-    await userEvent.click(button)
+    const dialog = await open()
+    const frame = await within(dialog).findByTitle('Акт АКТ-2026-00001')
+    expect(frame.getAttribute('srcdoc')).toContain('Акт АКТ-2026-00001')
+    expect(print).not.toHaveBeenCalled()
+    expect(make).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Печать' }))
     await waitFor(() => { expect(print).toHaveBeenCalledTimes(1) })
     expect(print.mock.calls[0]![0].document.body.textContent).toContain('Акт АКТ-2026-00001')
-    expect(m.calls.some((c) => c.path.endsWith('format=pdf'))).toBe(false)
   })
 
-  it('HTML-документ с серверным PDF: скачивается PDF, при pdf_unavailable - печать браузером', async () => {
+  it('«Скачать» без серверного PDF сохраняет файл, а не открывает печать', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     const print = vi.spyOn(printer, 'print').mockImplementation(() => undefined)
+    const make = vi.spyOn(pdfMaker, 'make').mockResolvedValue(new Blob(['pdf']))
+    loggedIn([issuedList([htmlDoc]), caps(false), pageRoute])
+    renderApp('/documents')
+    const dialog = await open()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
+    await waitFor(() => { expect(click).toHaveBeenCalledTimes(1) })
+    expect(make).toHaveBeenCalledTimes(1)
+    expect(print).not.toHaveBeenCalled()
+  })
+
+  it('прежний DOCX без серверного PDF: просмотра нет, «Скачать» отдаёт DOCX', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const m = loggedIn([
+      issuedList(), caps(false),
+      ['GET', /^\/api\/documents\/issued\/1\/download\//, { body: 'x', headers: { 'Content-Disposition': 'attachment; filename="act.docx"' } }],
+    ])
+    renderApp('/documents')
+    const dialog = await open()
+    expect(await within(dialog).findByText(/сохранён в формате Word/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Печать' })).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/documents/issued/1/download/?format=docx')).toBe(true) })
+  })
+
+  it('серверный PDF скачивается, а при его сбое файл собирается в браузере', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const make = vi.spyOn(pdfMaker, 'make').mockResolvedValue(new Blob(['pdf']))
     let down = false
     loggedIn([
-      issuedList([makeIssued({ format: 'html' })]), caps(true),
+      issuedList([htmlDoc]), caps(true), pageRoute,
       ['GET', '/api/documents/issued/1/download/?format=pdf', () => (down
         ? { status: 503, body: { detail: '', code: 'pdf_unavailable' } }
         : { body: 'pdf', headers: { 'Content-Disposition': 'attachment; filename="act.pdf"' } })],
-      ['GET', '/api/documents/issued/1/download/?format=html', { body: '<p>Акт</p>' }],
     ])
     renderApp('/documents')
-    await userEvent.click(await screen.findByRole('button', { name: /Скачать PDF/ }))
+    const dialog = await open()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
     await waitFor(() => { expect(click).toHaveBeenCalledTimes(1) })
-    expect(print).not.toHaveBeenCalled()
+    expect(make).not.toHaveBeenCalled()
     down = true
-    await userEvent.click(screen.getByRole('button', { name: /Скачать PDF/ }))
-    await waitFor(() => { expect(print).toHaveBeenCalledTimes(1) })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
+    await waitFor(() => { expect(make).toHaveBeenCalledTimes(1) })
+  })
+
+  it('корзина в строке: с подтверждением; без права documents.delete значка нет', async () => {
+    const m = loggedIn([issuedList([htmlDoc]), caps(false), ['DELETE', '/api/documents/issued/1/', { status: 204 }]])
+    const first = renderApp('/documents')
+    await userEvent.click(await screen.findByRole('button', { name: 'В корзину: Акт АКТ-2026-00001' }))
+    const confirm = await screen.findByRole('alertdialog')
+    expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await userEvent.click(within(confirm).getByRole('button', { name: 'В корзину' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/documents/issued/1/')).toBe(true) })
+    first.unmount()
+    vi.unstubAllGlobals()
+    loggedIn([issuedList([htmlDoc]), caps(false)], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'documents.delete') } })
+    renderApp('/documents')
+    await screen.findByRole('button', { name: /^Открыть: Акт/ })
+    expect(screen.queryByRole('button', { name: /^В корзину/ })).not.toBeInTheDocument()
   })
 
   it('фильтры уходят в запрос и хранятся в адресе', async () => {
     const m = loggedIn([issuedList(), caps(true)])
     renderApp('/documents?kind=act&date_from=2026-11-01&date_to=2026-11-30&search=АКТ')
-    await screen.findByText('АКТ-2026-00001')
+    await screen.findByText('ТОО Ромашка')
     const call = m.calls.find((c) => c.path.startsWith('/api/documents/issued/?'))!
     const params = new URL(call.path, 'http://x').searchParams
     expect(params.get('kind')).toBe('act')
@@ -140,7 +172,7 @@ describe('Письмо на бланке', () => {
       })
     })
     expect(await screen.findByText('Документ ПИС-1 выдан')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /Скачать PDF/ }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Скачать' })).toBeInTheDocument()
   })
 
   it('пустые тема и текст блокируют отправку', async () => {

@@ -419,9 +419,9 @@ def restore_revision(doc: IssuedDocument, user, number: int) -> IssuedDocument:
 
 
 @transaction.atomic
+@transaction.atomic
 def delete(doc: IssuedDocument, user) -> None:
-    """Удалить документ счёта в корзину (счёт остаётся; следующая «Печать» соберёт новый)."""
-    _require_editable(doc)
+    """Убрать документ в корзину (счёт остаётся; следующая «Печать» соберёт новый)."""
     from apps.forwarding.models import Contract
 
     doc.delete()

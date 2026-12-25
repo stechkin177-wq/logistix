@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from django.db.models import Q
+from django.db.models.fields.json import KT, KeyTransform
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -58,6 +59,16 @@ DEFERRED = (
 )
 
 
+# имя стороны из снимка документа: у договора-заявки это перевозчик, у письма - адресат
+PARTY_NAMES = {
+    "party_carrier": KT("snapshot__carrier__name"),
+    "party_counterparty": KT("snapshot__counterparty__name"),
+    "party_client": KT("snapshot__client__name"),
+    "party_recipient": KT("snapshot__letter__recipient"),
+    "trip_orders": KeyTransform("orders", KeyTransform("trip", "snapshot")),
+}
+
+
 class NoFormatOverride(DefaultContentNegotiation):
     """`?format=` здесь - формат файла (docx|pdf), а не переопределение рендерера DRF."""
 
@@ -65,7 +76,7 @@ class NoFormatOverride(DefaultContentNegotiation):
 
 
 class IssuedViewSet(viewsets.GenericViewSet):
-    """Журнал выданных документов: /api/documents/issued/ (без изменения и удаления)."""
+    """Журнал выданных документов: /api/documents/issued/ (удаление - в корзину)."""
 
     pagination_class = StandardPagination
     content_negotiation_class = NoFormatOverride
@@ -85,6 +96,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
 
     def get_queryset(self):
         qs = IssuedDocument.objects.select_related(*RELATED, *VERSION).defer(*DEFERRED)
+        qs = qs.annotate(**PARTY_NAMES)
         if self.action == "list":
             qs = self.filter(qs)
         return qs
@@ -110,7 +122,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
         if (day := date_param(params, "date_to")) is not None:
             qs = qs.filter(issue_date__lte=day)
         if term := (params.get("search") or "").strip():
-            qs = qs.filter(Q(number__icontains=term))
+            qs = qs.filter(Q(number__icontains=term) | Q(client__name__icontains=term))
         return qs
 
     def list(self, request):
@@ -174,6 +186,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
         fresh = (
             IssuedDocument.objects.select_related(*RELATED, *VERSION)
             .defer(*DEFERRED)
+            .annotate(**PARTY_NAMES)
             .get(pk=doc.pk)
         )
         return Response(issued_data(fresh), status=status.HTTP_201_CREATED)
@@ -201,10 +214,13 @@ class IssuedViewSet(viewsets.GenericViewSet):
         )  # fmt: skip
         if not doc.template_version.is_html:
             raise DocumentError("not_editable", "Этот документ нельзя править.")
+        self._require_source(doc)
+        return doc
+
+    def _require_source(self, doc):
         need = "finance.view" if doc.kind == invoice_doc.KIND else SOURCE_PERMISSION.get(doc.kind)
         if need and need not in self.request.membership.role.permissions:
             raise PermissionDenied("Нет доступа к источнику документа")
-        return doc
 
     def _content(self, doc, code=status.HTTP_200_OK):
         _, page = services.issued_page_html(doc)
@@ -287,6 +303,8 @@ class IssuedViewSet(viewsets.GenericViewSet):
         return Response({"html": html})
 
     def destroy(self, request, pk=None):
-        doc = self._invoice_doc()
+        """В корзину уходит документ любого вида, в том числе прежний DOCX."""
+        doc = self.get_object()
+        self._require_source(doc)
         invoice_doc.delete(doc, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
