@@ -163,7 +163,7 @@ describe('Редактор шаблона: чеклист, вкладки, ра�
 
   it('подвкладки колонтитулов и вкладка «Стили»: правки уходят своими полями', async () => {
     const { m } = await open()
-    await userEvent.click(screen.getByRole('tab', { name: 'Верхний колонтитул' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Верхний колонтитул' }))
     expect(await screen.findByRole('textbox', { name: 'Верхний колонтитул' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Стили' }))
     const css = screen.getByRole('textbox', { name: 'CSS документа' })

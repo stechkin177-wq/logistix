@@ -96,7 +96,7 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
         </>
       }
     >
-      <Tabs variant="pills" label={t('platform.plans.tabsLabel')} tabs={TABS.map((k) => ({ key: k, icon: TAB_ICONS[k], label: t(`platform.plans.tabs.${k}`) }))} active={tab} onChange={(k) => { setTab(k as TabKey) }} />
+      <Tabs label={t('platform.plans.tabsLabel')} tabs={TABS.map((k) => ({ key: k, icon: TAB_ICONS[k], label: t(`platform.plans.tabs.${k}`) }))} active={tab} onChange={(k) => { setTab(k as TabKey) }} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="mt-3 space-y-3">
         <FormBanner message={error} />
         {tab === 'main' ? (

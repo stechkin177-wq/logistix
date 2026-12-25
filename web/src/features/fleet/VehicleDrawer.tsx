@@ -13,6 +13,7 @@ import { Select } from '../../shared/ui/Select'
 import { BodyTypeSelect } from '../../shared/handbooks/BodyTypeSelect'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea, TextField } from '../../shared/ui/TextField'
+import { Fuel, Gauge, Info, Paperclip, ShieldCheck, Wrench, type LucideIcon } from '../../shared/ui/icons'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { VehicleDocuments } from './VehicleDocuments'
 import { IssueDocumentButton } from '../documents/IssueDocumentButton'
@@ -22,6 +23,7 @@ import { SELECTABLE_KINDS, VEHICLE_KINDS, VEHICLE_STATUSES, type Reminder, type 
 import { AddChips, useOptionalFields } from '../parties/components/AddChips'
 
 type TabKey = 'main' | 'documents' | 'insurance' | 'service' | 'fuel' | 'history'
+const TAB_ICONS: Record<TabKey, LucideIcon> = { main: Info, documents: Paperclip, insurance: ShieldCheck, service: Wrench, fuel: Fuel, history: Gauge }
 const TAB_KEYS: TabKey[] = ['main', 'documents', 'insurance', 'service', 'fuel', 'history']
 const KNOWN = /^(kind|plate|vin|make|model|year|body_type|capacity_kg|volume_m3|status|gps_check|initial_odometer_km|notes)$/
 
@@ -91,7 +93,10 @@ export function VehicleCardBody({ vehicle, onClose, inline = false }: { vehicle:
   const count = (key: TabKey) => (vehicle ? reminders.filter((r) => r.vehicle === vehicle.id && TAB_OF[r.type] === key).length : 0)
   const tabs = TAB_KEYS.map((key) => ({
     key,
-    label: `${t(`fleet.tabs.${key}`)}${count(key) > 0 ? ` (${String(count(key))})` : ''}`,
+    icon: TAB_ICONS[key],
+    label: t(`fleet.tabs.${key}`),
+    short: key === 'service' || key === 'fuel' || key === 'insurance' ? t(`fleet.tabsShort.${key}`) : undefined,
+    count: count(key),
     disabled: vehicle === null && key !== 'main',
     title: vehicle === null && key !== 'main' ? t('fleet.tabNeedsSave') : undefined,
   }))

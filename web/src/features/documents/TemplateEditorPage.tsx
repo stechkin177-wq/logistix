@@ -8,10 +8,11 @@ import { Badge } from '../../shared/ui/Badge'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
-import { Download, FileText, History, PanelBottom, PanelRightClose, PanelRightOpen, PanelTop, Paintbrush, RefreshCw, Save, Stamp, Type } from '../../shared/ui/icons'
+import { Download, FileText, History, PanelRightClose, PanelRightOpen, Paintbrush, RefreshCw, Save, Stamp, Type } from '../../shared/ui/icons'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
@@ -312,17 +313,8 @@ function TemplateEditor({ template }: { template: DocTemplateDetail }) {
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="space-y-3">
             {tab === 'texts' ? (
               <>
-                <Tabs
-                  label={t('documents.editor.sections')}
-                  active={section}
-                  onChange={(k) => { setSection(k as Section) }}
-                  tabs={[
-                    { key: 'body_html', label: sectionLabels.body_html, icon: FileText },
-                    { key: 'header_html', label: sectionLabels.header_html, icon: PanelTop },
-                    { key: 'footer_html', label: sectionLabels.footer_html, icon: PanelBottom },
-                  ]}
-                />
-                <div role="tabpanel" id={`panel-${section}`} aria-labelledby={`tab-${section}`}>
+                <QuickTabs label={t('documents.editor.sections')} tabs={(['body_html', 'header_html', 'footer_html'] as const).map((k) => ({ key: k, label: sectionLabels[k], active: section === k, onClick: () => { setSection(k) } }))} />
+                <div role="region" aria-label={sectionLabels[section]}>
                   <RichEditor
                     key={`${section}-${String(revision)}`}
                     ref={editorRef}

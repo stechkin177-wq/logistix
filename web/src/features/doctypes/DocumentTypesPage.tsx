@@ -14,7 +14,7 @@ import { WriteButton } from '../../shared/ui/WriteButton'
 import { useArchiveDocumentType, useDocumentTypes, useSaveDocumentType } from './hooks'
 import { STD_FIELDS, type DocSubject, type DocumentType, type ExtraField, type StdField } from './types'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { FileCog, Plus, Trash2 } from '../../shared/ui/icons'
+import { FileCog, Package, Plus, Trash2, Truck, UserRound } from '../../shared/ui/icons'
 import { EditButton, IconButton } from '../../shared/ui/IconButton'
 
 const ACCESS: Record<DocSubject, { module: string; section: string }> = {
@@ -152,6 +152,8 @@ function SubjectTab({ subject }: { subject: DocSubject }) {
   )
 }
 
+const SUBJECT_ICONS = { tractor: Truck, trailer: Package, driver: UserRound }
+
 /** Настройки: типы документов техники и водителей (отдельно для тягачей, полуприцепов и водителей). */
 export function DocumentTypesPage() {
   const { t } = useTranslation()
@@ -166,7 +168,7 @@ export function DocumentTypesPage() {
     <div className="space-y-3">
       <PageHeader icon={FileCog} title={t('doctypes.title')} />
       <p className="text-sm text-muted">{t('doctypes.intro')}</p>
-      <Tabs pinned label={t('doctypes.title')} tabs={subjects.map((s) => ({ key: s, label: t(`doctypes.subjects.${s}`) }))} active={active} onChange={(k) => { setTab(k as DocSubject) }} />
+      <Tabs pinned label={t('doctypes.title')} tabs={subjects.map((s) => ({ key: s, icon: SUBJECT_ICONS[s], label: t(`doctypes.subjects.${s}`) }))} active={active} onChange={(k) => { setTab(k as DocSubject) }} />
       <SubjectTab key={active} subject={active} />
     </div>
   )

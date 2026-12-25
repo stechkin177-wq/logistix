@@ -15,7 +15,7 @@ import { Select } from '../../shared/ui/Select'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { Tabs } from '../../shared/ui/Tabs'
-import { Archive, ArchiveRestore, Eye } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, Eye, FileText } from '../../shared/ui/icons'
 import { getOcrImage } from './api'
 import { PhotoDialog } from './ImageViewer'
 import { ReviewScreen } from './ReviewScreen'
@@ -189,7 +189,7 @@ export function OcrDocsTab() {
   const filtered = state.q !== '' || state.status !== '' || state.doc_type !== '' || state.group !== ''
   return (
     <div className="space-y-3">
-      <Tabs variant="pills" label={t('ocr.title')} active={state.view} onChange={(k) => { setState({ view: k === 'archive' ? 'archive' : 'docs', page: 1 }) }} tabs={[{ key: 'docs', label: t('ocr.tabs.docs') }, { key: 'archive', label: t('ocr.tabs.archive') }]} />
+      <Tabs label={t('ocr.title')} active={state.view} onChange={(k) => { setState({ view: k === 'archive' ? 'archive' : 'docs', page: 1 }) }} tabs={[{ key: 'docs', icon: FileText, label: t('ocr.tabs.docs') }, { key: 'archive', icon: Archive, label: t('ocr.tabs.archive') }]} />
       {archived ? <p className="text-xs text-muted">{t('ocr.archiveHint', { days: 180 })}</p> : null}
       <FilterBar
         search={<FilterItem className="w-auto"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('ocr.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}

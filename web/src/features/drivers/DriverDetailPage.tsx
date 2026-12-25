@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
+import { Paperclip, Route, UserRound } from '../../shared/ui/icons'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
 import { Badge } from '../../shared/ui/Badge'
@@ -52,9 +53,9 @@ export function DriverDetailPage() {
   const expired = licence.expires !== null && licence.expires < today
   const canTrips = hasPermission('trips.view')
   const tabs = [
-    { key: 'main', label: t('drivers.tabMain') },
-    { key: 'documents', label: `${t('drivers.documents')}${d.documents.length ? ` (${String(d.documents.length)})` : ''}` },
-    ...(canTrips ? [{ key: 'trips', label: t('nav.trips') }] : []),
+    { key: 'main', icon: UserRound, label: t('drivers.tabMain') },
+    { key: 'documents', icon: Paperclip, label: t('drivers.documents'), short: t('trips.tabDocuments'), count: d.documents.length },
+    ...(canTrips ? [{ key: 'trips', icon: Route, label: t('nav.trips') }] : []),
   ]
   return (
     <div className="space-y-3">

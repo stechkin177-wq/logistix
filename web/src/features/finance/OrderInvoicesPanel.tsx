@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { Money } from '../../shared/ui/Money'
 import { Plus, ReceiptText } from '../../shared/ui/icons'
+import { QuickTabs } from '../../shared/ui/QuickTabs'
 import { Spinner } from '../../shared/ui/Spinner'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { useDeleteInvoice, useInvoices } from './hooks'
@@ -112,20 +113,7 @@ export function OrderInvoicesPanel({ orderId }: { orderId: number }) {
   return (
     <section className="space-y-3" aria-label={t('finance.orderInvoices.title')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label={t('finance.orderInvoices.title')} className="inline-flex rounded-control border border-line bg-surface-2 p-0.5 text-sm">
-          {(['out', 'in'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={kind === k}
-              onClick={() => { setKind(k) }}
-              className={`rounded-control px-3 py-1 ${kind === k ? 'bg-surface font-medium shadow-sm' : 'text-muted hover:text-ink'}`}
-            >
-              {t(`finance.orderInvoices.kind.${k}`)} <span className="text-xs text-muted">{count(k)}</span>
-            </button>
-          ))}
-        </div>
+        <QuickTabs label={t('finance.orderInvoices.title')} tabs={(['out', 'in'] as const).map((k) => ({ key: k, label: t(`finance.orderInvoices.kind.${k}`), count: count(k), active: kind === k, onClick: () => { setKind(k) } }))} />
         {hasPermission('finance.create') ? (
           <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={() => { setFormTarget(newTarget) }}>
             {kind === 'out' ? t('finance.orderInvoices.new') : t('finance.invoices.newIn')}

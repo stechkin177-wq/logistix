@@ -9,7 +9,7 @@ export function PhoneChips({ label, chips, end }: { label: string; chips: Chip[]
       <div role="toolbar" aria-label={label} className="flex min-w-0 flex-1 gap-2 overflow-x-auto thin-scroll">
         {chips.map((c) => (
           <button key={c.key} type="button" aria-pressed={c.active} onClick={c.onClick}
-            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium ${c.active ? 'border-transparent bg-ink text-surface' : 'border-line bg-surface text-ink'}`}>
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium ${c.active ? 'border-transparent bg-brand-100 text-brand-800 dark:bg-brand-900 dark:text-brand-100' : 'border-line bg-surface text-ink'}`}>
             {c.label}{c.count !== undefined ? <span className={`tabular-nums ${c.active ? 'opacity-80' : 'text-muted'}`}>{c.count}</span> : null}
           </button>
         ))}

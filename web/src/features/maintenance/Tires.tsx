@@ -10,7 +10,7 @@ import { DataTable, type Column } from '../../shared/ui/DataTable'
 import { Dialog } from '../../shared/ui/Dialog'
 import { Select } from '../../shared/ui/Select'
 import { Spinner } from '../../shared/ui/Spinner'
-import { Tabs } from '../../shared/ui/Tabs'
+import { SegmentedControl } from '../../shared/ui/SegmentedControl'
 import { TextArea, TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { Plus } from '../../shared/ui/icons'
@@ -217,7 +217,7 @@ export function TiresTab() {
     <div className="space-y-3">
       <p className="text-sm text-muted">{t('maintenance.tires.hint')}</p>
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <Tabs variant="pills" label={t('maintenance.tabs.tires')} active={view} onChange={(k) => { setView(k === 'scheme' ? 'scheme' : 'list') }} tabs={[{ key: 'list', label: t('maintenance.tires.viewList') }, { key: 'scheme', label: t('maintenance.tires.viewScheme') }]} />
+        <SegmentedControl label={t('maintenance.tabs.tires')} value={view} onChange={(k) => { setView(k === 'scheme' ? 'scheme' : 'list') }} options={[{ value: 'list', label: t('maintenance.tires.viewList') }, { value: 'scheme', label: t('maintenance.tires.viewScheme') }]} />
         <div className="flex flex-wrap gap-2">
           <WriteButton permission="fleet.update" disabled={!q.data} onClick={() => { setSettings(true) }}>{t('maintenance.tires.settings')}</WriteButton>
           <WriteButton permission="fleet.update" icon={Plus} variant="primary" onClick={() => { setAdding(true) }}>{t('maintenance.tires.add')}</WriteButton>

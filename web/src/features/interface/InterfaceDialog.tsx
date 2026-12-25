@@ -13,7 +13,7 @@ import { useSession } from '../../shared/auth/useSession'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { Dialog } from '../../shared/ui/Dialog'
-import { Eye, EyeOff, Plus, RotateCcw, X } from '../../shared/ui/icons'
+import { Eye, EyeOff, Menu, Plus, Table, RotateCcw, X } from '../../shared/ui/icons'
 import { Tabs } from '../../shared/ui/Tabs'
 import { RESIZABLE_TABLES, TABLE_COLUMNS } from '../../shared/ui/tableWidths'
 import { Toggle } from '../../shared/ui/Toggle'
@@ -278,7 +278,7 @@ export function InterfaceDialog({ onClose }: { onClose: () => void }) {
           label={t('interface.title')}
           active={tab}
           onChange={(k) => { setTab(k as Tab) }}
-          tabs={[{ key: 'menu', label: t('interface.tabMenu') }, { key: 'tables', label: t('interface.tabTables') }]}
+          tabs={[{ key: 'menu', icon: Menu, label: t('interface.tabMenu') }, { key: 'tables', icon: Table, label: t('interface.tabTables') }]}
         />
         {tab === 'menu' ? <MenuEditor onClose={onClose} /> : <TablesEditor />}
       </div>

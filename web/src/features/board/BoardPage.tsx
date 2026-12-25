@@ -14,7 +14,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextField } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Phone, Plus, Radar } from '../../shared/ui/icons'
+import { Phone, Plus, Radar, Search, Truck } from '../../shared/ui/icons'
 import { CityField } from './CityField'
 import { useAddToCarriers, useListings, useOpenContact } from './hooks'
 import { listingTitle, ListingFacts } from './ListingFacts'
@@ -85,15 +85,15 @@ export function BoardPage() {
   const canView = Boolean(session?.permissions.includes('board.view') && session.modules.includes('forwarding'))
   const canPublish = Boolean(session?.permissions.includes('board.publish') && session.modules.includes('fleet'))
   const tabs = [
-    ...(canView ? [{ key: 'find', label: t('board.tabs.find') }] : []),
-    ...(canPublish ? [{ key: 'mine', label: t('board.tabs.mine') }] : []),
+    ...(canView ? [{ key: 'find', icon: Search, label: t('board.tabs.find') }] : []),
+    ...(canPublish ? [{ key: 'mine', icon: Truck, label: t('board.tabs.mine') }] : []),
   ]
   const [tab, setTab] = useState<string | null>(null)
   const active = tab ?? tabs[0]?.key ?? 'find'
   return (
     <div className="space-y-3">
       <PageHeader icon={Radar} title={t('board.title')} />
-      {tabs.length > 1 ? <Tabs label={t('board.tabsLabel')} active={active} variant="pills" tabs={tabs} onChange={setTab} /> : null}
+      {tabs.length > 1 ? <Tabs label={t('board.tabsLabel')} active={active} tabs={tabs} onChange={setTab} /> : null}
       {active === 'find' && canView ? <Showcase /> : null}
       {active === 'mine' && canPublish ? <MyListings /> : null}
     </div>

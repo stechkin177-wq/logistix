@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { isAllowed, NAV, type NavItem } from '../../layout/nav'
 import { useSession } from '../../shared/auth/useSession'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
-import { MobilePinned } from '../../shared/ui/MobilePinned'
+import { Settings } from '../../shared/ui/icons'
+import { Tabs } from '../../shared/ui/Tabs'
 
 /** Группы левой навигации настроек: порядок и ключ подписи (nav.section*). */
 const SECTIONS: { section: NonNullable<NavItem['section']>; labelKey: string }[] = [
@@ -23,18 +23,13 @@ export function SettingsLayout() {
   const { session } = useSession()
   const group = NAV.find((item) => item.key === 'settings')
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const mobile = useIsMobile()
-  const navRef = useRef<HTMLElement>(null)
-  // активная вкладка прокручивается в видимую область (узкий экран)
-  useEffect(() => {
-    const active = navRef.current?.querySelector('[aria-current="page"]')
-    // в jsdom (тесты) scrollIntoView не реализован
-    if (active && typeof active.scrollIntoView === 'function') active.scrollIntoView({ inline: 'center', block: 'nearest' })
-  }, [pathname])
   const items = session ? (group?.children ?? []).filter((item) => isAllowed(item, session)) : []
-  // телефон: одна полоса вкладок по группам; подпись «Финансы» короче названия страницы
+  // телефон: одна панель вкладок, как в остальных разделах; остальные страницы - под «Ещё»
   const tabs = items.filter((i) => i.path !== undefined).sort((x, y) => SECTIONS.findIndex((g) => g.section === x.section) - SECTIONS.findIndex((g) => g.section === y.section)).map((item) => ({
-    key: item.key, labelKey: item.key === 'financesettings' ? 'nav.financeTab' : item.labelKey, to: item.path ?? '/settings', icon: item.icon,
+    key: item.key, label: t(item.labelKey), short: item.key === 'financesettings' ? t('nav.financeTab') : item.key === 'legalentity' ? t('parties.tabRequisites') : undefined,
+    to: item.path ?? '/settings', icon: item.icon ?? Settings,
   }))
   const inProfile = tabs.length > 0
   const groups = SECTIONS.map((g) => ({ ...g, items: items.filter((i) => i.section === g.section && i.path !== undefined) })).filter((g) => g.items.length > 0)
@@ -82,33 +77,13 @@ export function SettingsLayout() {
   return (
     <div className="space-y-3">
       {inProfile ? (
-        <MobilePinned>
-        <nav
-          ref={navRef}
-          aria-label={t('nav.settingsLabel')}
-          className="thin-scroll scroll-shadow-x flex gap-1 overflow-x-auto max-md:touch-pan-x rounded-card border border-line bg-surface p-1 shadow-card [--scroll-bg:var(--ui-canvas)]"
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon
-            return (
-              <NavLink
-                key={tab.key}
-                to={tab.to}
-                aria-label={t(tab.labelKey)}
-                title={t(tab.labelKey)}
-                className={({ isActive }) =>
-                  `flex shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 py-1.5 text-[13px] transition-colors max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:px-2.5 max-md:py-1 max-md:text-[11px] ${
-                    isActive ? 'bg-brand-50 font-medium text-brand-700 dark:bg-white/10 dark:text-brand-100' : 'text-muted hover:bg-surface-2 hover:text-ink'
-                  }`
-                }
-              >
-                {Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-                <span>{t(tab.labelKey)}</span>
-              </NavLink>
-            )
-          })}
-        </nav>
-        </MobilePinned>
+        <Tabs
+          pinned
+          label={t('nav.settingsLabel')}
+          tabs={tabs}
+          active={tabs.find((x) => pathname === x.to || pathname.startsWith(`${x.to}/`))?.key ?? ''}
+          onChange={(key) => { void navigate(tabs.find((x) => x.key === key)?.to ?? '/settings') }}
+        />
       ) : null}
       <div className="min-w-0">
         <Outlet />

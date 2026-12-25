@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { CHIP_ICON } from '../../shared/ui/PhoneChips'
 import { ReportBadge } from './ReportBadge'
@@ -16,7 +16,7 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Archive, ArchiveRestore, ArrowLeft, Check, ClipboardList, Eye, Settings, Undo2 } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, ArrowLeft, Check, ClipboardList, Eye, ListChecks, Undo2, Users } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
 import { CurrencyFix } from './CurrencyFix'
@@ -174,18 +174,16 @@ function DocsViewer({ report, onClose }: { report: Report; onClose: () => void }
 /** Сколько принятых (и архивных) отчётов показывать сразу; остальные - по кнопке. */
 const RECENT = 10
 
-function ReportsList() {
+function ReportsList({ archive, onArchive }: { archive: boolean; onArchive: (on: boolean) => void }) {
   const { t } = useTranslation()
   const { dateTime, date } = useFormat()
   const [open, setOpen] = useState<number | null>(() => { const v = Number(new URLSearchParams(window.location.search).get('open')); return Number.isInteger(v) && v > 0 ? v : null })
   const [viewing, setViewing] = useState<Report | null>(null)
-  const [archive, setArchive] = useState(false)
   const active = useReports('', !archive)
   const stored = useArchivedReports(archive)
   const query = archive ? stored : active
   const move = useArchiveReport()
   const isMobile = useIsMobile()
-  const { session } = useSession()
   const [all, setAll] = useState(false)
   const every = query.data?.results ?? []
   const of = (status: Report['status']) => every.filter((r) => r.status === status)
@@ -198,19 +196,17 @@ function ReportsList() {
     { key: 'driver', rows: of('rejected') },
     { key: 'done', rows: done },
   ]).filter((g) => g.rows.length > 0)
-  const toggle = (on: boolean) => { setArchive(on); setAll(false) }
+  const toggle = (on: boolean) => { onArchive(on); setAll(false) }
   const archiveButton = (r: Report) => r.status !== 'accepted' ? null : (
     <WriteButton permission="ocr.update" variant="ghost" icon={r.archived ? ArchiveRestore : Archive} disabled={move.isPending}
       aria-label={t(r.archived ? 'reports.unarchive' : 'reports.toArchive')} title={t(r.archived ? 'reports.unarchive' : 'reports.toArchive')}
       onClick={(e) => { e.stopPropagation(); move.mutate({ id: r.id, archived: !r.archived }) }} />
   )
-  // значки стоят в строке первого заголовка: лишней строки над списком нет
-  const head = (title: ReactNode) => (
-    <div className="mb-2 flex min-h-10 items-center gap-2">
+  // архив открывается значком в панели вкладок; здесь только возврат к отчётам
+  const head = (title: ReactNode) => (title === null && !archive ? null :
+    <div className="mb-2 flex items-center gap-2">
       {archive ? <button type="button" onClick={() => { toggle(false) }} aria-label={t('reports.archiveBack')} title={t('reports.archiveBack')} className={CHIP_ICON}><ArrowLeft className="size-[18px]" aria-hidden="true" /></button> : null}
       <div className="min-w-0 flex-1">{title}</div>
-      {archive ? null : <button type="button" onClick={() => { toggle(true) }} className={CHIP_ICON} aria-label={t('reports.archive')} title={t('reports.archive')}><Archive className="size-[18px]" aria-hidden="true" /></button>}
-      {isMobile && !archive && session?.permissions.includes('ocr.view') ? <Link to="/reports?tab=form" className={CHIP_ICON} aria-label={t('reports.tabs.form')} title={t('reports.tabs.form')}><Settings className="size-[18px]" aria-hidden="true" /></Link> : null}
     </div>
   )
   const sub = (r: Report): string => {
@@ -294,10 +290,12 @@ export function ReportsPage() {
   const { session } = useSession()
   const has = (p: string) => Boolean(session?.permissions.includes(p))
   const canAdvance = Boolean(session?.modules.includes('finance')) && has('finance.create') && has('drivers.view')
+  const reports = useReports('', has('ocr.view')).data?.results
+  const toCheck = reports?.filter((r) => r.status === 'submitted').length
   const tabs = [
-    ...(has('ocr.view') ? [{ key: 'list', label: t('reports.tabs.list') }] : []),
-    ...(session?.modules.includes('finance') && has('finance.view') ? [{ key: 'payroll', label: t('reports.tabs.payroll') }] : []),
-    ...(has('ocr.view') ? [{ key: 'form', label: t('reports.tabs.form') }] : []),
+    ...(has('ocr.view') ? [{ key: 'list', icon: ClipboardList, label: t('reports.tabs.list'), short: t('reports.tabsShort.list'), count: toCheck }] : []),
+    ...(session?.modules.includes('finance') && has('finance.view') ? [{ key: 'payroll', icon: Users, label: t('reports.tabs.payroll') }] : []),
+    ...(has('ocr.view') ? [{ key: 'form', icon: ListChecks, label: t('reports.tabs.form'), short: t('reports.tabsShort.form') }] : []),
   ]
   const [params] = useSearchParams()
   const [tab, setTab] = useState<string | null>(null)
@@ -308,15 +306,25 @@ export function ReportsPage() {
   const docsOpen = wanted === 'docs' && has('ocr.view') && Boolean(session?.modules.includes('ocr'))
   const active = docsOpen ? 'docs' : tabs.some((x) => x.key === wanted) ? (wanted as string) : (tabs[0]?.key ?? 'list')
   const isMobile = useIsMobile()
-  // телефон: первый экран - отчёты; зарплата открывается из «Финансов», форма - значком справа от вкладок
-  const inner = isMobile && active !== 'list'
+  const [archive, setArchive] = useState(false)
+  // телефон: зарплата, открытая из «Финансов», - отдельный экран со стрелкой назад
+  const inner = isMobile && tab === null && active === 'payroll' && tabs.length > 1
   return (
     <div className="space-y-3">
       {inner
-        ? <PageHeader icon={ClipboardList} title={t(`reports.tabs.${active}`)} back={active === 'payroll' ? { to: '/finance', label: t('nav.finance') } : { to: '/reports', label: t('reports.title') }} />
+        ? <PageHeader icon={ClipboardList} title={t('reports.tabs.payroll')} back={{ to: '/finance', label: t('nav.finance') }} />
         : <PageHeader icon={ClipboardList} title={t('reports.title')} hint={isMobile ? undefined : 'reports'} />}
-      {isMobile ? null : <Tabs label={t('reports.tabsLabel')} active={active} onChange={setTab} tabs={tabs} />}
-      {active === 'list' ? <ReportsList /> : null}
+      {inner ? null : (
+        <Tabs
+          pinned
+          label={t('reports.tabsLabel')}
+          active={active}
+          onChange={(k) => { setArchive(false); setTab(k) }}
+          tabs={tabs}
+          actions={has('ocr.view') ? [{ key: 'archive', icon: Archive, label: t('reports.archive'), on: archive && active === 'list', onClick: () => { setTab('list'); setArchive(active !== 'list' || !archive) } }] : []}
+        />
+      )}
+      {active === 'list' ? <ReportsList archive={archive} onArchive={setArchive} /> : null}
       {active === 'payroll' ? <PayrollTab /> : null}
       {active === 'docs' ? <OcrDocsTab /> : null}
       {active === 'form' ? <div className="space-y-4"><FormBuilder canWrite={has('ocr.update')} /><ReportRules /></div> : null}
