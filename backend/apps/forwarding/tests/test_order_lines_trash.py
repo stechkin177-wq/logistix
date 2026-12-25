@@ -130,8 +130,8 @@ def test_purge_order_takes_its_cargo_but_not_used_client(admin_client, company):
 
 def test_purge_blocked_by_invoice(admin_client, company):
     from apps.finance.models import Invoice
-    from apps.forwarding.models import Order
     from apps.finance.tests.test_delete_hooks import vat
+    from apps.forwarding.models import Order
 
     d = new_order(admin_client, make_client(company), client_rate="100")
     with tenant_context(company.id):
