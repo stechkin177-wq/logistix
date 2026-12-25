@@ -12,9 +12,9 @@ describe('дашборд-конструктор: набор карточек', (
     expect(presetFor(access(['logistics', 'forwarding']))).toBe('fwd')
     expect(presetFor(access(['logistics', 'forwarding', 'drivers']))).toBe('mix')
     const fwd = resolveBoard(undefined, access(['logistics', 'forwarding', 'finance', 'messenger']))
-    expect(fwd.cards).toEqual(['pulse', 'todo', 'money', 'auto', 'cargo', 'docs', 'top', 'chat'])
+    expect(fwd.cards).toEqual(['money', 'pulse', 'todo', 'cargo', 'docs', 'top', 'chat'])
     const car = resolveBoard(undefined, access(['logistics', 'fleet', 'finance']))
-    expect(car.cards).toEqual(['pulse', 'todo', 'plan', 'money', 'veh', 'auto', 'now', 'fuel']) // без мессенджера и приложения водителя - без «Сообщений» и «Осмотров»
+    expect(car.cards).toEqual(['money', 'pulse', 'todo', 'veh', 'plan', 'now', 'fuel']) // без мессенджера и приложения водителя - без «Сообщений» и «Осмотров»
   })
 
   it('свой набор: порядок и размеры; незнакомые и недоступные карточки выпадают', () => {

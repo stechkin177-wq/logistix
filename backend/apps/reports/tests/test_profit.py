@@ -375,3 +375,21 @@ def test_order_money_of_other_company_is_hidden(firm, make_company):
     other = make_company("Чужая", modules=MODULES)[2]
     order = firm.order(1_000)
     assert other.get(f"/api/orders/{order.pk}/money/").status_code == 404
+
+
+def test_profit_months_match_the_money_card(firm, monkeypatch):
+    """График дашборда: каждый месяц - та же прибыль, что в сводке; сравнение - те же дни."""
+    from apps.reports import profit_month
+
+    monkeypatch.setattr(profit_month.timezone, "localdate", lambda: date(2026, 11, 15))
+    with firm:
+        firm.trip([firm.order(1000)], done="2026-11-10")
+        firm.order(300, day="2026-10-05")
+        firm.order(500, day="2026-10-25")
+        data = firm.api.get("/api/dashboard/profit-months/").json()
+        months = {m["month"]: Decimal(m["profit"]) for m in data["months"]}
+        assert list(months) == ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]
+        assert months["2026-10"] == firm.month(OCT) == Decimal(800)
+        assert months["2026-11"] == firm.month(NOV) == Decimal(1000)
+        assert data["currency"] == "KZT"
+        assert data["prev_same_days"] == {"to": "2026-10-15", "profit": "300.00"}

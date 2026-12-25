@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactElement } from 'react'
 import { DriverDetailPage } from '../features/drivers/DriverDetailPage'
 import { VehicleDetailPage } from '../features/fleet/VehicleDetailPage'
+import { MenuPage } from '../layout/MenuPage'
 import { SearchPage } from '../layout/SearchPage'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
 import { BoardPage } from '../features/board/BoardPage'
@@ -36,6 +37,7 @@ import { FinancePage } from '../features/finance/FinancePage'
 import { InvoiceDetailPage } from '../features/finance/InvoiceDetailPage'
 import { InvoiceFormPage } from '../features/finance/InvoiceFormPage'
 import { FinanceSettingsPage } from '../features/finance/FinanceSettingsPage'
+import { ReadyInvoicesPage } from '../features/finance/ReadyInvoicesPage'
 import { ProfitPage } from '../features/finance/ProfitPage'
 import { LabelsPage } from '../features/labels/LabelsPage'
 import { GpsPage } from '../features/gps/GpsPage'
@@ -80,6 +82,7 @@ import { ExpensesPage as PocketExpensesPage } from '../features/pocket/ExpensesP
 import { NewTripPage as PocketNewTripPage } from '../features/pocket/NewTripPage'
 import { SummaryPage as PocketSummaryPage } from '../features/pocket/SummaryPage'
 import { VehiclePage as PocketVehiclePage } from '../features/pocket/VehiclePage'
+import { PlatformMenuPage } from '../features/platform/PlatformMenuPage'
 import { PlatformLayout } from '../features/platform/PlatformLayout'
 import { RequirePlatform } from '../shared/auth/RequirePlatform'
 import { RequireAuth } from '../shared/auth/RequireAuth'
@@ -176,6 +179,7 @@ export function createRoutes(): RouteObject[] {
   const financePages: RouteObject[] = financeItem
     ? [
         { path: '/finance/profit', element: <RequireAccess item={financeItem}><ProfitPage /></RequireAccess> },
+        { path: '/finance/ready', element: <RequireAccess item={financeItem}><ReadyInvoicesPage /></RequireAccess> },
         { path: '/finance/invoices/new', element: <RequireAccess item={financeItem}><InvoiceFormPage /></RequireAccess> },
         { path: '/finance/invoices/:id/edit', element: <RequireAccess item={financeItem}><InvoiceFormPage /></RequireAccess> },
         { path: '/finance/invoices/:id', element: <RequireAccess item={financeItem}><InvoiceDetailPage /></RequireAccess> },
@@ -210,6 +214,7 @@ export function createRoutes(): RouteObject[] {
               children: [
                 { index: true, element: <Navigate to="/platform/dashboard" replace /> },
                 { path: 'dashboard', element: <PlatformDashboardPage /> },
+                { path: 'menu', element: <PlatformMenuPage /> },
                 { path: 'plans', element: <PlansPage /> },
                 { path: 'companies', element: <CompaniesPage /> },
                 { path: 'history', element: <HistoryPage /> },
@@ -253,7 +258,7 @@ export function createRoutes(): RouteObject[] {
         },
         {
           element: <RequireAuth />,
-          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, ...vehiclePages, ...driverPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, { path: '/ocr', element: <Navigate to="/reports?tab=docs" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
+          children: [{ element: <DriverRedirect />, children: [{ element: <AppLayout />, children: [...pages, ...orderPages, ...consignmentPages, ...tripPages, ...vehiclePages, ...driverPages, { path: '/transfers', element: <Navigate to="/trips?view=transfers" replace /> }, { path: '/ocr', element: <Navigate to="/reports?tab=docs" replace /> }, ...partyPages, ...financePages, ...templatePages, ...documentPages, settingsPages, { path: '/profile', element: <ProfilePage /> }, { path: '/menu', element: <MenuPage /> }, { path: '/search', element: <SearchPage /> }, { path: '/welcome', element: <WelcomePage /> }, { path: '/settings', element: <SettingsIndex /> }, { path: '*', element: <NotFoundPage /> }] }] }],
         },
       ],
     },

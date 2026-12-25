@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { HaulBadge } from '../company/HaulBadge'
 import { useHaul } from '../company/haul'
 import { dmy, pct, useCostName, useProfitTitles, useShortMoney, type FullProfit } from './profit'
@@ -37,10 +36,7 @@ export function ProfitSummary({ data }: { data: FullProfit }) {
     <div className="rounded-card border border-line bg-surface p-5 shadow-card" data-testid="profit-summary">
       <p className="text-sm font-semibold">{title}</p>
       <p className={`mt-1 whitespace-nowrap text-3xl font-bold tabular-nums tracking-tight md:text-4xl ${Number(data.profit) < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{short(data.profit, data.currency)}</p>
-      <div className="mt-1 flex flex-col gap-1 text-sm sm:flex-row sm:justify-between">
-        <span className="text-muted">{data.margin_pct === null ? null : t('reports.tripMoney.margin', { pct: pct(data.margin_pct) })}</span>
-        <Link to="/finance/profit" className="text-brand-700 hover:underline dark:text-brand-300">{t('finance.profit.link')} →</Link>
-      </div>
+      {data.margin_pct === null ? null : <p className="mt-1 text-sm text-muted">{t('reports.tripMoney.margin', { pct: pct(data.margin_pct) })}</p>}
       {mixed && sides > 0 ? (
         <div className="mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden="true">
           <span className="bg-brand-500" style={{ width: `${String((Math.max(0, Number(own.profit)) / sides) * 100)}%` }} />

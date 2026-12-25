@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, errorMessage } from '../../shared/api/errors'
+import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
+import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../shared/forms/serverErrors'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
@@ -16,7 +17,7 @@ import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { Money } from '../../shared/ui/Money'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { ReceiptText } from '../../shared/ui/icons'
+import { ReceiptText, Send } from '../../shared/ui/icons'
 import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { IssueDocumentButton } from '../documents/IssueDocumentButton'
@@ -27,10 +28,11 @@ import { useUsers, userLabel } from '../../shared/users/useUsers'
 import { Checkbox } from '../../shared/ui/Checkbox'
 import { Select } from '../../shared/ui/Select'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { useCancelInvoice, useDeleteInvoice, useDeletePayment, useInvoice, useInvoicePayments, useIssueInvoice, useSaveInvoice } from './hooks'
-import { computeTotalsByRate, vatPercent } from './invoiceMath'
-import { OverrideDialog } from './OverrideDialog'
+import { useCancelInvoice, useDeleteInvoice, useDeletePayment, useInvoice, useInvoicePayments, useSaveInvoice } from './hooks'
+import { InvoicePhone } from './InvoicePhone'
+import { invoiceTotals } from './invoiceMath'
 import { PaymentDialog } from './PaymentDialog'
+import { SendDraft } from './SendDraft'
 import { StatusBadge, invoiceLabel } from './StatusBadge'
 import type { Invoice, InvoiceItem, InvoiceLanguage, Payment } from './types'
 import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
@@ -166,12 +168,10 @@ export function InvoiceDetailPage() {
   const params = useParams()
   const id = /^\d{1,12}$/.test(params.id ?? '') ? Number(params.id) : null
   const query = useInvoice(id)
-  const issue = useIssueInvoice()
   const cancel = useCancelInvoice()
   const remove = useDeleteInvoice()
-  const [dialog, setDialog] = useState<'payment' | 'cancel' | 'delete' | 'edit' | 'override' | null>(null)
-  const [error, setError] = useState<string | undefined>()
-  const [overrideError, setOverrideError] = useState<string | undefined>()
+  const [dialog, setDialog] = useState<'payment' | 'cancel' | 'delete' | 'edit' | 'send' | null>(null)
+  const isMobile = useIsMobile()
 
   if (id === null || query.isError) {
     return <Banner kind="error">{query.isError ? errorMessage(query.error, t) : t('errors.notFound')}</Banner>
@@ -181,24 +181,7 @@ export function InvoiceDetailPage() {
   const code = invoice.currency.code
   const isDraft = invoice.status === 'draft'
   const isIssued = invoice.status === 'issued'
-  // у черновика итоги на сервере ещё не зафиксированы (пишутся при выставлении): считаем из позиций, как в форме
-  const totals = isDraft ? computeTotalsByRate(invoice.items.map((i) => ({ net: i.amount_net, percent: (i.manual && i.vat_rate ? vatPercent(i.vat_rate.code) : null) ?? vatPercent(invoice.vat_rate.code) ?? 0 }))) : invoice.totals
-
-  const runIssue = (reason?: string) => {
-    setError(undefined)
-    setOverrideError(undefined)
-    issue.mutate(
-      { id: invoice.id, overrideReason: reason },
-      {
-        onSuccess: () => { setDialog(null) },
-        onError: (e) => {
-          if (e instanceof ApiError && e.code === 'credit_limit_exceeded' && !reason) setDialog('override')
-          else if (reason) setOverrideError(errorMessage(e, t))
-          else setError(errorMessage(e, t))
-        },
-      },
-    )
-  }
+  const totals = invoiceTotals(invoice)
 
   const itemColumns: Column<InvoiceItem>[] = [
     { key: 'title', header: t('finance.invoices.lineTitle'), cell: (i) => i.title },
@@ -211,6 +194,17 @@ export function InvoiceDetailPage() {
     { key: 'amount', header: t('finance.invoices.amountNet'), align: 'right', cell: (i) => <Money value={i.amount_net} currency={code} /> },
   ]
 
+  // черновик: карандаш, корзина и широкая синяя «отправить»; на телефоне - под счётом, на компьютере - в строке заголовка
+  const draftActions = isDraft ? (
+    <>
+      <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={() => { invoiceForm.open({ mode: 'edit', id: invoice.id }) }} />
+      <DeleteButton permission="finance.delete" label={t('finance.invoices.deleteDraft')} onClick={() => { setDialog('delete') }} />
+      {invoice.direction === 'out'
+        ? <WriteButton variant="primary" icon={Send} permission="finance.update" className="min-w-16 max-md:h-12 max-md:flex-1" aria-label={t('finance.ready.send')} title={t('finance.ready.send')} onClick={() => { setDialog('send') }} />
+        : <WriteButton variant="primary" permission="finance.update" className="max-md:h-12 max-md:flex-1" onClick={() => { setDialog('send') }}>{t('finance.invoices.issue')}</WriteButton>}
+    </>
+  ) : null
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -220,18 +214,12 @@ export function InvoiceDetailPage() {
         meta={
           <>
             <StatusBadge status={invoice.display_status} />
-            <span className="text-xs text-muted">{t(`finance.direction.${invoice.direction}`)}</span>
+            {isMobile ? null : <span className="text-xs text-muted">{t(`finance.direction.${invoice.direction}`)}</span>}
           </>
         }
-        actions={
+        actions={isMobile && isDraft ? undefined :
           <>
-          {isDraft ? (
-            <>
-              <EditButton permission="finance.update" label={t('finance.invoices.edit')} onClick={() => { invoiceForm.open({ mode: 'edit', id: invoice.id }) }} />
-              <WriteButton variant="primary" permission="finance.update" disabled={issue.isPending} onClick={() => { runIssue() }}>{t('finance.invoices.issue')}</WriteButton>
-              <DeleteButton permission="finance.delete" label={t('finance.invoices.deleteDraft')} onClick={() => { setDialog('delete') }} />
-            </>
-          ) : null}
+          {draftActions}
           {isIssued ? (
             <>
               <InvoiceActions invoice={invoice} onEdit={() => { invoiceForm.open({ mode: 'edit', id: invoice.id }) }} onPayment={() => { setDialog('payment') }} />
@@ -244,8 +232,11 @@ export function InvoiceDetailPage() {
           </>
         }
       />
-      {error ? <Banner kind="error">{error}</Banner> : null}
 
+      {isMobile ? <InvoicePhone invoice={invoice} /> : null}
+      {isMobile && draftActions ? <div className="flex items-center gap-3">{draftActions}</div> : null}
+      {isMobile ? null : (
+        <>
       <Card>
         <CardBody>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-4">
@@ -285,21 +276,15 @@ export function InvoiceDetailPage() {
         {invoice.comment ? <p className="text-sm text-muted">{invoice.comment}</p> : null}
         </CardBody>
       </Card>
+        </>
+      )}
 
       {invoice.status !== 'draft' ? <PaymentsBlock invoice={invoice} /> : null}
 
       <InvoiceFormDialog target={invoiceForm.target} onClose={invoiceForm.close} onSaved={(saved, created) => { invoiceForm.close(); if (created) void navigate(`/finance/invoices/${String(saved.id)}`) }} />
       {dialog === 'payment' ? <PaymentDialog invoice={invoice} onClose={() => { setDialog(null) }} /> : null}
       {dialog === 'edit' ? <LightEditDrawer invoice={invoice} onClose={() => { setDialog(null) }} /> : null}
-      {dialog === 'override' ? (
-        <OverrideDialog
-          canOverride={hasPermission('finance.override_limit')}
-          busy={issue.isPending}
-          error={overrideError}
-          onConfirm={(reason) => { runIssue(reason) }}
-          onCancel={() => { setDialog(null); setOverrideError(undefined) }}
-        />
-      ) : null}
+      {dialog === 'send' ? <SendDraft invoice={invoice} onClose={() => { setDialog(null) }} /> : null}
       <ConfirmDialog
         open={dialog === 'cancel'}
         danger

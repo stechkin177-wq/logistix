@@ -9,10 +9,10 @@ import { useFormat } from '../../shared/format/useFormat'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { Dialog } from '../../shared/ui/Dialog'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
-import { ChevronRight } from '../../shared/ui/icons'
-import { FinanceSummaryCards, ProfitHero } from '../finance/FinanceSummaryCards'
-import { useFinanceSummary } from '../finance/hooks'
-import { useShortMoney } from '../finance/profit'
+import { BellRing, Boxes, CarFront, ChevronRight, ClipboardList, Clock, MessageSquare, ReceiptText, Route, Send, UserRound, Wrench, type LucideIcon } from '../../shared/ui/icons'
+import { useFinanceSummary, useReadyInvoices } from '../finance/hooks'
+import { DarkHero, MoneyHero } from '../finance/MoneyHero'
+import { pct, useShortMoney } from '../finance/profit'
 import { useReminders } from '../fleet/hooks'
 import { listDrivers } from '../drivers/api'
 import { DRIVER_STATUSES } from '../drivers/types'
@@ -20,10 +20,10 @@ import { listVehicles } from '../fleet/api'
 import { VEHICLE_STATUSES } from '../fleet/types'
 import { useGpsAutoRefresh, useGpsUnits } from '../gps/hooks'
 import { TONE_COLOR, useUnitMarks, type UnitTone } from '../gps/marks'
+import { useReportsToCheck } from '../reports/hooks'
 import { getInspections } from '../maintenance/api'
 import { useConversations, useUnread } from '../messenger/hooks'
 import type { CardId } from './board'
-import { PeriodPicker } from './PeriodPicker'
 import { financePeriodQuery, periodQuery, usePeriod } from './profitPeriod'
 
 /** Рамка карточки: заголовок (ссылкой в раздел, если есть куда вести) и содержимое. */
@@ -79,25 +79,15 @@ function TopCard({ data }: { data: DashboardSummary }) {
   )
 }
 
-/** «Деньги»: с модулем финансов - сводка финансов; без него карточку не предлагаем. */
-function MoneyCard() {
-  return <FinanceSummaryCards withFx />
-}
-
-/** Без модуля финансов - прибыль из сводки заказов за тот же период (как раньше на дашборде). */
-export function ProfitOnly({ data }: { data: DashboardSummary }) {
+/** Без модуля финансов - прибыль из сводки заказов за тот же период: та же тёмная шапка, но без графика и долгов. */
+export function ProfitOnly({ data, bleed = false }: { data: DashboardSummary; bleed?: boolean }) {
   const { t } = useTranslation()
   const { money } = useFormat()
   if (data.month_profit === null) return null
   return (
     <section aria-label={t('dashboard.moneyTitle')} className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{t('dashboard.moneyTitle')}</h2>
-        <PeriodPicker labelAlways />
-      </div>
-      <div className="max-w-sm">
-        <ProfitHero value={money(data.month_profit, data.currency ?? undefined)} margin={data.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: money(data.month_margin_pct) })} />
-      </div>
+      <DarkHero bleed={bleed} title={t('dashboard.profit')} value={money(data.month_profit, data.currency ?? undefined)} negative={Number(data.month_profit) < 0}
+        note={data.month_margin_pct === null ? undefined : t('dashboard.marginInline', { value: pct(data.month_margin_pct) })} />
       {data.excluded ? <ExcludedHint excluded={data.excluded} /> : null}
       {!data.excluded && (data.excluded_orders ?? 0) > 0 ? (
         <p className="text-xs text-muted">{t('dashboard.excludedOrders', { count: data.excluded_orders ?? 0, currency: data.currency ?? '' })}</p>
@@ -150,66 +140,111 @@ function ChatCard() {
   )
 }
 
-/** «Требует решения»: всё, что ждёт человека, одним списком; строка целиком ведёт к самому документу. */
-interface TodoRow { key: string; title: string; detail: string; tone: 'red' | 'amber' | 'blue'; to: string }
+interface TodoRow { key: string; icon: LucideIcon; title: string; detail: string; tone: 'red' | 'amber' | 'blue'; to: string; count?: number }
 interface InvoiceRow { id: number; number: string; client: { name: string } | null; due_date: string | null; balance: string; currency: { code?: string } | null }
 
+const TODO_TONE = {
+  red: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
+  amber: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  blue: 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200',
+}
+const TODO_SHOWN = 5
+
+/** Сколько грузов ждут машину. */
+function useQueueCount() {
+  const { hasModule, hasPermission } = useSession()
+  return useQuery({
+    queryKey: ['consignments', 'queue-count'],
+    queryFn: ({ signal }) => api.get<{ count: number }>('/consignments/', { without_trip: 1, page_size: 1 }, { signal }),
+    enabled: hasModule('logistics') && hasPermission('orders.view'),
+  }).data?.count
+}
+
 /**
- * «Требует решения»: конкретные дела - просроченное у машины или водителя, скоро истекающие сроки,
- * погрузки, что не состоялись, просроченный счёт клиента, непрочитанное. Без кнопок: вся строка -
- * ссылка на машину, водителя, рейс, заказ или счёт; остальное - строкой со ссылкой на список.
+ * «Требует решения»: всё, что ждёт человека, одним списком - отчёты, которые не сходятся, просроченные счета и сроки,
+ * сорванные погрузки, готовые к отправке счета, грузы без машины. Без кнопок: вся строка ведёт к самому делу.
+ * Сразу видны пять самых важных, остальные - по нажатию.
  */
 function TodoCard() {
   const { t } = useTranslation()
-  const { money } = useFormat()
+  const short = useShortMoney()
   const { hasModule, hasPermission } = useSession()
+  const [all, setAll] = useState(false)
   const canFinance = hasModule('finance') && hasPermission('finance.view')
   const access = useTermsAccess()
   const fleet = useReminders(access.fleet).data?.results ?? []
   const drivers = useDriverReminders(access.drivers).data?.results ?? []
   const chat = useUnread().data?.total ?? 0
   const loads = useLogistics().data?.loads ?? []
+  const reports = useReportsToCheck()
+  const ready = useReadyInvoices().data?.count ?? 0
+  const queue = useQueueCount() ?? 0
   const invoices = useQuery({
     queryKey: ['dashboard', 'todo', 'overdue-invoices'],
     queryFn: ({ signal }) => api.get<{ count: number; results: InvoiceRow[] }>('/finance/invoices/', { direction: 'out', status: 'overdue', page_size: 3 }, { signal }),
     enabled: canFinance,
   }).data
+  const T = 'dashboard.cards.todo'
   const rows: TodoRow[] = []
-  for (const l of loads.filter((r) => r.late).slice(0, 3)) rows.push({ key: `l${String(l.id)}`, title: `${l.order}: ${l.name}`, detail: t('dashboard.cards.todo.loadLate', { city: l.city || '—', when: ruDate(l.window_from) }), tone: 'red', to: l.url })
+  const wrong = reports.filter((r) => (r.warnings ?? 0) > 0)
+  for (const r of wrong.slice(0, 3)) rows.push({ key: `r${String(r.id)}`, icon: ClipboardList, title: t(`${T}.reportWrong`), detail: [r.driver_name, r.trip_number].filter(Boolean).join(', '), tone: 'red', to: `/reports?open=${String(r.id)}` })
+  if (wrong.length > 3) rows.push({ key: 'r-more', icon: ClipboardList, title: t(`${T}.reportsMore`, { count: wrong.length - 3 }), detail: '', tone: 'red', to: '/reports', count: wrong.length - 3 })
+  for (const l of loads.filter((r) => r.late).slice(0, 3)) rows.push({ key: `l${String(l.id)}`, icon: Clock, title: `${l.order}: ${l.name}`, detail: t(`${T}.loadLate`, { city: l.city || '—', when: ruDate(l.window_from) }), tone: 'red', to: l.url })
+  for (const inv of invoices?.results ?? []) rows.push({ key: `i${String(inv.id)}`, icon: ReceiptText, title: `${t(`${T}.invoice`, { number: inv.number })}${inv.client ? ` · ${inv.client.name}` : ''}`, detail: t(`${T}.invoiceOverdue`, { amount: short(inv.balance, inv.currency?.code), date: inv.due_date ? ruDate(inv.due_date) : '—' }), tone: 'red', to: `/finance/invoices/${String(inv.id)}` })
+  const invMore = (invoices?.count ?? 0) - (invoices?.results.length ?? 0)
+  if (invMore > 0) rows.push({ key: 'i-more', icon: ReceiptText, title: t(`${T}.invoicesMore`, { count: invMore }), detail: '', tone: 'red', to: '/finance?tab=invoices&status=overdue&direction=out', count: invMore })
+  if (ready > 0) rows.push({ key: 'ready', icon: Send, title: t(`${T}.ready`, { count: ready }), detail: t(`${T}.readyHint`), tone: 'blue', to: '/finance/ready', count: ready })
+  if (reports.length > wrong.length) rows.push({ key: 'reports', icon: ClipboardList, title: t(`${T}.reports`, { count: reports.length - wrong.length }), detail: t(`${T}.reportsHint`), tone: 'blue', to: '/reports', count: reports.length - wrong.length })
+  if (queue > 0) rows.push({ key: 'queue', icon: Boxes, title: t(`${T}.queue`, { count: queue }), detail: t(`${T}.queueHint`), tone: 'amber', to: '/consignments?withoutTrip=1', count: queue })
   const overdueVeh = fleet.filter((r) => r.state === 'overdue')
-  for (const r of overdueVeh.slice(0, 3)) rows.push({ key: `v${String(r.vehicle)}-${r.title}`, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.overdueSince', { date: ruDate(r.due_date) }) : t('dashboard.cards.todo.overdueKm'), tone: 'red', to: `/vehicles/${String(r.vehicle)}` })
-  if (overdueVeh.length > 3) rows.push({ key: 'v-more', title: t('dashboard.cards.todo.fleet', { count: overdueVeh.length }), detail: '', tone: 'red', to: '/maintenance' })
+  for (const r of overdueVeh.slice(0, 3)) rows.push({ key: `v${String(r.vehicle)}-${r.title}`, icon: CarFront, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t(`${T}.overdueSince`, { date: ruDate(r.due_date) }) : t(`${T}.overdueKm`), tone: 'red', to: `/vehicles/${String(r.vehicle)}` })
+  if (overdueVeh.length > 3) rows.push({ key: 'v-more', icon: CarFront, title: t(`${T}.fleet`, { count: overdueVeh.length }), detail: '', tone: 'red', to: '/maintenance', count: overdueVeh.length - 3 })
   const overdueDrv = drivers.filter((r) => r.state === 'overdue')
-  for (const r of overdueDrv.slice(0, 3)) rows.push({ key: `d${String(r.driver)}-${r.title}`, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.overdueSince', { date: ruDate(r.due_date) }) : '', tone: 'red', to: `/drivers/${String(r.driver)}` })
-  if (overdueDrv.length > 3) rows.push({ key: 'd-more', title: t('dashboard.cards.todo.drivers', { count: overdueDrv.length }), detail: '', tone: 'red', to: '/drivers' })
-  for (const inv of invoices?.results ?? []) rows.push({ key: `i${String(inv.id)}`, title: `${t('dashboard.cards.todo.invoice', { number: inv.number })}${inv.client ? ` · ${inv.client.name}` : ''}`, detail: t('dashboard.cards.todo.invoiceOverdue', { amount: money(inv.balance, inv.currency?.code), date: inv.due_date ? ruDate(inv.due_date) : '—' }), tone: 'red', to: `/finance/invoices/${String(inv.id)}` })
-  if ((invoices?.count ?? 0) > (invoices?.results.length ?? 0)) rows.push({ key: 'i-more', title: t('dashboard.cards.todo.invoicesMore', { count: (invoices?.count ?? 0) - (invoices?.results.length ?? 0) }), detail: '', tone: 'red', to: '/finance?tab=invoices&status=overdue&direction=out' })
-  const soon = [
-    ...fleet.filter((r) => r.state !== 'overdue').map((r) => ({ key: `sv${String(r.vehicle)}-${r.title}`, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.dueDate', { date: ruDate(r.due_date) }) : t('dashboard.cards.todo.dueKm', { km: r.due_km ?? 0 }), to: `/vehicles/${String(r.vehicle)}` })),
-    ...drivers.filter((r) => r.state !== 'overdue').map((r) => ({ key: `sd${String(r.driver)}-${r.title}`, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t('dashboard.cards.todo.dueDate', { date: ruDate(r.due_date) }) : '', to: `/drivers/${String(r.driver)}` })),
+  for (const r of overdueDrv.slice(0, 3)) rows.push({ key: `d${String(r.driver)}-${r.title}`, icon: UserRound, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t(`${T}.overdueSince`, { date: ruDate(r.due_date) }) : '', tone: 'red', to: `/drivers/${String(r.driver)}` })
+  if (overdueDrv.length > 3) rows.push({ key: 'd-more', icon: UserRound, title: t(`${T}.drivers`, { count: overdueDrv.length }), detail: '', tone: 'red', to: '/drivers', count: overdueDrv.length - 3 })
+  const soon: TodoRow[] = [
+    ...fleet.filter((r) => r.state !== 'overdue').map((r) => ({ key: `sv${String(r.vehicle)}-${r.title}`, icon: BellRing, title: `${r.plate}: ${r.title}`, detail: r.due_date ? t(`${T}.dueDate`, { date: ruDate(r.due_date) }) : t(`${T}.dueKm`, { km: r.due_km ?? 0 }), tone: 'amber' as const, to: `/vehicles/${String(r.vehicle)}` })),
+    ...drivers.filter((r) => r.state !== 'overdue').map((r) => ({ key: `sd${String(r.driver)}-${r.title}`, icon: BellRing, title: `${r.full_name}: ${r.title}`, detail: r.due_date ? t(`${T}.dueDate`, { date: ruDate(r.due_date) }) : '', tone: 'amber' as const, to: `/drivers/${String(r.driver)}` })),
   ]
-  for (const r of soon.slice(0, 3)) rows.push({ ...r, tone: 'amber' })
-  if (chat > 0) rows.push({ key: 'chat', title: t('dashboard.cards.todo.chat', { count: chat }), detail: '', tone: 'blue', to: '/messenger' })
-  const detailTone = { red: 'text-red-600 dark:text-red-400', amber: 'text-amber-700 dark:text-amber-300', blue: 'text-muted' }
-  const dot = { red: 'bg-red-500', amber: 'bg-amber-500', blue: 'bg-brand-500' }
+  rows.push(...soon.slice(0, 3))
+  if (chat > 0) rows.push({ key: 'chat', icon: MessageSquare, title: t(`${T}.chat`, { count: chat }), detail: '', tone: 'blue', to: '/messenger' })
+  const total = rows.reduce((n, r) => n + (r.count ?? 1), 0)
+  const shown = all ? rows : rows.slice(0, TODO_SHOWN)
   return (
-    <CardFrame id="todo" title={t('dashboard.cards.todo.title')}>
-      {rows.length === 0 ? <Empty>{t('dashboard.cards.todo.empty')}</Empty> : (
-        <ul className="divide-y divide-line">
-          {rows.map((r) => (
-            <li key={r.key}>
-              <Link to={r.to} className="group flex items-center gap-3 py-2">
-                <span className={`size-2 shrink-0 rounded-full ${dot[r.tone]}`} aria-hidden="true" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-ink group-hover:text-brand-700 dark:group-hover:text-brand-100">{r.title}</span>
-                  {r.detail ? <span className={`block text-sm ${detailTone[r.tone]}`}>{r.detail}</span> : null}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </CardFrame>
+    <section aria-labelledby="card-todo">
+      <h2 id="card-todo" className="mb-2 flex items-center justify-between px-1 text-[15px] font-bold">
+        {t(`${T}.title`)}
+        {total > 0 ? <span aria-hidden="true" className="min-w-6 rounded-full bg-red-600 px-2 text-center text-xs font-semibold leading-5 text-white tabular-nums">{total}</span> : null}
+      </h2>
+      <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+        {rows.length === 0 ? <p className="p-4 text-sm text-muted">{t(`${T}.empty`)}</p> : (
+          <ul>
+            {shown.map((r, i) => {
+              const Icon = r.icon
+              return (
+                <li key={r.key}>
+                  <Link to={r.to} className="group flex items-center gap-3 pl-3 hover:bg-surface-2 active:bg-surface-2">
+                    <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${TODO_TONE[r.tone]}`}><Icon className="size-[18px]" aria-hidden="true" /></span>
+                    <span className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 py-2 pr-3 ${i > 0 ? 'border-t border-line' : ''}`}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-ink">{r.title}</span>
+                        {r.detail ? <span className="block truncate text-[13px] text-muted">{r.detail}</span> : null}
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {rows.length > TODO_SHOWN ? (
+          <button type="button" aria-expanded={all} onClick={() => { setAll(!all) }} className="block w-full border-t border-line py-2.5 text-center text-sm font-medium text-brand-700 hover:bg-surface-2 dark:text-brand-200">
+            {all ? t(`${T}.less`) : t(`${T}.more`, { count: rows.length - TODO_SHOWN })}
+          </button>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
@@ -293,45 +328,46 @@ function PlanCard() {
   )
 }
 
-/** «Сейчас»: строка счётчиков вверху дашборда - в пути, ждут погрузки, нельзя в рейс, в ремонте, грузы без машины. */
+/** «Сейчас»: белая полоса счётчиков - в пути, ждут, без машины, в ремонте. */
 function PulseCard() {
   const { t } = useTranslation()
-  const { hasModule, hasPermission } = useSession()
+  const { hasPermission } = useSession()
   const access = useTermsAccess()
   const trips = useQuery({
     queryKey: ['trips', 'status-counts', 'pulse'],
     queryFn: ({ signal }) => api.get<{ by_status: { status_id: number; code: string; count: number }[] }>('/trips/status-counts/', undefined, { signal }),
     enabled: hasPermission('trips.view'),
   }).data
-  const queue = useQuery({
-    queryKey: ['consignments', 'queue-count'],
-    queryFn: ({ signal }) => api.get<{ count: number }>('/consignments/', { without_trip: 1, page_size: 1 }, { signal }),
-    enabled: hasPermission('orders.view'),
-  }).data
+  const queue = useQueueCount()
   const repair = useQuery({
     queryKey: ['dashboard', 'pulse', 'repair'],
     queryFn: ({ signal }) => listVehicles({ q: '', kind: '', status: 'repair', ordering: 'plate', page: 1, pageSize: 1 }, signal),
     enabled: access.fleet,
   }).data
-  const reminders = useReminders(access.fleet).data?.results
   const sum = (codes: string[]) => (trips?.by_status ?? []).filter((s) => codes.includes(s.code)).reduce((a, s) => a + s.count, 0)
-  const blocked = new Set((reminders ?? []).filter((r) => r.state === 'overdue').map((r) => r.vehicle)).size
-  const items = [
-    trips ? { key: 'moving', value: sum(['IN_PROGRESS', 'UNLOADING']), to: '/trips?stage=moving', tone: 'text-ink' } : null,
-    trips ? { key: 'waiting', value: sum(['PLANNED', 'ASSIGNED']), to: '/trips?stage=waiting', tone: 'text-ink' } : null,
-    access.fleet && reminders ? { key: 'blocked', value: blocked, to: '/vehicles', tone: blocked > 0 ? 'text-red-600 dark:text-red-400' : 'text-ink' } : null,
-    access.fleet && repair ? { key: 'repair', value: repair.count, to: '/vehicles?status=repair', tone: 'text-ink' } : null,
-    queue && hasModule('logistics') ? { key: 'queue', value: queue.count, to: '/consignments?withoutTrip=1', tone: queue.count > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink' } : null,
-  ].filter((x): x is NonNullable<typeof x> => x !== null)
+  const items: { key: string; icon: LucideIcon; value: number; to: string; tone: string }[] = [
+    ...(trips ? [
+      { key: 'moving', icon: Route, value: sum(['IN_PROGRESS', 'UNLOADING']), to: '/trips?stage=moving', tone: 'text-brand-700 dark:text-brand-300' },
+      { key: 'waiting', icon: Clock, value: sum(['PLANNED', 'ASSIGNED']), to: '/trips?stage=waiting', tone: 'text-slate-700 dark:text-slate-200' },
+    ] : []),
+    ...(queue !== undefined ? [{ key: 'queue', icon: Boxes, value: queue, to: '/consignments?withoutTrip=1', tone: queue > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200' }] : []),
+    ...(access.fleet && repair ? [{ key: 'repair', icon: Wrench, value: repair.count, to: '/vehicles?status=repair', tone: 'text-slate-700 dark:text-slate-200' }] : []),
+  ]
   if (items.length === 0) return null
   return (
-    <section aria-label={t('dashboard.cards.pulse.title')} className="flex items-stretch divide-x divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
-      {items.map((i) => (
-        <Link key={i.key} to={i.to} className="flex min-w-0 flex-1 flex-col items-center justify-center px-1 py-1.5 hover:bg-surface-2 md:flex-row md:gap-2 md:px-3">
-          <span className={`text-lg font-bold leading-6 tabular-nums ${i.tone}`}>{i.value}</span>
-          <span className="line-clamp-2 max-w-full break-words text-center text-[10px] leading-3 text-muted md:text-sm md:leading-4 md:text-ink">{t(`dashboard.cards.pulse.${i.key}`)}</span>
-        </Link>
-      ))}
+    <section aria-label={t('dashboard.cards.pulse.title')} className="flex items-stretch rounded-card border border-line bg-surface px-1 shadow-card">
+      {items.map((i) => {
+        const Icon = i.icon
+        return (
+          <Link key={i.key} to={i.to} className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-card py-2.5 hover:bg-surface-2 md:py-3">
+            <span className={`flex items-center gap-1.5 ${i.tone}`}>
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              <span className="text-xl font-bold leading-6 tabular-nums">{i.value}</span>
+            </span>
+            <span className="whitespace-nowrap text-xs text-muted">{t(`dashboard.cards.pulse.${i.key}`)}</span>
+          </Link>
+        )
+      })}
     </section>
   )
 }
@@ -397,7 +433,7 @@ function AutoCard() {
     queryFn: ({ signal }) => api.get<{ count: number; results: DraftInvoice[] }>('/finance/invoices/', { direction: 'out', status: 'draft', page_size: 5 }, { signal }),
   }).data
   return (
-    <CardFrame id="auto" title={t('dashboard.cards.auto.title')} to="/finance?tab=invoices&status=draft&direction=out">
+    <CardFrame id="auto" title={t('dashboard.cards.auto.title')} to="/finance/ready">
       {!drafts ? <Empty>{t('common.loading')}</Empty> : drafts.results.length === 0 ? <Empty>{t('dashboard.cards.auto.empty')}</Empty> : (
         <>
           <p className="mb-1 text-xs text-muted">{t('dashboard.cards.auto.hint', { count: drafts.count })}</p>
@@ -764,12 +800,12 @@ function DocsCard() {
 }
 
 /** Содержимое карточки по id; null - данных для неё нет (например, сводка заказов недоступна). */
-export function CardBody({ id, data }: { id: CardId; data: DashboardSummary | undefined }) {
+export function CardBody({ id, data, bleed = false }: { id: CardId; data: DashboardSummary | undefined; bleed?: boolean }) {
   switch (id) {
     case 'pulse': return <PulseCard />
     case 'plan': return <PlanCard />
     case 'todo': return <TodoCard />
-    case 'money': return <MoneyCard />
+    case 'money': return <MoneyHero bleed={bleed} />
     // без модуля экспедирования сервер не отдаёт top_carriers - карточки нет
     case 'top': return data?.top_carriers ? <TopCard data={data} /> : null
     case 'chat': return <ChatCard />

@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { HeaderSlotContext, HintSlotContext, TitleSlotContext } from '../shared/ui/headerBleed'
-import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { MessengerWatcher } from '../features/messenger/MessengerWatcher'
 import { useSession } from '../shared/auth/useSession'
@@ -14,10 +13,8 @@ import { TopBar } from './TopBar'
 import { useTrackHistory } from '../shared/hooks/navHistory'
 
 export function AppLayout() {
-  const { t } = useTranslation()
   useTrackHistory()
   const { session } = useSession()
-  const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   // ширина полосы прокрутки основной области: шапка выравнивается по ней без обрезки всплывающих окон
   const mainRef = useRef<HTMLElement>(null)
@@ -42,26 +39,6 @@ export function AppLayout() {
       <div className="hidden md:block">
         <Sidebar />
       </div>
-      {open ? (
-        <div data-state="open" className="ui-overlay fixed inset-0 z-40 flex md:hidden">
-          <div className="ui-drawer-left w-[82%] max-w-xs bg-surface shadow-pop">
-            <Sidebar
-              flat
-              onNavigate={() => {
-                setOpen(false)
-              }}
-            />
-          </div>
-          <button
-            type="button"
-            aria-label={t('common.close')}
-            className="flex-1 bg-slate-200/60 backdrop-blur-[2px] dark:bg-black/55"
-            onClick={() => {
-              setOpen(false)
-            }}
-          />
-        </div>
-      ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar titleRef={setTitleSlot} />
         {/* шапка страницы живёт здесь, вне прокрутки: основной экран начинается строго под ней */}
@@ -86,7 +63,7 @@ export function AppLayout() {
           </div>
         </main>
       </div>
-      <MobileTabBar onMenu={() => { setOpen(true) }} />
+      <MobileTabBar />
       <LimitDialog />
       <Toaster />
     </div>

@@ -1,3 +1,4 @@
+import type { Invoice } from './types'
 /** Арифметика сумм счёта на клиенте (в копейках, BigInt): зеркало backend/apps/finance/money.py. */
 
 const AMOUNT_RE = /^\d{1,12}(\.\d{1,2})?$/
@@ -112,4 +113,10 @@ export function manualRowAmounts(quantity: string, price: string, mode: 'net' | 
   const bp = BigInt(Math.round(percent * 100))
   const base = 10000n + bp
   return { amountNet: grossToNet(fromCents(product), percent), unitPrice: toFixed4((cents * 100n * 10000n + base / 2n) / base) }
+}
+
+/** Итоги счёта. У черновика на сервере они ещё не зафиксированы (пишутся при выставлении) - считаем из позиций. */
+export function invoiceTotals(invoice: Pick<Invoice, 'status' | 'items' | 'vat_rate' | 'totals'>): Totals {
+  if (invoice.status !== 'draft') return invoice.totals
+  return computeTotalsByRate(invoice.items.map((i) => ({ net: i.amount_net, percent: (i.manual && i.vat_rate ? vatPercent(i.vat_rate.code) : null) ?? vatPercent(invoice.vat_rate.code) ?? 0 })))
 }

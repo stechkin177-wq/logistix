@@ -5,6 +5,7 @@ import type { FixBody, ReportField, ReportStatus } from './types'
 import { fixCurrency, getCurrencyDoubts } from './api'
 import { addAdvance, addPayout, deleteAdvance, deletePayout, getAdvances, getPayroll, getRates, getReportSettings, getTripMoney, saveRate, saveRatingSettings } from './api'
 import type { Period } from './types'
+import { useSession } from '../../shared/auth/useSession'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
 
 export const useDriverReportForm = (trip: number) => useQuery({ queryKey: ['driver', 'trip-report', trip], networkMode: 'offlineFirst', queryFn: ({ signal }) => getDriverReportForm(trip, signal) })
@@ -46,7 +47,12 @@ export function useDeleteReportDocument(trip: number) {
 
 export const usePendingReports = (enabled = true) => useQuery({ queryKey: ['driver', 'reports-pending'], queryFn: ({ signal }) => getPendingReports(signal), enabled, staleTime: 60_000 })
 
-export const useReports = (status: ReportStatus | '') => useQuery({ queryKey: ['trip-reports', 'list', status], queryFn: ({ signal }) => listReports(status, signal) })
+export const useReports = (status: ReportStatus | '', enabled = true) => useQuery({ queryKey: ['trip-reports', 'list', status], queryFn: ({ signal }) => listReports(status, signal), enabled })
+/** Отчёты, которые ждут проверки (кто может их проверять): значок внизу телефона и «Требует решения». */
+export function useReportsToCheck() {
+  const { hasModule, hasPermission } = useSession()
+  return useReports('submitted', hasModule('drivers') && hasPermission('ocr.view')).data?.results ?? []
+}
 export const useReport = (id: number | null) => useQuery({ queryKey: ['trip-reports', 'one', id], queryFn: ({ signal }) => getReport(id ?? 0, signal), enabled: id !== null })
 function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
   const qc = useQueryClient()

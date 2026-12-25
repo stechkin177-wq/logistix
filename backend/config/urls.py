@@ -447,6 +447,7 @@ urlpatterns = [
     path("api/dashboard/logistics/", DashboardLogisticsView.as_view()),
     path("api/dashboard/loads-plan/", DashboardLoadsPlanView.as_view()),
     path("api/dashboard/profit/", profit_month.ProfitView.as_view()),
+    path("api/dashboard/profit-months/", profit_month.ProfitMonthsView.as_view()),
     path("api/dashboard/fleet-money/", dashboard_cards.FleetMoneyView.as_view()),
     path("api/dashboard/fuel/", dashboard_cards.FuelView.as_view()),
     path("api/dashboard/docs/", dashboard_cards.DocsView.as_view()),

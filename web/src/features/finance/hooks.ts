@@ -1,3 +1,4 @@
+import { useSession } from '../../shared/auth/useSession'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addPayment, cancelInvoice, createInvoice, createRate, createTripExpense, deleteInvoice, deletePayment, deleteRate,
@@ -59,6 +60,12 @@ export function useInvoices(filters: InvoiceListFilters, enabled = true) {
     placeholderData: keepPreviousData,
     enabled,
   })
+}
+
+/** Счета, которые система подготовила после рейсов и которые ждут отправки клиенту. */
+export function useReadyInvoices(pageSize = 100) {
+  const { hasModule, hasPermission } = useSession()
+  return useInvoices({ direction: 'out', status: 'draft', client: null, carrier: null, order: null, date_from: '', date_to: '', search: '', page: 1, pageSize }, hasModule('finance') && hasPermission('finance.view'))
 }
 
 export function useInvoice(id: number | null) {

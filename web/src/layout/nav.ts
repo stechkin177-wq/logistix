@@ -13,6 +13,8 @@ export interface NavItem {
   key: string
   /** Ключ i18n подписи. */
   labelKey: string
+  /** Короткая подпись для телефона (плитка меню, нижняя полоса): «ТО», «Доска». */
+  shortKey?: string
   /** Путь; у группы без собственной страницы (Настройки) его нет. */
   path?: string
   /** Право, нужное для пункта. У группы без path права нет - видна, если виден хоть один дочерний. */
@@ -39,15 +41,15 @@ export const NAV: NavItem[] = [
   { key: 'orders', labelKey: 'nav.orders', path: '/orders', permission: 'orders.view', module: 'logistics', badge: 'orders', icon: Package, group: 'transport' },
   { key: 'consignments', labelKey: 'nav.consignments', path: '/consignments', permission: 'consignments.view', module: 'logistics', icon: Boxes, group: 'transport' },
   { key: 'trips', labelKey: 'nav.trips', path: '/trips', permission: 'trips.view', module: 'logistics', badge: 'trips', icon: Route, group: 'transport' },
-  { key: 'board', labelKey: 'nav.board', path: '/board', anyPermission: ['board.view', 'board.publish'], anyModule: ['forwarding', 'fleet'], icon: Radar, group: 'transport' },
+  { key: 'board', labelKey: 'nav.board', shortKey: 'nav.short.board', path: '/board', anyPermission: ['board.view', 'board.publish'], anyModule: ['forwarding', 'fleet'], icon: Radar, group: 'transport' },
   { key: 'gps', labelKey: 'nav.gps', path: '/gps', permission: 'gps.view', module: 'gps', icon: MapPin, group: 'transport' },
   { key: 'clients', labelKey: 'nav.clients', path: '/clients', permission: 'clients.view', module: 'logistics', icon: Building2, group: 'parties' },
   { key: 'carriers', labelKey: 'nav.carriers', path: '/carriers', permission: 'carriers.view', module: 'forwarding', icon: Truck, group: 'parties' },
   { key: 'vehicles', labelKey: 'nav.vehicles', path: '/vehicles', permission: 'fleet.view', module: 'fleet', icon: CarFront, group: 'fleet' },
-  { key: 'maintenance', labelKey: 'nav.maintenance', path: '/maintenance', permission: 'fleet.view', module: 'fleet', icon: Wrench, group: 'fleet' },
+  { key: 'maintenance', labelKey: 'nav.maintenance', shortKey: 'nav.short.maintenance', path: '/maintenance', permission: 'fleet.view', module: 'fleet', icon: Wrench, group: 'fleet' },
   { key: 'drivers', labelKey: 'nav.drivers', path: '/drivers', permission: 'drivers.view', module: 'drivers', icon: UserRound, group: 'fleet' },
   { key: 'finance', labelKey: 'nav.finance', path: '/finance', permission: 'finance.view', module: 'finance', icon: Wallet, group: 'money' },
-  { key: 'reports', labelKey: 'nav.reports', path: '/reports', anyPermission: ['ocr.view', 'finance.view', 'drivers.view'], module: 'drivers', icon: ClipboardList, group: 'money' },
+  { key: 'reports', labelKey: 'nav.reports', shortKey: 'nav.short.reports', path: '/reports', anyPermission: ['ocr.view', 'finance.view', 'drivers.view'], module: 'drivers', icon: ClipboardList, group: 'money' },
   { key: 'mail', labelKey: 'nav.mail', path: '/mail', permission: 'mail.view', icon: Mail, group: 'office' },
   { key: 'messenger', labelKey: 'nav.messenger', path: '/messenger', permission: 'messenger.use', module: 'messenger', badge: 'messenger', icon: MessageSquare, group: 'office' },
   { key: 'documents', labelKey: 'nav.documents', path: '/documents', permission: 'documents.view', module: 'documents', icon: FileText, group: 'office' },

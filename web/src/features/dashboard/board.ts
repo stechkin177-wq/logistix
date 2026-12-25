@@ -46,9 +46,9 @@ export type Preset = 'car' | 'fwd' | 'mix'
 
 export const PRESETS: Record<Preset, CardId[]> = {
   // сначала деньги и работа во всю ширину, ниже карточки парами
-  car: ['pulse', 'map', 'todo', 'plan', 'money', 'veh', 'auto', 'now', 'drv', 'fuel', 'insp', 'chat'],
-  fwd: ['pulse', 'todo', 'money', 'auto', 'cargo', 'docs', 'top', 'chat'],
-  mix: ['pulse', 'map', 'todo', 'plan', 'money', 'veh', 'auto', 'cargo', 'own', 'top', 'docs', 'insp', 'chat'],
+  car: ['money', 'pulse', 'todo', 'veh', 'map', 'plan', 'now', 'drv', 'fuel', 'insp', 'chat'],
+  fwd: ['money', 'pulse', 'todo', 'cargo', 'docs', 'top', 'chat'],
+  mix: ['money', 'pulse', 'todo', 'veh', 'map', 'plan', 'cargo', 'own', 'top', 'docs', 'insp', 'chat'],
 }
 
 export interface Access {
@@ -94,6 +94,12 @@ export function resolveBoard(stored: StoredBoard | undefined, access: Access): B
     if (isCardId(id) && cards.includes(id) && (size === 'S' || size === 'M' || size === 'W')) sizes[id] = size
   }
   return { cards, sizes }
+}
+
+/** Набор на телефоне по умолчанию: деньги, «сейчас» и что требует решения. Свой сохранённый набор показываем целиком. */
+export const PHONE_CARDS: CardId[] = ['money', 'pulse', 'todo']
+export function phoneBoard(stored: StoredBoard | undefined, board: Board): Board {
+  return stored?.cards?.some(isCardId) ? board : { ...board, cards: board.cards.filter((id) => PHONE_CARDS.includes(id)) }
 }
 
 export const sizeOf = (board: Board, id: CardId): CardSize => board.sizes[id] ?? cardDef(id).size

@@ -33,9 +33,9 @@ export function TopBar({ titleRef }: { titleRef?: (el: HTMLDivElement | null) =>
   const inProfile = section?.section === 'organization' || section?.section === 'finance'
   return (
     <header className="relative flex h-12 shrink-0 touch-none select-none items-center gap-3 border-b border-line bg-surface px-3 md:h-auto md:border-b-0 md:bg-transparent md:px-5 md:pb-0 md:pt-3">
-      {section ? (
+      {section || pathname === '/menu' ? (
         <p className="min-w-0 truncate text-lg font-bold text-ink md:hidden">
-          {inProfile ? t('nav.profileTitle') : t(section.labelKey)}
+          {inProfile ? t('nav.profileTitle') : t(section?.labelKey ?? 'nav.menu')}
         </p>
       ) : null}
       {/* название раздела (его ставит PageHeader на компьютере) */}

@@ -21,7 +21,7 @@ import type { Invoice } from './types'
 import { EditButton } from '../../shared/ui/IconButton'
 
 /** Отправка счёта письмом: печатная форма уходит вложением; без ящика - понятное пустое состояние. */
-function SendInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+export function SendInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const { t } = useTranslation()
   const { configured, loading } = useMailStatus()
   const doc = useQuery({

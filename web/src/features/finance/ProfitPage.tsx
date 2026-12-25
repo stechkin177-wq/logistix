@@ -10,7 +10,8 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Wallet } from '../../shared/ui/icons'
 import { HaulBadge } from '../company/HaulBadge'
 import { PeriodPicker } from '../dashboard/PeriodPicker'
-import { NoFx } from './ProfitSummary'
+import { OldProfit } from './OldProfit'
+import { NoFx, ProfitSummary } from './ProfitSummary'
 import { dmy, useProfit, useProfitTitles, useShortMoney, type FullProfit, type ProfitRow } from './profit'
 
 const dm = (iso: string, years: boolean) => (years ? dmy(iso) : dmy(iso).slice(0, 5))
@@ -126,7 +127,9 @@ export function ProfitPage() {
       <div className="flex justify-end"><PeriodPicker labelAlways /></div>
       {query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : null}
       {query.isPending ? <Spinner label={t('common.loading')} /> : null}
+      {data?.full ? <ProfitSummary data={data} /> : null}
       {data?.full ? <Breakdown data={data} tripsTitle={titles.trips} /> : null}
+      {data && !data.full ? <OldProfit /> : null}
       {data && !data.full ? (
         <Card className="space-y-2 p-4 text-sm">
           <p>{t('finance.profit.before', { date: dmy(data.full_from) })}</p>

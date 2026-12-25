@@ -40,7 +40,8 @@ describe('Дашборд', () => {
 
   it('«Где машины» на телефоне: номер заголовком, место ниже, без карты и кнопки; тап открывает карту машины', async () => {
     phone.value = true
-    loggedIn(mapRoutes(), mapSession)
+    // по умолчанию на телефоне только главное; карта - если сотрудник поставил её сам
+    loggedIn(mapRoutes(), { session: { ...mapSession.session, interface: { nav: {}, table_widths: {}, dashboard: { cards: ['todo', 'map'], sizes: {} } } } })
     renderApp('/')
     const row = await screen.findByRole('button', { name: /123ABC01/ })
     expect(within(row).getByText('Алматы')).toBeInTheDocument()
@@ -97,7 +98,7 @@ describe('Дашборд', () => {
     expect(await screen.findByText(/^1\s234\s567,80\sKZT$/)).toBeInTheDocument()
     expect(screen.queryByText(/в другой валюте/)).not.toBeInTheDocument()
     // маржа - мелким текстом внутри плитки прибыли, отдельной плитки нет
-    expect(screen.getByText(/Маржа 12,50 %/)).toBeInTheDocument()
+    expect(screen.getByText(/Маржа 12,5 %/)).toBeInTheDocument()
     expect(screen.queryByText('Маржа за месяц')).not.toBeInTheDocument()
   })
 
@@ -118,7 +119,7 @@ describe('Дашборд', () => {
     expect(screen.queryByRole('region', { name: 'Заказы по статусам' })).not.toBeInTheDocument()
     const pulse = await screen.findByRole('region', { name: 'Сейчас' })
     expect(await within(pulse).findByRole('link', { name: /2\s*в пути/ })).toHaveAttribute('href', '/trips?stage=moving')
-    expect(within(pulse).getByRole('link', { name: /7\s*грузы без машины/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
+    expect(within(pulse).getByRole('link', { name: /7\s*без машины/ })).toHaveAttribute('href', '/consignments?withoutTrip=1')
   })
 
   it('«План погрузок»: машины по дням, ремонт - «нельзя в рейс», грузы без машины отдельной строкой', async () => {
@@ -189,8 +190,7 @@ describe('Дашборд', () => {
       ['GET', /^\/api\/finance\/summary\//, { body: { currency: 'KZT', client_debt_kzt: '0.00', overdue_kzt: '0.00', payable_kzt: '0.00', income_kzt: '900.00', expense_kzt: '300.00', month_profit_kzt: '600.00', month_margin_pct: '66.67', fx_difference_kzt: '0.00', unconverted: 0 } }],
     ])
     renderApp('/')
-    expect(await screen.findByText('Общий доход')).toBeInTheDocument()
-    expect(screen.getByText('Общий расход')).toBeInTheDocument()
+    expect(await screen.findByText(/^600\sKZT$/)).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Выбрать период для финансовых показателей' }))
     await user.click(screen.getByRole('button', { name: 'Год' }))
@@ -230,11 +230,11 @@ describe('Дашборд: финансовые плитки', () => {
   it('с finance.view показывает долг клиентов, просрочку и к оплате перевозчикам', async () => {
     loggedIn([summaryRoute, ['GET', '/api/finance/summary/', { body: finance }]])
     renderApp('/')
-    const debt = await screen.findByText('Долг клиентов')
+    const debt = await screen.findByText('Нам должны')
     expect(debt.closest('a')).toHaveAttribute('href', '/finance?tab=debts')
-    expect(screen.getByText(/500\s000,00/)).toBeInTheDocument()
-    expect(screen.getByText('Просрочено').closest('a')).toHaveAttribute('href', '/finance?tab=invoices&status=overdue&direction=out')
-    expect(screen.getByText('К оплате перевозчикам')).toBeInTheDocument()
+    expect(screen.getByText(/^500\s000\sKZT$/)).toBeInTheDocument()
+    expect(screen.getByText(/просрочено 120\s000/).closest('a')).toHaveAttribute('href', '/finance?tab=invoices&status=overdue&direction=out')
+    expect(screen.getByText('Мы должны')).toBeInTheDocument()
   })
 
   it('база USD: прибыль в USD, долги по-прежнему в валюте долгов (debts_currency)', async () => {
@@ -243,9 +243,9 @@ describe('Дашборд: финансовые плитки', () => {
       ['GET', '/api/finance/summary/', { body: { ...finance, currency: 'USD', debts_currency: 'KZT', month_profit_kzt: '60.00' } }],
     ])
     renderApp('/')
-    const debt = await screen.findByText('Долг клиентов')
-    expect(within(debt.closest('a')!).getByText(/500\s000,00\sKZT/)).toBeInTheDocument()
-    expect(screen.getByText(/^60,00\sUSD$/)).toBeInTheDocument()
+    const debt = await screen.findByText('Нам должны')
+    expect(within(debt.closest('a')!).getByText(/500\s000\sKZT/)).toBeInTheDocument()
+    expect(screen.getByText(/^60\sUSD$/)).toBeInTheDocument()
   })
 
   it('новая модель: долги и разницы в базовой валюте, реализованная и нереализованная - отдельными плитками', async () => {
@@ -255,13 +255,11 @@ describe('Дашборд: финансовые плитки', () => {
     }
     loggedIn([summaryRoute, ['GET', '/api/finance/summary/', { body }]])
     renderApp('/')
-    const debt = await screen.findByText('Долг клиентов')
-    expect(within(debt.closest('a')!).getByText(/4\s800,00\sEUR/)).toBeInTheDocument()
-    expect(screen.queryByText(/500\s000,00/)).not.toBeInTheDocument()
-    const realized = screen.getByText('Курсовая разница реализованная (месяц)').closest('a')!
-    const unrealized = screen.getByText('Курсовая разница нереализованная').closest('a')!
-    expect(within(realized).getByText(/120,00\sEUR/)).toBeInTheDocument()
-    expect(within(unrealized).getByText(/-30,00\sEUR/)).toBeInTheDocument()
+    const debt = await screen.findByText('Нам должны')
+    expect(within(debt.closest('a')!).getByText(/4\s800\sEUR/)).toBeInTheDocument()
+    expect(screen.queryByText(/500\s000/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Курсовая разница реализованная \(месяц\): 120\sEUR$/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Курсовая разница нереализованная: -30\sEUR$/ })).toBeInTheDocument()
     expect(screen.getByText(/Реализованная разница посчитана не по всем оплатам/)).toBeInTheDocument()
     expect(screen.queryByText(/Итого курсовая/i)).not.toBeInTheDocument()
   })
@@ -270,7 +268,7 @@ describe('Дашборд: финансовые плитки', () => {
     const m = loggedIn([summaryRoute], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'finance.view') } })
     renderApp('/')
     await screen.findByRole('region', { name: 'Требует решения' })
-    expect(screen.queryByText('Долг клиентов')).not.toBeInTheDocument()
+    expect(screen.queryByText('Нам должны')).not.toBeInTheDocument()
     expect(m.calls.some((c) => c.path.startsWith('/api/finance/summary'))).toBe(false)
   })
 

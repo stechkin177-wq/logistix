@@ -7,6 +7,7 @@ import type { Session } from '../../shared/api/types'
 import { SESSION_KEY } from '../../shared/auth/sessionQuery'
 import { useCanWrite } from '../../shared/auth/useCanWrite'
 import { useSession } from '../../shared/auth/useSession'
+import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { Banner } from '../../shared/ui/Banner'
 import { Button } from '../../shared/ui/Button'
 import { EmptyState } from '../../shared/ui/EmptyState'
@@ -17,7 +18,7 @@ import { pushToast } from '../../shared/ui/toast'
 import { NewOrderLink } from '../orders/components/NewOrderLink'
 import { SetupPrompt } from '../welcome/SetupPrompt'
 import {
-  CARDS, PRESETS, SPAN, cardDef, missingModules, permitted, presetFor, resolveBoard, sizeOf,
+  CARDS, PRESETS, SPAN, cardDef, missingModules, permitted, phoneBoard, presetFor, resolveBoard, sizeOf,
   type Board, type CardId, type CardSize, type Preset,
 } from './board'
 import { CardBody, ProfitOnly } from './cards'
@@ -120,7 +121,9 @@ export function DashboardPage() {
   const saved = resolveBoard(session?.interface?.dashboard, access)
   const [draft, setDraft] = useState<Board | null>(null)
   const editing = draft !== null
-  const board = draft ?? saved
+  const isMobile = useIsMobile()
+  // на телефоне по умолчанию только главное; настройка всегда начинается с полного набора, он общий с компьютером
+  const board = draft ?? (isMobile ? phoneBoard(session?.interface?.dashboard, saved) : saved)
   const save = useSaveBoard()
   // без модуля финансов карточки «Деньги» нет - тогда прибыль из сводки заказов, как раньше
   const profitOnly = !(hasModule('finance') && hasPermission('finance.view')) && data !== undefined && data.month_profit !== null
@@ -158,11 +161,19 @@ export function DashboardPage() {
     <Button variant="secondary" icon={SlidersHorizontal} aria-label={t('dashboard.board.edit')} title={t('dashboard.board.edit')} onClick={() => { setDraft(saved) }} />
   )
 
+  // телефон: тёмная шапка с прибылью стоит сразу под верхней полосой, остальное - ниже неё
+  const hero = isMobile && !editing
+  const heroMoney = hero && board.cards[0] === 'money'
+  const cards = heroMoney ? board.cards.slice(1) : board.cards
+  const toolbar = <div className="flex justify-end gap-2">{actions}</div>
+
   return (
     <div className="space-y-4">
       <PageHeader icon={LayoutDashboard} title={t('nav.dashboard')} />
-      <div className="flex justify-end gap-2">{actions}</div>
-      <SetupPrompt />
+      {heroMoney ? <CardBody id="money" data={data} bleed /> : null}
+      {hero && profitOnly ? <ProfitOnly data={data} bleed /> : null}
+      {hero ? null : toolbar}
+      {hero ? null : <SetupPrompt />}
       {canSummary && query.isPending ? <Spinner label={t('common.loading')} /> : null}
       {query.isError ? (
         <div className="space-y-2">
@@ -171,7 +182,7 @@ export function DashboardPage() {
         </div>
       ) : null}
       {editing ? <Library board={board} setBoard={setDraft} /> : null}
-      {!editing && profitOnly ? <ProfitOnly data={data} /> : null}
+      {!editing && !hero && profitOnly ? <ProfitOnly data={data} /> : null}
       {!editing && empty ? (
         <EmptyState title={t('dashboard.emptyTitle')} hint={t('dashboard.emptyHint')}>
           {canCreate ? <NewOrderLink /> : null}
@@ -181,7 +192,7 @@ export function DashboardPage() {
         <p className="text-sm text-muted">{t('dashboard.board.none')}</p>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 md:gap-4 lg:grid-cols-6">
-          {board.cards.map((id, i) => {
+          {cards.map((id, i) => {
             const size = sizeOf(board, id)
             const body = <CardBody id={id} data={data} />
             return (
@@ -198,6 +209,8 @@ export function DashboardPage() {
           })}
         </div>
       )}
+      {hero ? <SetupPrompt /> : null}
+      {hero ? toolbar : null}
     </div>
   )
 }

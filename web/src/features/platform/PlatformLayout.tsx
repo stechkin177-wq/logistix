@@ -9,26 +9,17 @@ import { HeaderSlotContext, HintSlotContext } from '../../shared/ui/headerBleed'
 import { LanguageSwitch } from '../../shared/ui/LanguageSwitch'
 import { ThemeToggle } from '../../shared/ui/ThemeToggle'
 import { initials } from '../../layout/ProfileMenu'
-import { ChevronDown, CreditCard, History, Landmark, KeyRound, LogOut, Phone, Radar, Send, ShieldCheck, UserPlus, Users } from '../../shared/ui/icons'
+import { ChevronDown, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck } from '../../shared/ui/icons'
 import { Toaster } from '../../shared/ui/Toaster'
 import { WorkspaceSwitcher } from '../../layout/WorkspaceSwitcher'
 import { ChangePasswordDialog } from '../account/ChangePasswordDialog'
 import { usePendingCount } from './hooks'
+import { BarTab, BottomBar } from '../../layout/MobileBar'
+import { BAR, LINKS } from './links'
 import { OtpDialog } from './OtpDialog'
 
 /** Дашборд и «Управление» (подписки, тарифы, история - вкладки внутри раздела). */
 const HOME = '/platform/dashboard'
-/** Разделы управления - прямо в левой панели (раньше были вкладками внутри «Управления»). */
-const LINKS = [
-  { to: '/platform/companies', labelKey: 'platform.manage.tabs.companies', icon: Landmark, match: ['/platform/companies'] },
-  { to: '/platform/plans', labelKey: 'platform.manage.tabs.plans', icon: CreditCard, match: ['/platform/plans'] },
-  { to: '/platform/history', labelKey: 'platform.manage.tabs.history', icon: History, match: ['/platform/history'] },
-  { to: '/platform/telegram', labelKey: 'platform.manage.tabs.telegram', icon: Send, match: ['/platform/telegram'] },
-  { to: '/platform/signup', labelKey: 'platform.manage.tabs.signup', icon: UserPlus, match: ['/platform/signup'] },
-  { to: '/platform/contacts', labelKey: 'platform.manage.tabs.contacts', icon: Phone, match: ['/platform/contacts'] },
-  { to: '/platform/board', labelKey: 'platform.manage.tabs.board', icon: Radar, match: ['/platform/board'] },
-  { to: '/platform/seats', labelKey: 'platform.manage.tabs.seats', icon: Users, match: ['/platform/seats'] },
-]  // главная (дашборд) открывается по умолчанию и по нажатию на «Logistix»
 const matches = (link: (typeof LINKS)[number], pathname: string) => link.match.some((m) => pathname.startsWith(m))
 
 /** Оболочка Центра управления платформы: не зависит от тарифов и модулей компаний. */
@@ -162,19 +153,6 @@ export function PlatformLayout() {
               </button>
               {menuOpen ? (
                 <div role="menu" className="absolute right-0 top-full z-40 mt-2 w-60 space-y-0.5 rounded-card border border-line bg-surface p-1.5 shadow-pop">
-                  {LINKS.map((link) => (
-                    <Link
-                      key={link.to}
-                      to={link.to}
-                      role="menuitem"
-                      onClick={() => { setMenuOpen(false) }}
-                      className={`flex w-full items-center gap-2 rounded-control px-2 py-2 text-sm hover:bg-surface-2 md:hidden ${matches(link, pathname) ? 'font-medium text-brand-700 dark:text-brand-200' : 'text-ink'}`}
-                    >
-                      <link.icon className="size-4" aria-hidden="true" />
-                      {t(link.labelKey)}
-                      {waiting(link)}
-                    </Link>
-                  ))}
                   <button
                     type="button"
                     role="menuitem"
@@ -212,7 +190,7 @@ export function PlatformLayout() {
         <div style={{ paddingRight: scrollbar }} className="shrink-0 touch-none empty:hidden">
           <div ref={setSlot} className="mx-auto flex w-full max-w-[1500px] flex-col px-3 pt-2 empty:hidden md:px-5 md:pt-2" />
         </div>
-        <main ref={mainRef} className="thin-scroll min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto p-3 pt-0 [scrollbar-gutter:stable] md:p-5 md:pt-0">
+        <main ref={mainRef} className="thin-scroll min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom))] pt-0 [scrollbar-gutter:stable] md:p-5 md:pt-0">
           <div className="mx-auto w-full max-w-[1500px] space-y-3 pt-3">
             <div ref={setHintSlot} className="space-y-3 empty:hidden" />
             <HeaderSlotContext.Provider value={slot}>
@@ -223,6 +201,13 @@ export function PlatformLayout() {
           </div>
         </main>
       </div>
+      <BottomBar label={t('nav.mobileLabel')}>
+        <BarTab to={HOME} icon={LayoutDashboard} label={t('nav.dashboard')} />
+        {LINKS.filter((l) => BAR.includes(l.to)).map((l) => (
+          <BarTab key={l.to} to={l.to} icon={l.icon} label={t(l.labelKey)} count={l.to === '/platform/companies' ? pending : 0} countLabel={t('platform.review.waiting', { count: pending })} />
+        ))}
+        <BarTab to="/platform/menu" icon={Menu} label={t('nav.menu')} active={pathname !== HOME && !BAR.some((b) => pathname.startsWith(b))} />
+      </BottomBar>
       {otpOpen ? <OtpDialog onClose={() => { setOtpOpen(false) }} /> : null}
       {changingPassword ? <ChangePasswordDialog onClose={() => { setChangingPassword(false) }} /> : null}
       <Toaster />

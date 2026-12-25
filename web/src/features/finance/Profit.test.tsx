@@ -41,27 +41,34 @@ const text = (el: HTMLElement) => (el.textContent ?? '').replace(/\u00a0/g, ' ')
 describe('Полная прибыль', () => {
   it('смешанная компания видит, сколько дали свои и наёмные машины', async () => {
     loggedIn(routes(FULL), session('forwarder_carrier'))
-    renderApp('/')
+    renderApp('/finance/profit')
     const card = await screen.findByTestId('profit-summary')
     expect(text(card)).toMatch(/Прибыль за январь( 2027)?1 316 000 KZT.*Рентабельность 27,8 %/)
     expect(text(card)).toContain('Своя машина2 630 000 − рейсы 1 474 000 − без рейса 240 000916 000')
     expect(text(card)).toContain('Наёмная2 100 000 − 1 700 000400 000')
-    expect(within(card).getByRole('link', { name: /Из чего сложилась/ })).toHaveAttribute('href', '/finance/profit')
+  })
+
+  it('на дашборде прибыль крупно в тёмной шапке, разбор - по нажатию', async () => {
+    loggedIn(routes(FULL), session('forwarder_carrier'))
+    renderApp('/')
+    const hero = await screen.findByTestId('money-hero')
+    expect(text(hero)).toMatch(/Прибыль за январь( 2027)?1 316 000 KZT/)
+    expect(within(hero).getByRole('link')).toHaveAttribute('href', '/finance/profit')
   })
 
   it('перевозчик и экспедитор видят свои слова', async () => {
     loggedIn(routes(FULL), session('carrier'))
-    const { unmount } = renderApp('/')
+    const { unmount } = renderApp('/finance/profit')
     expect(text(await screen.findByTestId('profit-summary'))).toMatch(/Доход4 730 000.*Расходы рейсов.*3 174 000.*Расходы без рейса.*240 000/)
     unmount()
     loggedIn(routes(FULL), session('forwarder'))
-    renderApp('/')
+    renderApp('/finance/profit')
     expect(text(await screen.findByTestId('profit-summary'))).toMatch(/Цена клиентов4 730 000Оплата перевозчикам1 700 000Другие расходы1 714 000/)
   })
 
   it('до даты начала карточка прежняя', async () => {
     loggedIn(routes({ period_from: '2026-12-01', period_to: '2026-12-31', full_from: '2027-01-01', full: false }), session('carrier'))
-    renderApp('/')
+    renderApp('/finance/profit')
     expect(await screen.findByText('Общий расход')).toBeInTheDocument()
     expect(screen.queryByTestId('profit-summary')).not.toBeInTheDocument()
   })

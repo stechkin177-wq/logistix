@@ -15,24 +15,12 @@ from .money import ZERO
 from .payments import payment_fx_difference
 
 
-def finance_summary(today, period=None) -> dict:
-    """Финансовая сводка за период [первый день, последний день] (по умолчанию - текущий месяц).
-
-    Доход, расход, прибыль, маржа и курсовая разница считаются за период; долги, просрочка и
-    долг перевозчикам - на конец периода (для текущего - на сегодня)."""
-    if period:
-        first, last = period
-        nxt = last + timedelta(days=1)
-    else:
-        first, nxt = month_bounds(today)
-        last = nxt - timedelta(days=1)
-    as_of = min(last, today)
-    clients, carriers = debts.client_debts(as_of), debts.carrier_debts(as_of)
-    company = Company.objects.get(pk=get_current_company_id())
+def period_money(company, first, last) -> dict:
+    """Доход, расход и прибыль за [first, last] - одна и та же цифра в сводке и на графике."""
     month = operations.journal_summary(
         company.pk,
         date_from=first,
-        date_to=nxt - timedelta(days=1),
+        date_to=last,
         accounting_start=company.accounting_start,
     )
     from apps.reports.profit_month import period_totals, split_period
@@ -55,6 +43,24 @@ def finance_summary(today, period=None) -> dict:
             "diff_kzt": before["diff_kzt"] + full["profit"],
             "unconverted": before["unconverted"] + len(full["no_fx"]),
         }  # fmt: skip
+    return month
+
+
+def finance_summary(today, period=None) -> dict:
+    """Финансовая сводка за период [первый день, последний день] (по умолчанию - текущий месяц).
+
+    Доход, расход, прибыль, маржа и курсовая разница считаются за период; долги, просрочка и
+    долг перевозчикам - на конец периода (для текущего - на сегодня)."""
+    if period:
+        first, last = period
+        nxt = last + timedelta(days=1)
+    else:
+        first, nxt = month_bounds(today)
+        last = nxt - timedelta(days=1)
+    as_of = min(last, today)
+    clients, carriers = debts.client_debts(as_of), debts.carrier_debts(as_of)
+    company = Company.objects.get(pk=get_current_company_id())
+    month = period_money(company, first, last)
     fx = ZERO
     for payment in Payment.objects.filter(
         invoice__status="issued", date__gte=first, date__lt=nxt

@@ -448,3 +448,46 @@ class ProfitView(APIView):
             period = (first, nxt - DAY)
         rows = request.query_params.get("rows") == "1"
         return Response(profit_data(company, *period, request.membership, rows=rows))
+
+
+MONTHS = 6
+
+
+def _month_back(first, n: int):
+    """Первый день месяца за n месяцев до first."""
+    index = first.year * 12 + first.month - 1 - n
+    return first.replace(year=index // 12, month=index % 12 + 1)
+
+
+def months_data(company, today) -> dict:
+    """Прибыль за последние шесть месяцев и за те же дни прошлого месяца (для сравнения «+12%»).
+
+    Считает finance.summary.period_money - та же цифра, что в карточке «Деньги»."""
+    from apps.finance.summary import BASE_CURRENCY_CODE, period_money
+
+    current = today.replace(day=1)
+    rows, currency = [], BASE_CURRENCY_CODE
+    for n in range(MONTHS - 1, -1, -1):
+        first = _month_back(current, n)
+        month = period_money(company, first, _month_back(first, -1) - DAY)
+        currency = month.get("currency") or currency
+        rows.append({"month": first.isoformat()[:7], "profit": _s(month["diff_kzt"])})
+    before = _month_back(current, 1)
+    same = min(before + (today - current), current - DAY)
+    return {
+        "currency": currency, "months": rows,
+        "prev_same_days": {
+            "to": same.isoformat(), "profit": _s(period_money(company, before, same)["diff_kzt"]),
+        },
+    }  # fmt: skip
+
+
+class ProfitMonthsView(APIView):
+    """GET /api/dashboard/profit-months/ - график прибыли на дашборде."""
+
+    def get_permissions(self):
+        return [ModuleRequired("finance")(), permission_required("finance.view")()]
+
+    def get(self, request):
+        company = Company.objects.get(pk=request.membership.company_id)
+        return Response(months_data(company, timezone.localdate()))
