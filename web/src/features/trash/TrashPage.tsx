@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../shared/api/client'
@@ -15,7 +16,8 @@ import { TextField } from '../../shared/ui/TextField'
 import { pushToast } from '../../shared/ui/toast'
 import { WriteButton } from '../../shared/ui/WriteButton'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { Trash2 } from '../../shared/ui/icons'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { ArchiveRestore, Trash2 } from '../../shared/ui/icons'
 
 export const TRASH_CODES = ['clients', 'carriers', 'orders', 'consignments', 'trips', 'vehicles', 'drivers', 'payments', 'order_services', 'contracts', 'documents'] as const
 
@@ -77,6 +79,40 @@ export function TrashPage() {
     },
   })
 
+  // что убираем навсегда: одна запись или всё показанное в корзине; спрашиваем подтверждение
+  const [purging, setPurging] = useState<TrashEntry | 'all' | null>(null)
+  const name = (e: TrashEntry) => e.label || `#${String(e.id)}`
+  const total = list.data?.count ?? 0
+  const filtered = state.code !== '' || state.q !== ''
+  const purge = useMutation({
+    mutationFn: async (what: TrashEntry | 'all') => {
+      if (what !== 'all') { await api.delete(`/trash/${what.code}/${String(what.id)}/`); return null }
+      return api.post<{ purged: number; kept: number }>('/trash/empty/', { code: state.code, q: state.q })
+    },
+    onSuccess: async (result, what) => {
+      setPurging(null)
+      if (what !== 'all') pushToast('success', t('trash.purged', { label: name(what) }))
+      else if (result) pushToast(result.kept > 0 ? 'warning' : 'success', result.kept > 0 ? t('trash.emptiedPart', result) : t('trash.emptied', result))
+      await qc.invalidateQueries({ queryKey: ['trash'] })
+    },
+    onError: async () => { await qc.invalidateQueries({ queryKey: ['trash'] }) },
+  })
+  const ask = (what: TrashEntry | 'all') => { purge.reset(); setPurging(what) }
+  const actions = (e: TrashEntry) => (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <WriteButton
+        permission="trash.update"
+        variant="ghost"
+        icon={ArchiveRestore}
+        aria-label={t('trash.restoreNamed', { label: name(e) })}
+        disabled={restore.isPending || e.restore_blocker !== ''}
+        title={e.restore_blocker !== '' ? e.restore_blocker : t('trash.restore')}
+        onClick={() => { restore.mutate(e) }}
+      />
+      <WriteButton permission="trash.delete" variant="dangerGhost" icon={Trash2} aria-label={t('trash.purgeNamed', { label: name(e) })} title={t('trash.purge')} onClick={() => { ask(e) }} />
+    </span>
+  )
+
   const columns: Column<TrashEntry>[] = [
     { key: 'type', header: t('trash.type'), cell: (e) => typeLabel(e.code) },
     {
@@ -99,17 +135,7 @@ export function TrashPage() {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
-      cell: (e) => (
-        <WriteButton
-          permission="trash.update"
-          aria-label={t('trash.restoreNamed', { label: e.label || `#${String(e.id)}` })}
-          disabled={restore.isPending || e.restore_blocker !== ''}
-          title={e.restore_blocker !== '' ? e.restore_blocker : undefined}
-          onClick={() => { restore.mutate(e) }}
-        >
-          {t('trash.restore')}
-        </WriteButton>
-      ),
+      cell: actions,
     },
   ]
 
@@ -117,7 +143,8 @@ export function TrashPage() {
     <div className="space-y-3">
       <PageHeader icon={Trash2} title={t('nav.trash')} hint="trash" />
       <FilterBar
-        search={<FilterItem className="w-auto"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('trash.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></FilterItem>}
+        search={<div className="flex w-full min-w-0 items-end gap-2 md:contents"><div className="min-w-0 flex-1 md:flex-[2_1_12rem] [&_[data-search]]:w-full!"><TextField label={t('common.search')} hideLabel type="search" placeholder={t('trash.search')} value={state.q} onChange={(e) => { setState({ q: e.target.value }, { replace: true }) }} /></div>
+          <span className="shrink-0 md:order-last"><WriteButton permission="trash.delete" variant="dangerGhost" icon={Trash2} disabled={total === 0} aria-label={filtered ? t('trash.emptyFound') : t('trash.emptyAll')} title={filtered ? t('trash.emptyFound') : t('trash.emptyAll')} onClick={() => { ask('all') }} /></span></div>}
         canReset={state.code !== '' || state.q !== ''}
         onReset={() => { setState({ code: '', q: '' }) }}
       >
@@ -139,6 +166,16 @@ export function TrashPage() {
         columns={columns}
         rows={list.data?.results}
         rowKey={(e) => `${e.code}:${String(e.id)}`}
+        mobileRow={(e) => (
+          <div className="flex items-center gap-2 py-1">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{name(e)}</span>
+              <span className="block truncate text-[13px] text-muted">{[typeLabel(e.code), e.subtitle].filter(Boolean).join(' · ')}</span>
+              {e.restore_blocker !== '' ? <span className="block text-xs text-amber-700 dark:text-amber-300">{e.restore_blocker}</span> : null}
+            </span>
+            {actions(e)}
+          </div>
+        )}
         loading={list.isFetching}
         error={list.isError ? errorMessage(list.error, t) : undefined}
         onRetry={() => void list.refetch()}
@@ -153,6 +190,17 @@ export function TrashPage() {
         }
       />
       <Pagination page={state.page} pageSize={state.pageSize} count={list.data?.count ?? 0} onPage={(page) => { setState({ page }) }} onPageSize={(pageSize) => { setState({ pageSize }) }} />
+      <ConfirmDialog
+        open={purging !== null}
+        danger
+        title={purging === 'all' ? t(filtered ? 'trash.emptyFoundTitle' : 'trash.emptyTitle') : t('trash.purgeTitle')}
+        message={purging === null ? '' : purging === 'all' ? t('trash.emptyConfirm', { count: total }) : t('trash.purgeConfirm', { label: name(purging) })}
+        confirmLabel={purging === 'all' && !filtered ? t('trash.emptyAll') : t('trash.purge')}
+        busy={purge.isPending}
+        error={purge.isError ? errorMessage(purge.error, t) : undefined}
+        onConfirm={() => { if (purging !== null) purge.mutate(purging) }}
+        onCancel={() => { setPurging(null) }}
+      />
     </div>
   )
 }

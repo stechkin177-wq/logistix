@@ -119,6 +119,18 @@ class Consignment(TenantModel, SoftDeleteModel):
         """Остановки маршрута по порядку (имя ``points`` - прежнее related_name)."""
         return self.points.all()
 
+    def purge_related(self) -> None:
+        """Безвозвратное удаление: журнал груза и связи с рейсами, которые сами в корзине."""
+        from apps.core.purge import blocked
+
+        from .. import models as fw
+
+        links = fw.TripConsignment.objects.filter(consignment=self)
+        if links.filter(trip__deleted_at__isnull=True).exists():
+            raise blocked(["рейсы"])
+        fw.ConsignmentEvent.objects.filter(consignment=self).delete()
+        links.delete()
+
     def restore_blocker(self) -> str | None:
         """Причина, по которой груз нельзя восстановить из корзины (None - можно)."""
         from .. import models as forwarding_models

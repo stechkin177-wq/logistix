@@ -17,6 +17,9 @@ export interface Conversation {
   is_admin: boolean
   /** Вышел из группы (или убран): переписка читается, писать нельзя. */
   left: boolean
+  /** Личные пометки: избранный (наверху списка) и в архиве. */
+  starred: boolean
+  archived: boolean
   members: Member[]
   unread: number
   /** Непрочитанных сообщений, в которых позвали меня через «@». */
@@ -74,3 +77,5 @@ export interface SendPayload {
   mention_ids?: number[]
   thread_root?: number | null
 }
+
+export interface ConversationFlags { starred?: boolean; archived?: boolean }

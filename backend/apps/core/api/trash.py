@@ -1,3 +1,5 @@
+import time
+
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import status
@@ -5,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core import audit, trash
+from apps.core import audit, purge, trash
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
 
@@ -25,30 +27,7 @@ class TrashListView(APIView):
     permission_classes = [permission_required("trash.view")]
 
     def get(self, request):
-        granted = _permissions(request)
-        wanted = request.query_params.get("code")
-        query = request.query_params.get("q", "").strip().casefold()
-        entries = []  # (deleted_at, code, pk) - лёгкие кортежи, подписи берём только для страницы
-        counts: dict[str, int] = {}
-        for code, (model, permission) in trash.registered().items():
-            if permission not in granted:
-                continue
-            if query:
-                found = [
-                    (obj.deleted_at, code, obj.pk)
-                    for obj in _visible(code, model.trash.all(), granted)
-                    if query in f"{obj} {trash.subtitle(obj)}".casefold()
-                ]
-            else:
-                found = [
-                    (deleted_at, code, pk)
-                    for pk, deleted_at in _visible(code, model.trash.all(), granted).values_list(
-                        "pk", "deleted_at"
-                    )
-                ]
-            counts[code] = len(found)
-            if not wanted or code == wanted:
-                entries.extend(found)
+        entries, counts = _entries(request, request.query_params)
         entries.sort(key=lambda e: (e[0], e[1], e[2]), reverse=True)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(entries, request, view=self)
@@ -78,6 +57,56 @@ class TrashListView(APIView):
         return response
 
 
+def _entries(request, params):
+    """([(deleted_at, code, pk)], {code: сколько}) - записи корзины, доступные роли, с учётом
+    q и code; счётчики - без учёта code."""
+    granted = _permissions(request)
+    wanted = params.get("code")
+    query = str(params.get("q") or "").strip().casefold()
+    entries = []  # лёгкие кортежи, подписи берём только для страницы
+    counts: dict[str, int] = {}
+    for code, (model, permission) in trash.registered().items():
+        if permission not in granted:
+            continue
+        rows = _visible(code, model.trash.all(), granted)
+        if query:
+            found = [
+                (obj.deleted_at, code, obj.pk)
+                for obj in rows
+                if query in f"{obj} {trash.subtitle(obj)}".casefold()
+            ]
+        else:
+            found = [(at, code, pk) for pk, at in rows.values_list("pk", "deleted_at")]
+        counts[code] = len(found)
+        if not wanted or code == wanted:
+            entries.extend(found)
+    return entries, counts
+
+
+def _find(request, code, pk):
+    """Запись корзины по типу и id; нет права на тип - 403, нет записи - 404."""
+    entry = trash.get(code)
+    if entry is None:
+        raise Http404
+    model, permission = entry
+    if permission not in _permissions(request):
+        raise PermissionDenied()
+    try:
+        pk = model._meta.pk.to_python(pk)
+        obj = _visible(code, model.trash.filter(pk=pk), _permissions(request)).first()
+    except Exception:  # noqa: BLE001 - нечисловой/некорректный id = нет такого объекта
+        raise Http404 from None
+    if obj is None:
+        raise Http404
+    return obj
+
+
+def _purge(request, obj) -> None:
+    with transaction.atomic():
+        audit.log("delete", obj, request.user, {"purged": str(obj)}, ip=audit.client_ip(request))
+        purge.purge(obj)
+
+
 def _visible(code, queryset, granted):
     """Дополнительное сужение по стороне: договор в корзине виден тем, у кого есть право
     документов и право на его сторону (клиента или перевозчика)."""
@@ -95,19 +124,7 @@ class TrashRestoreView(APIView):
     permission_classes = [permission_required("trash.update")]
 
     def post(self, request, code, pk):
-        entry = trash.get(code)
-        if entry is None:
-            raise Http404
-        model, permission = entry
-        if permission not in _permissions(request):
-            raise PermissionDenied()
-        try:
-            pk = model._meta.pk.to_python(pk)
-            obj = _visible(code, model.trash.filter(pk=pk), _permissions(request)).first()
-        except Exception:  # noqa: BLE001 - нечисловой/некорректный id = нет такого объекта
-            raise Http404 from None
-        if obj is None:
-            raise Http404
+        obj = _find(request, code, pk)
         blocker = getattr(obj, "restore_blocker", None)  # модель может запретить восстановление
         if blocker is not None and (reason := blocker()):
             return Response({"detail": reason}, status=status.HTTP_409_CONFLICT)
@@ -121,3 +138,50 @@ class TrashRestoreView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         return Response({"code": code, "id": obj.pk, "label": str(obj)})
+
+
+class TrashPurgeView(APIView):
+    """Убрать запись из корзины навсегда: trash.delete и право типа. Есть связанные записи - 409."""
+
+    permission_classes = [permission_required("trash.delete")]
+
+    def delete(self, request, code, pk):
+        obj = _find(request, code, pk)
+        try:
+            _purge(request, obj)
+        except purge.PurgeBlocked as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TrashEmptyView(APIView):
+    """Очистить корзину (или то, что показано фильтром: code, q). Записи, на которые опираются
+    действующие, остаются. Ответ: {purged, kept}."""
+
+    permission_classes = [permission_required("trash.delete")]
+    TIME_LIMIT = 25  # секунд: остаток убирается повторным нажатием
+
+    def post(self, request):
+        left = [(code, pk) for _, code, pk in _entries(request, request.data)[0]]
+        purged = 0
+        stop = time.monotonic() + self.TIME_LIMIT
+        while left:  # клиент стирается после своих заказов: повторяем, пока что-то уходит
+            kept = []
+            for i, (code, pk) in enumerate(left):
+                if time.monotonic() > stop:
+                    kept += left[i:]
+                    break
+                obj = trash.get(code)[0].trash.filter(pk=pk).first()
+                if obj is None:  # ушла вместе с другой записью (груз со своим заказом)
+                    purged += 1
+                    continue
+                try:
+                    _purge(request, obj)
+                    purged += 1
+                except purge.PurgeBlocked:
+                    kept.append((code, pk))
+            if len(kept) == len(left) or time.monotonic() > stop:
+                left = kept
+                break
+            left = kept
+        return Response({"purged": purged, "kept": len(left)})

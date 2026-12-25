@@ -60,13 +60,19 @@ describe('Телефон руководителя: рейсы, рейс, отч�
     expect(await screen.findByRole('button', { name: 'Завершить рейс' })).toBeInTheDocument() // в справочнике теста нет «Выгрузка»
   })
 
-  it('отчёты: сначала на проверке, «Не сходится» красным, ниже готовые', async () => {
-    loggedIn(routes, session(ALL))
+  it('отчёты: сначала на проверке, «Не сходится» красным, ниже принятые; принятый уходит в архив', async () => {
+    const m = loggedIn([['POST', '/api/trip-reports/2/archive/', { body: {} }], ...routes], session(ALL))
     renderApp('/reports')
     const rows = await screen.findAllByTestId('report-row')
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent(/Иванов.*Алматы → Москва, 24\.12.*Не сходится/)
     expect(rows[1]).toHaveTextContent(/Петров.*Принят/)
+    expect(screen.getByRole('region', { name: 'Принятые' })).toContainElement(rows[1]!)
+    expect(within(rows[0]!).queryByRole('button', { name: 'В архив' })).not.toBeInTheDocument()
+    await userEvent.click(within(rows[1]!).getByRole('button', { name: 'В архив' }))
+    await waitFor(() => { expect(m.count('POST', '/api/trip-reports/2/archive/')).toBe(1) })
+    await userEvent.click(screen.getByRole('button', { name: 'Архив отчётов' }))
+    await waitFor(() => { expect(m.calls.some((c) => c.path.includes('archived=1'))).toBe(true) })
   })
 
   it('деньги: нажатие на сумму переключает список должников', async () => {

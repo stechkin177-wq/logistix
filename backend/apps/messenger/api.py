@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from django.db.models import Count, F, OuterRef, Subquery
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -160,6 +161,8 @@ def _conversations(me, members) -> list[dict]:
                 "icon": conv.icon if group else "",
                 "is_admin": services.is_admin(m),
                 "left": left,
+                "starred": m.starred_at is not None,
+                "archived": m.archived_at is not None,
                 "members": [
                     {
                         "id": u.pk,
@@ -276,6 +279,28 @@ class MemberView(MessengerView):
     def delete(self, request, pk, user_id):
         member = services.active_membership_of(request.user, pk)
         services.remove_member(member, user_id)
+        return Response(_one_conversation(request.user, pk))
+
+
+class FlagsView(MessengerView):
+    """Личные пометки разговора: {starred?: bool, archived?: bool}. Вышедший из группы тоже может
+    убрать её в архив."""
+
+    def post(self, request, pk):
+        member = services.membership_of(request.user, pk)
+        fields = []
+        for name in ("starred", "archived"):
+            if name not in request.data:
+                continue
+            value = request.data[name]
+            if not isinstance(value, bool):
+                raise ValidationError({name: "true или false"})
+            field = f"{name}_at"
+            if value != (getattr(member, field) is not None):
+                setattr(member, field, timezone.now() if value else None)
+                fields.append(field)
+        if fields:
+            member.save(update_fields=fields)
         return Response(_one_conversation(request.user, pk))
 
 

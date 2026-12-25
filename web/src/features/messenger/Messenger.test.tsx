@@ -8,13 +8,13 @@ import { renderApp } from '../../test/renderApp'
 const DIRECT = {
   id: 7, kind: 'direct', title: 'Айгуль Сериккызы', unread: 2, last_message_at: '2026-11-26T09:00:00Z',
   members: [{ id: 1, name: 'Админ', phone: '', is_admin: false }, { id: 2, name: 'Айгуль Сериккызы', phone: '+77011112233', is_admin: false }],
-  icon: '', is_admin: false, left: false, mentions: 0, readers: [],
+  icon: '', is_admin: false, left: false, starred: false, archived: false, mentions: 0, readers: [],
   last_message: { text: 'Заявку подтвердили', author_name: 'Айгуль Сериккызы', created_at: '2026-11-26T09:00:00Z', mine: false, removed: false },
 }
 const GROUP = {
   id: 8, kind: 'group', title: 'Диспетчерская', unread: 0, last_message_at: '2026-11-25T09:00:00Z',
   members: [{ id: 1, name: 'Админ', phone: '', is_admin: true }, { id: 2, name: 'Айгуль Сериккызы', phone: '+77011112233', is_admin: false }, { id: 3, name: 'Данияр Абенов', phone: '', is_admin: false }],
-  icon: '', is_admin: true, left: false, mentions: 0, readers: [],
+  icon: '', is_admin: true, left: false, starred: false, archived: false, mentions: 0, readers: [],
   last_message: { text: 'Тогда простой не выставляем', author_name: 'Данияр Абенов', created_at: '2026-11-25T09:00:00Z', mine: false, removed: false },
 }
 const FULL = { updated_at: '2026-11-26T09:00:00Z', edited_at: null, removed: false, reply_to: null, mentions: [], reactions: [], pinned_at: null, forwarded_from_name: '', thread_root: null, thread_count: 0, thread_has_new: false }
@@ -142,5 +142,27 @@ describe('Мессенджер', () => {
     expect(within(nav).queryByRole('link', { name: /Мессенджер/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Мессенджер' })).not.toBeInTheDocument()
     expect(m.calls.some((c) => c.path.startsWith('/api/messenger/'))).toBe(false)
+  })
+
+  it('звёздочка поднимает разговор наверх, архив убирает его под строку «Архив»', async () => {
+    const rows = [{ ...DIRECT }, { ...GROUP }]
+    const flags = (row: typeof rows[number]) => (call: { body?: unknown }) => { Object.assign(row, call.body); return { body: row } }
+    const m = loggedIn([
+      ['GET', '/api/messenger/conversations/', () => ({ body: rows.map((r) => ({ ...r })) })],
+      ['POST', '/api/messenger/conversations/8/flags/', flags(rows[1]!)],
+      ['POST', '/api/messenger/conversations/7/flags/', flags(rows[0]!)],
+      ...base,
+    ], ON)
+    renderApp('/messenger')
+    const list = await screen.findByRole('complementary', { name: 'Разговоры' })
+    const titles = () => within(list).queryAllByText(/^(Айгуль Сериккызы|Диспетчерская)$/).map((x) => x.textContent)
+    await waitFor(() => { expect(titles()).toEqual(['Айгуль Сериккызы', 'Диспетчерская']) })
+    await userEvent.click(within(list).getAllByRole('button', { name: 'В избранное' })[1]!)
+    await waitFor(() => { expect(titles()).toEqual(['Диспетчерская', 'Айгуль Сериккызы']) })
+    await userEvent.click(within(list).getAllByRole('button', { name: 'В архив' })[1]!)
+    await waitFor(() => { expect(titles()).toEqual(['Диспетчерская']) })
+    expect(m.calls.find((c) => c.path.endsWith('/7/flags/'))?.body).toEqual({ archived: true })
+    await userEvent.click(within(list).getByRole('button', { name: 'Открыть архив' }))
+    expect(titles()).toEqual(['Айгуль Сериккызы'])
   })
 })

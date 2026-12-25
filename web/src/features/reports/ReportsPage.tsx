@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
-import { CHIP_ICON, PhoneChips } from '../../shared/ui/PhoneChips'
+import { CHIP_ICON } from '../../shared/ui/PhoneChips'
 import { ReportBadge } from './ReportBadge'
 import { errorMessage } from '../../shared/api/errors'
 import { useSession } from '../../shared/auth/useSession'
@@ -16,14 +16,14 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { Tabs } from '../../shared/ui/Tabs'
 import { TextArea } from '../../shared/ui/TextField'
 import { WriteButton } from '../../shared/ui/WriteButton'
-import { Check, ClipboardList, Eye, Settings, Undo2 } from '../../shared/ui/icons'
+import { Archive, ArchiveRestore, ArrowLeft, Check, ClipboardList, Eye, Settings, Undo2 } from '../../shared/ui/icons'
 import { OcrDocsTab } from '../ocr/OcrPage'
 import { FormBuilder } from './FormBuilder'
 import { CurrencyFix } from './CurrencyFix'
 import { AdvanceDialog } from './AdvanceDialog'
 import { PayrollTab } from './PayrollTab'
 import { ReportRules } from './ReportRules'
-import { useFixReport, useReport, useReports, useReview, useToExpenses } from './hooks'
+import { useArchivedReports, useArchiveReport, useFixReport, useReport, useReports, useReview, useToExpenses } from './hooks'
 import { DaysBlock, MoneyTable, PayBlock, leaveOf, type CarryDraft } from './MoneyTable'
 import { ReportChecks, remarks } from './ReportChecks'
 import { ReportView, StatusBadge, totalsText } from './ReportView'
@@ -171,15 +171,19 @@ function DocsViewer({ report, onClose }: { report: Report; onClose: () => void }
   )
 }
 
-/** Сколько готовых отчётов показывать на телефоне под теми, что ждут проверки. */
-const RECENT = 5
+/** Сколько принятых (и архивных) отчётов показывать сразу; остальные - по кнопке. */
+const RECENT = 10
 
 function ReportsList() {
   const { t } = useTranslation()
   const { dateTime, date } = useFormat()
   const [open, setOpen] = useState<number | null>(() => { const v = Number(new URLSearchParams(window.location.search).get('open')); return Number.isInteger(v) && v > 0 ? v : null })
   const [viewing, setViewing] = useState<Report | null>(null)
-  const query = useReports('')
+  const [archive, setArchive] = useState(false)
+  const active = useReports('', !archive)
+  const stored = useArchivedReports(archive)
+  const query = archive ? stored : active
+  const move = useArchiveReport()
   const isMobile = useIsMobile()
   const { session } = useSession()
   const [all, setAll] = useState(false)
@@ -188,11 +192,27 @@ function ReportsList() {
   // сначала то, что ждёт решения; не сходится - выше остальных
   const toCheck = of('submitted').sort((x, y) => Number((y.warnings ?? 0) > 0) - Number((x.warnings ?? 0) > 0))
   const done = of('accepted')
-  const groups = [
+  // каждый отчёт ровно в одном разделе: ждёт проверки, исправляет водитель, принят (или в архиве)
+  const groups = (archive ? [{ key: 'archive', rows: every }] : [
     { key: 'check', rows: toCheck },
     { key: 'driver', rows: of('rejected') },
-    { key: 'done', rows: isMobile && !all ? done.slice(0, RECENT) : done },
-  ].filter((g) => g.rows.length > 0)
+    { key: 'done', rows: done },
+  ]).filter((g) => g.rows.length > 0)
+  const toggle = (on: boolean) => { setArchive(on); setAll(false) }
+  const archiveButton = (r: Report) => r.status !== 'accepted' ? null : (
+    <WriteButton permission="ocr.update" variant="ghost" icon={r.archived ? ArchiveRestore : Archive} disabled={move.isPending}
+      aria-label={t(r.archived ? 'reports.unarchive' : 'reports.toArchive')} title={t(r.archived ? 'reports.unarchive' : 'reports.toArchive')}
+      onClick={(e) => { e.stopPropagation(); move.mutate({ id: r.id, archived: !r.archived }) }} />
+  )
+  // значки стоят в строке первого заголовка: лишней строки над списком нет
+  const head = (title: ReactNode) => (
+    <div className="mb-2 flex min-h-10 items-center gap-2">
+      {archive ? <button type="button" onClick={() => { toggle(false) }} aria-label={t('reports.archiveBack')} title={t('reports.archiveBack')} className={CHIP_ICON}><ArrowLeft className="size-[18px]" aria-hidden="true" /></button> : null}
+      <div className="min-w-0 flex-1">{title}</div>
+      {archive ? null : <button type="button" onClick={() => { toggle(true) }} className={CHIP_ICON} aria-label={t('reports.archive')} title={t('reports.archive')}><Archive className="size-[18px]" aria-hidden="true" /></button>}
+      {isMobile && !archive && session?.permissions.includes('ocr.view') ? <Link to="/reports?tab=form" className={CHIP_ICON} aria-label={t('reports.tabs.form')} title={t('reports.tabs.form')}><Settings className="size-[18px]" aria-hidden="true" /></Link> : null}
+    </div>
+  )
   const sub = (r: Report): string => {
     if (r.status === 'rejected' && r.review_note) return t('reports.sub.returned', { note: r.review_note })
     if (r.status === 'accepted' && r.reviewed_by_name) return t('reports.sub.accepted', { name: r.reviewed_by_name })
@@ -202,38 +222,35 @@ function ReportsList() {
   return (
     <div className="space-y-3">
       <CurrencyFix onOpen={setOpen} />
-      {isMobile ? (
-        <PhoneChips
-          label={t('reports.statusTabs')}
-          chips={[
-            { key: 'check', label: t('reports.groups.check'), count: toCheck.length, active: !all, onClick: () => { setAll(false) } },
-            { key: 'all', label: t('orders.tabAll'), active: all, onClick: () => { setAll(true) } },
-          ]}
-          end={session?.permissions.includes('ocr.view') ? <Link to="/reports?tab=form" className={CHIP_ICON} aria-label={t('reports.tabs.form')} title={t('reports.tabs.form')}><Settings className="size-[18px]" aria-hidden="true" /></Link> : undefined}
-        />
-      ) : null}
-      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : every.length === 0 ? <EmptyState title={t('reports.empty')} /> : (
+      {groups.length === 0 ? head(null) : null}
+      {move.isError ? <Banner kind="error">{errorMessage(move.error, t)}</Banner> : null}
+      {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : every.length === 0 ? <EmptyState title={t(archive ? 'reports.archiveEmpty' : 'reports.empty')} /> : (
         <div className="space-y-4">
-          {groups.map((g) => (
+          {groups.map((g) => {
+            const long = (g.key === 'done' || g.key === 'archive') && !all && g.rows.length > RECENT
+            const rows = long ? g.rows.slice(0, RECENT) : g.rows
+            const title = <h2 className="px-1 text-sm font-semibold">{t(`reports.groups.${g.key}`)} <span className="font-normal tabular-nums text-muted">{g.rows.length}</span></h2>
+            return (
             <section key={g.key} aria-label={t(`reports.groups.${g.key}`)}>
-              <h2 className={`mb-2 px-1 text-sm font-semibold text-muted ${isMobile && g.key === 'check' ? 'sr-only' : ''}`}>{t(`reports.groups.${g.key}`)}</h2>
+              {g === groups[0] ? head(title) : <div className="mb-2">{title}</div>}
               {isMobile ? (
                 <ul className="divide-y divide-line rounded-card border border-line bg-surface shadow-card">
-                  {g.rows.map((r) => (
-                    <li key={r.id} data-testid="report-row">
-                      <button type="button" onClick={() => { setOpen(r.id) }} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
+                  {rows.map((r) => (
+                    <li key={r.id} data-testid="report-row" className="flex items-center">
+                      <button type="button" onClick={() => { setOpen(r.id) }} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">{r.driver_name || r.vehicle_plate || r.trip_number}</span>
                           <span className="block truncate text-[13px] text-muted">{[r.route || r.trip_number, r.submitted_at ? date(r.submitted_at).slice(0, 5) : ''].filter(Boolean).join(', ')}</span>
                         </span>
                         <ReportBadge report={r} />
                       </button>
+                      {r.status === 'accepted' ? <span className="-ml-2 pr-1.5">{archiveButton(r)}</span> : null}
                     </li>
                   ))}
                 </ul>
               ) : (
         <div className="grid grid-cols-1 gap-2">
-          {g.rows.map((r: Report) => {
+          {rows.map((r: Report) => {
             const docs = r.documents ?? []
             return (
               <div key={r.id} data-testid="report-row" onClick={() => { setOpen(r.id) }} className="flex cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card border border-line bg-surface px-4 py-3 hover:border-brand-600">
@@ -242,7 +259,7 @@ function ReportsList() {
                   <span className="block truncate text-sm text-muted">{[r.trip_number, r.route].filter(Boolean).join(' · ')}{totalsText(r) ? ` · ${totalsText(r)}` : ''}</span>
                   {sub(r) ? <span className="block truncate text-xs text-muted">{sub(r)}</span> : null}
                 </button>
-                <span className="order-last"><ReportBadge report={r} /></span>
+                <span className="order-last flex items-center gap-1.5"><ReportBadge report={r} />{archiveButton(r)}</span>
                 <span className="flex flex-wrap items-center justify-end gap-1.5 empty:hidden max-md:w-full max-md:justify-start">
                   {docLabels(docs).map((label) => <Badge key={label} tone="neutral">{label}</Badge>)}
                   {docs.some((d) => d.has_file) ? (
@@ -259,8 +276,10 @@ function ReportsList() {
           })}
         </div>
               )}
+              {long ? <Button className="mt-2" onClick={() => { setAll(true) }}>{t('reports.showAll', { count: g.rows.length })}</Button> : null}
             </section>
-          ))}
+            )
+          })}
         </div>
       )}
       {open !== null ? <ReportDialog id={open} onClose={() => { setOpen(null) }} /> : null}

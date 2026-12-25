@@ -53,7 +53,7 @@ from apps.core.api.profile import InterfaceView, MyLoginsView, ProfileView
 from apps.core.api.roles import DepartmentViewSet, RoleViewSet
 from apps.core.api.session import SessionView
 from apps.core.api.setup import CompanySetupDismissView, CompanySetupView
-from apps.core.api.trash import TrashListView, TrashRestoreView
+from apps.core.api.trash import TrashEmptyView, TrashListView, TrashPurgeView, TrashRestoreView
 from apps.core.api.users import MembershipViewSet
 from apps.core.audit.api import AuditLogViewSet
 from apps.core.handbooks.api import HandbookValueViewSet, HandbookViewSet
@@ -252,6 +252,10 @@ urlpatterns = [
     path("api/messenger/conversations/<int:pk>/members/", messenger_api.MembersView.as_view()),
     path("api/messenger/conversations/<int:pk>/leave/", messenger_api.LeaveView.as_view()),
     path(
+        "api/messenger/conversations/<int:pk>/flags/",
+        messenger_api.FlagsView.as_view(),
+    ),
+    path(
         "api/messenger/conversations/<int:pk>/members/<int:user_id>/",
         messenger_api.MemberView.as_view(),
     ),
@@ -352,6 +356,7 @@ urlpatterns = [
     path("api/trip-reports/form/", reports_api.ReportFormView.as_view()),
     path("api/trip-reports/<int:pk>/", reports_api.ReportDetailView.as_view()),
     path("api/trip-reports/<int:pk>/review/", reports_api.ReportReviewView.as_view()),
+    path("api/trip-reports/<int:pk>/archive/", reports_api.ReportArchiveView.as_view()),
     path("api/trip-reports/<int:pk>/fix/", reports_api.ReportFixView.as_view()),
     path("api/trip-reports/<int:pk>/to-expenses/", reports_api.ReportToExpensesView.as_view()),
     path("api/driver/trips/<int:pk>/action/", DriverTripActionView.as_view()),
@@ -452,6 +457,8 @@ urlpatterns = [
     path("api/dashboard/fuel/", dashboard_cards.FuelView.as_view()),
     path("api/dashboard/docs/", dashboard_cards.DocsView.as_view()),
     path("api/trash/", TrashListView.as_view()),
+    path("api/trash/empty/", TrashEmptyView.as_view()),
+    path("api/trash/<str:code>/<str:pk>/", TrashPurgeView.as_view()),
     path("api/trash/<str:code>/<str:pk>/restore/", TrashRestoreView.as_view()),
     path("api/", include(router.urls)),
 ]

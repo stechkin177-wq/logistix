@@ -50,6 +50,14 @@ class Driver(TenantModel, SoftDeleteModel):
     def __str__(self):
         return self.full_name
 
+    def purge_related(self) -> None:
+        """Отчёты держат зарплату и расчёты: водителя с отчётами навсегда не убираем."""
+        from apps.core.purge import blocked
+        from apps.reports.models import TripReport
+
+        if TripReport.objects.filter(driver=self).exists():
+            raise blocked(["отчёты водителей"])
+
     def trash_subtitle(self) -> str:
         return self.phone
 

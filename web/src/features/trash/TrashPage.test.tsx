@@ -77,4 +77,23 @@ describe('Корзина', () => {
     renderApp('/trash')
     expect(await screen.findByRole('button', { name: 'Восстановить ORD-2026-00005' })).toBeDisabled()
   })
+
+  it('убрать навсегда и очистить: только после подтверждения; отказ сервера виден в окне', async () => {
+    const m = loggedIn([
+      ['GET', /^\/api\/trash\/\?/, { body: page(entries) }],
+      ['DELETE', '/api/trash/trips/9/', { status: 409, body: { detail: 'Нельзя убрать навсегда, есть связанные записи: счета' } }],
+      ['POST', '/api/trash/empty/', { body: { purged: 1, kept: 1 } }],
+    ])
+    renderApp('/trash')
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать навсегда: C1' }))
+    expect(m.count('DELETE', '/api/trash/trips/9/')).toBe(0)
+    const dialog = await screen.findByRole('alertdialog', { name: 'Убрать навсегда?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Убрать навсегда' }))
+    expect(await within(dialog).findByText(/есть связанные записи: счета/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Очистить корзину' }))
+    const all = await screen.findByRole('alertdialog', { name: 'Очистить корзину?' })
+    await userEvent.click(within(all).getByRole('button', { name: 'Очистить корзину' }))
+    expect(await screen.findByText(/Убрано записей: 1. Осталось 1/)).toBeInTheDocument()
+  })
 })

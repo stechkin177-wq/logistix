@@ -52,6 +52,9 @@ class ConversationMember(TenantModel):
     last_read_id = models.BigIntegerField(default=0)
     # вышел из группы (или убран админом): переписка видна до этого момента, писать нельзя
     left_at = models.DateTimeField(null=True, blank=True)
+    # личные пометки участника: избранный (наверху списка) и в архиве; остальные их не видят
+    starred_at = models.DateTimeField(null=True, blank=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

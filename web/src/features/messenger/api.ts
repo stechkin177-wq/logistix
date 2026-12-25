@@ -1,5 +1,5 @@
 import { api } from '../../shared/api/client'
-import type { ChatMessage, ChatUser, Conversation, MessagesPage, SearchHit, SendPayload, ThreadPage, UnreadSummary } from './types'
+import type { ChatMessage, ChatUser, Conversation, ConversationFlags, MessagesPage, SearchHit, SendPayload, ThreadPage, UnreadSummary } from './types'
 
 const BASE = '/messenger/'
 const conv = (id: number) => `${BASE}conversations/${String(id)}/`
@@ -15,6 +15,7 @@ export const createGroup = (title: string, users: number[], icon?: string) =>
 export const updateGroup = (id: number, title: string, icon: string) => api.patch<Conversation>(conv(id), { title, icon })
 export const addMembers = (id: number, users: number[]) => api.post<Conversation>(`${conv(id)}members/`, { users })
 export const removeMember = (id: number, user: number) => api.delete<Conversation>(`${conv(id)}members/${String(user)}/`)
+export const setFlags = (id: number, flags: ConversationFlags) => api.post<Conversation>(`${conv(id)}flags/`, flags)
 export const leaveGroup = (id: number) => api.post(`${conv(id)}leave/`)
 
 export interface MessageQuery { after?: number; before?: number; around?: number; since?: string; q?: string; limit?: number }

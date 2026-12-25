@@ -182,6 +182,8 @@ export interface Report {
   returns_count?: number
   reviewed_by_name?: string
   updated_at?: string
+  /** Принятый отчёт убран в архив. */
+  archived?: boolean
   /** замечания сверки на момент сдачи: обязательные к проверке и к сведению */
   warnings?: number
   notes?: number

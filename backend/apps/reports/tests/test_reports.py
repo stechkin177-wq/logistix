@@ -306,3 +306,22 @@ def test_office_fix_line_and_resolve_check(rc):
     assert bad.status_code == 400
     gone = api.post(f"/api/trip-reports/{rid}/fix/", {"delete_line": line.pk}, format="json")
     assert gone.json()["lines"] == []
+
+
+def test_archive_only_accepted_and_back(rc):
+    _, api, _, drv, trip = rc
+    drv.put(url(trip), {"values": {"cargo_intact": True}, "lines": [EXPENSE]}, format="json")
+    sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}, "lines": [EXPENSE]}, format="json")
+    assert sent.status_code == 200, sent.content
+    rid = api.get("/api/trip-reports/").json()["results"][0]["id"]
+    path = f"/api/trip-reports/{rid}/archive/"
+    assert api.post(path, {"archived": True}, format="json").status_code == 400  # ещё на проверке
+    api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept"}, format="json")
+    assert api.post(path, {"archived": True}, format="json").json()["archived"] is True
+    assert api.get("/api/trip-reports/").json()["results"] == []
+    archived = api.get("/api/trip-reports/?archived=1").json()
+    assert [r["id"] for r in archived["results"]] == [rid]
+    assert len(api.get(f"/api/trip-reports/?trip={trip['id']}").json()["results"]) == 1
+    assert drv.post(path, {"archived": False}, format="json").status_code == 403
+    assert api.post(path, {"archived": False}, format="json").json()["archived"] is False
+    assert len(api.get("/api/trip-reports/").json()["results"]) == 1

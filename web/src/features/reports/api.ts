@@ -23,6 +23,8 @@ export const uploadReportDocument = (trip: number, file: Blob, name: string, doc
 export const deleteReportDocument = (trip: number, docId: number) => api.delete<Report>(`/driver/trips/${String(trip)}/report/documents/${String(docId)}/`)
 export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: number; trip_id: number | null; overdue?: number; overdue_number?: string; blocked?: boolean }>('/driver/reports/pending/', undefined, { signal })
 
+export const listArchivedReports = (signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', { archived: 1 }, { signal })
+export const archiveReport = (id: number, archived: boolean) => api.post<Report>(`/trip-reports/${String(id)}/archive/`, { archived })
 export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
 export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean; leave?: Leave }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)

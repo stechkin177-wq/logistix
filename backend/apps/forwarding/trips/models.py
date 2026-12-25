@@ -152,6 +152,18 @@ class Trip(TenantModel, SoftDeleteModel):
 
         return hooks.trip_restore_blocker(self)
 
+    def purge_related(self) -> None:
+        """Безвозвратное удаление: пустой черновик отчёта и доходы, которые так и не признаны."""
+        from apps.finance.models import IncomeTrip
+        from apps.reports.models import TripReport
+
+        IncomeTrip.objects.filter(
+            trip=self, income__status="void", income__recognized_on__isnull=True
+        ).delete()
+        TripReport.objects.filter(
+            trip=self, status=TripReport.DRAFT, submitted_at__isnull=True, lines__isnull=True
+        ).delete()
+
     def restore(self):
         super().restore()
         from apps.finance import hooks  # engine=new: пересчёт признания дохода заказов рейса

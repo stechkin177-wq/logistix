@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteReportDocument, fixReport, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { Leave } from './api'
 import type { FixBody, ReportField, ReportStatus } from './types'
+import { archiveReport, listArchivedReports } from './api'
 import { fixCurrency, getCurrencyDoubts } from './api'
 import { addAdvance, addPayout, deleteAdvance, deletePayout, getAdvances, getPayroll, getRates, getReportSettings, getTripMoney, saveRate, saveRatingSettings } from './api'
 import type { Period } from './types'
@@ -48,6 +49,7 @@ export function useDeleteReportDocument(trip: number) {
 export const usePendingReports = (enabled = true) => useQuery({ queryKey: ['driver', 'reports-pending'], queryFn: ({ signal }) => getPendingReports(signal), enabled, staleTime: 60_000 })
 
 export const useReports = (status: ReportStatus | '', enabled = true) => useQuery({ queryKey: ['trip-reports', 'list', status], queryFn: ({ signal }) => listReports(status, signal), enabled })
+export const useArchivedReports = (enabled: boolean) => useQuery({ queryKey: ['trip-reports', 'list', 'archived'], queryFn: ({ signal }) => listArchivedReports(signal), enabled })
 /** Отчёты, которые ждут проверки (кто может их проверять): значок внизу телефона и «Требует решения». */
 export function useReportsToCheck() {
   const { hasModule, hasPermission } = useSession()
@@ -59,6 +61,7 @@ function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
   return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
 }
 export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean; leave?: Leave }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`)
+export const useArchiveReport = () => useReportMutation(({ id, archived }: { id: number; archived: boolean }) => archiveReport(id, archived), (_d, v: { archived: boolean }) => (v.archived ? 'toasts.reports.archived' : 'toasts.reports.unarchived'))
 export const useFixReport = () => useReportMutation(({ id, ...body }: { id: number } & FixBody) => fixReport(id, body))
 export const useCurrencyDoubts = (enabled: boolean) => useQuery({ queryKey: ['trip-reports', 'currency'], queryFn: ({ signal }) => getCurrencyDoubts(signal), enabled, staleTime: 60_000 })
 /** Меняются расходы, значит и прибыль, заказы, рейсы: обновляем всё. */

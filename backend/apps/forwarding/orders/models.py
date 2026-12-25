@@ -82,6 +82,23 @@ class Order(TenantModel, SoftDeleteModel):
 
         hooks.after_order_restored(self)
 
+    def purge_related(self) -> None:
+        """Безвозвратное удаление: вместе с заказом уходят его грузы, строки и плановые доходы,
+        которые так и не были признаны."""
+        from apps.core.purge import purge
+        from apps.finance.models import Income, IncomeTrip
+
+        from .. import models as fw
+
+        never = Income.objects.filter(
+            order=self, status="void", recognized_on__isnull=True, legacy_line__isnull=True
+        )
+        IncomeTrip.objects.filter(income__in=never).delete()
+        never.delete()
+        for model in (fw.Consignment, fw.OrderService):
+            for row in model.all_objects.filter(company_id=self.company_id, order=self):
+                purge(row)
+
     def __str__(self):
         return self.number
 

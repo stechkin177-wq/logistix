@@ -420,3 +420,22 @@ def test_around_window_and_users_have_phone(admin_client, company):
     assert "м5" in texts and win["has_more"] and win["has_newer"]
     members = admin_client.get(CONV).json()[0]["members"]
     assert {m["phone"] for m in members} >= {"+77011112233"}
+
+
+def test_star_and_archive_are_personal(admin_client, admin_user, company):
+    anna, anna_api = make_user(company, "Менеджер", "Анна")
+    cid = admin_client.post(CONV, {"kind": "direct", "user": anna.pk}, format="json").json()["id"]
+    flags = f"{CONV}{cid}/flags/"
+    row = admin_client.post(flags, {"starred": True, "archived": True}, format="json").json()
+    assert row["starred"] is True and row["archived"] is True
+    other = anna_api.get(CONV).json()[0]
+    assert other["starred"] is False and other["archived"] is False
+    # новое сообщение не достаёт переписку из архива, но непрочитанное видно
+    anna_api.post(msgs(cid), {"text": "Привет"}, format="json")
+    mine = admin_client.get(CONV).json()[0]
+    assert mine["archived"] is True and mine["unread"] == 1
+    row = admin_client.post(flags, {"archived": False}, format="json").json()
+    assert row["archived"] is False and row["starred"] is True
+    assert admin_client.post(flags, {"starred": "да"}, format="json").status_code == 400
+    _, stranger = make_user(company, "Менеджер", "Олег")
+    assert stranger.post(flags, {"starred": True}, format="json").status_code == 404

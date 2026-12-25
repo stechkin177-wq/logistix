@@ -68,6 +68,8 @@ class TripReport(TenantModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    # принятый отчёт убран из рабочего списка; на расчёты не влияет
+    archived_at = models.DateTimeField(null=True, blank=True)
     returns_count = models.PositiveSmallIntegerField(default=0)  # сколько раз возвращался водителю
     review_note = models.CharField(max_length=500, blank=True)
     # шапка отчётного листа (одометр, топливо, моточасы, наличные) и итог автосверок

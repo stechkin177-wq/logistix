@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
 import { Banner } from '../../shared/ui/Banner'
@@ -7,9 +7,12 @@ import { Avatar } from './Avatar'
 import { highlight } from './highlight'
 import { useDraftsVersion, getDraft } from './drafts'
 import { formatPhone, matchesPerson, useClock } from './format'
-import { MessagesSquare, SquarePen } from './icons'
+import { Archive, ArchiveRestore, MessagesSquare, SquarePen, Star } from './icons'
+import { ArrowLeft } from '../../shared/ui/icons'
+import { SwipeRow } from './SwipeRow'
+import { pushToast } from '../../shared/ui/toast'
 import { SearchField } from './People'
-import { useChatUsers, useConversations, useMessageSearch } from './hooks'
+import { useChatUsers, useConversations, useMessageSearch, useSetFlags } from './hooks'
 import type { ChatUser, Conversation, SearchHit } from './types'
 import { LABEL_CLASS } from '../../shared/ui/fieldStyles'
 
@@ -27,7 +30,21 @@ function peerOf(c: Conversation) {
   return c.kind === 'direct' ? c.members.find((m) => m.name === c.title) : undefined
 }
 
-function Row({ c, active, filter, onOpen }: { c: Conversation; active: boolean; filter: string; onOpen: () => void }) {
+interface RowProps {
+  c: Conversation
+  active: boolean
+  filter: string
+  onOpen: () => void
+  onStar: () => void
+  onArchive: () => void
+  /** Сдвинутая влево строка в списке одна. */
+  swiped: boolean
+  onSwiped: (open: boolean) => void
+}
+
+const HOVER_ICON = 'inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-line/70 hover:text-ink'
+
+function Row({ c, active, filter, onOpen, onStar, onArchive, swiped, onSwiped }: RowProps) {
   const { t } = useTranslation()
   const { listStamp } = useClock()
   useDraftsVersion()
@@ -40,8 +57,26 @@ function Row({ c, active, filter, onOpen }: { c: Conversation; active: boolean; 
       : last.text
     : t('messenger.noMessages')
   const prefix = draft ? '' : last && !last.removed ? (last.mine ? `${t('messenger.you')}: ` : c.kind === 'group' ? `${last.author_name}: ` : '') : ''
+  const ArchiveIcon = c.archived ? ArchiveRestore : Archive
+  const starLabel = t(c.starred ? 'messenger.unstar' : 'messenger.star')
+  const archiveLabel = t(c.archived ? 'messenger.unarchive' : 'messenger.archive')
   return (
-    <li>
+    <li className="group relative">
+      <SwipeRow
+        open={swiped}
+        onOpenChange={onSwiped}
+        onFull={onArchive}
+        actions={
+          <>
+            <button type="button" aria-label={starLabel} title={starLabel} onClick={onStar} className="flex w-[72px] items-center justify-center bg-amber-500 text-white">
+              <Star className={`size-5 ${c.starred ? 'fill-current' : ''}`} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label={archiveLabel} title={archiveLabel} onClick={onArchive} className="flex flex-1 items-center justify-center bg-brand-600 text-brand-fg">
+              <ArchiveIcon className="size-5" aria-hidden="true" />
+            </button>
+          </>
+        }
+      >
       <button
         type="button"
         aria-current={active ? 'true' : undefined}
@@ -52,6 +87,7 @@ function Row({ c, active, filter, onOpen }: { c: Conversation; active: boolean; 
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className={`min-w-0 flex-1 truncate ${c.unread > 0 ? 'font-semibold' : 'font-medium'}`}>{highlight(c.title, filter)}</span>
+            {c.starred ? <Star className="size-3.5 shrink-0 fill-amber-500 text-amber-500" role="img" aria-label={t('messenger.starred')} /> : null}
             {last ? <span className={`shrink-0 text-xs tabular-nums ${c.unread > 0 ? 'font-medium text-brand-600 dark:text-brand-300' : 'text-muted'}`}>{listStamp(last.created_at)}</span> : null}
           </span>
           {phone ? <span className="block truncate text-xs text-muted">{highlight(formatPhone(phone), filter)}</span> : null}
@@ -82,6 +118,16 @@ function Row({ c, active, filter, onOpen }: { c: Conversation; active: boolean; 
           </span>
         </span>
       </button>
+      </SwipeRow>
+      {/* мышь и клавиатура: те же действия значками поверх строки */}
+      <span className="absolute inset-y-1 right-1.5 hidden items-center gap-0.5 rounded-lg bg-surface-2 pl-1 pointer-fine:group-focus-within:flex pointer-fine:group-hover:flex">
+        <button type="button" aria-label={starLabel} title={starLabel} aria-pressed={c.starred} onClick={onStar} className={HOVER_ICON}>
+          <Star className={`size-[18px] ${c.starred ? 'fill-amber-500 text-amber-500' : ''}`} aria-hidden="true" />
+        </button>
+        <button type="button" aria-label={archiveLabel} title={archiveLabel} onClick={onArchive} className={HOVER_ICON}>
+          <ArchiveIcon className="size-[18px]" aria-hidden="true" />
+        </button>
+      </span>
     </li>
   )
 }
@@ -102,11 +148,28 @@ export function ConversationList({ activeId, filter, onFilter, onOpen, onNew, on
   const users = useChatUsers(filter.trim().length > 0)
   const hits = useMessageSearch(filter)
   const { dayLabel } = useClock()
-  const rows = useMemo(() => list.data ?? [], [list.data])
+  // избранные наверху, внутри - порядок сервера (свежие выше)
+  const rows = useMemo(() => [...(list.data ?? [])].sort((a, b) => Number(b.starred) - Number(a.starred)), [list.data])
+  const flags = useSetFlags()
+  const [archive, setArchive] = useState(false)
+  const [swiped, setSwiped] = useState<number | null>(null)
+  const archived = rows.filter((c) => c.archived)
+  const archivedUnread = archived.reduce((sum, c) => sum + c.unread, 0)
+  const inArchive = archive && archived.length > 0
+  const star = (c: Conversation) => { setSwiped(null); flags.mutate({ id: c.id, starred: !c.starred }) }
+  const toArchive = (c: Conversation) => {
+    setSwiped(null)
+    const next = !c.archived
+    flags.mutate({ id: c.id, archived: next }, {
+      onSuccess: () => {
+        pushToast('success', t(next ? 'messenger.archivedToast' : 'messenger.unarchivedToast', { title: c.title }))
+      },
+    })
+  }
   const q = filter.trim()
   const shown = useMemo(
-    () => (q ? rows.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) || (peerOf(c) ? matchesPerson(peerOf(c) ?? { name: '', phone: '' }, q) : false)) : rows),
-    [rows, q],
+    () => (q ? rows.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) || (peerOf(c) ? matchesPerson(peerOf(c) ?? { name: '', phone: '' }, q) : false)) : rows.filter((c) => c.archived === inArchive)),
+    [rows, q, inArchive],
   )
   // сотрудники, с которыми личного разговора ещё нет: найти человека и сразу написать
   const people = useMemo(() => {
@@ -139,9 +202,19 @@ export function ConversationList({ activeId, filter, onFilter, onOpen, onNew, on
             <p className="max-w-56 text-xs text-muted">{q ? t('messenger.nothingFoundListHint') : t('messenger.emptyHint')}</p>
           </div>
         ) : null}
+        {q === '' && archived.length > 0 ? (
+          <button type="button" aria-expanded={inArchive} onClick={() => { setArchive(!inArchive); setSwiped(null) }} aria-label={t(inArchive ? 'messenger.archiveBack' : 'messenger.archiveOpen')} className="mb-0.5 flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm font-medium hover:bg-surface-2">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center text-muted">{inArchive ? <ArrowLeft className="size-5" aria-hidden="true" /> : <Archive className="size-5" aria-hidden="true" />}</span>
+            <span className="min-w-0 flex-1">{t('messenger.archiveTitle')}</span>
+            {inArchive ? null : archivedUnread > 0
+              ? <span aria-label={t('messenger.unreadCount', { count: archivedUnread })} className="min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-brand-fg">{archivedUnread}</span>
+              : <span className="text-xs tabular-nums text-muted">{archived.length}</span>}
+          </button>
+        ) : null}
         {shown.length > 0 ? (
           <ul className="space-y-0.5">
-            {shown.map((c) => <Row key={c.id} c={c} active={c.id === activeId} filter={q} onOpen={() => { onOpen(c.id) }} />)}
+            {shown.map((c) => <Row key={c.id} c={c} active={c.id === activeId} filter={q} onOpen={() => { onOpen(c.id) }} onStar={() => { star(c) }} onArchive={() => { toArchive(c) }}
+              swiped={swiped === c.id} onSwiped={(on) => { setSwiped(on ? c.id : null) }} />)}
           </ul>
         ) : null}
         {people.length > 0 ? (

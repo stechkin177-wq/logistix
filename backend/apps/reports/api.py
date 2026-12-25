@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -67,6 +68,7 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         "vehicle_plate": trip.vehicle.plate if trip.vehicle_id else trip.vehicle_plate,
         "submitted_at": report.submitted_at, "reviewed_at": report.reviewed_at,
         "review_note": report.review_note, "totals": _totals(report),
+        "archived": report.archived_at is not None,
         "updated_at": report.updated_at, "returns_count": report.returns_count,
         "reviewed_by_name": (report.reviewed_by.full_name or report.reviewed_by.email or "") if report.reviewed_by_id else "",
         # замечания сверки на момент сдачи: warning - проверить обязательно, info - к сведению
@@ -326,6 +328,8 @@ class ReportListView(OfficeBase):
             qs = qs.exclude(status=TripReport.DRAFT)
         if request.query_params.get("trip"):
             qs = qs.filter(trip_id=request.query_params["trip"])
+        else:  # архив - отдельным списком; отчёт конкретного рейса находим и там
+            qs = qs.filter(archived_at__isnull=request.query_params.get("archived") != "1")
         rows = qs.order_by("-submitted_at", "-id")[:200]
         counts = dict(
             TripReport.objects.exclude(status=TripReport.DRAFT)
@@ -411,6 +415,23 @@ class ReportReviewView(OfficeBase):
                 link=f"/driver/trips/{report.trip_id}/report", actor=request.user,
             )  # fmt: skip
         return Response({**report_json(report), "created": created})
+
+
+class ReportArchiveView(OfficeBase):
+    """Принятый отчёт - в архив и обратно: {archived: bool}. Деньги и зарплата не меняются."""
+
+    write = True
+
+    def post(self, request, pk):
+        report = get_object_or_404(TripReport, pk=pk)
+        archived = request.data.get("archived")
+        if not isinstance(archived, bool):
+            raise ValidationError({"archived": "true или false"})
+        if archived and report.status != TripReport.ACCEPTED:
+            raise ValidationError({"archived": "В архив уходят только принятые отчёты"})
+        report.archived_at = timezone.now() if archived else None
+        report.save(update_fields=["archived_at"])
+        return Response(report_json(report, detail=False))
 
 
 class ReportToExpensesView(OfficeBase):

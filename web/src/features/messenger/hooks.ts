@@ -5,9 +5,9 @@ import { useSession } from '../../shared/auth/useSession'
 import { pushToast } from '../../shared/ui/toast'
 import {
   addMembers, createGroup, editMessage, forwardMessage, getPinned, getThread, getUnread, leaveGroup, listChatUsers, listConversations,
-  listMessages, markRead, openDirect, pinMessage, reactToMessage, removeMember, removeMessage, searchMessages, sendMessage, updateGroup,
+  listMessages, markRead, openDirect, pinMessage, reactToMessage, removeMember, removeMessage, searchMessages, sendMessage, setFlags, updateGroup,
 } from './api'
-import type { ChatMessage, MessagesPage, SendPayload, ThreadPage } from './types'
+import type { ChatMessage, Conversation, ConversationFlags, MessagesPage, SendPayload, ThreadPage } from './types'
 
 /** Как часто опрашиваем сервер (мс): список разговоров, открытый разговор, значок в меню. */
 export const POLL_LIST = 8_000
@@ -241,6 +241,21 @@ export function useAddMembers(id: number) {
 export function useRemoveMember(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (user: number) => removeMember(id, user), onSuccess: () => refreshLists(qc) })
+}
+/** Звёздочка и архив: в списке видно сразу, не дожидаясь ответа сервера. */
+export function useSetFlags() {
+  const qc = useQueryClient()
+  const fail = useFail()
+  const key = [...KEY, 'conversations']
+  return useMutation({
+    mutationFn: ({ id, ...flags }: ConversationFlags & { id: number }) => setFlags(id, flags),
+    onMutate: async ({ id, ...flags }) => {
+      await qc.cancelQueries({ queryKey: key })
+      qc.setQueryData<Conversation[]>(key, (old) => old?.map((c) => (c.id === id ? { ...c, ...flags } : c)))
+    },
+    onError: fail,
+    onSettled: () => refreshLists(qc),
+  })
 }
 export function useLeaveGroup(id: number) {
   const qc = useQueryClient()
