@@ -177,7 +177,7 @@ export function PlatformDashboardPage() {
                 {d.plans.map((p) => (
                   <li key={p.code}>
                     <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="min-w-0 truncate font-medium">{p.name} <span className="text-xs font-normal text-muted">{money(fix(p.price), p.currency)} / {t(`platform.plans.periods.${p.billing_type}`)}</span></span>
+                      <span className="min-w-0 truncate font-medium">{p.name} <span className="text-xs font-normal text-muted">{money(fix(p.price), p.currency)}{(p.billing_type as string) !== '' ? ` / ${t(`platform.plans.periods.${p.billing_type}`)}` : ''}</span></span>
                       <span className="shrink-0 tabular-nums"><b>{p.subscriptions}</b> <span className="text-xs text-muted">({total ? Math.round((p.subscriptions / total) * 100) : 0}%)</span></span>
                     </div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
