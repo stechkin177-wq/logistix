@@ -8,7 +8,7 @@ from .models import BillingEvent, Plan
 
 PLAN_FIELDS = (
     "name", "description", "billing_type", "price", "currency", "sort_order",
-    "free_period_days", "limit_warn_percent", "modules", "features", "limits",
+    "free_period_days", "limit_warn_percent", "grace_days", "readonly_days", "modules", "features", "limits",
 )  # fmt: skip
 
 

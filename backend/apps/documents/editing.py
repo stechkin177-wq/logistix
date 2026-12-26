@@ -269,7 +269,7 @@ def delete_template(template: DocumentTemplate, user) -> str:
             status_code=409,
         )
     was_active = template.is_active
-    used = IssuedDocument.objects.filter(template_version__template=template).exists()
+    used = IssuedDocument.all_objects.filter(template_version__template=template).exists()
     if used:
         template.is_active = False
         template.hidden_at = timezone.now()

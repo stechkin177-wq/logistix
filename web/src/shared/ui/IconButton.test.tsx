@@ -11,11 +11,11 @@ describe('IconButton', () => {
     const onClick = vi.fn()
     render(
       <I18nextProvider i18n={i18n}>
-        <IconButton icon={Trash2} tone="danger" label="Удалить: Груз" onClick={onClick} />
+        <IconButton icon={Trash2} tone="danger" label="Убрать: Груз" onClick={onClick} />
       </I18nextProvider>,
     )
-    const button = screen.getByRole('button', { name: 'Удалить: Груз' })
-    expect(button).toHaveAttribute('title', 'Удалить: Груз')
+    const button = screen.getByRole('button', { name: 'Убрать: Груз' })
+    expect(button).toHaveAttribute('title', 'Убрать: Груз')
     await userEvent.click(button)
     expect(onClick).toHaveBeenCalledTimes(1)
   })

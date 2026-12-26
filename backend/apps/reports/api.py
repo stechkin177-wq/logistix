@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from apps.billing.permissions import ModuleRequired, company_enabled_modules
+from apps.billing.permissions import ModuleRequired, effective_modules
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 from apps.core.visibility import restrict
@@ -32,10 +32,12 @@ def _handbook_options(code: str) -> list[dict]:
     ]
 
 
-def _totals(report: TripReport, *, per_diem=True) -> dict:
+def _totals(report: TripReport, *, per_diem=True, skip=()) -> dict:
     out: dict[str, float] = {}
     liters = 0.0
     for line in report.lines.all():
+        if line.pk in skip:
+            continue
         if line.liters:
             liters += float(line.liters)
         if not line.amount or (not per_diem and line.source == ReportLine.PERDIEM):
@@ -44,21 +46,32 @@ def _totals(report: TripReport, *, per_diem=True) -> dict:
     return {"by_currency": out, "liters": liters}
 
 
-def documents_json(report: TripReport) -> list[dict]:
+def documents_of(reports) -> dict[int, list[dict]]:
+    """Документы нескольких отчётов разом: {отчёт: [документ]}."""
     names = ocr_services.doc_type_names()
-    docs = list(sheet.active_documents(report))
-    with_db = set(
-        OcrFile.objects.filter(document__in=docs).values_list("document_id", flat=True)
+    docs = list(
+        ScannedDocument.objects.filter(
+            trip_report__in=reports, removed_from_report_at__isnull=True
+        ).order_by("created_at", "id")
     )
-    return [
-        {
-            "id": d.pk, "doc_type": d.doc_type, "doc_type_name": names.get(d.doc_type, d.doc_type),
-            "status": d.status, "error": d.error, "created_at": d.created_at,
-            "has_file": bool(d.file_key) or d.pk in with_db,
-            "flags_count": len((d.sheet or {}).get("flags") or {}),
-        }  # fmt: skip
-        for d in docs
-    ]
+    with_db = set(OcrFile.objects.filter(document__in=docs).values_list("document_id", flat=True))
+    out: dict[int, list[dict]] = {}
+    for d in docs:
+        out.setdefault(d.trip_report_id, []).append(_document_json(d, names, with_db))
+    return out
+
+
+def _document_json(d, names, with_db) -> dict:
+    return {
+        "id": d.pk, "doc_type": d.doc_type, "doc_type_name": names.get(d.doc_type, d.doc_type),
+        "status": d.status, "error": d.error, "created_at": d.created_at,
+        "has_file": bool(d.file_key) or d.pk in with_db,
+        "flags_count": len((d.sheet or {}).get("flags") or {}),
+    }  # fmt: skip
+
+
+def documents_json(report: TripReport) -> list[dict]:
+    return documents_of([report]).get(report.pk, [])
 
 
 def report_json(report: TripReport, *, detail=True) -> dict:
@@ -79,8 +92,6 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         "warnings": sum(1 for c in report.checks or [] if c.get("level") == "warning" and not c.get("resolved")),
         "notes": sum(1 for c in report.checks or [] if c.get("level") != "warning"),
     }  # fmt: skip
-    if not detail:
-        base["documents"] = documents_json(report)  # вложения в строке списка: метки и просмотр
     if detail:
         schema = report.schema or [f.as_schema() for f in services.active_fields()]
         base.update(
@@ -119,11 +130,14 @@ def driver_json(report: TripReport) -> dict:
     """Отчёт для приложения водителя: замечания сверки, авансы, недостачи и долг компании перед
     ним видит только офис."""
     out = report_json(report)
-    out["lines"] = [x for x in out["lines"] if x["source"] != ReportLine.PERDIEM]
+    office = set(report.cash_entries.filter(line__isnull=False).values_list("line_id", flat=True))
+    out["lines"] = [
+        x for x in out["lines"] if x["source"] != ReportLine.PERDIEM and x["id"] not in office
+    ]  # строку «расход без чека» записал офис
     out["trip_data"] = {k: v for k, v in out["trip_data"].items() if k != "received"}
     return {
         **out, "checks": [], "advances": [], "cash_entries": [], "money": [],
-        "totals": _totals(report, per_diem=False), "warnings": 0, "notes": 0,
+        "totals": _totals(report, per_diem=False, skip=office), "warnings": 0, "notes": 0,
     }  # fmt: skip
 
 
@@ -206,6 +220,10 @@ class DriverReportView(APIView):
 class DriverReportSubmitView(DriverReportView):
     def post(self, request, pk):
         trip, report = self._report(request, pk)
+        seen = request.data.get("returns")
+        if isinstance(seen, int) and report.returns_count > seen:
+            # телефон досылает черновик, записанный до возврата: он бы встал на проверку без правок
+            raise ValidationError({"detail": "Отчёт вернули на исправление. Откройте его и сдайте снова"})
         if {"values", "lines", "moves", "trip_data"} & set(request.data):
             self._save(report, request)
         services.submit(report)
@@ -369,11 +387,17 @@ class ReportListView(OfficeBase):
             qs = qs.filter(status=status)
         else:
             qs = qs.exclude(status=TripReport.DRAFT)
-        if request.query_params.get("trip"):
+        if trip := request.query_params.get("trip"):
+            if not trip.isdigit():
+                raise ValidationError({"trip": "Неверный номер рейса"})
             qs = qs.filter(trip_id=request.query_params["trip"])
         else:  # архив - отдельным списком; отчёт конкретного рейса находим и там
             qs = qs.filter(archived_at__isnull=request.query_params.get("archived") != "1")
-        rows = qs.order_by("-submitted_at", "-id")[:200]
+        # ждущие решения - целиком (спрятать нельзя: не попадут в расчёт), остальные - частями
+        open_statuses = [TripReport.SUBMITTED, TripReport.REJECTED]
+        qs = qs.prefetch_related("lines__currency").order_by("-submitted_at", "-id")
+        closed = qs.exclude(status__in=open_statuses)
+        rows = [*qs.filter(status__in=open_statuses), *closed[: self._limit(request)]]
         counts = dict(
             restrict(TripReport.objects.exclude(status=TripReport.DRAFT), request.membership)
             .values_list("status")
@@ -381,9 +405,18 @@ class ReportListView(OfficeBase):
         )
         out = [_office_json(request, r, detail=False) for r in rows]
         routes = trip_routes({r.trip_id for r in rows})
+        docs = documents_of(rows)  # вложения в строке списка: метки и просмотр
         for row in out:
             row["route"] = routes.get(row["trip_id"], "")
-        return Response({"results": out, "counts": counts})
+            row["documents"] = docs.get(row["id"], [])
+        return Response({"results": out, "counts": counts, "closed_total": closed.count()})
+
+    @staticmethod
+    def _limit(request) -> int:
+        raw = request.query_params.get("limit") or "50"
+        if not raw.isdigit() or not 1 <= int(raw) <= 1000:
+            raise ValidationError({"limit": "Число от 1 до 1000"})
+        return int(raw)
 
 
 class ReportDetailView(OfficeBase):
@@ -400,7 +433,7 @@ class ReportDetailView(OfficeBase):
 
 def _salary(request, report: TripReport) -> dict | None:
     """Зарплата за рейс и что к ней добавит этот отчёт; только тем, кто видит финансы."""
-    if "finance" not in company_enabled_modules(request) or "finance.view" not in periods.request_perms(request):
+    if "finance" not in effective_modules(request) or "finance.view" not in periods.request_perms(request):
         return None
     from . import payroll
 
@@ -432,7 +465,7 @@ class ReportReviewView(OfficeBase):
         transfer = decision == "accept" and request.data.get("transfer") in (True, "true", 1, "1")
         perms = periods.request_perms(request)
         if transfer and (
-            "finance" not in company_enabled_modules(request) or "finance.create" not in perms
+            "finance" not in effective_modules(request) or "finance.create" not in perms
         ):
             raise PermissionDenied("Нет права вносить расходы: примите отчёт без переноса")
         with transaction.atomic():
@@ -483,7 +516,7 @@ class ReportToExpensesView(OfficeBase):
     write = True
 
     def post(self, request, pk):
-        if "finance" not in company_enabled_modules(request):
+        if "finance" not in effective_modules(request):
             raise ValidationError({"detail": "Модуль финансов не подключён"})
         perms = periods.request_perms(request)
         if "finance.create" not in perms:

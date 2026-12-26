@@ -283,8 +283,14 @@ def _reply(chat_id: int, text: str, markup: dict | None = None) -> dict:
 
 
 def _driver_of(user):
+    from apps.core.models import Membership
+    from apps.core.tenancy import get_current_company_id
     from apps.drivers.models import Driver
 
+    if not Membership.objects.filter(
+        user=user, company_id=get_current_company_id(), is_active=True
+    ).exists():
+        return None  # сотрудника отключили: бот документы больше не принимает
     return Driver.objects.filter(user=user).exclude(status=Driver.INACTIVE).first()
 
 

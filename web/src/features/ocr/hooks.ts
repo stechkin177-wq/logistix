@@ -63,6 +63,7 @@ export function useDeleteOcrDocType() {
 
 export const useExpenseLines = (id: number) => useQuery({ queryKey: ['ocr', 'expense-lines', id], queryFn: ({ signal }) => getExpenseLines(id, signal) })
 export function useTransferExpenses() {
-  const invalidate = useInvalidateOcr()
+  const qc = useQueryClient()
+  const invalidate = () => qc.invalidateQueries() // новые расходы меняют и финансы, и прибыль рейса
   return useMutation({ mutationFn: ({ id, lines }: { id: number; lines: Parameters<typeof transferToExpenses>[1] }) => transferToExpenses(id, lines), onSuccess: invalidate })
 }

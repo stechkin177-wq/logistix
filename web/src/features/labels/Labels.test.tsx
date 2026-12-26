@@ -32,10 +32,10 @@ describe('Страница меток', () => {
   it('удаление: подтверждение с числом объектов и DELETE', async () => {
     const m = loggedIn([['GET', '/api/labels/', { body: [RED] }], ['DELETE', '/api/labels/1/', { status: 204 }]])
     renderApp('/settings/labels')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить метку Срочно' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать метку Срочно' }))
     const confirm = await screen.findByRole('alertdialog')
     expect(within(confirm).getByText(/снята со всех объектов \(сейчас: 2\)/)).toBeInTheDocument()
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/labels/1/')).toBe(true) })
   })
 

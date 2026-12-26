@@ -222,10 +222,15 @@ def send(
     mention_ids=None,
     thread_root=None,
     forwarded_from="",
+    opened=True,
 ) -> Message:
+    """opened - пишущий видит этот разговор: всё в нём считается прочитанным."""
     conversation = member.conversation
     body = clean_text(text)
     reply = None
+    for field, value in (("reply_to", reply_to), ("thread_root", thread_root)):
+        if value not in (None, "") and not (str(value).isascii() and str(value).isdigit()):
+            raise ValidationError({field: "Сообщение не найдено"})
     if reply_to not in (None, ""):
         reply = Message.objects.filter(
             pk=reply_to, conversation=conversation, removed_at__isnull=True
@@ -254,8 +259,8 @@ def send(
         forwarded_from_name=forwarded_from,
     )
     Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
-    # своё сообщение сразу прочитано
-    ConversationMember.objects.filter(pk=member.pk).update(last_read_id=message.pk)
+    if opened:
+        ConversationMember.objects.filter(pk=member.pk).update(last_read_id=message.pk)
     if root is not None:
         _touch(root.pk)
         ThreadRead.objects.update_or_create(
@@ -357,7 +362,7 @@ def forward(member: ConversationMember, message: Message, conversation_ids) -> i
         raise ValidationError({"conversation_ids": "Один из разговоров недоступен"})
     origin = message.forwarded_from_name or user_name(message.author)
     for target in targets:
-        send(target, message.text, forwarded_from=origin)
+        send(target, message.text, forwarded_from=origin, opened=False)
     return len(targets)
 
 
@@ -445,15 +450,33 @@ def leave(member: ConversationMember) -> None:
         return
     was_admin = is_admin(member)
     _leave(member)
-    if was_admin:  # группа не остаётся без админа: им становится самый давний из оставшихся
-        heir = (
-            ConversationMember.objects.filter(conversation=conversation, left_at__isnull=True)
-            .order_by("joined_at", "id")
-            .first()
+    if was_admin:
+        _hand_over(conversation, member.user_id)
+
+
+def _hand_over(conversation: Conversation, old_admin: int) -> None:
+    """Группа не остаётся без админа: им становится самый давний из работающих участников."""
+    heir = (
+        ConversationMember.objects.filter(
+            conversation=conversation, left_at__isnull=True, user_id__in=list(chat_users())
         )
-        if heir is not None:
-            conversation.created_by_id = heir.user_id
-            conversation.save(update_fields=["created_by"])
+        .exclude(user_id=old_admin)
+        .order_by("joined_at", "id")
+        .first()
+    )
+    if heir is not None:
+        conversation.created_by_id = heir.user_id
+        conversation.save(update_fields=["created_by"])
+
+
+def employee_left(company_id: int, user_id: int) -> None:
+    """Сотрудника отключили: его группы получают нового админа."""
+    from apps.core.tenancy import tenant_context
+
+    with tenant_context(company_id):
+        groups = Conversation.objects.filter(kind=Conversation.GROUP, created_by_id=user_id)
+        for conversation in groups:
+            _hand_over(conversation, user_id)
 
 
 def unread_subquery(user: User):

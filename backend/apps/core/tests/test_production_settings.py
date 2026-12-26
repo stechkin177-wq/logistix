@@ -47,7 +47,7 @@ def test_prod_defaults_are_conservative(monkeypatch):
     assert s.X_FRAME_OPTIONS == "DENY"
     assert s.SECURE_REFERRER_POLICY
     assert s.SECURE_HSTS_SECONDS == 0
-    assert s.ADMIN_ENABLED is True
+    assert s.ADMIN_ENABLED is False
     assert s.CSRF_TRUSTED_ORIGINS == []
 
 

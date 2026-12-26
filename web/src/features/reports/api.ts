@@ -3,8 +3,9 @@ import type { FixBody, DriverReportData, Report, ReportField, ReportLine, Report
 import type { CurrencyDoubt, CurrencyFixResult } from './types'
 import type { Advance, AdvancePurpose, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost, TripMoney } from './types'
 
-/** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
-export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[]; moves?: ReportMove[]; trip_data?: TripData }
+/** returns - сколько раз отчёт возвращали, когда водитель его видел: старый черновик не сдаётся поверх возврата.
+ * known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
+export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[]; moves?: ReportMove[]; trip_data?: TripData; returns?: number }
 
 /** Остаток при приёмке по валютам: сколько на следующий рейс, сколько сдано в кассу. */
 export type Leave = Record<string, { carry: string; desk: string }>
@@ -23,9 +24,9 @@ export const uploadReportDocument = (trip: number, file: Blob, name: string, doc
 export const deleteReportDocument = (trip: number, docId: number) => api.delete<Report>(`/driver/trips/${String(trip)}/report/documents/${String(docId)}/`)
 export const getPendingReports = (signal?: AbortSignal) => api.get<{ count: number; trip_id: number | null; overdue?: number; overdue_number?: string; blocked?: boolean }>('/driver/reports/pending/', undefined, { signal })
 
-export const listArchivedReports = (signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', { archived: 1 }, { signal })
+export const listArchivedReports = (limit: number, signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', { archived: 1, limit }, { signal })
 export const archiveReport = (id: number, archived: boolean) => api.post<Report>(`/trip-reports/${String(id)}/archive/`, { archived })
-export const listReports = (status: ReportStatus | '', signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : undefined, { signal })
+export const listReports = (status: ReportStatus | '', limit: number, signal?: AbortSignal) => api.get<ReportList>('/trip-reports/', status ? { status } : { limit }, { signal })
 export const getReport = (id: number, signal?: AbortSignal) => api.get<Report>(`/trip-reports/${String(id)}/`, undefined, { signal })
 export const reviewReport = (id: number, body: { decision: 'accept' | 'reject'; note?: string; transfer?: boolean; leave?: Leave }) => api.post<Report & { created: number[] }>(`/trip-reports/${String(id)}/review/`, body)
 export const fixReport = (id: number, body: FixBody) => api.post<Report>(`/trip-reports/${String(id)}/fix/`, body)

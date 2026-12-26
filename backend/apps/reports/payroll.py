@@ -57,7 +57,7 @@ class _Rates:
         key = (currency.pk, target.pk, on)
         if key not in self._seen:
             try:
-                self._seen[key] = resolve_rate(company, currency, target, on)[0]
+                self._seen[key] = resolve_rate(company, currency, target, on, exact=True)[0]
             except FinanceError:
                 self._seen[key] = None
         rate = self._seen[key]
@@ -296,7 +296,7 @@ def _month_row(driver, rows, rate, held, payout, fx: _Rates, missing: dict) -> t
         items.append({
             **h, "date": h["date"].isoformat(), "amount": _money(h["amount"]), "currency": code,
             "converted": None if value is None else _money(value),
-            "rate": None if used is None or used == 1 else str(used.normalize()),
+            "rate": None if used is None or used == 1 else f"{used:.6f}".rstrip("0").rstrip("."),
         })  # fmt: skip
     to_pay = accrued - sums["advance"] - sums["shortage"] + sums["own"] + sums["carry"]
     left = to_pay - payout.amount if payout else to_pay

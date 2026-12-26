@@ -58,9 +58,9 @@ describe('База знаний', () => {
   it('удаление статьи с подтверждением', async () => {
     const m = loggedIn([...base, ['DELETE', '/api/knowledge/articles/1/', { status: 204 }]])
     renderApp('/knowledge?a=1')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить статью Как оформить заказ' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать статью Как оформить заказ' }))
     const confirm = await screen.findByRole('alertdialog')
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/knowledge/articles/1/')).toBe(true) })
   })
 

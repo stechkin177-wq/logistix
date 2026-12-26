@@ -66,7 +66,7 @@ class AdminPlanSerializer(serializers.ModelSerializer):
         fields = [
             "code", "name", "description", "billing_type", "price", "currency", "sort_order",
             "status", "is_default", "limits", "modules", "features", "archived_at",
-            "free_period_days", "limit_warn_percent",
+            "free_period_days", "limit_warn_percent", "grace_days", "readonly_days",
             "subscriptions_count",
         ]  # fmt: skip
         read_only_fields = fields
@@ -94,6 +94,14 @@ class AdminPlanViewSet(ViewSet):
     def _out(plan):
         return Response(AdminPlanSerializer(plans.with_subscription_counts().get(pk=plan.pk)).data)
 
+    @staticmethod
+    def _fields(request) -> dict:
+        data = dict(request.data.items()) if hasattr(request.data, "items") else {}
+        known = {"code", *plans.EDITABLE, *plans.CONTENT}
+        if unknown := sorted(set(data) - known):
+            raise ValidationError({"fields": f"Неизвестные поля: {', '.join(unknown)}"})
+        return data
+
     def list(self, request):
         return Response(AdminPlanSerializer(plans.with_subscription_counts(), many=True).data)
 
@@ -101,14 +109,14 @@ class AdminPlanViewSet(ViewSet):
         return Response(AdminPlanSerializer(self._plan(code)).data)
 
     def create(self, request):
-        data = {k: v for k, v in request.data.items() if k != "code"}
+        data = {k: v for k, v in self._fields(request).items() if k != "code"}
         plan = plans.create_plan(code=request.data.get("code", ""), by=request.user, **data)
         response = self._out(plan)
         response.status_code = 201
         return response
 
     def partial_update(self, request, code=None):
-        plan = plans.update_plan(self._plan(code), by=request.user, **dict(request.data.items()))
+        plan = plans.update_plan(self._plan(code), by=request.user, **self._fields(request))
         return self._out(plan)
 
     def destroy(self, request, code=None):
@@ -202,6 +210,7 @@ def _sub_payload(company):
         "company": company.pk,
         "plan": sub.plan.code,
         "status": effective_status(sub, timezone.now()),
+        "status_manual": sub.status,  # blocked - закрыта вручную, а не по сроку
         "is_free_period": sub.is_free_period,
         "starts_at": sub.starts_at,
         "ends_at": sub.ends_at,
@@ -213,8 +222,9 @@ def _sub_payload(company):
             "is_free": period.is_free,
         },
         "periods": [
-            {"plan": p.plan_code, "reason": p.reason, "starts_at": p.starts_at,
-             "ends_at": p.ends_at, "price": str(p.price), "currency": p.currency}
+            {"id": p.pk, "plan": p.plan_code, "reason": p.reason, "starts_at": p.starts_at,
+             "ends_at": p.ends_at, "price": str(p.price), "currency": p.currency,
+             "is_free": p.is_free, "paid_at": p.paid_at}
             for p in sub.periods.all()
         ],
     }  # fmt: skip
@@ -252,8 +262,9 @@ class PlatformSubscriptionViewSet(ViewSet):
         company = _company(company_id)
         plan = self._plan(request.data.get("plan"))
         subscriptions.change_plan(
-            company, plan, period=request.data.get("period", subscriptions.KEEP), user=request.user
-        )
+            company, plan, period=request.data.get("period", subscriptions.KEEP),
+            paid=request.data.get("paid") is True, user=request.user,
+        )  # fmt: skip
         company.subscription.refresh_from_db()
         return Response(_sub_payload(company))
 
@@ -275,10 +286,22 @@ class PlatformSubscriptionViewSet(ViewSet):
         company.subscription.refresh_from_db()
         return Response(_sub_payload(company))
 
+    @action(detail=True, methods=["post"], url_path=r"periods/(?P<period_id>\d+)/paid")
+    def paid(self, request, company_id=None, period_id=None):
+        """{"paid": true|false} - оплата периода получена (или отметка снята)."""
+        company = _company(company_id)
+        if not isinstance(request.data.get("paid"), bool):
+            raise ValidationError({"paid": "Ожидается да или нет"})
+        subscriptions.mark_paid(company, int(period_id), request.data["paid"], user=request.user)
+        return Response(_sub_payload(company))
+
     @action(detail=True, methods=["post"])
     def renew(self, request, company_id=None):
         company = _company(company_id)
-        subscriptions.renew(company, periods=request.data.get("periods", 1), user=request.user)
+        subscriptions.renew(
+            company, periods=request.data.get("periods", 1),
+            paid=request.data.get("paid") is True, user=request.user,
+        )  # fmt: skip
         company.subscription.refresh_from_db()
         return Response(_sub_payload(company))
 
@@ -405,7 +428,7 @@ class PlatformHistoryView(APIView):
         kind = request.query_params.get("kind")
         if kind:
             if kind not in dict(BillingEvent.KINDS):
-                raise ValidationError({"kind": "Допустимо: plan, subscription, auth, company"})
+                raise ValidationError({"kind": "Допустимо: plan, subscription, auth, company, settings"})
             qs = qs.filter(kind=kind)
         if key := request.query_params.get("key"):
             qs = qs.filter(key=key)
@@ -478,6 +501,11 @@ class SeatRequestView(APIView):
     def post(self, request):
         ser = SeatRequestSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
+        waiting = SeatRequest.objects.filter(
+            company_id=request.membership.company_id, status=SeatRequest.NEW
+        )
+        if waiting.count() >= 3:
+            raise ValidationError({"detail": "Прошлые запросы ещё не рассмотрены. Дождитесь ответа"})
         ser.validated_data["comment"] = ser.validated_data.get("comment", "").strip()[:2000]
         obj = ser.save(company_id=request.membership.company_id, requested_by=request.user)
         return Response(SeatRequestSerializer(obj).data, status=201)

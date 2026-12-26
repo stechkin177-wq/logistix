@@ -122,6 +122,7 @@ export interface CashEntry { id: number; kind: CashKind; text: string; auto: boo
 export interface FixBody {
   set?: CheckFix
   delete_line?: number
+  delete_move?: number
   resolve?: string
   undo_cash?: number
   cash?: { kind: CashKind; currency: string; amount: string; other_currency?: string; other_amount?: string }
@@ -144,7 +145,7 @@ export interface CurrencyDoubt {
   amount: string; currency: string; options: string[]; reason: string; booked: boolean
 }
 export interface CurrencyFixResult { fixed: number; returned: string[]; errors: { trip_number: string; detail: string }[] }
-export interface CheckOption { label: string; resolve?: boolean; set?: CheckFix; delete_line?: number }
+export interface CheckOption { label: string; resolve?: boolean; set?: CheckFix; delete_line?: number; delete_move?: number }
 export interface ReportCheck {
   code: string; level: 'warning' | 'info'; message: string; path?: string
   key?: string; title?: string; line?: number; actionable?: boolean; resolved?: boolean
@@ -216,7 +217,7 @@ export interface DriverReportData {
   report: Report
 }
 
-export interface ReportList { results: Report[]; counts: Partial<Record<ReportStatus, number>> }
+export interface ReportList { results: Report[]; counts: Partial<Record<ReportStatus, number>>; /** Всего принятых (или в архиве): в results они приходят частями. */ closed_total?: number }
 
 export interface Period { from: string; to: string }
 export type Money = Record<string, number>

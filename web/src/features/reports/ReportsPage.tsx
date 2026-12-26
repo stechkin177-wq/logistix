@@ -165,18 +165,19 @@ function DocsViewer({ report, onClose }: { report: Report; onClose: () => void }
 
 /** Сколько принятых (и архивных) отчётов показывать сразу; остальные - по кнопке. */
 const RECENT = 10
+const MORE = 50
 
 function ReportsList({ archive, onArchive }: { archive: boolean; onArchive: (on: boolean) => void }) {
   const { t } = useTranslation()
   const { dateTime, date } = useFormat()
   const [open, setOpen] = useState<number | null>(() => { const v = Number(new URLSearchParams(window.location.search).get('open')); return Number.isInteger(v) && v > 0 ? v : null })
   const [viewing, setViewing] = useState<Report | null>(null)
-  const active = useReports('', !archive)
-  const stored = useArchivedReports(archive)
+  const [limit, setLimit] = useState(RECENT)
+  const active = useReports('', !archive, limit)
+  const stored = useArchivedReports(archive, limit)
   const query = archive ? stored : active
   const move = useArchiveReport()
   const isMobile = useIsMobile()
-  const [all, setAll] = useState(false)
   const every = query.data?.results ?? []
   const of = (status: Report['status']) => every.filter((r) => r.status === status)
   // сначала то, что ждёт решения; не сходится - выше остальных
@@ -188,7 +189,7 @@ function ReportsList({ archive, onArchive }: { archive: boolean; onArchive: (on:
     { key: 'driver', rows: of('rejected') },
     { key: 'done', rows: done },
   ]).filter((g) => g.rows.length > 0)
-  const toggle = (on: boolean) => { onArchive(on); setAll(false) }
+  const toggle = (on: boolean) => { onArchive(on); setLimit(RECENT) }
   const archiveButton = (r: Report) => r.status !== 'accepted' ? null : (
     <WriteButton permission="ocr.update" variant="ghost" icon={r.archived ? ArchiveRestore : Archive} disabled={move.isPending}
       aria-label={t(r.archived ? 'reports.unarchive' : 'reports.toArchive')} title={t(r.archived ? 'reports.unarchive' : 'reports.toArchive')}
@@ -215,9 +216,10 @@ function ReportsList({ archive, onArchive }: { archive: boolean; onArchive: (on:
       {query.isPending ? <Spinner /> : query.isError ? <Banner kind="error">{errorMessage(query.error, t)}</Banner> : every.length === 0 ? <EmptyState title={t(archive ? 'reports.archiveEmpty' : 'reports.empty')} /> : (
         <div className="space-y-4">
           {groups.map((g) => {
-            const long = (g.key === 'done' || g.key === 'archive') && !all && g.rows.length > RECENT
-            const rows = long ? g.rows.slice(0, RECENT) : g.rows
-            const title = <h2 className="px-1 text-sm font-semibold">{t(`reports.groups.${g.key}`)} <span className="font-normal tabular-nums text-muted">{g.rows.length}</span></h2>
+            const { rows } = g
+            const total = g.key === 'done' || g.key === 'archive' ? query.data.closed_total ?? rows.length : rows.length
+            const rest = total - rows.length
+            const title = <h2 className="px-1 text-sm font-semibold">{t(`reports.groups.${g.key}`)} <span className="font-normal tabular-nums text-muted">{total}</span></h2>
             return (
             <section key={g.key} aria-label={t(`reports.groups.${g.key}`)}>
               {g === groups[0] ? head(title) : <div className="mb-2">{title}</div>}
@@ -264,7 +266,7 @@ function ReportsList({ archive, onArchive }: { archive: boolean; onArchive: (on:
           })}
         </div>
               )}
-              {long ? <Button className="mt-2" onClick={() => { setAll(true) }}>{t('reports.showAll', { count: g.rows.length })}</Button> : null}
+              {rest > 0 ? <Button className="mt-2" disabled={query.isPlaceholderData} onClick={() => { setLimit(limit + MORE) }}>{t('reports.showMore', { count: Math.min(rest, MORE) })}</Button> : null}
             </section>
             )
           })}
@@ -282,8 +284,7 @@ export function ReportsPage() {
   const { session } = useSession()
   const has = (p: string) => Boolean(session?.permissions.includes(p))
   const canAdvance = Boolean(session?.modules.includes('finance')) && has('finance.create') && has('drivers.view')
-  const reports = useReports('', has('ocr.view')).data?.results
-  const toCheck = reports?.filter((r) => r.status === 'submitted').length
+  const toCheck = useReports('', has('ocr.view')).data?.counts.submitted
   const tabs = [
     ...(has('ocr.view') ? [{ key: 'list', icon: ClipboardList, label: t('reports.tabs.list'), short: t('reports.tabsShort.list'), count: toCheck }] : []),
     ...(session?.modules.includes('finance') && has('finance.view') ? [{ key: 'payroll', icon: Users, label: t('reports.tabs.payroll') }] : []),

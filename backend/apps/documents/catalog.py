@@ -351,6 +351,7 @@ def _build_blocks() -> dict[str, list[tuple]]:
             ("invoice.due_date", "Срок оплаты счёта", _date(10)),
             ("invoice.currency", "Валюта счёта", _const("KZT")),
             ("invoice.vat_rate", "Ставка НДС, %", _const("12")),
+            ("invoice.vat_label", "НДС со ставкой или «Без НДС»", _s("НДС (12%)", "ҚҚС (12%)")),
             ("invoice.items[].n", "Номер позиции счёта", lambda lang, i: str(i + 1)),
             (
                 "invoice.items[].title",

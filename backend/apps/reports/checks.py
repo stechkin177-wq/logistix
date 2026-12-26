@@ -13,7 +13,7 @@ from apps.core.handbooks.models import HandbookValue
 from apps.ocr.currency import PRICE, by_price
 
 from . import cash, trip_data
-from .models import ReportLine, TripReport
+from .models import ReportLine, ReportMove, TripReport
 from .sheet import (
     CURRENCY_FLAG,
     active_documents,
@@ -136,7 +136,7 @@ def _lines(report: TripReport, lines: list[ReportLine]) -> list[dict]:
                 "line": line.pk, "title": "Похоже на повтор строки",
                 "options": [
                     {"label": "Это не повтор", "resolve": True},
-                    {"label": "Удалить строку", "resolve": True, "delete_line": line.pk},
+                    {"label": "Убрать строку", "resolve": True, "delete_line": line.pk},
                 ],
                 "message": f"Похоже на повтор строки листа: {line.spent_on:%d.%m} "
                            f"{_fmt(line.amount)} {line.currency.code}"
@@ -208,7 +208,15 @@ def _days(report: TripReport, lines: list[ReportLine]) -> list[dict]:
                        f"({start:%d.%m} - {end:%d.%m}). Командировочные считаются по дням в странах.",
             "options": [{"label": f"Верно {total}", "resolve": True}],
         })  # fmt: skip
+    by_currency: dict[str, list[dict]] = {}
     for n in trip_data.norms(report):
+        by_currency.setdefault(n["currency"], []).append(n)
+    for code, rows in by_currency.items():  # у двух стран может быть одна валюта: норма общая
+        n = {
+            "currency": code, "amount": sum((x["amount"] for x in rows), Decimal(0)),
+            "code": rows[0]["code"] if len(rows) == 1 else code,
+            "text": " + ".join(f"{x['name']} {x['days']} дн. x {cash.money(x['rate'])}" for x in rows),
+        }  # fmt: skip
         mine = [
             x for x in lines
             if x.source != ReportLine.PERDIEM and trip_data.is_per_diem(x)
@@ -221,7 +229,7 @@ def _days(report: TripReport, lines: list[ReportLine]) -> list[dict]:
         item = {
             "code": "per_diem", "level": "warning", "key": f"per_diem:{n['code']}",
             "title": f"Командировочные {n['currency']} не по норме",
-            "message": f"{n['name']}: {n['days']} дн. x {cash.money(n['rate'])} = "
+            "message": f"{n['text']} = "
                        f"{cash.money(n['amount'])}, в отчёте {cash.money(paid)} {n['currency']}",
             "options": [{"label": f"{cash.money(paid)} · как в отчёте", "resolve": True}],
         }  # fmt: skip
@@ -246,6 +254,36 @@ def _pages(report: TripReport) -> list[dict]:
         "code": "one_page", "level": "info",
         "message": "Приложена только первая страница листа: расходов со второй в отчёте нет",
     }]  # fmt: skip
+
+
+def _transfer_twins(report: TripReport) -> list[dict]:
+    """Один перевод записан дважды: с двух снимков листа или с листа и руками."""
+    out, first = [], []
+    rows = report.moves.filter(kind=ReportMove.TRANSFER).select_related("currency").order_by("id")
+    for m in sorted(rows, key=lambda x: x.source != ReportMove.SHEET):
+        twin = next(
+            (x for x in first if x.source_doc_id != m.source_doc_id
+             and (x.currency_id, x.amount) == (m.currency_id, m.amount)
+             # на листе у перевода даты может не быть: тогда стоит дата документа
+             and (x.on == m.on or ReportMove.SHEET in (x.source, m.source))),
+            None,
+        )  # fmt: skip
+        if twin is None:
+            if m.source == ReportMove.SHEET:
+                first.append(m)
+            continue
+        first.remove(twin)
+        out.append({
+            "code": "duplicate", "level": "warning", "key": f"twin:{m.pk}",
+            "title": "Похоже на повтор перевода",
+            "options": [
+                {"label": "Это не повтор", "resolve": True},
+                {"label": "Убрать перевод", "resolve": True, "delete_move": m.pk},
+            ],
+            "message": f"Перевод {cash.money(m.amount)} {m.currency.code} записан дважды"
+                       f"{f' ({m.note})' if m.note else ''}",
+        })  # fmt: skip
+    return out
 
 
 def _moves(report: TripReport) -> list[dict]:
@@ -385,6 +423,6 @@ def run(report: TripReport) -> list[dict]:
     lines = list(report.lines.select_related("currency", "category", "source_doc"))
     return [
         *_previous(report), *_odometer(report, header), *cash.checks(report, lines),
-        *_moves(report), *_days(report, lines), *_lines(report, lines),
+        *_moves(report), *_transfer_twins(report), *_days(report, lines), *_lines(report, lines),
         *_sheet_lines(report, lines), *_dates(report, lines), *_pages(report),
     ]  # fmt: skip

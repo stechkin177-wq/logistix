@@ -1,7 +1,7 @@
 import re
 from datetime import date
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import FileResponse
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -20,7 +20,7 @@ from .models import Carrier, Client, Contract
 from .owner_permissions import OwnerSectionPermission
 
 CURRENCY_RE = re.compile(r"[A-Z]{3}")
-MAX_FILE_BYTES = 15 * 1024 * 1024
+MAX_FILE_BYTES = 4 * 1024 * 1024  # запрос больше 4,5 МБ не пропускает площадка
 FILE_SUFFIXES = {
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png", ".txt", ".zip", ".rtf",
 }  # fmt: skip
@@ -272,7 +272,7 @@ class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
             if suffix not in FILE_SUFFIXES:
                 raise ValidationError({"file": "Допустимы PDF, Word, Excel, изображения, ZIP, TXT"})
             if upload.size > MAX_FILE_BYTES:
-                raise ValidationError({"file": "Файл больше 15 МБ"})
+                raise ValidationError({"file": "Файл больше 4 МБ"})
             contract.file = upload
             contract.file_name = upload.name[:255]
         contract.save(update_fields=["file", "file_name", "updated_at"])
@@ -301,12 +301,21 @@ class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
             raise PermissionDenied("Нет права выдавать документы")
         from apps.documents.services import issue_document
 
-        doc = issue_document(
-            "contract",
-            user=request.user,
-            client=contract.client,
-            template_id=contract.template_id,
-        )
+        try:
+            with transaction.atomic():
+                doc = issue_document(
+                    "contract",
+                    user=request.user,
+                    client=contract.client,
+                    template_id=contract.template_id,
+                    number=contract.number,
+                    issue_date=contract.date,
+                    currency=contract.currency or "",
+                )
+        except IntegrityError:
+            raise ValidationError(
+                {"number": "Договор с таким номером уже есть в журнале документов"}
+            ) from None
         Contract.objects.filter(pk=contract.pk).update(document=doc)
         contract.refresh_from_db()
         return Response(ContractSerializer(contract, context={"request": request}).data)

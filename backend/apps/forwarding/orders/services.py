@@ -29,13 +29,13 @@ class NumberConflict(APIException):
 
 def carried_with_carrier(order=OuterRef("pk")):
     """Груз заказа едет в не удалённом рейсе с исполнителем: привлечённым перевозчиком или своей
-    машиной из автопарка (рейс без перевозчика и без своей машины не считается)."""
+    машиной из автопарка (рейс без перевозчика и без своей машины, а также отменённый не считается)."""
     return TripConsignment.objects.filter(
         Q(trip__carrier__isnull=False) | Q(trip__vehicle__isnull=False),
         consignment__order=order,
         consignment__deleted_at__isnull=True,
         trip__deleted_at__isnull=True,
-    )
+    ).exclude(trip__status__code="CANCELLED")
 
 
 class InTripBlocked(APIException):

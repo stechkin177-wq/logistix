@@ -64,8 +64,12 @@ def _kzt_leg(currency, on_date: date):
     return _latest(currency, None, on_date)
 
 
-def resolve_rate(company, from_currency, to_currency, on_date: date) -> tuple[Decimal, str, date]:
-    """(курс, источник, дата курса); источник: same / direct / via_kzt."""
+def resolve_rate(
+    company, from_currency, to_currency, on_date: date, *, exact=False
+) -> tuple[Decimal, str, date]:
+    """(курс, источник, дата курса); источник: same / direct / via_kzt. exact - курс без
+    округления до 6 знаков: для пересчёта сумм, когда сам курс нигде не хранится."""
+    shown = Decimal if exact else quantize_rate
     if from_currency.pk == to_currency.pk:
         return ONE, "same", on_date
     with tenant_context(company.id):
@@ -73,14 +77,14 @@ def resolve_rate(company, from_currency, to_currency, on_date: date) -> tuple[De
         inverse = _latest(to_currency, from_currency, on_date)
         # из прямой и обратной берётся более свежая запись; при равенстве дат - прямая
         if direct is not None and (inverse is None or direct[1] >= inverse[1]):
-            return quantize_rate(direct[0]), "direct", direct[1]
+            return shown(direct[0]), "direct", direct[1]
         if inverse is not None:
-            return quantize_rate(ONE / inverse[0]), "direct", inverse[1]
+            return shown(ONE / inverse[0]), "direct", inverse[1]
         leg_from = _kzt_leg(from_currency, on_date)
         leg_to = _kzt_leg(to_currency, on_date)
     if leg_from is None or leg_to is None:
         raise _missing(from_currency, to_currency, on_date)
-    rate = quantize_rate(leg_from[0] / leg_to[0])
+    rate = shown(leg_from[0] / leg_to[0])
     if rate <= 0:
         raise _missing(from_currency, to_currency, on_date)
     return rate, "via_kzt", min(leg_from[1], leg_to[1])

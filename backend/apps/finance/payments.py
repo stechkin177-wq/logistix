@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.db import transaction
 
 from apps.core.audit import services as audit
+from apps.forwarding.finance_lines.models import company_today
 
 from . import fx, periods
 from .errors import FinanceError
@@ -39,6 +40,8 @@ def add_payment(
         )
     if amount > balance(locked):
         raise FinanceError("payment_exceeds_balance", "Сумма оплаты больше остатка по счёту")
+    if date > company_today(locked.company_id):
+        raise FinanceError("payment_in_future", "Дата оплаты ещё не наступила")
     # дата оплаты вводится пользователем: закрытый период и обратное датирование - обе проверки
     adjusted = periods.check_user_date(locked.company_id, date, perms, adjust_reason)
     # курс: заданный вручную, иначе на дату курса (по умолчанию - дата оплаты); свой курс

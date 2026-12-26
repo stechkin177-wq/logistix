@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteReportDocument, fixReport, getDriverReportForm, getPendingReports, getReport, uploadReportDocument, getReportForm, listReports, reportToExpenses, reviewReport, saveDriverReport, saveReportForm, submitDriverReport, type ReportDraft } from './api'
 import type { Leave } from './api'
 import type { FixBody, ReportField, ReportStatus } from './types'
@@ -48,19 +48,21 @@ export function useDeleteReportDocument(trip: number) {
 
 export const usePendingReports = (enabled = true) => useQuery({ queryKey: ['driver', 'reports-pending'], queryFn: ({ signal }) => getPendingReports(signal), enabled, staleTime: 60_000 })
 
-export const useReports = (status: ReportStatus | '', enabled = true) => useQuery({ queryKey: ['trip-reports', 'list', status], queryFn: ({ signal }) => listReports(status, signal), enabled })
-export const useArchivedReports = (enabled: boolean) => useQuery({ queryKey: ['trip-reports', 'list', 'archived'], queryFn: ({ signal }) => listArchivedReports(signal), enabled })
+/** Ждущие решения приходят целиком, принятые - первыми limit штук. */
+export const useReports = (status: ReportStatus | '', enabled = true, limit = 10) => useQuery({ queryKey: ['trip-reports', 'list', status, limit], queryFn: ({ signal }) => listReports(status, limit, signal), enabled, placeholderData: keepPreviousData })
+export const useArchivedReports = (enabled: boolean, limit = 10) => useQuery({ queryKey: ['trip-reports', 'list', 'archived', limit], queryFn: ({ signal }) => listArchivedReports(limit, signal), enabled, placeholderData: keepPreviousData })
 /** Отчёты, которые ждут проверки (кто может их проверять): значок внизу телефона и «Требует решения». */
 export function useReportsToCheck() {
   const { hasModule, hasPermission } = useSession()
   return useReports('submitted', hasModule('drivers') && hasPermission('ocr.view')).data?.results ?? []
 }
 export const useReport = (id: number | null) => useQuery({ queryKey: ['trip-reports', 'one', id], queryFn: ({ signal }) => getReport(id ?? 0, signal), enabled: id !== null })
-function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta) {
+/** wide - меняются деньги: финансы, рейсы и заказы на экранах тоже обновляются. */
+function useReportMutation<T, R>(fn: (v: T) => Promise<R>, toast?: ToastMeta, wide = false) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-reports'] }) })
+  return useMutation({ mutationFn: fn, meta: { toast }, onSuccess: () => qc.invalidateQueries(wide ? {} : { queryKey: ['trip-reports'] }) })
 }
-export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean; leave?: Leave }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`)
+export const useReview = () => useReportMutation(({ id, ...body }: { id: number; decision: 'accept' | 'reject'; note?: string; transfer?: boolean; leave?: Leave }) => reviewReport(id, body), (_d, v: { decision: string; transfer?: boolean }) => `toasts.reports.review.${v.transfer ? 'acceptTransfer' : v.decision}`, true)
 export const useArchiveReport = () => useReportMutation(({ id, archived }: { id: number; archived: boolean }) => archiveReport(id, archived), (_d, v: { archived: boolean }) => (v.archived ? 'toasts.reports.archived' : 'toasts.reports.unarchived'))
 export const useFixReport = () => useReportMutation(({ id, ...body }: { id: number } & FixBody) => fixReport(id, body))
 export const useCurrencyDoubts = (enabled: boolean) => useQuery({ queryKey: ['trip-reports', 'currency'], queryFn: ({ signal }) => getCurrencyDoubts(signal), enabled, staleTime: 60_000 })
@@ -69,7 +71,7 @@ export function useFixCurrency() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: fixCurrency, meta: { toast: 'toast.done' }, onSuccess: () => qc.invalidateQueries() })
 }
-export const useToExpenses = () => useReportMutation((id: number) => reportToExpenses(id), 'toasts.reports.toExpenses')
+export const useToExpenses = () => useReportMutation((id: number) => reportToExpenses(id), 'toasts.reports.toExpenses', true)
 export const useReportForm = () => useQuery({ queryKey: ['trip-reports', 'form'], queryFn: ({ signal }) => getReportForm(signal) })
 export const useSaveReportForm = () => {
   const qc = useQueryClient()

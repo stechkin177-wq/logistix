@@ -349,7 +349,7 @@ def _order(order, language: str, doc_currency: str = "", on: date | None = None)
     consignments = list(order.consignments.prefetch_related("points").order_by("id"))
     return {
         "number": order.number,
-        "date": _date(order.created_at),
+        "date": _date(order.order_date or order.created_at),
         "contract_number": order.contract_number,
         # дата договора - из реестра договоров; у прежних заказов (договор текстом) пусто
         "contract_date": _date(order.contract.date) if order.contract_id else "",
@@ -458,6 +458,27 @@ def _company_as_carrier(company: dict) -> dict:
     }  # fmt: skip
 
 
+def _vat_label(invoice, language: str) -> str:
+    """«НДС (12%)», «Без НДС», а при разных ставках - сумма НДС по каждой."""
+    word, without = ("ҚҚС", "ҚҚС-сыз") if language == "kk" else ("НДС", "Без НДС")
+    if language == "en":
+        word, without = "VAT", "No VAT"
+    sums: dict[str, Decimal] = {}
+    for item in invoice.items.select_related("vat_rate").order_by("id"):
+        code = _code(item.vat_rate if item.vat_rate_id else invoice.vat_rate)
+        sums[code] = sums.get(code, Decimal(0)) + (item.amount_net or 0)
+    codes = [c for c in sums if c] or [_code(invoice.vat_rate)]
+    if len(codes) == 1:
+        return f"{word} ({codes[0]}%)" if codes[0].isdigit() else without
+    parts = [
+        f"{c}% - {_money((sums[c] * int(c) / 100).quantize(Decimal('0.01')))}"
+        if c.isdigit()
+        else f"{without.lower()} - {_money(sums[c])}"
+        for c in codes
+    ]
+    return f"{word} ({'; '.join(parts)})"
+
+
 def _invoice(invoice, language: str) -> dict:
     currency = _code(invoice.currency)
     items = [
@@ -481,6 +502,7 @@ def _invoice(invoice, language: str) -> dict:
         "due_date": _date(invoice.due_date),
         "currency": currency,
         "vat_rate": _vat_percent(invoice.vat_rate),
+        "vat_label": _vat_label(invoice, language),
         "items": items,
         "net": _money(invoice.total_net),
         "vat": _money(invoice.total_vat),
@@ -511,6 +533,8 @@ def build_context(
     if kind not in KINDS:
         raise ValueError(f"Неизвестный вид документа: {kind}")
     blocks = _KIND_BLOCKS[kind]
+    if invoice is not None:  # суммы счёта не пересчитываются: реквизиты - в его же валюте
+        currency = ""
     if invoice is not None and order is None:
         order = invoice.order
     ctx: dict = {
@@ -575,7 +599,7 @@ def build_context(
             _invoice(invoice, language)
             if invoice is not None
             else {
-                **{k: "" for k in ("number", "date", "due_date", "currency", "vat_rate")},
+                **{k: "" for k in ("number", "date", "due_date", "currency", "vat_rate", "vat_label")},
                 **{k: "" for k in ("net", "vat", "gross", "gross_words")},
                 "items": [],
             }

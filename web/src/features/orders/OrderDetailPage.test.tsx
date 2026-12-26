@@ -27,7 +27,7 @@ describe('Карточка заказа: шапка как в TransPRO', () => {
     expect(screen.queryByRole('button', { name: /Написать письмо/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Назад/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ещё действия' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Удалить заказ' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Убрать заказ' })).not.toBeInTheDocument()
   })
 })
 
@@ -123,7 +123,7 @@ describe('Карточка заказа', () => {
     expect(screen.queryByRole('region', { name: 'Груз' })).not.toBeInTheDocument()
   })
 
-  it('вкладка «Финансы»: базовая строка заблокирована (нет изменить/удалить), у обычной есть', async () => {
+  it('вкладка «Финансы»: базовая строка заблокирована (нет изменить/убрать), у обычной есть', async () => {
     loggedIn([
       ['GET', '/api/orders/5/', { body: makeOrder() }],
       ['GET', /^\/api\/order-lines\/\?order=5/, { body: LINES }],
@@ -135,7 +135,7 @@ describe('Карточка заказа', () => {
     expect(within(base).queryByRole('button')).not.toBeInTheDocument()
     const normal = screen.getByText('Фрахт').closest('tr')!
     expect(within(normal).getByRole('button', { name: 'Изменить строку: Фрахт' })).toBeEnabled()
-    expect(within(normal).getByRole('button', { name: 'Удалить строку: Фрахт' })).toBeEnabled()
+    expect(within(normal).getByRole('button', { name: 'Убрать строку: Фрахт' })).toBeEnabled()
     expect(screen.getByText(/ведётся автоматически/)).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Ставка с НДС' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Расход с НДС' })).toBeInTheDocument()
@@ -162,7 +162,7 @@ describe('Карточка заказа', () => {
     renderApp('/orders/5?tab=finance')
     await screen.findByText('Фрахт')
     expect(screen.queryByRole('button', { name: 'Добавить строку' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Удалить строку/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Убрать строку/ })).not.toBeInTheDocument()
   })
 
   it('строку можно отметить как оплату перевозчику по рейсу заказа: уходит trip, в списке бейдж рейса', async () => {
@@ -211,8 +211,8 @@ describe('Карточка заказа', () => {
       ...common,
     ])
     renderApp('/orders/5?tab=finance')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить строку: Фрахт' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать строку: Фрахт' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE')).toBe(true) })
   })
 
@@ -234,8 +234,8 @@ describe('Карточка заказа', () => {
     expect(unload.getByText('Нужен город')).toBeInTheDocument()
     expect((m.calls.find((c) => c.method === 'PATCH')!.body as { points: { kind: string }[] }).points.map((p) => p.kind)).toEqual(['load', 'unload'])
     await userEvent.keyboard('{Escape}')
-    await userEvent.click(screen.getByRole('button', { name: 'Удалить груз: Станки' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать груз: Станки' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/consignments/31/')).toBe(true) })
   })
 
@@ -315,14 +315,14 @@ describe('Карточка заказа', () => {
       await waitFor(() => { expect(m.calls.filter((c) => c.path === '/api/orders/5/status/').at(-1)?.body).toMatchObject({ confirm: true }) })
     })
 
-    it('значки в строке: открыть, изменить, удалить (с подтверждением)', async () => {
+    it('значки в строке: открыть, изменить, убрать (с подтверждением)', async () => {
       const m = loggedIn([...routes(), ['DELETE', '/api/trips/1/', { status: 204, body: null }]])
       renderApp('/orders/5?tab=trips')
       expect(await screen.findByRole('link', { name: 'Открыть рейс ORD-2026-00005-1' })).toHaveAttribute('href', '/trips/1')
       expect(screen.getByRole('button', { name: 'Изменить рейс ORD-2026-00005-1' })).toBeEnabled()
-      await userEvent.click(screen.getByRole('button', { name: 'Удалить рейс ORD-2026-00005-1' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Убрать рейс ORD-2026-00005-1' }))
       expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
-      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
       await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/trips/1/')).toBe(true) })
     })
 
@@ -331,7 +331,7 @@ describe('Карточка заказа', () => {
       renderApp('/orders/5?tab=trips')
       await screen.findByRole('link', { name: 'Открыть рейс ORD-2026-00005-1' })
       expect(screen.queryByRole('button', { name: 'Добавить рейс' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /Удалить рейс/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Убрать рейс/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Изменить рейс/ })).not.toBeInTheDocument()
     })
   })
@@ -345,9 +345,9 @@ describe('Карточка заказа', () => {
     ])
     const { router } = renderApp('/orders/5')
     await userEvent.click(await screen.findByRole('button', { name: 'Ещё действия' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Удалить заказ' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Убрать заказ' }))
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить заказ' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать заказ' }))
     await waitFor(() => { expect(router.state.location.pathname).toBe('/orders') })
     expect(await screen.findByText('Заказ удалён')).toBeInTheDocument()
   })
@@ -391,7 +391,7 @@ describe('Карточка заказа', () => {
     renderApp('/orders/5?tab=data')
     expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Ещё действия' }))
-    expect(screen.getByRole('menuitem', { name: 'Удалить заказ' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'Убрать заказ' })).toBeDisabled()
     expect(screen.queryByRole('combobox', { name: /Статус заказа/ })).not.toBeInTheDocument()
   })
 

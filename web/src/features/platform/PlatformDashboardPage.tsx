@@ -117,6 +117,8 @@ export function PlatformDashboardPage() {
   const q = useDashboard(financePeriodQuery(period, PLATFORM_TZ))
   const d = q.data
   const cur = d?.revenue.currency
+  /** Суммы не в тенге: «+ 100 USD». */
+  const others = (key: 'mrr' | 'period') => (d?.revenue.other ?? []).filter((o) => Number(o[key]) > 0).map((o) => `+ ${money(o[key], o.currency)}`).join(', ')
   const live = d ? d.subscriptions.by_status.active + d.subscriptions.by_status.trial : 0
   const problem = d ? d.subscriptions.by_status.grace + d.subscriptions.by_status.readonly + d.subscriptions.by_status.blocked : 0
   const total = d?.subscriptions.total ?? 0
@@ -138,8 +140,8 @@ export function PlatformDashboardPage() {
           <section aria-label={t('platform.dashboard.kpi')} className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
             <Stat icon={Building2} label={t('platform.dashboard.companies')} value={String(d.companies.total)} to="/platform/companies" sub={t('platform.dashboard.newInPeriod', { count: d.companies.new_period })} />
             <Stat icon={TrendingUp} label={t('platform.dashboard.liveSubs')} value={String(live)} to="/platform/companies?state=active" sub={t('platform.dashboard.ofTotal', { total })} />
-            <Stat icon={Wallet} label={t('platform.dashboard.revenuePeriod')} value={money(fix(d.revenue.period), cur)} />
-            <Stat icon={Coins} label={t('platform.dashboard.mrr')} value={money(fix(d.revenue.mrr), cur)} sub={t('platform.dashboard.mrrHint')} />
+            <Stat icon={Wallet} label={t('platform.dashboard.revenuePeriod')} value={money(fix(d.revenue.period), cur)} sub={others('period') || t('platform.dashboard.revenueHint')} />
+            <Stat icon={Coins} label={t('platform.dashboard.mrr')} value={money(fix(d.revenue.mrr), cur)} sub={others('mrr') || t('platform.dashboard.mrrHint')} />
             <Stat icon={Building2} label={t('platform.dashboard.newCompanies')} value={String(d.companies.new_period)} sub={t('platform.dashboard.forPeriod')} />
             <Stat icon={Clock} label={t('platform.dashboard.expiring')} value={String(d.subscriptions.expiring_count)} sub={t('platform.dashboard.expiringHint')} tone={d.subscriptions.expiring_count > 0 ? undefined : 'success'} />
             <Stat icon={CircleAlert} label={t('platform.dashboard.problem')} value={String(problem)} to="/platform/companies?state=inactive" tone={problem > 0 ? 'danger' : 'success'} sub={t('platform.dashboard.problemHint')} />

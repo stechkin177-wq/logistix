@@ -8,6 +8,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import BooleanField, ExpressionWrapper, Q, Sum
+from django.utils import timezone
 
 from apps.forwarding.models import Carrier, Client
 
@@ -16,16 +17,22 @@ from .money import ZERO, quantize_money
 
 
 def _groups(direction, party_field, today):
+    # долг на прошлую дату: только то, что к ней уже было выставлено и оплачено
+    past = today < timezone.localdate()
+    invoices_till = {"issue_date__lte": today} if past else {}
+    paid_till = {"date__lte": today} if past else {}
     overdue = ExpressionWrapper(Q(due_date__lt=today), BooleanField())
     invoices = (
-        Invoice.objects.filter(direction=direction, status="issued")
+        Invoice.objects.filter(direction=direction, status="issued", **invoices_till)
         .order_by()
         .values(party_field, "currency__code", "rate_to_kzt", is_od=overdue)
         .annotate(gross=Sum("total_gross"))
     )
     paid_overdue = ExpressionWrapper(Q(invoice__due_date__lt=today), BooleanField())
     payments = (
-        Payment.objects.filter(invoice__direction=direction, invoice__status="issued")
+        Payment.objects.filter(
+            invoice__direction=direction, invoice__status="issued", **paid_till
+        )
         .order_by()
         .values(
             f"invoice__{party_field}",

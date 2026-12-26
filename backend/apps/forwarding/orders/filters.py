@@ -169,6 +169,7 @@ def apply_filters(qs, params, zone=None):
             "loading",
             zone,
         )
+    qs = apply_label_filter(qs, params)  # список, канбан и Excel отбирают одинаково
     qs = filter_local_dates(qs, "created_at", params, "created", zone)
     qs = filter_local_dates(qs, "completed_at", params, "completed", zone)
     return qs
@@ -184,4 +185,4 @@ def apply_ordering(qs, params):
 
 def filter_orders(qs, params, zone=None):
     """Все фильтры и сортировка списка заказов (в том числе ?label=<id>)."""
-    return apply_ordering(apply_label_filter(apply_filters(qs, params, zone), params), params)
+    return apply_ordering(apply_filters(qs, params, zone), params)

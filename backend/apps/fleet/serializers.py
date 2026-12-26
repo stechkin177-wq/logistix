@@ -5,6 +5,7 @@ from rest_framework import serializers
 from apps.core.document_types import validate_with_type, vehicle_subject
 from apps.core.models import DocumentType
 
+from .maintenance import check_done_date
 from .models import FuelFill, Insurance, MileageReading, ServiceRecord, Vehicle, VehicleDocument
 
 # госномер: латиница/кириллица/цифры без пробелов и дефисов в нормализованном виде
@@ -185,8 +186,9 @@ class _ExpenseField(serializers.PrimaryKeyRelatedField):
         return expense
 
 
-def _require_finance(attrs):
-    """Связь с расходом возможна, только если модуль finance включён и есть в тарифе."""
+def _require_finance(attrs, serializer):
+    """Связь с расходом возможна, только если модуль finance включён и есть в тарифе. Привязать
+    или отвязать чужой расход может тот, кто вправе вести расходы; занятый расход не отдаётся."""
     from apps.core.tenancy import get_current_company_id
     from apps.forwarding.trips.resources import effective_modules
 
@@ -194,6 +196,16 @@ def _require_finance(attrs):
         get_current_company_id()
     ):
         raise serializers.ValidationError({"expense": "Модуль финансов не подключён"})
+    if "expense" not in attrs:
+        return
+    new = attrs["expense"].pk if attrs["expense"] is not None else None
+    if new == getattr(serializer.instance, "expense_id", None):
+        return
+    membership = getattr(serializer.context.get("request"), "membership", None)
+    if membership is not None and "finance.create" not in membership.role.permissions:
+        raise serializers.ValidationError({"expense": "Нет права вести расходы"})
+    if new is not None and any(m.objects.filter(expense_id=new).exists() for m in (ServiceRecord, FuelFill)):
+        raise serializers.ValidationError({"expense": "Расход уже привязан к другой записи"})
 
 
 class MileageSerializer(serializers.ModelSerializer):
@@ -246,7 +258,9 @@ class ServiceRecordSerializer(_CostMixin, serializers.ModelSerializer):
         done = attrs.get("done_date", getattr(self.instance, "done_date", None))
         if status == "done" and done is None:
             raise serializers.ValidationError({"done_date": "Укажите дату выполнения"})
-        _require_finance(attrs)
+        if attrs.get("done_date"):
+            check_done_date(attrs["done_date"])
+        _require_finance(attrs, self)
         return attrs
 
 
@@ -282,5 +296,5 @@ class FuelFillSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        _require_finance(attrs)
+        _require_finance(attrs, self)
         return attrs

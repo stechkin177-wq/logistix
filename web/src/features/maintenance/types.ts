@@ -1,4 +1,4 @@
-export type RuleState = 'overdue' | 'due_soon' | 'never' | 'ok'
+export type RuleState = 'overdue' | 'due_soon' | 'never' | 'ok' | 'no_km'
 
 export interface RuleStatus {
   rule_id: number; title: string; vehicle: number; plate: string; state: RuleState

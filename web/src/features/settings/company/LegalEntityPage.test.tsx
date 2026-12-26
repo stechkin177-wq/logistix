@@ -151,9 +151,9 @@ describe('Реквизиты компании', () => {
   it('удаление неосновного юрлица с подтверждением', async () => {
     const m = loggedIn([['DELETE', '/api/company/legal-entities/6/', { status: 204, body: null }], ...base])
     renderApp('/settings/legal-entity')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить юрлицо ИП Юсубов' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать юрлицо ИП Юсубов' }))
     const confirm = await screen.findByRole('alertdialog')
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE')).toBe(true) })
   })
 })

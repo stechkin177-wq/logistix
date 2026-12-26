@@ -42,6 +42,9 @@ def amount_of(value) -> Decimal | None:
 
 
 _THOUSANDS = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
+_MIXED = re.compile(r"(\d{1,3}(?:\.\d{3})+),(\d{1,2})|(\d{1,3}(?:,\d{3})+)\.(\d{1,2})")
+# обозначение валюты рядом с суммой: «70 000 тг», «5000р», «50$», «1500=»
+_SIGNS = re.compile(r"тенге|тнг|тг|рублей|руб|р|kzt|rub|usd|eur|cny|byn|[₸₽$€¥=]", re.IGNORECASE)
 
 
 def plain_number(value) -> Decimal | None:
@@ -51,9 +54,15 @@ def plain_number(value) -> Decimal | None:
     text = re.sub(r"\s", "", str(value))
     if text and not text.strip("-–—"):
         return Decimal(0)
+    text = _SIGNS.sub("", text).rstrip(".")
+    if not text:
+        return None
     total = Decimal(0)
     for part in text.split("+"):
-        if _THOUSANDS.fullmatch(part):
+        if mixed := _MIXED.fullmatch(part):  # «1.500,50» и «1,500.50»
+            whole, cents = mixed[1] or mixed[3], mixed[2] or mixed[4]
+            part = f"{re.sub(r'[.,]', '', whole)}.{cents}"
+        elif _THOUSANDS.fullmatch(part):
             part = re.sub(r"[.,]", "", part)
         try:
             total += Decimal(part.replace(",", "."))
@@ -123,9 +132,16 @@ def proposed_lines(doc, *, cards=False) -> list[dict]:
 
     def add(path, title, category, amount, currency, when, country=None, **extra):
         code, by = currency
+        if by != money.WRITTEN and (sign := money.written(None, amount)):  # «50$» - валюта рядом с суммой
+            code, by = sign, money.WRITTEN
         value = amount_of(amount)
         if extra.get("fuel_card"):
             value = Decimal(0)
+        written = str(amount or "").strip()
+        if value is None and cards and written and plain_number(amount) is None:
+            # в листе что-то написано, но это не число: строку не теряем, сумму впишет человек
+            value = Decimal(0)
+            extra["guess"] = f"сумма не прочитана: «{written[:40]}»"
         if value is None or path in done:
             return
         lines.append(

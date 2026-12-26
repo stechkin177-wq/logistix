@@ -19,6 +19,7 @@
 фиктивных строк.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -137,6 +138,34 @@ def _existing_active(consignment: Consignment, *, exclude_trip_id=None) -> list:
     if exclude_trip_id is not None:
         qs = qs.exclude(trip_id=exclude_trip_id)
     return list(qs.select_related("from_stop", "to_stop"))
+
+
+def _legs_problem(consignment) -> bool:
+    links = _existing_active(consignment)
+    specs = [
+        LegSpec(consignment, k.from_stop, k.to_stop, k.weight_kg, k.volume_m3, k.pallets)
+        for k in links
+    ]
+    try:
+        check_consignment_legs(consignment, specs, others=[])
+    except ValidationError:
+        return True
+    return False
+
+
+@contextmanager
+def keep_legs_valid(consignment):
+    """Правка груза (маршрут, вес) не должна ломать участки, по которым его уже везут рейсы.
+    Если участки не сходились и раньше, правка не запрещается."""
+    broken = _legs_problem(consignment)
+    yield
+    if not broken and _legs_problem(type(consignment).objects.get(pk=consignment.pk)):
+        raise ValidationError(
+            {
+                "legs": "Груз уже распределён по рейсам, и с такой правкой участки и доли рейсов "
+                "не сойдутся. Сначала поправьте участки в рейсе"
+            }
+        )
 
 
 def check_consignment_legs(
@@ -292,7 +321,7 @@ def _check_revive(trip: Trip, links: list) -> None:
         .order_by("pk")
     }
     for pk, group in by_consignment.items():
-        # возвращаемые в работу участки «весь груз на весь маршрут» - прежнего вида (legacy)
+        # груз уже едет другим рейсом: вернуть поверх него нельзя и целиком (legacy здесь не нужен)
         specs = [
             LegSpec(
                 consignments[pk],
@@ -301,8 +330,6 @@ def _check_revive(trip: Trip, links: list) -> None:
                 link.weight_kg,
                 link.volume_m3,
                 link.pallets,
-                legacy=link.from_stop_id is None
-                or (link.weight_kg is None and link.volume_m3 is None and link.pallets is None),
             )
             for link in group
         ]

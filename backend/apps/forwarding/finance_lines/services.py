@@ -143,6 +143,9 @@ def sync_base_line(order) -> OrderService:
     if line.income != order.client_rate or line.expense != 0:
         line.income, line.expense = order.client_rate, ZERO
         line.save(update_fields=["income", "expense", "updated_at"])
+        from apps.finance import hooks
+
+        hooks.check_line_covers_invoices(line)
     return line
 
 

@@ -69,8 +69,17 @@ export function ProfitSummary({ data }: { data: FullProfit }) {
         {data.old ? <Row label={t('finance.profit.old', { date: dmy(data.old.to) })} note={`${short(data.old.income)} − ${short(data.old.cost)}`} value={short(data.old.profit)} /> : null}
       </dl>
       <NoFx sums={data.no_fx} />
+      <SalaryTwice value={data.salary_twice} />
     </div>
   )
+}
+
+/** Зарплата начислена по рейсам и ещё раз внесена общим расходом. */
+export function SalaryTwice({ value }: { value?: string }) {
+  const { t } = useTranslation()
+  const short = useShortMoney()
+  if (!value || Number(value) === 0) return null
+  return <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{t('finance.profit.salaryTwice', { sum: short(value) })}</p>
 }
 
 /** Суммы, которые не вошли в прибыль: на их дату нет курса. */

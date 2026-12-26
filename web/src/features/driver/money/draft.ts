@@ -6,7 +6,7 @@ import { newId } from '../offline/store'
 /** Записи отчёта на телефоне. key - метка строки в форме: id сервера меняется при каждом сохранении. */
 export type DraftLine = ReportLine & { key: string }
 export type DraftMove = ReportMove & { key: string }
-export interface TripDraft { values: ReportDraft['values']; lines: DraftLine[]; moves: DraftMove[]; trip_data: TripData; known_docs: number[] }
+export interface TripDraft { values: ReportDraft['values']; lines: DraftLine[]; moves: DraftMove[]; trip_data: TripData; known_docs: number[]; /** Сколько возвратов видел водитель. */ returns?: number }
 
 /** Дата телефона, а не UTC: ночью в Казахстане по UTC ещё вчера. */
 export function today(): string {
@@ -20,7 +20,7 @@ const own = (x: { source?: string; id?: number }) => x.id === undefined || (x.so
 
 export const fromReport = (report: Report): TripDraft => ({
   values: report.values ?? {}, lines: keyed((report.lines ?? []).map(confirmed)), moves: keyed(report.moves ?? []),
-  trip_data: report.trip_data ?? {}, known_docs: (report.documents ?? []).map((d) => d.id),
+  trip_data: report.trip_data ?? {}, known_docs: (report.documents ?? []).map((d) => d.id), returns: report.returns_count,
 })
 
 /** Правки водителя главнее: свои записи - с телефона; строки листа и остаток прошлого рейса ведёт сервер. */
@@ -35,11 +35,11 @@ function mergeItems<T extends { id?: number; source?: string; key: string }>(loc
 export function mergeDraft(local: TripDraft, report: Report): TripDraft {
   const server = fromReport(report)
   // отчёт без записей о деньгах в ответе (старый кэш) не стирает набранное
-  return { ...local, lines: mergeItems(local.lines, server.lines), moves: mergeItems(local.moves, server.moves), known_docs: server.known_docs }
+  return { ...local, lines: mergeItems(local.lines, server.lines), moves: mergeItems(local.moves, server.moves), known_docs: server.known_docs, returns: server.returns }
 }
 
 const strip = <T extends { key: string }>(item: T): Omit<T, 'key'> => { const rest: Partial<T> = { ...item }; delete rest.key; return rest as Omit<T, 'key'> }
-export const toBody = (d: TripDraft): ReportDraft => ({ values: d.values, lines: d.lines.map(strip), moves: d.moves.map(strip), trip_data: d.trip_data, known_docs: d.known_docs })
+export const toBody = (d: TripDraft): ReportDraft => ({ values: d.values, lines: d.lines.map(strip), moves: d.moves.map(strip), trip_data: d.trip_data, known_docs: d.known_docs, returns: d.returns })
 export const fromBody = (body: ReportDraft, report: Report): TripDraft => mergeDraft({
   values: body.values, lines: keyed(body.lines.map(confirmed)), moves: keyed(body.moves ?? []), trip_data: body.trip_data ?? {}, known_docs: body.known_docs ?? [],
 }, report)
@@ -80,6 +80,15 @@ export function withStop(data: TripData, country: string, on: string): TripData 
   // следующая точка той же страны теперь лишняя
   if (rest[0]?.country === country) rest.shift()
   return { ...data, route: [...before, { country, on }, ...rest] }
+}
+
+/** Запись другой страны убрали, и больше в этой стране ничего нет: точка маршрута, которую она добавила, лишняя. */
+export function withoutStop(data: TripData, removed: ReportLine | undefined, left: ReportLine[]): TripData {
+  const country = removed?.country
+  if (!country || left.some((l) => l.country === country)) return data
+  const route = (data.route ?? []).filter((x) => x.country !== country || x.on !== removed.spent_on)
+    .sort((a, b) => a.on.localeCompare(b.on)).filter((x, i, all) => all[i - 1]?.country !== x.country)
+  return { ...data, route }
 }
 
 const DAY = 86_400_000

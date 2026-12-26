@@ -51,7 +51,8 @@ def _country(value) -> str:
     return code
 
 
-def clean(data) -> dict:
+def clean(data, *, zero_days=False) -> dict:
+    """zero_days - офис явно поставил стране 0 дней: это решение, а не пустое поле."""
     if not isinstance(data, dict):
         raise ValidationError({"trip_data": "Ожидается объект"})
     out: dict = {}
@@ -75,7 +76,7 @@ def clean(data) -> dict:
         out["days"] = {}
         for code, value in days.items():
             number = _decimal(value, "Дни в стране", Decimal(366))
-            if number is not None and _country(code) and Decimal(number) > 0:
+            if number is not None and _country(code) and (zero_days or Decimal(number) > 0):
                 if Decimal(number) != int(Decimal(number)):
                     raise ValidationError({"trip_data": "Дни в стране: целое число"})
                 out["days"][_country(code)] = int(Decimal(number))

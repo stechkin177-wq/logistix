@@ -94,6 +94,7 @@ def _recount_cash(report: TripReport) -> bool:
         report.checks = services.checks_for_office(report)
     if back:
         report.status = TripReport.SUBMITTED
+        report.archived_at = None  # снова ждёт решения: из архива возвращается в список
     report.save()
     return back
 
@@ -174,11 +175,11 @@ class ReportCurrencyView(OfficeBase):
         return Response({"results": [row_json(d) for d in doubtful()]})
 
     def post(self, request):
-        from apps.billing.permissions import company_enabled_modules
+        from apps.billing.permissions import effective_modules
         from apps.finance import periods
 
         perms = periods.request_perms(request)
-        if "finance" in company_enabled_modules(request) and "finance.create" not in perms:
+        if "finance" in effective_modules(request) and "finance.create" not in perms:
             raise PermissionDenied("Нет права вносить расходы")
         return Response(apply(
             request.data.get("items"), company=request.membership.company, user=request.user,

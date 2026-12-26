@@ -228,6 +228,8 @@ def issue_document(
     template_id: int | None = None,
     seal_ids: list[int] | None = None,
     currency: str = "",
+    number: str = "",
+    issue_date=None,
 ) -> IssuedDocument:
     """Выдать документ: шаблон, номер, снимок данных и запись журнала в одной транзакции."""
     if kind not in KINDS or kind not in SOURCES:
@@ -259,7 +261,9 @@ def issue_document(
             links["order"] = source.order
             links["client"] = source.client
 
-    if kind in NUMBERED_KINDS:
+    if number:  # номер уже дан (строка договора клиента): журнал свой не выдаёт
+        pass
+    elif kind in NUMBERED_KINDS:
         number = next_number(kind)
     elif kind == "order_request":
         number = links["order"].number
@@ -267,7 +271,7 @@ def issue_document(
         number = links["invoice"].number
 
     language_used = template.language
-    issue_date = _today(company)
+    issue_date = issue_date or _today(company)
     snapshot = build_context(
         kind,
         client=links["client"],

@@ -263,8 +263,8 @@ describe('Редактор шаблона: печати и история', () =
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH' && c.path.includes('/seals/7/'))?.body).toEqual({ x_mm: 50 }) })
     // предпросмотр показывает печати шаблона
     await waitFor(() => { expect((previews(m.calls).at(-1)!.body as { seals: number[] }).seals).toEqual([7]) }, LONG)
-    await userEvent.click(screen.getByRole('button', { name: 'Удалить печать: stamp' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать печать: stamp' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     expect(await screen.findByText('Печатей нет')).toBeInTheDocument()
     expect(m.count('DELETE', '/api/documents/templates/5/seals/7/')).toBe(1)
   })

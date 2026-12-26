@@ -1,3 +1,4 @@
+import { localDate } from '../../../shared/format/today'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -59,7 +60,7 @@ interface FormState {
   comment: string
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 const emptyForm = (): FormState => ({
   origin: 'template', doc_type: '', template: '', trip: '', currency: '', number: '', date: today(), status: '',

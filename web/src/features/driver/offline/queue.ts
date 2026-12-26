@@ -65,6 +65,8 @@ async function isLatest(item: QueueItem): Promise<boolean> {
   return now !== undefined && (now.kind !== 'report' || item.kind !== 'report' || now.rev === item.rev)
 }
 
+const MAX_500 = 5
+
 export interface FlushResult { sent: number; failed: number; pending: number; offline: boolean }
 
 /** Отправляет очередь по порядку. Нет связи - останавливается, всё остаётся; отказ сервера помечает элемент ошибкой. */
@@ -72,14 +74,19 @@ export async function flushQueue(userId: number): Promise<FlushResult> {
   let sent = 0
   let failed = 0
   let offline = false
+  const stuck = new Set<number | null>() // рейсы, где сервер споткнулся: сдача не должна обогнать своё фото
   for (const item of await allItems(userId)) {
-    if (item.error) continue
+    if (item.error || (item.tripId !== null && stuck.has(item.tripId))) continue
     try {
       await sendOne(item)
       if (await isLatest(item)) await deleteItem(item.id)
       sent += 1
     } catch (error) {
-      if (isOffline(error) || (error instanceof ApiError && error.status >= 500)) { offline = true; if (await isLatest(item)) await putItem({ ...item, attempts: item.attempts + 1 }); break }
+      const status = error instanceof ApiError ? error.status : -1
+      // нет связи, закончился вход или сервер просит подождать: вся очередь ждёт следующей попытки
+      if (isOffline(error) || status === 401 || status === 429) { offline = isOffline(error); if (await isLatest(item)) await putItem({ ...item, attempts: item.attempts + 1 }); break }
+      // сбой на одной записи не держит остальные; после нескольких попыток водитель видит её отдельно
+      if (status >= 500 && item.attempts + 1 < MAX_500) { stuck.add(item.tripId); if (await isLatest(item)) await putItem({ ...item, attempts: item.attempts + 1 }); continue }
       failed += 1
       if (await isLatest(item)) await putItem({ ...item, attempts: item.attempts + 1, error: error instanceof ApiError ? error.detail || error.code : 'error' })
     }

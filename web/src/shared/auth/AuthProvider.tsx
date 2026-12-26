@@ -5,9 +5,10 @@ import { BlockedPage, type BlockReason } from '../../features/errors/BlockedPage
 import { api } from '../api/client'
 import { onApiEvent } from '../api/events'
 import type { LoginResponse, TotpChallenge } from '../api/types'
+import { clearDriverData } from './driver'
 import { AuthContext, type AuthContextValue, type LoginResult } from './authContext'
 import { platformSessionQuery, sessionQuery } from './sessionQuery'
-import { clearTokens, getContext, hasTokens as storedTokens, setTokens, type AuthContextKind } from './tokens'
+import { clearTokens, getContext, getRefresh, hasTokens as storedTokens, setTokens, type AuthContextKind } from './tokens'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -21,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const offLogout = onApiEvent('logout', () => {
       setHasTokens(false)
       queryClient.clear()
+      void clearDriverData()
     })
     const offBlocked = (['blocked', 'pending', 'rejected'] as const).map((why) => onApiEvent(why, () => {
       setReason(why)
@@ -35,8 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     // сервер отзывает выданные токены (все устройства); ответ не ждём, ошибка выходу не мешает
-    if (storedTokens()) void api.post('/auth/logout/').catch(() => undefined)
+    const refresh = getRefresh()
+    if (refresh) void api.post('/auth/logout/', { refresh }, { auth: false }).catch(() => undefined)
     clearTokens()
+    void clearDriverData()
     setHasTokens(false)
     setBlocked(false)
     queryClient.clear()
@@ -48,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (data: LoginResponse): Promise<AuthContextKind> => {
       const next: AuthContextKind = data.context === 'platform' ? 'platform' : 'company'
       queryClient.clear()
+      await clearDriverData()
       setTokens({ access: data.access, refresh: data.refresh, context: next })
       setContext(next)
       setHasTokens(true)

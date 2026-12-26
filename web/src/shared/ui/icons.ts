@@ -7,7 +7,7 @@ export {
   CarFront, ChartColumn, CloudOff, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleUserRound,
   ClipboardCheck, ClipboardList, Clock, Coins, Copy, CreditCard, Download, Ellipsis, ExternalLink, Eye, EyeOff, FileCog, FilePenLine, FileStack, FileText,
   CircleHelp, FlaskConical, Filter, Fuel, Gauge, Hash, History, Inbox, Info, KeyRound, Landmark, Languages, Layers, LayoutDashboard,
-  LayoutGrid, Library, Link2, ListChecks, Lock, LogOut, Mail, Map, MapPin, Menu, MessageSquare, Minus, Network, Package, Palette, Paperclip,
+  LayoutGrid, Library, Link2, ListChecks, Lock, LockOpen, LogOut, Mail, Map, MapPin, Menu, MessageSquare, Minus, Network, Package, Palette, Paperclip,
   Moon, Pencil, Percent, Phone, Plus, Printer, Radar, ReceiptText, Repeat, Rocket, RotateCcw, Route, Rows3, Save, Scale, Search, Send,
   ScanText, Settings, Shield, ShieldCheck, SlidersHorizontal, Star, Sun, Tag, Trash2, TrendingDown, TrendingUp, TriangleAlert, Truck,
   Upload, UserPlus, UserRound, Users, Wallet, Wrench, X,

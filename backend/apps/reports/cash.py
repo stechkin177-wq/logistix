@@ -12,7 +12,7 @@ ReportCashEntry; «расход без чека» - ещё и обычная с�
 они вычитаются при расчёте зарплаты."""
 
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -151,10 +151,15 @@ def balances(report: TripReport, lines=None, entries=None) -> dict[str, Balance]
         r.cash is not None or r.remaining is not None or r.carry or r.transfer or r.swap
         for r in out.values()
     )
+    # с телефона есть расходы, а прихода нет вообще ни в одной валюте: скорее забыл записать, чем
+    # ездил на свои - спрашиваем офис. «Не получал» - тогда это его деньги, долг компании
+    silent = not any(r.cash is not None or r.carry or r.transfer or r.swap for r in out.values())
+    said = set(report.resolved or [])
     for row in out.values():
+        forgot = silent and row.spent > 0 and f"cash_in:{row.code}" not in said
         if row.cash is not None or row.carry or row.transfer:
             row.received = (row.cash or Decimal(0)) + row.carry + row.transfer
-        elif row.swap or phone is not None:
+        elif row.swap or (phone is not None and not forgot):
             row.received = Decimal(0)
         # деньги не приходили - остаться им неоткуда
         if row.remaining is None and row.received is not None and row.received + row.swap <= 0:
@@ -201,7 +206,7 @@ def _rate(report: TripReport, source, target, on) -> Decimal | None:
     from apps.finance.fx import resolve_rate
 
     try:
-        return resolve_rate(report.company, source, target, on)[0]
+        return resolve_rate(report.company, source, target, on, exact=True)[0]
     except FinanceError:
         return None
 
@@ -462,7 +467,7 @@ def _currency(code) -> HandbookValue:
 
 
 def _positive(value, name: str) -> Decimal:
-    amount = number(value)
+    amount = typed(value)
     if amount is None or amount <= 0 or amount > Decimal("999999999"):
         raise ValidationError({name: "Введите сумму больше нуля"})
     return amount.quantize(CENT)
@@ -528,10 +533,20 @@ def clear(report: TripReport) -> None:
         report.save(update_fields=["trip_data", "updated_at"])
 
 
+def typed(value) -> Decimal | None:
+    """Число, набранное человеком: и точка, и запятая - копейки («12.500» = 12,5), как во всех полях
+    сайта. Точку между тысячами понимаем только на распознанном листе (number)."""
+    try:
+        amount = Decimal(str(value).replace("\u00a0", "").replace(" ", "").replace(",", "."))
+    except InvalidOperation:
+        return None
+    return amount.quantize(CENT) if amount.is_finite() and abs(amount) < Decimal("1e12") else None
+
+
 def set_header(report: TripReport, key: str, currency: str, value) -> None:
     """Офис исправил «получено» (всего, с переводами и остатком прошлого рейса) или «остаток».
     Данные с телефона главнее шапки листа, поэтому правка ложится туда, откуда взято число."""
-    amount = number(value)
+    amount = typed(value)
     if amount is None or amount < 0 or amount > Decimal("999999999"):
         raise ValidationError({"value": "Введите сумму"})
     code = _currency(currency).code
@@ -564,7 +579,7 @@ def _split_left(row: Balance, choice) -> dict[str, Decimal]:
         raise ValidationError({"leave": "Неверный запрос"})
     parts = {}
     for key in (E.CARRY, E.DESK):
-        value = number(choice.get(key))
+        value = typed(choice[key]) if choice.get(key) not in (None, "") else None
         if choice.get(key) not in (None, "") and (value is None or value < 0):
             raise ValidationError({"leave": f"{row.code}: введите сумму"})
         parts[key] = value

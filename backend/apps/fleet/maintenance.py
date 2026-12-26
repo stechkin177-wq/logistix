@@ -7,6 +7,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
@@ -41,22 +42,26 @@ def rules_status(
     vehicles = Vehicle.objects.exclude(status=Vehicle.INACTIVE).order_by("plate")
     if vehicle_id:
         vehicles = vehicles.filter(pk=vehicle_id)
+    vehicles = list(vehicles)
+    odometers = services.odometers([v.pk for v in vehicles])
+    lasts: dict[tuple[int, int], ServiceRecord] = {}
+    done = ServiceRecord.objects.filter(vehicle__in=vehicles, rule__in=rules, status=DONE)
+    for rec in done.order_by("-done_date", "-id"):
+        lasts.setdefault((rec.vehicle_id, rec.rule_id), rec)
     out = []
     for vehicle in vehicles:
-        current = services.latest_odometer(vehicle.pk)
+        current = odometers.get(vehicle.pk)
         for rule in rules:
             if not applies(rule, vehicle):
                 continue
-            last = (
-                ServiceRecord.objects.filter(vehicle=vehicle, rule=rule, status=DONE)
-                .order_by("-done_date", "-id")
-                .first()
-            )
+            last = lasts.get((vehicle.pk, rule.pk))
             due_date = due_km = None
             state = "never"
             if last is not None:
                 due_date, due_km = next_due(rule, last.done_date, last.odometer_km)
                 state = services._state(due_date, due_km, current, today, days, km_margin) or "ok"
+                if due_date is None and (due_km is None or current is None):
+                    state = "no_km"  # регламент по пробегу, а пробега нет: судить не по чему
             out.append(
                 {
                     "rule_id": rule.pk,
@@ -71,9 +76,14 @@ def rules_status(
                     "current_km": current,
                 }
             )
-    order = {"overdue": 0, "due_soon": 1, "never": 2, "ok": 3}
+    order = {"overdue": 0, "due_soon": 1, "no_km": 2, "never": 3, "ok": 4}
     out.sort(key=lambda r: (order[r["state"]], r["due_date"] or date.max, r["plate"]))
     return out
+
+
+def check_done_date(day: date | None) -> None:
+    if day is not None and day > services.company_today():
+        raise ValidationError({"done_date": "Дата выполнения не может быть в будущем"})
 
 
 def complete_rule(
@@ -81,6 +91,7 @@ def complete_rule(
 ) -> ServiceRecord:
     if not applies(rule, vehicle):
         raise ValidationError({"vehicle": "Регламент не относится к этой технике"})
+    check_done_date(done_date)
     if odometer_km is None:
         odometer_km = services.latest_odometer(vehicle.pk)
     nd, nk = next_due(rule, done_date, odometer_km)
@@ -99,14 +110,15 @@ def complete_rule(
     )
 
 
-def sync_vehicle_status(vehicle: Vehicle) -> None:
-    """Открытый ремонт «в работе» ставит технику «в ремонте»; без него она возвращается в работу."""
+def sync_vehicle_status(vehicle: Vehicle, *, closed: bool = False) -> None:
+    """Открытый ремонт «в работе» ставит технику «в ремонте»; закрыли последний такой ремонт
+    (closed) - она возвращается в работу. Статус, выставленный вручную, другие заявки не меняют."""
     busy = ServiceRecord.objects.filter(
         vehicle=vehicle, kind=ServiceRecord.REPAIR, status=ServiceRecord.IN_PROGRESS
     ).exists()
     if busy and vehicle.status == Vehicle.ACTIVE:
         Vehicle.objects.filter(pk=vehicle.pk).update(status=Vehicle.REPAIR)
-    elif not busy and vehicle.status == Vehicle.REPAIR:
+    elif closed and not busy and vehicle.status == Vehicle.REPAIR:
         Vehicle.objects.filter(pk=vehicle.pk).update(status=Vehicle.ACTIVE)
 
 
@@ -146,10 +158,12 @@ def return_parts(service: ServiceRecord, user) -> None:
         )  # fmt: skip
 
 
+@transaction.atomic
 def add_movement(
     part, *, kind, quantity, moved_on, user, service=None, vehicle=None, note=""
 ) -> StockMovement:
     """receipt/writeoff: quantity > 0 (знак ставит сервис); inventory: фактический остаток."""
+    Part.objects.select_for_update().get(pk=part.pk)  # два списания сразу: второе видит остаток
     before = stock_of(part.pk)
     if kind == StockMovement.INVENTORY:
         delta = quantity - before

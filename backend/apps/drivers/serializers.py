@@ -103,4 +103,9 @@ class DriverSerializer(serializers.ModelSerializer):
             user=value, company_id=company_id, is_active=True
         ).exists():
             raise serializers.ValidationError("Пользователь не состоит в компании")
+        taken = Driver.objects.filter(user=value)
+        if self.instance is not None:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError("Этот пользователь уже привязан к другому водителю")
         return value

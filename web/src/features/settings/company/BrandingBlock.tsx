@@ -22,7 +22,7 @@ import { WriteButton } from '../../../shared/ui/WriteButton'
 
 export const LOGO_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp']
 export const LOGO_MAX_BYTES = 1024 * 1024
-export const BACKGROUND_MAX_BYTES = 5 * 1024 * 1024
+export const BACKGROUND_MAX_BYTES = 4 * 1024 * 1024
 
 /** Предпроверка логотипа (как на сервере): расширение и размер. Возвращает ключ i18n ошибки или null. */
 export function logoProblem(file: File): 'badType' | 'tooBig' | 'empty' | null {

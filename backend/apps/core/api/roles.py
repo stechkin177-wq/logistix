@@ -3,14 +3,14 @@ from copy import copy
 from django.db import transaction
 from django.db.models import Count, ProtectedError
 from rest_framework import serializers, status, viewsets
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from apps.core.api_permissions import SectionPermissionMixin
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.models import Department, Membership, Role
 from apps.core.permission_guard import ensure_can_grant
-from apps.core.permissions_catalog import ALL_PERMISSIONS
+from apps.core.permissions_catalog import ALL_PERMISSIONS, MAIL_RESTRICTION_PERMISSIONS
 from apps.core.tenancy import get_current_company_id
 
 
@@ -84,6 +84,11 @@ class RoleViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         ensure_can_grant(self.request.membership, serializer.instance.permissions)
         if "permissions" in serializer.validated_data:
             ensure_can_grant(self.request.membership, serializer.validated_data["permissions"])
+            mine = self.request.membership.role_id == serializer.instance.pk
+            left = set(serializer.validated_data["permissions"])
+            limits = set(serializer.instance.permissions) & set(MAIL_RESTRICTION_PERMISSIONS)
+            if mine and limits - left:
+                raise PermissionDenied("Нельзя снять ограничение с собственной роли")
         super().perform_update(serializer)
 
     def destroy(self, request, *args, **kwargs):
@@ -141,20 +146,24 @@ class DepartmentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         members = validated_data.pop("members", None)
         instance = super().create(validated_data)
-        self._set_members(instance, members)
+        self._set_members(instance, members, self.context["request"].membership)
         return instance
 
     def update(self, instance, validated_data):
         members = validated_data.pop("members", None)
         instance = super().update(instance, validated_data)
-        self._set_members(instance, members)
+        self._set_members(instance, members, self.context["request"].membership)
         return instance
 
     @staticmethod
-    def _set_members(department, members):
+    def _set_members(department, members, actor=None):
         """Состав отдела: сотрудники из списка входят в отдел, остальные выходят из него."""
         if members is None:
             return
+        if actor is not None and any(m.pk == actor.pk for m in members):
+            from .users import ensure_own_scope
+
+            ensure_own_scope(actor, {"departments": [*actor.departments.all(), department]})
         keep = {m.pk for m in members}
         for membership in Membership.objects.filter(
             company_id=department.company_id, departments=department

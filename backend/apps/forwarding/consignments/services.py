@@ -309,8 +309,11 @@ def move_stop(stop: ConsignmentPoint, position: int) -> list[ConsignmentPoint]:
     stops = [s for s in stops if s.pk != stop.pk]
     stops.insert(position - 1, stop)
     check_route([s.kind for s in stops])
+    from ..trips.legs import keep_legs_valid
+
     stop.refresh_from_db(fields=["seq"])
-    _renumber(stops)
+    with keep_legs_valid(consignment):
+        _renumber(stops)
     return stops
 
 

@@ -13,6 +13,7 @@ from apps.core.tenancy import get_current_company_id
 from apps.drivers.models import Driver
 from apps.fleet.models import Vehicle
 
+from .. import removal
 from ..fields import ActiveHandbookField, CompanyUserField, CurrentTolerantField
 from ..models import Carrier, Contact, Contract, Trip, TripConsignment
 from . import odometer
@@ -298,6 +299,21 @@ class TripSerializer(serializers.ModelSerializer):
         if alias != main:
             raise serializers.ValidationError({"price": [PRICE_CONFLICT]})
 
+    def _check_carrier_invoices(self, attrs):
+        """Счёт прежнего перевозчика остался бы долгом не тому: сначала его отменяют."""
+        trip = self.instance
+        if trip is None or "carrier" not in attrs:
+            return
+        if trip.carrier_id == (attrs["carrier"].pk if attrs["carrier"] else None):
+            return
+        if invoices := removal.active_invoices(trip=trip):
+            raise serializers.ValidationError(
+                {
+                    "carrier": f"По рейсу есть счета прежнего перевозчика: {', '.join(invoices)}. "
+                    "Сначала отмените их, потом меняйте перевозчика"
+                }
+            )
+
     def _check_contract(self, attrs):
         """Договор рейса - договор его перевозчика; смена перевозчика снимает чужой договор."""
         if "carrier" in attrs:
@@ -339,6 +355,21 @@ class TripSerializer(serializers.ModelSerializer):
         ):
             attrs["carrier_contact"] = None
 
+    def _check_hired_driver(self, attrs):
+        """У рейса перевозчика водитель - его, строкой: своему водителю начислилась бы зарплата."""
+        if not ({"carrier", "driver"} & set(attrs)):
+            return
+        carrier, driver = (
+            attrs[k] if k in attrs else getattr(self.instance, k, None) for k in ("carrier", "driver")
+        )
+        if carrier is None or driver is None:
+            return
+        if "driver" in attrs and attrs["driver"] is not None:
+            raise serializers.ValidationError(
+                {"driver": "Рейс везёт перевозчик: своего водителя назначить нельзя"}
+            )
+        attrs["driver"] = None  # рейс передали перевозчику
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         new_carrier = attrs.get("carrier")
@@ -346,8 +377,10 @@ class TripSerializer(serializers.ModelSerializer):
             self.instance is None or self.instance.carrier_id != new_carrier.pk
         ):
             ensure_carrier_allowed(new_carrier)  # смена перевозчика на непроверенного запрещена
+        self._check_carrier_invoices(attrs)
         self._check_contract(attrs)
         self._check_carrier_contact(attrs)
+        self._check_hired_driver(attrs)
         if any(k in attrs for k in ("vehicle", "trailer", "driver")):
             attrs.update(validate_assignment(attrs, self.instance, get_current_company_id()))
         return attrs

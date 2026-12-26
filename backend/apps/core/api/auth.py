@@ -7,7 +7,7 @@ from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
-from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
+from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
@@ -21,12 +21,20 @@ from apps.billing.models import Subscription
 from apps.billing.permissions import SubscriptionBlocked, enforce_review
 from apps.billing.services import company_status
 from apps.core import audit, password_setup, platform, totp
+from apps.core.auth import CompanyJWTAuthentication
 from apps.core.models import Company, Membership, token_clock
 from apps.core.phone import normalize_phone
 from apps.core.tenancy import get_current_company_id
 
 LOGIN_ERROR = "Неверный логин или пароль"
 _DUMMY_HASH = make_password("dummy-password-for-timing")
+
+
+def _verify_totp(user, code: str):
+    """Проверка кода под блокировкой строки: один код не проходит дважды одновременно."""
+    fresh = get_user_model().objects.select_for_update().get(pk=user.pk)
+    user.totp_last_step = fresh.totp_last_step
+    return totp.verify(fresh.totp_secret, code, fresh.totp_last_step)
 
 
 def memberships_of(user):
@@ -214,6 +222,10 @@ class SwitchCompanyView(APIView):
     # без шлюза подписки: из заблокированной/readonly компании нужно уметь выйти в другую
     permission_classes = [IsAuthenticated]
 
+    def get_throttles(self):
+        data = self.request.data if hasattr(self.request.data, "get") else {}
+        return [TotpThrottle()] if data.get("code") else []
+
     def post(self, request):
         ser = SwitchCompanySerializer(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -231,7 +243,7 @@ class SwitchCompanyView(APIView):
                 code = str(request.data.get("code") or "")
                 if not code:
                     raise PermissionDenied("Введите код TOTP", "totp_required")
-                step = totp.verify(request.user.totp_secret, code, request.user.totp_last_step)
+                step = _verify_totp(request.user, code)
                 if step is None:
                     _platform_auth_event(request, request.user, "totp_failed", {"at": "switch"})
                     # 400, а не 401: у клиента 401 означает «сессия истекла» и запускает выход
@@ -366,12 +378,33 @@ class RefreshView(TokenRefreshView):
 
 class LogoutView(APIView):
     """Выход: все ранее выданные токены пользователя (access и refresh, на всех устройствах)
-    перестают действовать. Работает и при заблокированной подписке (шлюз не нужен)."""
+    перестают действовать. Работает и при заблокированной подписке (шлюз не нужен), и когда
+    access уже истёк: тогда выходящий определяется по refresh-токену из тела."""
 
-    permission_classes = [IsAuthenticated]
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    def get_authenticate_header(self, request):
+        return "Bearer"
+
+    def _user(self, request):
+        raw = request.data.get("refresh") if hasattr(request.data, "get") else None
+        if not raw:
+            found = CompanyJWTAuthentication().authenticate(request)
+            if found is None:
+                raise NotAuthenticated()
+            return found[0]
+        try:
+            token = RefreshToken(raw)
+        except TokenError as exc:
+            raise InvalidToken(exc.args[0]) from None
+        user = get_user_model().objects.filter(pk=token.get("user_id")).first()
+        if user is None or user.tokens_revoked(token):
+            raise InvalidToken("Сессия завершена: войдите снова")
+        return user
 
     def post(self, request):
-        user = request.user
+        user = self._user(request)
         user.tokens_valid_after = token_clock()
         user.save(update_fields=["tokens_valid_after"])
         if user.is_platform_admin:
@@ -407,6 +440,9 @@ class TotpThrottle(SimpleRateThrottle):
     scope = "totp"
 
     def get_cache_key(self, request, view):
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:  # код вводит уже вошедший
+            return self.cache_format % {"scope": self.scope, "ident": str(user.pk)}
         raw = request.data.get("challenge") if hasattr(request.data, "get") else None
         try:
             uid = signing.loads(raw, salt=CHALLENGE_SALT, max_age=CHALLENGE_MAX_AGE)["uid"]
@@ -453,7 +489,7 @@ class TotpView(APIView):
         if not user.totp_secret:
             raise serializers.ValidationError({"code": "Сначала получите ключ подключения"})
         code = str(request.data.get("code") or "")
-        step = totp.verify(user.totp_secret, code, user.totp_last_step)
+        step = _verify_totp(user, code)
         if step is None:
             # ответом, а не исключением: иначе транзакция запроса откатит запись в журнал
             _platform_auth_event(request, user, "totp_failed")
@@ -528,7 +564,9 @@ class PlatformOtpView(APIView):
     платформенном контексте."""
 
     permission_classes = [IsAuthenticated, platform.PlatformAccess]
-    throttle_classes = [TotpThrottle]
+
+    def get_throttles(self):
+        return [TotpThrottle()] if self.request.method == "POST" else []
 
     def get(self, request):
         user = request.user
@@ -542,9 +580,7 @@ class PlatformOtpView(APIView):
         if not required and not user.otp_disabled:
             step = None
             if user.totp_enabled and user.totp_secret:
-                step = totp.verify(
-                    user.totp_secret, str(request.data.get("code") or ""), user.totp_last_step
-                )
+                step = _verify_totp(user, str(request.data.get("code") or ""))
                 if step is None:
                     _platform_auth_event(request, user, "otp_disable_failed")
                     return Response({"detail": "Неверный код", "code": "totp_invalid"}, status=400)

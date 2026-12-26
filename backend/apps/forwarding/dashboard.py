@@ -21,13 +21,13 @@ top_carriers - до 5 перевозчиков по рейсам за то же 
 
 from datetime import date, datetime, time, timedelta
 
-from django.db.models import Count, Exists, Q, Sum
+from django.db.models import Count, Exists, F, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.billing.permissions import ModuleRequired, company_enabled_modules, subscription_state
+from apps.billing.permissions import ModuleRequired, effective_modules, subscription_state
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Company
@@ -161,7 +161,7 @@ def _top_carriers(company: Company, since, *, with_finance: bool) -> tuple[list[
         )
     )
     rows = (
-        rows.order_by("-amount", "-trips", "carrier__name")
+        rows.order_by(F("amount").desc(nulls_last=True), "-trips", "carrier__name")
         if with_finance
         else (rows.order_by("-trips", "carrier__name"))
     )
@@ -279,7 +279,7 @@ class DashboardSummaryView(APIView):
         )
         period = parse_profit_period(request.query_params) if with_finance else None
         sub, _ = subscription_state(request)
-        with_forwarding = "forwarding" in company_enabled_modules(request) and "forwarding" in (
+        with_forwarding = "forwarding" in effective_modules(request) and "forwarding" in (
             sub.plan.modules or []
         )
         data = dashboard_summary(

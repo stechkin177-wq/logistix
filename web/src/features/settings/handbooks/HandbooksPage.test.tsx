@@ -56,8 +56,8 @@ describe('Справочники', () => {
   it('удаление используемого значения: 409 с рекомендацией деактивировать', async () => {
     loggedIn([['DELETE', '/api/handbook-values/2/', { status: 409, body: { detail: 'Значение используется в записях и не может быть удалено; деактивируйте его' } }], ...base])
     renderApp('/settings/handbooks')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить значение В работе' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать значение В работе' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     expect(await screen.findByText(/деактивируйте его/)).toBeInTheDocument()
   })
 
@@ -91,12 +91,12 @@ describe('Справочники', () => {
     renderApp('/settings/handbooks')
     expect(await screen.findByText('системное')).toBeInTheDocument()
     // кнопки удаления и отключения системного значения: удаления нет, отключение недоступно с подсказкой
-    expect(screen.queryByRole('button', { name: 'Удалить значение Завершён' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Убрать значение Завершён' })).not.toBeInTheDocument()
     const off = screen.getByRole('button', { name: 'Отключить Завершён' })
     expect(off).toBeDisabled()
     expect(off).toHaveAttribute('title', expect.stringContaining('Системное значение'))
     // у обычного значения всё по-прежнему доступно
-    expect(screen.getByRole('button', { name: 'Удалить значение Новый' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Убрать значение Новый' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Завершён' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Код')).toBeDisabled()

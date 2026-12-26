@@ -54,19 +54,16 @@ def arrival_candidates(vehicle, geofence) -> list[tuple]:
 def notify_arrivals(vehicle, geofence, at) -> int:
     """Справочное уведомление офису о въезде в зону остановки. Возвращает число отправленных."""
     from apps.notifications import services as ns
-    from apps.notifications.models import SentMarker
 
     sent = 0
     try:
         for trip, stop in arrival_candidates(vehicle, geofence):
             key = f"gps.arrival:{trip.pk}:{stop['id']}"
-            if SentMarker.objects.filter(key=key).exists():
-                continue  # по одной остановке одно сообщение (повторные въезды не спамят)
-            SentMarker.objects.create(key=key)
             where = ", ".join(x for x in (stop["city"], stop["street"]) if x)
             kind = KIND_NAMES.get(stop["kind"], "точка").capitalize()
-            ns.notify(
-                "trip.arrived_zone", ns.office_users("trips.update"),
+            # по одной остановке одно сообщение (повторные въезды не спамят)
+            sent += ns.notify_once(
+                key, "trip.arrived_zone", ns.office_users("trips.update"),
                 {
                     "number": trip.number, "zone": geofence.name, "plate": vehicle.plate,
                     "stop_line": f"{kind}: {where}".strip(": "),
@@ -74,7 +71,6 @@ def notify_arrivals(vehicle, geofence, at) -> int:
                 },
                 link=f"/trips/{trip.pk}",
             )  # fmt: skip
-            sent += 1
     except Exception:  # noqa: BLE001 - справочное уведомление не должно ронять запись события
         logger.exception("GPS: уведомление о прибытии не отправлено")
     return sent

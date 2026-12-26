@@ -171,8 +171,24 @@ def _check_items(
         busy = busy.exclude(invoice=exclude)
     if split_group:  # части одной разбивки делят строки фрахта между собой
         busy = busy.exclude(invoice__split_group=split_group)
-    if busy.exists():
+    whole = busy.filter(invoice__split_group="")
+    if whole.exists() or (busy.exists() and not _parts_fit(items, lines, busy, direction)):
         raise FinanceError("item_already_invoiced", "Строка заказа уже включена в другой счёт")
+
+
+def _parts_fit(items, lines, busy, direction) -> bool:
+    """Часть разбивки 30/70 отменили: на невыставленный остаток строки можно сделать новый счёт."""
+    used: dict[int, Decimal] = {}
+    for line_id, amount in busy.values_list("line_id", "amount_net"):
+        used[line_id] = used.get(line_id, ZERO) + amount
+    for item in items:
+        line = lines[item["line"].pk]
+        if line.pk not in used:
+            continue
+        limit = line.income if direction == "out" else line.expense
+        if used[line.pk] + (item.get("amount_net") or limit) > limit:
+            return False
+    return True
 
 
 def _totals(items: list, vat_rate):
@@ -697,10 +713,15 @@ def issue(
             override_used = reason
     if not invoice.number:  # номер, заданный вручную в форме, сохраняется
         invoice.number = next_number("invoice_out" if invoice.direction == "out" else "invoice_in")
+    # черновик полежал, а дата счёта - сегодняшняя: срок считается от неё, а не от дня черновика
+    if invoice.issue_date != issue_date and invoice.delay_days is not None:
+        invoice.due_date = None
     if invoice.due_date is None:
         days = invoice.delay_days
         if days is None:
             days = invoice.order.payment_delay_days if invoice.order_id else None
+        if days is None:  # в счёте и заказе пусто - отсрочка из карточки клиента или перевозчика
+            days = getattr(_party(invoice), "payment_delay_days", None)
         invoice.due_date = issue_date + timedelta(days=days or 0)
     invoice.issue_date, invoice.rate_to_kzt = issue_date, rate
     for key, value in fx.base_rate_snapshot(

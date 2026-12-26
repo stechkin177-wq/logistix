@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addService, createExpense, createQuickTrip, deleteExpense, getExpenses, getPocketMeta, getSummary, getVehicle, listRecentTrips, uploadReceipt } from './api'
 
 const KEY = ['pocket'] as const
-export const usePocketMeta = () => useQuery({ queryKey: [...KEY, 'meta'], queryFn: ({ signal }) => getPocketMeta(signal), staleTime: 60_000 })
+export const usePocketMeta = () => useQuery({ networkMode: 'offlineFirst', queryKey: [...KEY, 'meta'], queryFn: ({ signal }) => getPocketMeta(signal), staleTime: 60_000 })
 export const useRecentTrips = () => useQuery({ queryKey: [...KEY, 'recent'], queryFn: ({ signal }) => listRecentTrips(signal) })
-export const useExpenses = (month: string) => useQuery({ queryKey: [...KEY, 'expenses', month], queryFn: ({ signal }) => getExpenses(month, signal) })
-export const useVehicle = () => useQuery({ queryKey: [...KEY, 'vehicle'], queryFn: ({ signal }) => getVehicle(signal) })
-export const useSummary = (month: string) => useQuery({ queryKey: [...KEY, 'summary', month], queryFn: ({ signal }) => getSummary(month, signal) })
+export const useExpenses = (month: string) => useQuery({ networkMode: 'offlineFirst', queryKey: [...KEY, 'expenses', month], queryFn: ({ signal }) => getExpenses(month, signal) })
+export const useVehicle = () => useQuery({ networkMode: 'offlineFirst', queryKey: [...KEY, 'vehicle'], queryFn: ({ signal }) => getVehicle(signal) })
+export const useSummary = (month: string) => useQuery({ networkMode: 'offlineFirst', queryKey: [...KEY, 'summary', month], queryFn: ({ signal }) => getSummary(month, signal) })
 
 function useInvalidatePocket() {
   const qc = useQueryClient()

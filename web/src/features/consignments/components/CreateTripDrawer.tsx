@@ -166,7 +166,7 @@ export function CreateTripDrawer({ selected: initial, onClose, onCreated }: Prop
           <ul className="divide-y divide-line rounded-control border border-line text-sm">
             {(search.data?.results ?? []).filter((c) => !selected.some((s) => s.id === c.id)).map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-2 px-2 py-1">
-                <span>{c.name} <span className="text-muted">({c.order_number})</span></span>
+                <span className="min-w-0">{c.name} <span className="text-muted">({c.order_number})</span>{c.trips_count > 0 ? <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">{t('trips.cargoBusy')}</span> : null}</span>
                 <Button variant="ghost" icon={Plus} onClick={() => { setAdded((prev) => [...prev, c]) }}>{t('trips.addCargo')}</Button>
               </li>
             ))}

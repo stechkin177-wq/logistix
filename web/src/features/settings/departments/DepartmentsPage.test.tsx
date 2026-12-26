@@ -30,8 +30,8 @@ describe('Отделы', () => {
     await waitFor(() => { expect(m.calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ name: 'Склад', members: [] }) })
     // удаление - в окне отдела (клик по названию)
     await userEvent.click(await screen.findByRole('button', { name: 'Продажи' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     expect(await screen.findByText('В отделе есть сотрудники')).toBeInTheDocument()
   })
 
@@ -40,7 +40,7 @@ describe('Отделы', () => {
     renderApp('/settings/departments')
     await screen.findByText('Продажи')
     await userEvent.click(screen.getByRole('button', { name: 'Продажи' }))
-    expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: 'Удалить' })).toBeDisabled()
+    expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: 'Убрать' })).toBeDisabled()
   })
 
   it('без users.view даёт 403', async () => {

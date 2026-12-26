@@ -67,10 +67,18 @@ def _invoices(order_ids) -> dict[int, list[dict]]:
     return out
 
 
+def _drafts(order_ids) -> dict[int, int]:
+    from apps.finance.models import Invoice
+
+    rows = Invoice.objects.filter(order_id__in=order_ids, direction="out", status="draft")
+    return dict(rows.order_by("-pk").values_list("order_id", "pk"))
+
+
 def order_progress(orders, *, with_finance: bool) -> dict[int, dict]:
     ids = [o.pk for o in orders]
     trips_of = _trips(ids)
     invoices_of = _invoices(ids) if with_finance else {}
+    drafts = _drafts(ids) if with_finance else {}
     steps = STEPS if with_finance else STEPS[:5]
     waiting = undelivered_cargo(ids)  # груз без рейса или доехавший только до перегруза
     result = {}
@@ -105,6 +113,9 @@ def order_progress(orders, *, with_finance: bool) -> dict[int, dict]:
             "cancelled": False,
             "next": _next(first, trips, invoices),
         }
+        # черновик уже собран (сам или руками): следующий шаг - он, а не новый счёт
+        if first == "invoice" and order.pk in drafts:
+            result[order.pk]["next"]["invoice"] = drafts[order.pk]
     return result
 
 
@@ -148,7 +159,7 @@ def _ref(trip):
 
 
 def progress_for_request(request, raw_ids: str) -> dict[str, dict]:
-    from apps.billing.permissions import company_enabled_modules
+    from apps.billing.permissions import effective_modules
 
     ids = [int(x) for x in raw_ids.split(",") if x.strip().isdigit()][:MAX_IDS]
     orders = list(
@@ -157,5 +168,5 @@ def progress_for_request(request, raw_ids: str) -> dict[str, dict]:
         )
     )
     perms = request.membership.role.permissions if request.membership.role_id else []
-    with_finance = "finance" in company_enabled_modules(request) and "finance.view" in perms
+    with_finance = "finance" in effective_modules(request) and "finance.view" in perms
     return {str(k): v for k, v in order_progress(orders, with_finance=with_finance).items()}

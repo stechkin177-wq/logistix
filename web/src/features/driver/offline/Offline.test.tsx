@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { loggedIn } from '../../../test/harness'
@@ -41,7 +41,7 @@ describe('Офлайн-очередь водителя', () => {
     expect(await allItems(1)).toHaveLength(0)
   })
 
-  it('отказ сервера помечает элемент ошибкой, его можно удалить', async () => {
+  it('отказ сервера помечает элемент ошибкой, его можно убрать', async () => {
     let first = true
     loggedIn([
       ['GET', '/api/driver/trips/3/report/', { body: FORM }],
@@ -56,7 +56,8 @@ describe('Офлайн-очередь водителя', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сдать отчёт' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Отправить сейчас' }))
     expect(await screen.findByText(/Заполните: Груз цел/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(screen.queryByTestId('offline-banner')).not.toBeInTheDocument() })
   })
 })

@@ -263,7 +263,8 @@ class Month:
             for i, vehicle in enumerate(of):
                 out.append({
                     "id": e.pk, "date": e.expense_date, "title": e.title,
-                    "category": e.category.name, "value": share(value, len(of), i),
+                    "category": e.category.name, "by_hand": e.category.code == "DRIVER",
+                    "value": share(value, len(of), i),
                     "vehicle": vehicle and vehicle[0], "plate": vehicle[1] if vehicle else "",
                     "trip": e.trip.number if e.trip_id else "",
                 })  # fmt: skip
@@ -367,6 +368,12 @@ def waiting_orders(first, last, membership) -> dict:
     }
 
 
+def _salary_twice(summary, month) -> Decimal:
+    """Зарплата начислена по рейсам, а её же внесли общим расходом статьи «Водитель»: сумма таких."""
+    accrued = any(c["kind"] == "salary" and c["value"] for c in summary["costs"])
+    return sum((e["value"] for e in month.expenses if e["by_hand"]), ZERO) if accrued else ZERO
+
+
 def _s(value) -> str:
     return str(q(value))
 
@@ -403,7 +410,8 @@ def _rows_json(month: Month, membership) -> dict:
             "profit": _s(hidden["income"] - hidden["cost"]),
         } or None,
         "expenses": [
-            {**e, "date": e["date"].isoformat(), "value": _s(e["value"])} for e in month.expenses
+            {**{k: v for k, v in e.items() if k != "by_hand"}, "date": e["date"].isoformat(), "value": _s(e["value"])}
+            for e in month.expenses
         ],
     }  # fmt: skip
 
@@ -443,6 +451,7 @@ def profit_data(company, first, last, membership, *, rows: bool = False) -> dict
             for k, p in s["parts"].items()
         },
         "trips": sum(p["trips"] for p in s["parts"].values()),
+        "salary_twice": _s(_salary_twice(s, month)),
         "waiting": waiting_orders(first, last, membership),
         "preliminary": s["preliminary"], "no_fx": {c: _s(v) for c, v in t["no_fx"].items()},
     }  # fmt: skip

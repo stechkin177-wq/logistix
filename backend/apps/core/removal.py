@@ -11,7 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.billing import events
 from apps.billing.models import BillingEvent, Subscription
-from apps.core.models import Company, Membership, SignupContact
+from apps.core.models import Company, CompanyBranding, Membership, SignupContact
 from apps.core.permissions_catalog import ADMIN_ROLE_NAME, SOLO_ROLE_NAME
 from apps.core.tenancy import tenant_context
 
@@ -23,11 +23,13 @@ def _protect(user) -> None:
         )
 
 
-def _close_login(user) -> str:
+def _close_login(user, left=None) -> str:
     """Закрывает вход и освобождает номер, если человек больше нигде не работает."""
     from apps.notifications.models import TelegramChat
 
-    if Membership.objects.filter(user=user, is_active=True).exists():
+    # временно отключён в другой живой компании - учётку не трогаем: там его могут включить снова
+    other = Membership.objects.filter(user=user).exclude(company__review=Company.DELETED)
+    if other.exclude(pk=getattr(left, "pk", None)).exists():
         return ""
     login = user.phone or user.email or ""
     user.is_active = False
@@ -37,6 +39,21 @@ def _close_login(user) -> str:
     user.save(update_fields=["is_active", "phone", "email", "tokens_valid_after"])
     TelegramChat.objects.filter(user=user).delete()
     return login
+
+
+def _wipe_connections(company: Company) -> None:
+    """Подключения удалённой компании больше не нужны: ключи, пароли и домен стираются."""
+    from django.apps import apps
+
+    CompanyBranding.objects.filter(company=company).update(custom_domain=None)
+    with tenant_context(company.pk):
+        apps.get_model("gps", "WialonAccount").objects.update(
+            token_enc="", webhook_secret="", is_active=False
+        )
+        apps.get_model("mail", "MailAccount").objects.update(password_enc="", is_active=False)
+        apps.get_model("ocr", "OcrSettings").objects.update(
+            google_vision_key_enc="", ocr_space_key_enc="", gemini_key_enc=""
+        )
 
 
 @transaction.atomic
@@ -56,6 +73,7 @@ def remove_company(company: Company, by=None) -> None:
     logins = [login for m in members if (login := _close_login(m.user))]
     SignupContact.objects.filter(company=company).delete()
     Subscription.objects.filter(company=company).update(status=Subscription.BLOCKED)
+    _wipe_connections(company)
     FleetListing.objects.filter(company=company, withdrawn_at__isnull=True).update(
         withdrawn_at=timezone.now()
     )
@@ -78,7 +96,12 @@ def remove_contact(contact: SignupContact, by=None) -> None:
                 .select_related("role")
             )
             managed = any(
-                m.role and m.role.is_system and m.role.name in (ADMIN_ROLE_NAME, SOLO_ROLE_NAME)
+                m.role
+                and (
+                    (m.role.is_system and m.role.name in (ADMIN_ROLE_NAME, SOLO_ROLE_NAME))
+                    # своя роль, с которой можно управлять сотрудниками и ролями
+                    or {"users.update", "roles.update"} <= set(m.role.permissions or [])
+                )
                 for m in others
             )
         if not others:
@@ -91,7 +114,8 @@ def remove_contact(contact: SignupContact, by=None) -> None:
             )  # fmt: skip
         Membership.objects.filter(company=company, user=user).update(is_active=False)
     contact.delete()
-    login = _close_login(user)
+    left = Membership.objects.filter(company=company, user=user).first() if company else None
+    login = _close_login(user, left)
     events.record(
         BillingEvent.COMPANY, company.pk if company else "", "contact_delete",
         {"name": user.full_name, "logins": [login] if login else []}, by,

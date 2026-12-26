@@ -124,7 +124,9 @@ async function execute(method: string, path: string, opts: RequestOptions): Prom
   }
   if (authed && !getAccess() && getRefresh()) {
     const result = await refreshAccess()
-    if (result.kind === 'unavailable') throw result.error
+    // без связи чтение водителя всё же отправляем: service worker отдаст последние сохранённые данные
+    const offlineRead = result.kind === 'unavailable' && result.error.status === 0 && method === 'GET' && path.startsWith('/driver/')
+    if (result.kind === 'unavailable' && !offlineRead) throw result.error
     if (result.kind === 'rejected') throw new ApiError(401, 'session_expired', '')
   }
   let response = await send(method, path, opts)
@@ -136,6 +138,8 @@ async function execute(method: string, path: string, opts: RequestOptions): Prom
     const result = await refreshAccess()
     if (result.kind === 'unavailable') throw result.error
     if (result.kind === 'rejected') throw buildApiError(401, await readBody(response))
+    // пока обновляли вход, человек сменил компанию: запись ушла бы в чужую
+    if (method !== 'GET' && getEpoch() !== startEpoch) throw new ApiError(401, 'session_changed', '')
     response = await send(method, path, opts) // повтор ровно один раз (с актуальными токенами)
     if (response.status === 401) {
       loseSession()

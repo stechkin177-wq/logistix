@@ -207,17 +207,17 @@ describe('Рейс: карточка', () => {
 
   it('удаление через подтверждение: DELETE и пояснение про очередь', async () => {
     const { m, dialog } = await open([['DELETE', '/api/trips/90/', { status: 204 }]])
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Удалить рейс' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Убрать рейс' }))
     const confirm = await screen.findByRole('alertdialog')
     expect(within(confirm).getByText(/грузы вернутся в очередь/)).toBeInTheDocument()
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/trips/90/')).toBe(true) })
   })
 
   it('в режиме только чтения правка и удаление отключены', async () => {
     const { dialog } = await open([], { subscription: { status: 'readonly', plan_code: 'start', days_left: 0, grace_days_left: null, is_free_period: false } })
     expect(await within(dialog).findByRole('button', { name: 'Сохранить' })).toBeDisabled()
-    expect(within(dialog).getByRole('button', { name: 'Удалить рейс' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Убрать рейс' })).toBeDisabled()
     await userEvent.click(within(dialog).getByRole('tab', { name: /Грузы/ }))
     expect(within(dialog).getByRole('button', { name: 'Изменить грузы' })).toBeDisabled()
   })

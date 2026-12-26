@@ -114,7 +114,6 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         """Числа для быстрых вкладок над списком: всего, по каждому статусу и без исполнителя -
         с теми же фильтрами, что у списка, кроме самого статуса и «без исполнителя»."""
         from apps.core.handbooks.models import HandbookValue
-        from apps.core.labels import apply_label_filter
 
         from .filters import apply_filters
 
@@ -122,7 +121,7 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         for key in ("status", "unassigned", "page", "page_size", "ordering"):
             params.pop(key, None)
         qs = restrict_orders(Order.objects.all(), request.membership)
-        qs = apply_label_filter(apply_filters(qs, params, self.company_zone()), params)
+        qs = apply_filters(qs, params, self.company_zone())
         counts = dict(
             qs.order_by()
             .values_list("status_id")

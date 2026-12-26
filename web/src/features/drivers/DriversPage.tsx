@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/format/today'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
@@ -82,7 +83,7 @@ export function DriversPage() {
     {
       key: 'expires', header: t('drivers.licenseExpires'), sortKey: 'license_expires',
       // просроченные права - красным
-      cell: (d) => { const exp = licenceOf(d).expires; return exp ? <span className={exp < new Date().toISOString().slice(0, 10) ? 'font-medium text-red-600 dark:text-red-400' : ''}><DateTime value={exp} dateOnly /></span> : null },
+      cell: (d) => { const exp = licenceOf(d).expires; return exp ? <span className={exp < localDate() ? 'font-medium text-red-600 dark:text-red-400' : ''}><DateTime value={exp} dateOnly /></span> : null },
     },
     { key: 'now', header: t('common.now'), cell: (d) => <NowCell trip={d.current_trip} /> },
     {

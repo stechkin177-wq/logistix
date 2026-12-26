@@ -24,7 +24,7 @@ CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,49}$")
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 EDITABLE = (
     "name", "description", "billing_type", "price", "currency", "sort_order",
-    "free_period_days", "limit_warn_percent",
+    "free_period_days", "limit_warn_percent", "grace_days", "readonly_days",
 )  # fmt: skip
 CONTENT = ("modules", "features", "limits")  # состав тарифа: модули, функции (T2), лимиты (T3)
 ORDER_STEP = 10
@@ -68,14 +68,17 @@ def _clean(data: dict) -> dict:
             price = Decimal(str(out["price"]))
         except InvalidOperation:
             raise _bad("price", "ожидается число") from None
-        if price < 0 or price != price.quantize(Decimal("0.01")) or price >= 10**12:
+        if not price.is_finite() or not 0 <= price < 10**12 or price != price.quantize(Decimal("0.01")):
             raise _bad("price", "неотрицательное число не более чем с двумя знаками после запятой")
         out["price"] = price
     if "sort_order" in out:
         value = out["sort_order"]
         if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 1_000_000:
             raise _bad("sort_order", "целое число от 0 до 1000000")
-    for key, top in (("free_period_days", 3650), ("limit_warn_percent", 100)):
+    for key, top in (
+        ("free_period_days", 3650), ("limit_warn_percent", 100),
+        ("grace_days", 365), ("readonly_days", 365),
+    ):  # fmt: skip
         if key in out:
             value = out[key]
             if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= top:
@@ -162,6 +165,13 @@ def update_plan(plan: Plan, *, by=None, **data) -> Plan:
         raise _bad("fields", f"нельзя менять: {', '.join(sorted(unknown))}")
     locked = Plan.objects.select_for_update().get(pk=plan.pk)
     before = events.plan_state(locked)
+    new_type = data.get("billing_type", locked.billing_type)
+    if locked.billing_type and new_type != locked.billing_type and locked.subscriptions.exists():
+        # иначе у подключённых компаний срок пропал бы или появился задним числом
+        raise PlanError(
+            "plan_billing_type_locked",
+            "На тарифе есть компании: вид оплаты уже не меняется. Создайте новый тариф",
+        )
     content = {k: data[k] for k in CONTENT if k in data}
     for key, value in _clean({k: v for k, v in data.items() if k in EDITABLE}).items():
         setattr(locked, key, value)

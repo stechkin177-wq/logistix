@@ -60,11 +60,12 @@ INSTALLED_APPS = [
 
 # Админка Django: в продакшене выключается DJANGO_ADMIN_ENABLED=false (или закрывается по IP
 # на прокси); в разработке включена по умолчанию.
-ADMIN_ENABLED = env_bool("DJANGO_ADMIN_ENABLED", True)
+ADMIN_ENABLED = env_bool("DJANGO_ADMIN_ENABLED", DEBUG)
 
 MIDDLEWARE = [
     "apps.core.middleware.TenantContextMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    "apps.core.middleware.QueryGuardMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",

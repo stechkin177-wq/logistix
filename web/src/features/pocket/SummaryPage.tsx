@@ -7,6 +7,7 @@ import { Banner } from '../../shared/ui/Banner'
 import { Card } from '../../shared/ui/Card'
 import { Spinner } from '../../shared/ui/Spinner'
 import { MonthSwitch } from './MonthSwitch'
+import { OtherCurrencies } from './OtherCurrencies'
 import { useSummary } from './hooks'
 import { currentMonth } from './usePocket'
 
@@ -31,6 +32,7 @@ export function SummaryPage() {
             <p className={`text-3xl font-extrabold ${profit < 0 ? 'text-red-700' : 'text-green-700'}`} data-testid="profit">{profit > 0 ? '+ ' : ''}{money(s.profit, s.currency)}</p>
             <div className="flex justify-between border-t border-line pt-1 text-sm"><span>{t('pocket.summary.income', { count: s.trips_count })}</span><b>{money(s.income, s.currency)}</b></div>
             <div className="flex justify-between text-sm"><span>{t('pocket.summary.expenses')}</span><b className="text-red-700">- {money(s.expenses, s.currency)}</b></div>
+            <OtherCurrencies rows={s.other} />
           </Card>
           <Card className="grid grid-cols-2 gap-3 p-3">
             <div><p className="text-xs text-muted">{t('pocket.summary.fuel100')}</p><p className="text-xl font-extrabold">{s.fuel_per_100km ? `${s.fuel_per_100km.replace(/\.00$/, '')} ${t('pocket.summary.liters')}` : '-'}</p></div>

@@ -366,3 +366,33 @@ def test_still_free_reminder_once_per_term_and_again_after_extend(notified_carri
     assert send_still_free_reminders(later) == 1  # новый срок — новое напоминание
     cclient.post(f"/api/board/mine/{lid}/withdraw/")
     assert send_still_free_reminders(later) == 0
+
+
+def test_past_date_leaves_the_board_and_extension_respects_the_limit(carrier):
+    from django.utils.timezone import localdate
+
+    from apps.board import services
+
+    company, _, client = carrier
+    first = client.post("/api/board/mine/", BODY, format="json").json()["id"]
+    assert services.active_listings().filter(company=company).count() == 1
+    FleetListing.objects.filter(pk=first).update(available_to=localdate() - timedelta(days=1))
+    assert services.active_listings().filter(company=company).count() == 0
+    # погасшая публикация при продлении снова занимает место в лимите
+    FleetListing.objects.filter(pk=first).update(
+        available_to=None, expires_at=timezone.now() - timedelta(hours=1)
+    )
+    BoardSettings.objects.update(max_active_per_company=1)
+    assert client.post("/api/board/mine/", BODY, format="json").status_code == 201
+    assert client.post(f"/api/board/mine/{first}/extend/", {}, format="json").status_code == 400
+
+
+def test_blocked_company_is_not_on_the_board(carrier):
+    from apps.billing.services import get_subscription
+    from apps.board import services
+
+    company, _, client = carrier
+    client.post("/api/board/mine/", BODY, format="json")
+    sub = get_subscription(company)
+    type(sub).objects.filter(pk=sub.pk).update(status="blocked")
+    assert services.active_listings().count() == 0

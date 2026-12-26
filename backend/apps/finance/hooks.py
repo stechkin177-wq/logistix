@@ -54,6 +54,9 @@ def after_trip_changed(trip, user=None, *, perms=(), reason=None, extra_order_id
     """Статус или состав рейса изменились: пересчёт признания по заказам рейса."""
     cid = current_cid(trip.company_id)
     if not engine_is_new(cid):
+        from . import trip_expense
+
+        trip_expense.follow_cargo(trip, user=user, perms=perms, reason=reason)
         return
     ids = _order_ids_of_trip(trip) | set(extra_order_ids)
     with tenant_context(cid):
@@ -76,6 +79,26 @@ def after_consignment_changed(consignment, user=None, *, perms=(), reason=None) 
         income.reconcile_order_income(
             order, user=user, can_adjust="finance.adjust_closed" in perms, reason=reason
         )
+
+
+def check_line_covers_invoices(line) -> None:
+    """Сумма услуги не опускается ниже уже выставленного по ней: сначала отменяют счёт."""
+    from django.db.models import Sum
+
+    from .models import InvoiceItem
+
+    issued = InvoiceItem.objects.filter(line=line, invoice__deleted_at__isnull=True).exclude(
+        invoice__status="cancelled"
+    )
+    for direction, value in (("out", line.income), ("in", line.expense)):
+        total = issued.filter(invoice__direction=direction).aggregate(t=Sum("amount_net"))["t"]
+        if total is not None and value < total:
+            raise FinanceError(
+                "line_invoiced",
+                f"По услуге уже есть счёт на {total}: сумма не может быть меньше. "
+                "Сначала отмените счёт",
+                status_code=409,
+            )
 
 
 def after_trip_price_changed(trip, old_price, user=None, *, perms=(), reason=None) -> None:
@@ -129,13 +152,11 @@ def after_trip_deleted(trip, user=None, *, perms=()) -> None:
 
 
 def trip_restore_blocker(trip) -> str | None:
-    """Восстановление рейса при engine=new: участки не должны конфликтовать с участками,
+    """Восстановление рейса - участки не должны конфликтовать с участками,
     назначенными на другие рейсы за время удаления (иначе груз окажется на двух рейсах сразу)."""
     from apps.forwarding.trips import legs as leg_rules
 
     cid = current_cid(trip.company_id)
-    if not engine_is_new(cid):
-        return None
     from apps.forwarding.models import Consignment, TripConsignment
 
     with tenant_context(cid):
@@ -158,8 +179,6 @@ def trip_restore_blocker(trip) -> str | None:
                     link.weight_kg,
                     link.volume_m3,
                     link.pallets,
-                    legacy=link.from_stop_id is None
-                    or (link.weight_kg is None and link.volume_m3 is None and link.pallets is None),
                 )
                 for link in group
             ]

@@ -6,7 +6,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from apps.billing.models import Plan
+from apps.billing import events
+from apps.billing.models import BillingEvent, Plan
 from apps.core import audit, messenger_auth, platform, signup
 from apps.core.models import Company
 from apps.core.phone import normalize_phone
@@ -96,6 +97,7 @@ class PlatformSignupView(APIView):
 
     def patch(self, request):
         row = signup.get_settings()
+        before = signup.settings_state(row)
         data = request.data
         for key in ("enabled", "company_enabled", "company_approval", "egov_enabled"):
             if key in data:
@@ -130,4 +132,6 @@ class PlatformSignupView(APIView):
                 raise ValidationError({"terms_text": "Слишком длинный текст"})
             row.terms_text = text
         row.save()
+        if changes := events.diff(before, signup.settings_state(row)):
+            events.record(BillingEvent.SETTINGS, "signup", "update", changes, request.user)
         return Response(self._state())

@@ -119,11 +119,14 @@ class OrderServiceViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelVi
     def perform_update(self, serializer):
         instance = serializer.instance
         old_state = self._line_state(instance)
+        old_sums = (instance.income, instance.expense)
         adjusted, reason = self._guard(instance.date, serializer.validated_data.get("date"))
         before = services.snapshot(instance)
         serializer.save()
         from apps.finance import hooks  # Shadow-зеркало (только engine=shadow)
 
+        if (instance.income, instance.expense) != old_sums:
+            hooks.check_line_covers_invoices(serializer.instance)
         hooks.after_line_saved(serializer.instance)
         if adjusted:
             from apps.finance import periods

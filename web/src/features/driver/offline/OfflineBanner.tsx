@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/ui/Button'
-import { CloudOff } from '../../../shared/ui/icons'
+import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
+import { IconButton } from '../../../shared/ui/IconButton'
+import { CloudOff, Trash2 } from '../../../shared/ui/icons'
 import { useOffline } from './context'
 import type { QueueItem } from './store'
 
@@ -8,10 +11,11 @@ function label(item: QueueItem, t: (k: string, o?: Record<string, string>) => st
   return item.kind === 'report' ? t('driver.offline.report', { number: item.tripNumber }) : t(item.kind === 'reportPhoto' ? 'driver.offline.reportPhoto' : 'driver.offline.photo')
 }
 
-/** Полоса над содержимым: что ещё не ушло на сервер, кнопка «Отправить сейчас», у отказанных - «Удалить». */
+/** Полоса над содержимым: что ещё не ушло на сервер, кнопка «Отправить сейчас», у отказанных - значок корзины с вопросом. */
 export function OfflineBanner() {
   const { t } = useTranslation()
   const { items, syncing, online, sync, discard, retry } = useOffline()
+  const [ask, setAsk] = useState<QueueItem | null>(null)
   if (items.length === 0 && online) return null
   const waiting = items.filter((i) => !i.error)
   const failed = items.filter((i) => i.error)
@@ -29,10 +33,12 @@ export function OfflineBanner() {
           <span className="min-w-0">{label(item, t)}: {item.error}</span>
           <span className="flex shrink-0 gap-1">
             <Button onClick={() => { void retry(item.id) }}>{t('driver.offline.retry')}</Button>
-            <Button onClick={() => { void discard(item.id) }}>{t('driver.offline.discard')}</Button>
+            <IconButton icon={Trash2} tone="danger" label={t('driver.offline.discard')} onClick={() => { setAsk(item) }} />
           </span>
         </div>
       ))}
+      <ConfirmDialog open={ask !== null} danger title={t('driver.offline.discardTitle')} message={ask ? t('driver.offline.discardText', { name: label(ask, t) }) : ''} confirmLabel={t('driver.offline.discard')}
+        onConfirm={() => { if (ask) void discard(ask.id); setAsk(null) }} onCancel={() => { setAsk(null) }} />
     </div>
   )
 }

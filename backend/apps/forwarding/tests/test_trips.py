@@ -858,7 +858,11 @@ def test_numbers_not_reused_after_delete_and_restore(admin_client, company):
     _, ids2 = make_cargos(company)
     a = new_trip(admin_client, ids1 + ids2)
     admin_client.delete(trip_url(a["id"]))
-    assert new_trip(admin_client, ids1 + ids2)["number"] == "C2"
+    b = new_trip(admin_client, ids1 + ids2)
+    assert b["number"] == "C2"
+    # грузы уже едут другим рейсом: прежний вернётся, когда они освободятся
+    assert admin_client.post(f"/api/trash/trips/{a['id']}/restore/").status_code == 409
+    admin_client.delete(trip_url(b["id"]))
     assert admin_client.post(f"/api/trash/trips/{a['id']}/restore/").status_code == 200
 
 
@@ -1141,6 +1145,7 @@ def test_trip_flows_work_under_app_role(db, api_client):
         assert cons.status_code == 201 and cons.data["number"] == "C1", cons.content
         assert api_client.delete(trip_url(tid)).status_code == 204
         assert api_client.get("/api/trash/").data["count"] == 1
+        assert api_client.delete(trip_url(cons.data["id"])).status_code == 204
         restored = api_client.post(f"/api/trash/trips/{tid}/restore/")
         assert restored.status_code == 200, restored.content
         assert api_client.get(trip_url(tid)).status_code == 200

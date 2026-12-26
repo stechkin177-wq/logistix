@@ -30,7 +30,7 @@ export function useOrderProgress(ids: number[]) {
 /** Куда ведёт кнопка следующего шага: рейс, вкладка рейсов заказа, новый счёт или счёт к оплате. */
 export function nextLink(orderId: number, next: NonNullable<OrderProgress['next']>): string {
   if (next.code === 'create_trip') return `/orders/${String(orderId)}?tab=trips`
-  if (next.code === 'issue_invoice') return `/finance/invoices/new?order=${String(orderId)}`
+  if (next.code === 'issue_invoice') return next.invoice ? `/finance/invoices/${String(next.invoice)}` : `/finance/invoices/new?order=${String(orderId)}`
   if (next.code === 'get_payment') return next.invoice ? `/finance/invoices/${String(next.invoice)}` : `/orders/${String(orderId)}?tab=invoices`
   return next.trip ? `/trips/${String(next.trip.id)}` : `/orders/${String(orderId)}?tab=trips`
 }

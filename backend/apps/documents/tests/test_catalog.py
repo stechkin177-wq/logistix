@@ -148,7 +148,7 @@ _EXPECTED_BLOCKS = {
     ),
     "invoice": _expand(
         "invoice",
-        ["number", "date", "due_date", "currency", "vat_rate"]
+        ["number", "date", "due_date", "currency", "vat_rate", "vat_label"]
         + ["items[].n", "items[].title", "items[].amount_net", "items[].quantity"]
         + ["items[].unit", "items[].price", "items[].vat_rate"]
         + ["net", "vat", "gross", "gross_words"],

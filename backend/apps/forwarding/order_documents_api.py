@@ -243,6 +243,10 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
                 raise ValidationError(
                     {"number": "Документ такого вида с этим номером уже есть"}
                 ) from None
+            if "snapshot" in changed and doc.template_version.is_html and not doc.manual_edited:
+                from apps.documents import invoice_doc
+
+                invoice_doc.rematerialize(doc, self.request.user, "Новый номер или дата")
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):

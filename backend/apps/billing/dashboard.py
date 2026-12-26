@@ -11,6 +11,7 @@ from apps.core.models import Company, Membership, User
 
 from .models import BillingEvent, Plan, Subscription, SubscriptionPeriod
 from .services import effective_status
+from .subscriptions import monthly_price
 
 EXPIRING_DAYS = 30
 DAILY_MAX_DAYS = 62  # до двух месяцев - график по дням, дальше - по месяцам
@@ -25,21 +26,25 @@ def _current_month(now):
     return first, nxt - timedelta(days=1)
 
 
-def _monthly_price(plan: Plan) -> Decimal:
-    """Ежемесячный эквивалент цены тарифа (бессрочный - 0: регулярной оплаты нет)."""
-    if plan.billing_type == Plan.MONTHLY:
-        return plan.price
-    if plan.billing_type == Plan.YEARLY:
-        return plan.price / 12
-    return Decimal(0)
-
-
 def platform_dashboard(now=None, period=None) -> dict:
     now = now or timezone.now()
     # заявки до подтверждения и отклонённые в показатели подписок не входят
     subs = list(
         Subscription.objects.select_related("company", "plan").filter(company__review="approved")
     )
+    # действующий период каждой подписки: доход считается по его цене, а не по цене тарифа
+    running: dict[int, SubscriptionPeriod] = {}
+    for period_row in SubscriptionPeriod.objects.filter(
+        subscription__company__review="approved", starts_at__lte=now
+    ).order_by("starts_at", "id"):
+        running[period_row.subscription_id] = period_row
+    other: dict[str, dict[str, Decimal]] = {}  # валюты кроме тенге показываются отдельно
+
+    def add_other(currency, key, amount):
+        if amount:
+            line = other.setdefault(currency, {"mrr": Decimal(0), "period": Decimal(0)})
+            line[key] += amount
+
     status_counts: Counter = Counter()
     expiring, problem = [], []
     plan_counts: Counter = Counter()
@@ -55,12 +60,17 @@ def platform_dashboard(now=None, period=None) -> dict:
         }  # fmt: skip
         if s.is_free_period:
             free += 1
-        elif st in (Subscription.ACTIVE, Subscription.TRIAL) and s.plan.currency == "KZT":
-            mrr += _monthly_price(s.plan)
+        elif st in (Subscription.ACTIVE, Subscription.TRIAL) and s.pk in running:
+            amount = monthly_price(running[s.pk])
+            if running[s.pk].currency == "KZT":
+                mrr += amount
+            else:
+                add_other(running[s.pk].currency, "mrr", amount)
         if st in (Subscription.ACTIVE, Subscription.TRIAL):
-            if s.ends_at and now <= s.ends_at <= now + timedelta(days=EXPIRING_DAYS):
+            endless = s.plan.billing_type == Plan.LIFETIME
+            if not endless and s.ends_at and now <= s.ends_at <= now + timedelta(days=EXPIRING_DAYS):
                 expiring.append(row)
-        elif st != Subscription.BLOCKED or s.ends_at:
+        else:
             problem.append(row)
     expiring.sort(key=lambda r: r["ends_at"])
     problem.sort(key=lambda r: r["ends_at"] or now)
@@ -77,14 +87,18 @@ def platform_dashboard(now=None, period=None) -> dict:
     first, last = period or _current_month(now)
     days = (last - first).days + 1
     daily = days <= DAILY_MAX_DAYS
-    paid_rows = list(
-        SubscriptionPeriod.objects.filter(
-            starts_at__date__gte=first, starts_at__date__lte=last, is_free=False, currency="KZT"
-        ).values_list("starts_at", "price")
-    )
+    # выручка - только отмеченные оплаты, по дню оплаты
+    paid_rows = []
+    for paid_at, price, currency in SubscriptionPeriod.objects.filter(
+        paid_at__date__gte=first, paid_at__date__lte=last
+    ).values_list("paid_at", "price", "currency"):
+        if currency == "KZT":
+            paid_rows.append((paid_at, price))
+        else:
+            add_other(currency, "period", price)
     created_rows = list(
         Company.objects.filter(created_at__date__gte=first, created_at__date__lte=last)
-        .exclude(review=Company.DELETED)
+        .filter(review=Company.APPROVED)
         .values_list("created_at", flat=True)
     )
     tz = timezone.get_current_timezone()
@@ -113,9 +127,10 @@ def platform_dashboard(now=None, period=None) -> dict:
         cursor += timedelta(days=1)
     period_revenue = sum(revenue_by.values(), Decimal(0))
 
-    alive = Company.objects.exclude(review=Company.DELETED)
+    alive = Company.objects.filter(review=Company.APPROVED)
     companies_total = alive.count()
     week = now - timedelta(days=7)
+    members = Membership.objects.filter(is_active=True, company__review=Company.APPROVED)
     recent = BillingEvent.objects.order_by("-id")[:LIST_LIMIT]
     return {
         "generated_at": now,
@@ -139,15 +154,17 @@ def platform_dashboard(now=None, period=None) -> dict:
             "mrr": mrr,
             "period": period_revenue,
             "by_bucket": buckets,
+            "other": [
+                {"currency": code, **{k: v.quantize(Decimal("0.01")) for k, v in line.items()}}
+                for code, line in sorted(other.items())
+            ],
         },
         "plans": plans,
         "users": {
-            "total": User.objects.filter(is_active=True).count(),
+            "total": members.values("user_id").distinct().count(),
             "platform": User.objects.exclude(platform_role="").count(),
-            "memberships": Membership.objects.filter(is_active=True).count(),
-            "per_company_avg": round(
-                Membership.objects.filter(is_active=True).count() / companies_total, 1
-            )
+            "memberships": members.count(),
+            "per_company_avg": round(members.count() / companies_total, 1)
             if companies_total
             else 0,
         },

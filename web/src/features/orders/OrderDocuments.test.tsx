@@ -46,10 +46,10 @@ describe('Вкладка «Документы» заказа', () => {
     renderApp('/orders/5?tab=documents')
     expect(await screen.findByText('Заявка по заказу')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Ещё действия с документом' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Удалить/ }))
-    expect(await screen.findByText('Удалить документ?')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Убрать/ }))
+    expect(await screen.findByText('Убрать документ?')).toBeInTheDocument()
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false)
-    await userEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/order-documents/31/')).toBe(true) })
   })
 

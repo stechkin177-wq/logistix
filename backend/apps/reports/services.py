@@ -10,7 +10,7 @@ from apps.ocr.expenses_transfer import category_for
 
 from . import moves as money_moves
 from . import trip_data
-from .models import ReportField, ReportLine, TripReport
+from .models import ReportField, ReportLine, ReportMove, TripReport
 
 MAX_FIELDS = 40
 MAX_LINES = 200
@@ -156,6 +156,8 @@ def clean_lines(lines) -> list[dict]:
         raise ValidationError({"lines": f"Не больше {MAX_LINES} строк"})
     out = []
     for i, item in enumerate(lines, 1):
+        if not isinstance(item, dict):
+            raise ValidationError({"lines": f"Строка {i}: неверная запись"})
         err = lambda msg, i=i: ValidationError({"lines": f"Строка {i}: {msg}"})  # noqa: E731
         kind = item.get("kind") or ReportLine.EXPENSE
         if kind not in (ReportLine.EXPENSE, ReportLine.FUEL):
@@ -353,6 +355,17 @@ def _lock(report: TripReport) -> None:
     report.refresh_from_db()
 
 
+MONEY_QUESTIONS = ("cash_remaining", "cash_empty", "cash_unreceived")
+
+
+def _money_decided(report: TripReport) -> None:
+    """Принять можно, только когда по каждой валюте решено, куда ушли деньги. Экран следит за этим
+    сам, но окно могло устареть: пришёл остаток прошлого рейса или решение отменил другой."""
+    left = [c["title"] for c in checks_for_office(report) if c["code"] in MONEY_QUESTIONS and not c["resolved"]]
+    if left:
+        raise ValidationError({"detail": "Сначала решите: " + "; ".join(left)})
+
+
 @transaction.atomic
 def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None) -> TripReport:
     from . import cash, history
@@ -365,6 +378,8 @@ def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None
         raise ValidationError({"note": "Укажите, что исправить"})
     if not accept and report.lines.filter(expense__status="active").exists():
         raise ValidationError({"note": "Расходы отчёта уже в учёте, вернуть его водителю нельзя"})
+    if accept:
+        _money_decided(report)
     before = history.state(report)
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
     if accept:
@@ -443,9 +458,11 @@ def checks_for_office(report: TripReport) -> list[dict]:
 
 def _number(value):
     try:
-        d = Decimal(str(value).replace(" ", "").replace(",", "."))
+        d = Decimal(str(value).replace("\u00a0", "").replace(" ", "").replace(",", "."))
     except InvalidOperation:
         raise ValidationError({"value": "Введите число"}) from None
+    if not d.is_finite() or d < 0 or d > Decimal("999999999"):
+        raise ValidationError({"value": "Введите число от 0 до 999 999 999"})
     return int(d) if d == d.to_integral_value() else float(d)
 
 
@@ -460,6 +477,8 @@ def apply_fix(report: TripReport, data, user=None) -> None:
         raise ValidationError({"detail": "Править можно только отчёт на проверке"})
     before = history.state(report)
     fix = data.get("set")
+    if fix and not isinstance(fix, dict):
+        raise ValidationError({"set": "Неверный запрос"})
     if fix:
         if fix.get("target") == "header":
             key = fix.get("key")
@@ -476,10 +495,10 @@ def apply_fix(report: TripReport, data, user=None) -> None:
             field = fix.get("field")
             if field == "amount":
                 line.amount = Decimal(str(_number(fix.get("value"))))
-                if line.amount < 0:
-                    raise ValidationError({"value": "Сумма не может быть отрицательной"})
             elif field == "liters":
                 line.liters = Decimal(str(_number(fix.get("value"))))
+                if line.liters > 99999:
+                    raise ValidationError({"value": "Слишком много литров"})
             elif field == "currency":
                 line.currency = _handbook("currency", fix.get("value"))
                 if line.currency is None:
@@ -489,7 +508,7 @@ def apply_fix(report: TripReport, data, user=None) -> None:
             line.save()
         elif fix.get("target") == "days":  # дни в странах: по ним считаются суточные
             days = {**trip_data.days_of(report), str(fix.get("key") or ""): fix.get("value")}
-            clean = trip_data.clean({**(report.trip_data or {}), "days": days})
+            clean = trip_data.clean({**(report.trip_data or {}), "days": days}, zero_days=True)
             report.trip_data = {**(report.trip_data or {}), "days": clean["days"]}
             trip_data.sync_per_diem(report)
         elif fix.get("target") == "move":
@@ -513,6 +532,8 @@ def apply_fix(report: TripReport, data, user=None) -> None:
         line = report.lines.filter(pk=data["delete_line"]).first()
         if line is not None and not line.expense_id:
             line.delete()
+    if data.get("delete_move"):  # перевод, записанный дважды; остаток прошлого рейса так не убрать
+        report.moves.filter(pk=data["delete_move"], kind=ReportMove.TRANSFER).delete()
     key = data.get("resolve")
     if str(key or "").startswith("cash_in:"):
         # «наличных не было» возможно, только когда и остаток нулевой

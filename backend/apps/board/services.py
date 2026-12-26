@@ -2,6 +2,7 @@ import math
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
@@ -33,7 +34,19 @@ def ensure_open() -> BoardSettings:
 
 def active_listings():
     now = timezone.now()
-    return FleetListing.objects.filter(withdrawn_at__isnull=True, expires_at__gt=now)
+    return FleetListing.objects.filter(
+        Q(available_to__isnull=True) | Q(available_to__gte=timezone.localdate(now)),
+        withdrawn_at__isnull=True, expires_at__gt=now, company__review="approved",
+    ).exclude(company__subscription__status="blocked")  # fmt: skip
+
+
+def _check_limit(company, row) -> None:
+    """Строка компании под блокировкой, чтобы две публикации не обошли лимит."""
+    company.__class__.objects.select_for_update().get(pk=company.pk)
+    if active_listings().filter(company=company).count() >= row.max_active_per_company:
+        raise ValidationError(
+            {"detail": f"Не больше {row.max_active_per_company} активных публикаций"}
+        )
 
 
 def find_city(name: str) -> City | None:
@@ -58,12 +71,7 @@ def publish(*, user, company, data: dict) -> FleetListing:
     if not phone:
         raise ValidationError({"contact": "В профиле нет телефона для контакта"})
     with transaction.atomic():
-        # блокируем строку компании, чтобы две публикации не обошли лимит
-        company.__class__.objects.select_for_update().get(pk=company.pk)
-        if active_listings().filter(company=company).count() >= row.max_active_per_company:
-            raise ValidationError(
-                {"detail": f"Не больше {row.max_active_per_company} активных публикаций"}
-            )
+        _check_limit(company, row)
         now = timezone.now()
         known = find_city(data["city"])
         return FleetListing.objects.create(
@@ -88,11 +96,16 @@ def publish(*, user, company, data: dict) -> FleetListing:
         )
 
 
+@transaction.atomic
 def extend(listing: FleetListing) -> FleetListing:
     """«Всё ещё свободен?»: продлить на полный срок с этого момента."""
     row = ensure_open()
     if listing.withdrawn_at is not None:
         raise ValidationError({"detail": "Публикация снята"})
+    if listing.available_to and listing.available_to < timezone.localdate():
+        raise ValidationError({"detail": "Дата, до которой машина свободна, уже прошла"})
+    if listing.expires_at <= timezone.now():  # погасшая снова займёт место в лимите
+        _check_limit(listing.company, row)
     listing.expires_at = timezone.now() + timedelta(hours=row.ttl_hours)
     listing.save(update_fields=["expires_at"])
     return listing

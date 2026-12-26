@@ -154,6 +154,9 @@ def regenerate_for_order(
         language=doc.language,
         currency=currency,
     )
+    if invoice is not None and getattr(invoice, "no_stamps", False) and "company" in snapshot:
+        for key in ("stamp_image", "signature_image"):  # счёт «без печатей и подписей»
+            snapshot["company"][key] = ""
     doc.snapshot = snapshot
     doc.trip = trip
     doc.save(update_fields=["snapshot", "trip"])

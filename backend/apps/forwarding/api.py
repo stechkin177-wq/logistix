@@ -396,10 +396,10 @@ class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def _debts(self) -> dict[int, Decimal]:
         """{id стороны: долг в тенге > 0}: клиент должен нам / мы должны перевозчику.
         Только при модуле финансов и праве finance.view, иначе пусто."""
-        from apps.billing.permissions import company_enabled_modules
+        from apps.billing.permissions import effective_modules
 
         role = self.request.membership.role
-        if "finance" not in company_enabled_modules(self.request) or not (
+        if "finance" not in effective_modules(self.request) or not (
             role and "finance.view" in role.permissions
         ):
             return {}

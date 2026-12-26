@@ -78,9 +78,9 @@ describe('Шаблоны документов: список', () => {
   it('удаление просит подтверждение и вызывает DELETE', async () => {
     const m = loggedIn([list(), ['DELETE', '/api/documents/templates/1/', { status: 204 }]])
     renderApp(URL_)
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить шаблон: Договор' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать шаблон: Договор' }))
     const dialog = await screen.findByRole('alertdialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.count('DELETE', '/api/documents/templates/1/')).toBe(1) })
   })
 
@@ -92,7 +92,7 @@ describe('Шаблоны документов: список', () => {
     vi.unstubAllGlobals()
     loggedIn([list()], without('documents.delete'))
     renderApp(URL_)
-    expect(await screen.findByRole('button', { name: 'Удалить шаблон: Договор' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Убрать шаблон: Договор' })).toBeDisabled()
   })
 
   it('без documents.view страница недоступна', async () => {

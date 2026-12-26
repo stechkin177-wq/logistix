@@ -22,7 +22,7 @@ from .models import MailAccount, MailAttachment, MailMessage
 ALLOWED_PORTS = {25, 465, 587, 2525}
 MAX_RECIPIENTS = 10
 MAX_ATTACHMENTS = 20  # выданные документы и файлы с диска вместе
-MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_FILE_BYTES = 4 * 1024 * 1024  # запрос больше 4,5 МБ не пропускает площадка
 MAX_TOTAL_BYTES = 25 * 1024 * 1024
 FILE_SUFFIXES = {
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".txt",
@@ -162,6 +162,13 @@ def send_message(message: MailMessage, *, account: MailAccount | None = None) ->
     )
     if message.body_html:
         email.attach_alternative(f"<div>{message.body_html}</div>", "text/html")
+    try:  # адрес мог стать внутренним уже после сохранения
+        ensure_public_host(account.host)
+    except ValidationError:
+        message.state = MailMessage.FAILED
+        message.error = "Сервер почты недоступен или не разрешён"
+        message.save(update_fields=["state", "error"])
+        return message
     for att in message.attachments.select_related("document__template_version"):
         if att.document is not None:
             content, content_type, name = document_services.render_attachment(att.document)
@@ -176,6 +183,11 @@ def send_message(message: MailMessage, *, account: MailAccount | None = None) ->
                 message.save(update_fields=["state", "error"])
                 return message
             email.attach(att.filename or "file", data, _guess_type(att.filename))
+        else:  # документ убрали навсегда: письмо без обещанного вложения не уходит
+            message.state = MailMessage.FAILED
+            message.error = f"Вложения больше нет: {att.filename or 'документ'}"[:300]
+            message.save(update_fields=["state", "error"])
+            return message
     message.attempts += 1
     if message.account_id != account.pk:
         message.account = account

@@ -294,7 +294,7 @@ def _totals(lang: str, total_label: str) -> str:
     return (
         '<table border="0" class="totals">\n'
         f"<tr><td>{W['total_net'][lang]}: {{{{invoice.net}}}}</td></tr>\n"
-        f"<tr><td>{W['vat'][lang]} ({{{{invoice.vat_rate}}}}%): {{{{invoice.vat}}}}</td></tr>\n"
+        f"<tr><td>{{{{invoice.vat_label}}}}: {{{{invoice.vat}}}}</td></tr>\n"
         f"<tr><td><b>{total_label}: {{{{invoice.gross}}}}</b></td></tr>\n"
         "</table>\n"
         f"<p>{_L('Сумма прописью', 'Сомасы жазбаша')[lang]}: {{{{invoice.gross_words}}}}</p>\n"

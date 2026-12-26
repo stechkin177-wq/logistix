@@ -5,7 +5,7 @@
 Пробег шины = пробег на прошлых установках + (текущий пробег техники - пробег при установке).
 Официальный пробег техники здесь не меняется: он только читается."""
 
-from datetime import date
+from datetime import date, datetime, time, timedelta
 
 from rest_framework.exceptions import ValidationError
 
@@ -35,28 +35,50 @@ def positions_for(vehicle: Vehicle) -> list[dict]:
     return out
 
 
-def trailer_trip_km(vehicle_id: int, since: date | None) -> int:
+def _day_bounds(day: date) -> tuple[datetime, datetime]:
+    zone = services.company_zone()
+    start = datetime.combine(day, time.min, tzinfo=zone)
+    return start, start + timedelta(days=1)
+
+
+def mounted_since(tire: Tire) -> datetime | None:
+    """Момент установки: поставили сегодняшним днём - время записи, задним числом - начало дня."""
+    if tire.mounted_at is None:
+        return None
+    start, end = _day_bounds(tire.mounted_at)
+    event = tire.events.filter(kind=TireEvent.MOUNT).order_by("-id").first()
+    return event.created_at if event and start <= event.created_at < end else start
+
+
+def trailer_trip_km(
+    vehicle_id: int, since: datetime | None, until: datetime | None = None
+) -> int:
     """Километры рейсов, в которых ходил прицеп: по показаниям тягача (выезд и завершение рейса).
 
     У прицепа может не быть собственного пробега (его вносят необязательно), поэтому пробег
-    шины на прицепе считается и по рейсам с этим прицепом, начиная с даты установки."""
+    шины на прицепе считается и по рейсам с этим прицепом, которые завершились, пока шина стояла."""
     from .models import MileageReading
 
     qs = MileageReading.objects.filter(trip__trailer_id=vehicle_id).exclude(vehicle_id=vehicle_id)
-    if since is not None:
-        qs = qs.filter(recorded_at__date__gte=since)
     trips: dict[int, dict[str, list[int]]] = {}
-    for trip_id, source, km in qs.values_list("trip_id", "source", "odometer_km"):
+    ended: dict[int, datetime] = {}
+    rows = qs.values_list("trip_id", "source", "odometer_km", "recorded_at")
+    for trip_id, source, km, at in rows:
         trips.setdefault(trip_id, {}).setdefault(source, []).append(km)
+        if source == MileageReading.TRIP_END:
+            ended[trip_id] = max(at, ended.get(trip_id, at))
     total = 0
-    for by in trips.values():
+    for trip_id, by in trips.items():
+        at = ended.get(trip_id)
+        if at is None or (since and at < since) or (until and at >= until):
+            continue
         start, end = by.get(MileageReading.TRIP_START), by.get(MileageReading.TRIP_END)
         if start and end:
             total += max(0, max(end) - min(start))
     return total
 
 
-def used_km(tire: Tire, odometer: int | None = None) -> int:
+def used_km(tire: Tire, odometer: int | None = None, until: datetime | None = None) -> int:
     """Сколько шина проехала на текущей установке (odometer - пробег техники на момент снятия)."""
     if tire.status != Tire.MOUNTED or tire.vehicle_id is None:
         return 0
@@ -65,7 +87,7 @@ def used_km(tire: Tire, odometer: int | None = None) -> int:
         now = odometer if odometer is not None else services.latest_odometer(tire.vehicle_id)
         own = max(0, (now if now is not None else tire.mounted_km) - tire.mounted_km)
     if tire.vehicle and tire.vehicle.kind == Vehicle.TRAILER:
-        return max(own, trailer_trip_km(tire.vehicle_id, tire.mounted_at))
+        return max(own, trailer_trip_km(tire.vehicle_id, mounted_since(tire), until))
     return own
 
 
@@ -125,7 +147,9 @@ def dismount(tire: Tire, *, odometer_km, on_date, user, scrap=False, note="") ->
     km = _odometer(vehicle, odometer_km)
     if tire.mounted_km is not None and km is not None and km < tire.mounted_km:
         raise ValidationError({"odometer_km": "Пробег меньше, чем при установке"})
-    tire.km_before += used_km(tire, km)
+    # сняли раньше, а записали сегодня: рейсы после дня снятия - не этой шины
+    until = None if on_date >= services.company_today() else _day_bounds(on_date)[1]
+    tire.km_before += used_km(tire, km, until)
     tire.status = Tire.SCRAPPED if scrap else Tire.STOCK
     tire.vehicle, tire.position, tire.mounted_km, tire.mounted_at = None, "", None, None
     tire.save()

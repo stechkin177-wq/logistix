@@ -1,6 +1,6 @@
 """API рейсового учёта: расходы рейсов, зарплаты, авансы, ставки, рейтинг, настройки отчётности."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -69,9 +69,25 @@ def _decimal(data, key, *, positive=False):
         )
     except InvalidOperation:
         raise ValidationError({key: "Неверное число"}) from None
+    if not v.is_finite():
+        raise ValidationError({key: "Неверное число"})
+    v = v.quantize(pay.CENT)
     if v < 0 or (positive and v <= 0) or v > Decimal("999999999"):
         raise ValidationError({key: "Неверное значение"})
     return v
+
+
+def _driver(drivers, pk) -> Driver:
+    if not str(pk or "").isdigit():
+        raise ValidationError({"driver": "Выберите водителя"})
+    return get_object_or_404(drivers, pk=pk)
+
+
+def _sane_day(day: date, key: str) -> None:
+    """Опечатка в годе: такая выдача не попала бы ни в один расчёт."""
+    today = timezone.localdate()
+    if not today - timedelta(days=3 * 366) <= day <= today + timedelta(days=31):
+        raise ValidationError({key: "Проверьте дату"})
 
 
 class TripCostsView(FinanceBase):
@@ -107,9 +123,9 @@ class PayoutsView(FinanceBase):
     def post(self, request):
         # уволенному (в корзине) последняя зарплата и долг выплачиваются так же
         # (all_objects не ограничен компанией сам)
-        driver = get_object_or_404(
+        driver = _driver(
             Driver.all_objects.filter(company_id=get_current_company_id()),
-            pk=request.data.get("driver"),
+            request.data.get("driver"),
         )
         if not request.data.get("month"):
             raise ValidationError({"month": "Укажите месяц"})
@@ -117,6 +133,7 @@ class PayoutsView(FinanceBase):
             paid_on = date.fromisoformat(str(request.data.get("paid_on") or ""))
         except ValueError:
             raise ValidationError({"paid_on": "Формат даты ГГГГ-ММ-ДД"}) from None
+        _sane_day(paid_on, "paid_on")
         payout = pay.pay(
             driver, pay.parse_month(request.data["month"]),
             _decimal(request.data, "amount", positive=True).quantize(pay.CENT), paid_on,
@@ -154,7 +171,7 @@ class RatesView(FinanceBase):
         )
 
     def put(self, request):
-        driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        driver = _driver(Driver.objects, request.data.get("driver"))
         values = {k: _decimal(request.data, k) for k in ("per_km", "per_day", "per_trip")}
         values["currency"] = _currency(request.data.get("currency"))
         since = pay.parse_month(request.data.get("since"))
@@ -176,21 +193,23 @@ class AdvancesView(FinanceBase):
         return Response({"period": period, "results": [acc.advance_json(a) for a in qs]})
 
     def post(self, request):
-        driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        driver = _driver(Driver.objects, request.data.get("driver"))
         purpose = request.data.get("purpose") or DriverAdvance.SALARY
         if purpose not in dict(DriverAdvance.PURPOSES):
             raise ValidationError({"purpose": "Выберите: в счёт зарплаты или на рейс"})
         trip = None
         if request.data.get("trip"):
+            if not str(request.data["trip"]).isdigit():
+                raise ValidationError({"trip": "Выберите рейс"})
             trip = get_object_or_404(Trip, pk=request.data["trip"])
+            if trip.driver_id != driver.pk:
+                raise ValidationError({"trip": "Этот рейс ведёт другой водитель"})
         elif purpose == DriverAdvance.SALARY:  # к последнему рейсу: аванс виден при приёмке
             trip = (
                 Trip.objects.filter(driver=driver).exclude(status__code="CANCELLED")
                 .order_by("-created_at", "-id").first()
             )  # fmt: skip
         if purpose == DriverAdvance.TRIP and trip is not None:
-            if trip.driver_id != driver.pk:
-                raise ValidationError({"trip": "Этот рейс ведёт другой водитель"})
             _open_report(trip)
         try:
             given_on = date.fromisoformat(
@@ -198,6 +217,7 @@ class AdvancesView(FinanceBase):
             )
         except ValueError:
             raise ValidationError({"given_on": "Формат даты ГГГГ-ММ-ДД"}) from None
+        _sane_day(given_on, "given_on")
         a = DriverAdvance.objects.create(
             driver=driver, trip=trip, amount=_decimal(request.data, "amount", positive=True),
             currency=_currency(request.data.get("currency")), given_on=given_on, purpose=purpose,

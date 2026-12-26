@@ -8,6 +8,7 @@
 import re
 from copy import copy
 
+from django.apps import apps as django_apps
 from django.db import transaction
 from django.db.models import ProtectedError
 from django.http import HttpResponse
@@ -212,6 +213,8 @@ class LegalEntityViewSet(AuditedMixin, viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         if instance.is_default:
             raise ValidationError({"detail": "Основное юрлицо удалить нельзя: назначьте другое"})
+        if django_apps.get_model("finance", "Invoice").objects.filter(legal_entity=instance).exists():
+            raise ValidationError({"detail": "Юрлицо указано в счетах: убрать его нельзя"})
         before = copy(instance)
         try:
             with transaction.atomic():

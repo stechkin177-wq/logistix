@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   changePlan, connectTelegramBot, disconnectWhatsApp, getWhatsApp, saveWhatsApp, createPlan, getSignupSettings, saveSignupSettings, getBoardSettings, saveBoardSettings, listBoardCities, createBoardCity, deleteBoardCity, deletePlan, disconnectTelegramBot, getTelegramBot, getCatalog, getDashboard, getCompanyCard, deleteCompany, deleteContact, patchCompany, getSubscription, listCompanies, listHistory, listPlans,
-  planAction, previewChange, renew, reorderPlans, updatePlan,
+  markPaid, planAction, previewChange, setBlocked, renew, reorderPlans, updatePlan,
 } from './api'
 import type { ToastMeta } from '../../shared/ui/mutationToast'
 
@@ -65,11 +65,19 @@ export function useReorder() {
 }
 export function useChangePlan(company: number) {
   const invalidate = useInvalidate()
-  return useMutation({ meta: { toast: 'toasts.platform.planChanged' }, mutationFn: ({ plan, period }: { plan: string; period: 'keep' | 'restart' }) => changePlan(company, plan, period), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.platform.planChanged' }, mutationFn: ({ plan, period, paid }: { plan: string; period: 'keep' | 'restart'; paid?: boolean }) => changePlan(company, plan, period, paid), onSuccess: invalidate })
 }
 export function useRenew(company: number) {
   const invalidate = useInvalidate()
-  return useMutation({ meta: { toast: 'toasts.platform.renewed' }, mutationFn: (periods: number) => renew(company, periods), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toasts.platform.renewed' }, mutationFn: ({ periods, paid }: { periods: number; paid: boolean }) => renew(company, periods, paid), onSuccess: invalidate })
+}
+export function useSetBlocked(company: number) {
+  const invalidate = useInvalidate()
+  return useMutation({ meta: { toast: (_d, v: { blocked: boolean }) => (v.blocked ? 'toasts.platform.blocked' : 'toasts.platform.unblocked') }, mutationFn: ({ blocked, reason }: { blocked: boolean; reason: string }) => setBlocked(company, blocked, reason), onSuccess: invalidate })
+}
+export function useMarkPaid(company: number) {
+  const invalidate = useInvalidate()
+  return useMutation({ meta: { toast: (_d, v: { paid: boolean }) => (v.paid ? 'toasts.platform.paid' : 'toasts.platform.unpaid') }, mutationFn: ({ period, paid }: { period: number; paid: boolean }) => markPaid(company, period, paid), onSuccess: invalidate })
 }
 
 export const useTelegramBot = () => useQuery({ queryKey: ['platform', 'telegram'], queryFn: ({ signal }) => getTelegramBot(signal) })

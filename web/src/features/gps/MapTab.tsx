@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/format/today'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
@@ -11,8 +12,8 @@ import { useUnitMarks } from './marks'
 
 const GpsMap = lazy(() => import('./GpsMap'))
 
-const today = () => new Date().toISOString().slice(0, 10)
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+const today = () => localDate()
+const daysAgo = (n: number) => localDate(-n)
 
 /** Карта: позиции техники, геозоны и трек выбранного юнита за период. */
 export function MapTab() {

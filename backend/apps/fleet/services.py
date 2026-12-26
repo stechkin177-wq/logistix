@@ -1,5 +1,6 @@
 """Эксплуатационный учёт: пробег, расход топлива, напоминания. Деньги здесь не считаются."""
 
+from bisect import bisect_right
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -25,9 +26,12 @@ from .models import (
 CENT = Decimal("0.01")
 
 
+def company_zone() -> ZoneInfo:
+    return ZoneInfo(Company.objects.get(pk=get_current_company_id()).timezone)
+
+
 def company_today() -> date:
-    company = Company.objects.get(pk=get_current_company_id())
-    return timezone.now().astimezone(ZoneInfo(company.timezone)).date()
+    return timezone.now().astimezone(company_zone()).date()
 
 
 # --- официальный пробег ---------------------------------------------------------------------
@@ -59,6 +63,10 @@ def check_odometer(vehicle: Vehicle, km: int, at: datetime, *, exclude_id=None) 
         )
 
 
+#: больше этого за один раз машина проехать не может: в числе лишняя цифра
+MAX_JUMP_KM = 100_000
+
+
 def record_trip_mileage(trip, vehicle: Vehicle, km: int, phase: str) -> MileageReading:
     """Официальное показание единицы техники для рейса: одно на (рейс, техника, фаза).
 
@@ -77,6 +85,16 @@ def record_trip_mileage(trip, vehicle: Vehicle, km: int, phase: str) -> MileageR
             raise ValidationError(
                 {"odometer_km": f"Пробег по завершении меньше пробега выезда ({start.odometer_km})"}
             )
+    previous = (
+        MileageReading.objects.filter(vehicle=vehicle, recorded_at__lt=at)
+        .order_by("-recorded_at", "-id")
+        .values_list("odometer_km", flat=True)
+        .first()
+    )
+    if previous is not None and km - previous > MAX_JUMP_KM:
+        raise ValidationError(
+            {"odometer_km": f"Проверьте пробег: прошлый был {previous} км, введено {km} км"}
+        )
     if existing:
         existing.odometer_km = km
         existing.save(update_fields=["odometer_km"])
@@ -222,6 +240,25 @@ def gps_mileage(vehicle: Vehicle, now: datetime) -> tuple[int, datetime] | None:
 # --- расход топлива -------------------------------------------------------------------------
 
 
+def fuel_anchors(fills) -> set[int]:
+    """Полные заправки, чей пробег не спорит с соседними (id).
+
+    Пробег не убывает, поэтому берётся самая длинная неубывающая цепочка: лишняя или пропущенная
+    цифра в одной заправке выпадает из расчёта, а не портит средний расход."""
+    full = [f for f in fills if f.full_tank and f.odometer_km is not None]
+    tails: list[int] = []  # индекс последнего элемента лучшей цепочки каждой длины
+    prev: list[int | None] = []
+    for i, f in enumerate(full):
+        pos = bisect_right([full[t].odometer_km for t in tails], f.odometer_km)
+        prev.append(tails[pos - 1] if pos else None)
+        tails[pos : pos + 1] = [i]
+    out, i = set(), tails[-1] if tails else None
+    while i is not None:
+        out.add(full[i].pk)
+        i = prev[i]
+    return out
+
+
 def fuel_stats(vehicle: Vehicle) -> dict:
     """Расход на 100 км между полными заправками.
 
@@ -230,15 +267,17 @@ def fuel_stats(vehicle: Vehicle) -> dict:
     суммируются, даже если у части из них нет пробега или бак не полный: топливо потрачено, а
     расстояние известно по якорям. Заправки до первого якоря не учитываются (неизвестен уровень
     топлива в начале). Заправки без пробега не могут быть якорем и перечислены в ``no_odometer``.
+    Заправка с пробегом, который спорит с соседними (опечатка), тоже не якорь (fuel_anchors).
     Сегмент с нулевым или отрицательным расстоянием отбрасывается. Среднее - по сумме сегментов.
     """
     fills = list(FuelFill.objects.filter(vehicle=vehicle).order_by("filled_at", "id"))
     no_odometer = [f.pk for f in fills if f.odometer_km is None]
+    anchors = fuel_anchors(fills)
     segments = []
     anchor = None
     liters = Decimal(0)
     for fill in fills:
-        is_anchor = fill.full_tank and fill.odometer_km is not None
+        is_anchor = fill.pk in anchors
         if anchor is None:
             if is_anchor:
                 anchor, liters = fill, Decimal(0)
@@ -302,60 +341,113 @@ def _state(due_date, due_km, current_km, today, days, km_margin):
     return "due_soon" if "due_soon" in states else None
 
 
+def odometers(vehicle_ids) -> dict[int, int | None]:
+    """Текущий пробег сразу по списку техники (то же правило, что latest_odometer)."""
+    ids = list(vehicle_ids)
+    out = dict(Vehicle.objects.filter(pk__in=ids).values_list("pk", "initial_odometer_km"))
+    last = (
+        MileageReading.objects.filter(vehicle_id__in=ids)
+        .order_by("vehicle_id", "-recorded_at", "-id")
+        .distinct("vehicle_id")
+        .values_list("vehicle_id", "odometer_km")
+    )
+    return {**out, **dict(last)}
+
+
+def manual_services(vehicle_ids) -> list[ServiceRecord]:
+    """Последнее выполненное обслуживание каждого вида и названия со сроком следующего.
+
+    Записи по регламентам сюда не входят: их срок считает maintenance.rules_status."""
+    done = (
+        ServiceRecord.objects.filter(vehicle_id__in=vehicle_ids, status="done", rule__isnull=True)
+        .filter(Q(next_due_date__isnull=False) | Q(next_due_km__isnull=False))
+        .order_by("-done_date", "-id")
+    )
+    seen, out = set(), []
+    for rec in done:
+        key = (rec.vehicle_id, rec.kind, rec.title.strip().casefold())
+        if key not in seen:
+            seen.add(key)
+            out.append(rec)
+    return out
+
+
+def remind_step(due: date, today: date, steps) -> int | None:
+    """Наступивший срок предупреждения: наименьшее из чисел дней (30, 7, 1), в которое уже попали."""
+    return min((d for d in steps if due <= today + timedelta(days=d)), default=None)
+
+
 def reminders(days: int = 30, km_margin: int = 1000, vehicle_id: int | None = None) -> list[dict]:
     """Просроченные и приближающиеся ТО, документы и страховки (источник для уведомлений).
 
-    ТО: планируемые записи (planned_date) и последнее выполненное обслуживание каждого вида с
+    ТО: планируемые записи (planned_date), регламенты и последнее выполненное обслуживание с
     заданным next_due_date/next_due_km. Пробег берётся из показаний каждой единицы техники.
+    ``step`` - какой по счёту срок предупреждения наступил (None - первый или единственный).
     """
+    from . import maintenance
+
     today = company_today()
     vehicles = Vehicle.objects.exclude(status=Vehicle.INACTIVE)
     if vehicle_id:
         vehicles = vehicles.filter(pk=vehicle_id)
+    by_id = {v.pk: v for v in vehicles}
+    current = odometers(by_id)
     out: list[dict] = []
-    for vehicle in vehicles.order_by("plate"):
-        current = latest_odometer(vehicle.pk)
 
-        def add(kind, title, due_date, due_km, vehicle=vehicle, current=current, window=None):
-            state = _state(due_date, due_km, current, today, window or days, km_margin)
-            if state:
-                out.append(
-                    {
-                        "type": kind,
-                        "state": state,
-                        "vehicle": vehicle.pk,
-                        "plate": vehicle.plate,
-                        "title": title,
-                        "due_date": due_date,
-                        "due_km": due_km,
-                        "current_km": current,
-                    }
-                )
-
-        services = ServiceRecord.objects.filter(vehicle=vehicle)
-        planned = services.filter(status__in=["planned", "in_progress"], planned_date__isnull=False)
-        for rec in planned:
-            add("service", rec.title, rec.planned_date, None)
-        seen = set()
-        done = services.filter(status="done").filter(
-            Q(next_due_date__isnull=False) | Q(next_due_km__isnull=False)
+    def add(kind, vid, title, due_date, due_km, steps=None):
+        steps = steps or [days]
+        state = _state(due_date, due_km, current.get(vid), today, max(steps), km_margin)
+        if not state:
+            return
+        step = None
+        if state == "due_soon" and due_date is not None:
+            step = remind_step(due_date, today, steps)
+        out.append(
+            {
+                "type": kind,
+                "state": state,
+                "vehicle": vid,
+                "plate": by_id[vid].plate,
+                "title": title,
+                "due_date": due_date,
+                "due_km": due_km,
+                "current_km": current.get(vid),
+                "step": None if step == max(steps) else step,
+            }
         )
-        for rec in done.order_by("-done_date", "-id"):
-            if rec.kind in seen:
-                continue
-            seen.add(rec.kind)
-            add("service", rec.title, rec.next_due_date, rec.next_due_km)
-        docs = VehicleDocument.objects.filter(vehicle=vehicle, expires_at__isnull=False)
-        for doc in docs.select_related("doc_type"):
-            if doc.doc_type is None:  # старая запись без типа: общий порог
-                add("document", doc.get_kind_display(), doc.expires_at, None)
-            elif doc.doc_type.remind and doc.doc_type.remind_days:
-                # напоминания и сроки предупреждений задаёт компания для каждого типа
-                add(
-                    "document", doc.doc_type.name, doc.expires_at, None,
-                    window=max(doc.doc_type.remind_days),
-                )  # fmt: skip
-        for ins in Insurance.objects.filter(vehicle=vehicle, expires_at__isnull=False):
-            add("insurance", ins.get_kind_display(), ins.expires_at, None)
+
+    planned = ServiceRecord.objects.filter(
+        vehicle_id__in=by_id, status__in=["planned", "in_progress"], planned_date__isnull=False
+    )
+    for rec in planned.order_by("id"):
+        add("service", rec.vehicle_id, rec.title, rec.planned_date, None)
+    for row in maintenance.rules_status(days, km_margin, vehicle_id):
+        if row["state"] in ("overdue", "due_soon"):
+            add("service", row["vehicle"], row["title"], row["due_date"], row["due_km"])
+    for rec in manual_services(by_id):
+        add("service", rec.vehicle_id, rec.title, rec.next_due_date, rec.next_due_km)
+    docs = VehicleDocument.objects.filter(vehicle_id__in=by_id, expires_at__isnull=False)
+    for doc in docs.select_related("doc_type").order_by("id"):
+        if doc.doc_type is None:  # старая запись без типа: общий порог
+            add("document", doc.vehicle_id, doc.get_kind_display(), doc.expires_at, None)
+        elif doc.doc_type.remind and doc.doc_type.remind_days:
+            # напоминания и сроки предупреждений задаёт компания для каждого типа
+            add(
+                "document", doc.vehicle_id, doc.doc_type.name, doc.expires_at, None,
+                doc.doc_type.remind_days,
+            )  # fmt: skip
+    for ins in latest_insurances(by_id):
+        add("insurance", ins.vehicle_id, ins.get_kind_display(), ins.expires_at, None)
     out.sort(key=lambda r: (r["state"] != "overdue", r["due_date"] or date.max, r["plate"]))
     return out
+
+
+def latest_insurances(vehicle_ids) -> list[Insurance]:
+    """Действующий срок каждой страховки: продлённый полис закрывает прежний того же вида.
+    «Другое» - разные страховки под одним видом, поэтому каждая сама по себе."""
+    rows = Insurance.objects.filter(vehicle_id__in=vehicle_ids, expires_at__isnull=False)
+    last: dict[tuple, Insurance] = {}
+    for ins in rows.order_by("expires_at", "id"):
+        other = ins.pk if ins.kind == Insurance.OTHER else None
+        last[(ins.vehicle_id, ins.kind, other)] = ins
+    return list(last.values())

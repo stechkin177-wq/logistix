@@ -95,9 +95,9 @@ describe('Договоры в карточке и выбор в заказе', (
     ], WITH_DOCS)
     renderApp('/clients/7?tab=documents')
     await userEvent.click(await screen.findByRole('button', { name: 'Ещё действия с документом' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Удалить' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Убрать' }))
     const confirm = await screen.findByRole('alertdialog')
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Убрать' }))
     expect(await within(confirm).findByText(/не может быть удалён/)).toBeInTheDocument()
   })
 

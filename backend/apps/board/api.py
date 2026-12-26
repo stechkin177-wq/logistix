@@ -9,6 +9,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.billing import events
+from apps.billing.models import BillingEvent
 from apps.billing.permissions import ModuleRequired
 from apps.core import platform
 from apps.core.api_permissions import permission_required
@@ -279,6 +281,7 @@ class PlatformBoardView(APIView):
 
     def patch(self, request):
         row = services.get_settings()
+        before = self._state()
         data = request.data
         if "enabled" in data:
             if not isinstance(data["enabled"], bool):
@@ -298,6 +301,8 @@ class PlatformBoardView(APIView):
                     raise ValidationError({key: f"От {low} до {high}"})
                 setattr(row, key, value)
         row.save()
+        if changes := events.diff(before, self._state()):
+            events.record(BillingEvent.SETTINGS, "board", "update", changes, request.user)
         return Response(self._state())
 
 

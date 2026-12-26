@@ -58,7 +58,7 @@ describe('Типы документов', () => {
     )
     renderApp('/settings/document-types')
     await screen.findByText('Права')
-    expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Убрать' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'В архив' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/document-types/1/archive/')).toBe(true) })
     await userEvent.click(screen.getByLabelText('Показать архивные'))

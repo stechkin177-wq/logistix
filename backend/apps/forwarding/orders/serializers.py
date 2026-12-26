@@ -254,6 +254,8 @@ class OrderSerializer(serializers.ModelSerializer):
         for consignment in obj.consignments.all():
             for link in consignment.trip_links.all():
                 trip = link.trip
+                if link.status == link.CANCELLED:
+                    continue
                 if trip.deleted_at is None and trip.carrier_id is not None:
                     name = trip.carrier.name
                     if name not in names:
@@ -266,6 +268,8 @@ class OrderSerializer(serializers.ModelSerializer):
         for consignment in obj.consignments.all():
             for link in consignment.trip_links.all():
                 trip = link.trip
+                if link.status == link.CANCELLED:
+                    continue
                 if trip.deleted_at is None and trip.carrier_id is None and trip.vehicle_id:
                     if trip.vehicle.plate not in plates:
                         plates.append(trip.vehicle.plate)
@@ -316,6 +320,14 @@ class OrderSerializer(serializers.ModelSerializer):
             # новый заказ или перенос на другого клиента: неактивный не подходит; правка прочих
             # полей уже созданного заказа неактивного клиента не блокируется
             ensure_client_active(new_client)
+        if self.instance is not None and changed:
+            if invoices := removal.active_invoices(order=self.instance):
+                raise serializers.ValidationError(
+                    {
+                        "client": f"По заказу есть счета прежнему клиенту: {', '.join(invoices)}. "
+                        "Сначала отмените их, потом меняйте клиента"
+                    }
+                )
         client = attrs.get("client") or (self.instance.client if self.instance else None)
         self._check_money(attrs)
         self._apply_contract(attrs, client)

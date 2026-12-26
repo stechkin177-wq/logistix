@@ -1,11 +1,21 @@
+from zoneinfo import ZoneInfo
+
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import OuterRef
+from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from . import platform
 from .models import CompanyModule, Membership
 from .tenancy import set_current_company, tenant_context
+
+
+def _zone(name: str):
+    try:
+        return ZoneInfo(name)
+    except (ValueError, OSError):  # пустое или неизвестное имя
+        return timezone.get_default_timezone()
 
 
 class CompanyJWTAuthentication(JWTAuthentication):
@@ -50,4 +60,6 @@ class CompanyJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed("Доступ к компании закрыт")
         request.membership = membership
         set_current_company(company_id)
+        # «сегодня», границы месяца, зарплата и прибыль считаются по часам компании
+        timezone.activate(_zone(membership.company.timezone))
         return user, token

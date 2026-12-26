@@ -7,7 +7,7 @@
 import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import Sum
@@ -25,7 +25,10 @@ from apps.drivers import mobile
 from apps.finance import expenses as expense_service
 from apps.finance import periods
 from apps.finance.api.ledger import expense_data
+from apps.finance.errors import FinanceError
 from apps.finance.models import Expense
+from apps.finance.rates import rate_on
+from apps.fleet import maintenance
 from apps.fleet import services as fleet_services
 from apps.fleet.models import (
     FuelFill,
@@ -43,6 +46,7 @@ from apps.ocr.api import UploadThrottle
 from apps.ocr.currency import by_price
 from apps.ocr.models import ScannedDocument
 
+ZERO = Decimal("0")
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 SERVICE_CATEGORY = {
     "maintenance": "MAINTENANCE", "oil": "MAINTENANCE", "filters": "MAINTENANCE",
@@ -102,6 +106,34 @@ def _base_currency() -> HandbookValue:
     return HandbookValue.objects.get(
         handbook__code="currency", code=order_services.BASE_CURRENCY_CODE
     )
+
+
+class InBase:
+    """Перевод сумм в тенге по курсу на дату; без курса сумма не теряется, а идёт в ``missing``."""
+
+    def __init__(self):
+        self._rates: dict[tuple, Decimal | None] = {}
+        self.missing: dict[str, dict[str, Decimal]] = {}
+
+    def __call__(self, amount: Decimal, currency, on: date, side: str) -> Decimal:
+        key = (currency.code, on)
+        if key not in self._rates:
+            try:
+                self._rates[key] = rate_on(currency, on)
+            except FinanceError:
+                self._rates[key] = None
+        rate = self._rates[key]
+        if rate is None:
+            row = self.missing.setdefault(currency.code, {"income": ZERO, "expenses": ZERO})
+            row[side] += amount
+            return ZERO
+        return (amount * rate).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+    def rows(self) -> list[dict]:
+        return [
+            {"currency": code, "income": _money(row["income"]), "expenses": _money(row["expenses"])}
+            for code, row in sorted(self.missing.items())
+        ]
 
 
 def default_units(driver) -> tuple[Vehicle | None, Vehicle | None]:
@@ -318,10 +350,12 @@ class ExpenseView(APIView):
         base = order_services.BASE_CURRENCY_CODE
         totals: dict[str, Decimal] = defaultdict(Decimal)
         total = Decimal("0")
+        in_base = InBase()
         for e in rows:
-            if e.currency.code == base:
-                total += e.amount
-                totals[e.category.name] += e.amount
+            amount = in_base(e.amount, e.currency, e.expense_date, "expenses")
+            if amount:
+                total += amount
+                totals[e.category.name] += amount
         shares = [
             {"category": name, "amount": _money(v), "percent": int(v * 100 / total) if total else 0}
             for name, v in sorted(totals.items(), key=lambda kv: -kv[1])
@@ -331,6 +365,7 @@ class ExpenseView(APIView):
                 "month": f"{start:%Y-%m}",
                 "currency": base,
                 "total": _money(total),
+                "other": in_base.rows(),  # нет курса: отдельными суммами
                 "shares": shares,
                 "results": [
                     {
@@ -499,6 +534,31 @@ def _days_left(day: date | None):
     return (day - timezone.localdate()).days if day else None
 
 
+KM_PER_DAY = 400  # чтобы сравнить «осталось 500 км» и «осталось 10 дней»
+
+
+def next_service(vehicle: Vehicle, odometer: int | None) -> dict | None:
+    """Ближайшее обслуживание: из регламентов и записей берётся то, до которого осталось меньше."""
+    rows = [
+        (r["title"], r["due_date"], r["due_km"])
+        for r in maintenance.rules_status(vehicle_id=vehicle.pk)
+        if r["due_date"] or r["due_km"]
+    ] + [
+        (s.title, s.next_due_date, s.next_due_km)
+        for s in fleet_services.manual_services([vehicle.pk])
+    ]
+    best = None
+    for title, due_date, due_km in rows:
+        km_left = due_km - odometer if due_km is not None and odometer is not None else None
+        days = _days_left(due_date)
+        left = [x for x in (days, None if km_left is None else km_left / KM_PER_DAY) if x is not None]
+        order = min(left) if left else float("inf")
+        if best is None or order < best[0]:
+            best = (order, {"title": title, "due_km": due_km, "km_left": km_left,
+                            "due_date": due_date, "days_left": days})  # fmt: skip
+    return best[1] if best else None
+
+
 def vehicle_state(vehicle: Vehicle, driver) -> dict:
     odometer = fleet_services.latest_odometer(vehicle.pk)
     docs = []
@@ -514,21 +574,11 @@ def vehicle_state(vehicle: Vehicle, driver) -> dict:
     done = ServiceRecord.objects.filter(vehicle=vehicle, status=ServiceRecord.DONE).select_related(
         "expense"
     )
-    upcoming = done.filter(next_due_km__isnull=False).order_by("-done_date", "-id").first()
-    km_left = (upcoming.next_due_km - odometer) if upcoming and odometer is not None else None
+    upcoming = next_service(vehicle, odometer)
     return {
         "vehicle": {**_vehicle_card(vehicle), "make": vehicle.make, "model": vehicle.model},
         "odometer_km": odometer,
-        "next_service": (
-            {
-                "title": upcoming.title,
-                "due_km": upcoming.next_due_km,
-                "km_left": km_left,
-                "due_date": upcoming.next_due_date,
-            }
-            if upcoming
-            else None
-        ),  # fmt: skip
+        "next_service": upcoming,
         "documents": [{"title": t, "expires_at": d, "days_left": _days_left(d)} for t, d in docs],
         "history": [
             {
@@ -623,6 +673,35 @@ class ServiceView(APIView):
 # --- итоги ------------------------------------------------------------------------------------
 
 
+def trip_shares(trips) -> dict[int, list[tuple]]:
+    """Доход рейсов: [(валюта, сумма)] по заказам. Заказ, который везут несколькими рейсами,
+    делится между ними поровну (копейки - последнему), поэтому не считается дважды."""
+    links = TripConsignment.objects.filter(trip__in=trips).select_related(
+        "consignment__order__currency"
+    )
+    orders = {x.consignment.order_id: x.consignment.order for x in links}
+    trips_of: dict[int, set[int]] = defaultdict(set)
+    every = TripConsignment.objects.filter(
+        consignment__order_id__in=orders, trip__deleted_at__isnull=True
+    ).exclude(trip__status__code="CANCELLED")
+    for order_id, trip_id in every.values_list("consignment__order_id", "trip_id"):
+        trips_of[order_id].add(trip_id)
+    out: dict[int, list[tuple]] = defaultdict(list)
+    wanted = {t.pk for t in trips}
+    for order_id, ids in trips_of.items():
+        order = orders[order_id]
+        if order.client_rate is None or order.currency_id is None:
+            continue
+        ids = sorted(ids)
+        part = (order.client_rate / len(ids)).quantize(Decimal("0.01"), ROUND_DOWN)
+        for trip_id in ids:
+            last = trip_id == ids[-1]
+            amount = order.client_rate - part * (len(ids) - 1) if last else part
+            if trip_id in wanted:
+                out[trip_id].append((order.currency, amount))
+    return out
+
+
 class SummaryView(APIView):
     """Итоги месяца: доход, расходы, прибыль, расход топлива на 100 км, стоимость километра."""
 
@@ -642,18 +721,18 @@ class SummaryView(APIView):
         )
         income = Decimal("0")
         rows = []
+        in_base, in_trip = InBase(), InBase()
+        shares = trip_shares(trips)
+        costs: dict[int, Decimal] = defaultdict(Decimal)
+        spent = Expense.objects.filter(trip__in=trips, status="active").select_related("currency")
+        for e in spent:
+            costs[e.trip_id] += in_trip(e.amount, e.currency, e.expense_date, "expenses")
         for trip in trips:
-            orders = {}
-            for link in TripConsignment.objects.filter(trip=trip).select_related(
-                "consignment__order__currency"
-            ):
-                orders[link.consignment.order_id] = link.consignment.order
+            done_on = timezone.localdate(trip.completed_at)
             trip_income = sum(
-                (o.client_rate for o in orders.values() if o.currency.code == base), Decimal("0")
+                (in_base(amount, cur, done_on, "income") for cur, amount in shares[trip.pk]), ZERO
             )
-            trip_expense = Expense.objects.filter(
-                trip=trip, status="active", currency__code=base
-            ).aggregate(s=Sum("amount"))["s"] or Decimal("0")
+            trip_expense = costs[trip.pk]
             stops = mobile._stops_of(trip)
             income += trip_income
             rows.append(
@@ -668,9 +747,10 @@ class SummaryView(APIView):
                     "profit": _money(trip_income - trip_expense),
                 }
             )
-        expenses = _expenses_qs(start, end).filter(currency__code=base).aggregate(s=Sum("amount"))[
-            "s"
-        ] or Decimal("0")
+        expenses = sum(
+            (in_base(e.amount, e.currency, e.expense_date, "expenses")
+             for e in _expenses_qs(start, end)), ZERO,
+        )  # fmt: skip
         km = self._km(trips)
         liters = FuelFill.objects.filter(filled_at__gte=lo, filled_at__lt=hi).aggregate(
             s=Sum("liters")
@@ -683,6 +763,7 @@ class SummaryView(APIView):
                 "income": _money(income),
                 "expenses": _money(expenses),
                 "profit": _money(income - expenses),
+                "other": in_base.rows(),  # нет курса: отдельными суммами, в прибыль не вошли
                 "km": km,
                 "liters": _money(liters),
                 "fuel_per_100km": _money(liters * 100 / km) if km and liters else None,

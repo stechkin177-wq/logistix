@@ -118,7 +118,8 @@ def _one(message: Message, me) -> dict:
     return _messages([message], me)[0]
 
 
-def _conversations(me, members) -> list[dict]:
+def _conversations(me, members, *, brief=False) -> list[dict]:
+    """Строки разговоров; brief - для частого опроса: без состава групп и отметок прочтения."""
     members = list(
         members.select_related("conversation").order_by("-conversation__last_message_at")
     )
@@ -136,8 +137,9 @@ def _conversations(me, members) -> list[dict]:
                 last[m.conversation_id] = row
     people: dict[int, list] = {}
     reads: dict[int, dict[int, int]] = {}
+    shown = [m.conversation_id for m in members if m.conversation.kind != Conversation.GROUP]
     for row in ConversationMember.objects.filter(
-        conversation_id__in=ids, left_at__isnull=True
+        conversation_id__in=shown if brief else ids, left_at__isnull=True
     ).select_related("user"):
         people.setdefault(row.conversation_id, []).append(row.user)
         reads.setdefault(row.conversation_id, {})[row.user_id] = row.last_read_id
@@ -343,6 +345,7 @@ class MessagesView(MessengerView):
         limit = max(1, min(limit or PAGE, MAX_PAGE))
         after, before, around = (_int_param(request, n) for n in ("after", "before", "around"))
         since = parse_datetime(request.query_params.get("since", "") or "")
+        synced_at = timezone.now()  # до чтения: следующий опрос начнётся с этого момента
         more = False
         newer = False
         if since is not None:
@@ -372,6 +375,7 @@ class MessagesView(MessengerView):
                 "has_more": more,
                 "has_newer": newer,
                 "last_read_id": member.last_read_id,
+                "synced_at": synced_at,
             }
         )
 
@@ -527,5 +531,5 @@ class UnreadView(MessengerView):
         members = services.memberships_with_unread(request.user).filter(
             unread__gt=0, left_at__isnull=True
         )
-        rows = _conversations(request.user, members)
+        rows = _conversations(request.user, members, brief=True)
         return Response({"total": sum(r["unread"] for r in rows), "conversations": rows})

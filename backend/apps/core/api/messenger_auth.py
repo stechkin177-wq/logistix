@@ -14,6 +14,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.billing import events
+from apps.billing.models import BillingEvent
 from apps.core import audit, messenger_auth, platform, removal, signup
 from apps.core.branding import branding_for_host
 from apps.core.models import Membership, SignupContact
@@ -257,5 +259,8 @@ class PlatformContactsExportView(APIView):
             ])  # fmt: skip
         response = HttpResponse(content_type=CONTENT_TYPE)
         response["Content-Disposition"] = 'attachment; filename="contacts.xlsx"'
+        events.record(
+            BillingEvent.SETTINGS, "contacts", "export", {"rows": rows.count()}, request.user
+        )
         book.save(response)
         return response

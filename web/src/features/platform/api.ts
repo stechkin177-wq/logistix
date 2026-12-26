@@ -22,10 +22,14 @@ export const getSubscription = (company: number, signal?: AbortSignal) =>
   api.get<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/`, undefined, { signal })
 export const previewChange = (company: number, plan: string, signal?: AbortSignal) =>
   api.get<ChangePreview>(`/platform/subscriptions/${String(company)}/change-plan/preview/`, { plan }, { signal })
-export const changePlan = (company: number, plan: string, period: 'keep' | 'restart') =>
-  api.post<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/change-plan/`, { plan, period })
-export const renew = (company: number, periods: number) =>
-  api.post<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/renew/`, { periods })
+export const changePlan = (company: number, plan: string, period: 'keep' | 'restart', paid = false) =>
+  api.post<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/change-plan/`, { plan, period, paid })
+export const renew = (company: number, periods: number, paid = false) =>
+  api.post<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/renew/`, { periods, paid })
+export const setBlocked = (company: number, blocked: boolean, reason: string) =>
+  api.post<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/${blocked ? 'block' : 'unblock'}/`, { reason })
+export const markPaid = (company: number, period: number, paid: boolean) =>
+  api.post<SubscriptionInfo>(`/platform/subscriptions/${String(company)}/periods/${String(period)}/paid/`, { paid })
 
 export const listHistory = (kind: string, q: string, page: number, pageSize: number, signal?: AbortSignal) =>
   api.get<Paginated<HistoryRow>>('/platform/history/', { kind, q, page, page_size: pageSize }, { signal })

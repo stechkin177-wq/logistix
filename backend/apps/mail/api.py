@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.http import FileResponse
+from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -159,6 +162,14 @@ class AccountViewSet(AuditedMixin, viewsets.ModelViewSet):
             if instance is None:
                 instance = MailAccount(**data, **extra)
             else:
+                moved = any(
+                    key in data and data[key] != getattr(instance, key)
+                    for key in ("host", "port", "security")
+                )
+                if moved and instance.password_enc and not password:
+                    raise ValidationError(
+                        {"password": "Сервер почты изменён: введите пароль ящика заново"}
+                    )
                 for key, value in data.items():
                     setattr(instance, key, value)
             if password:
@@ -503,6 +514,12 @@ class UploadViewSet(viewsets.GenericViewSet):
         pending = MailAttachment.objects.filter(
             message__isnull=True, uploaded_by=request.user, document__isnull=True
         )
+        # окно письма закрыли вместе с вкладкой: такие файлы через сутки убираются сами
+        for old in pending.filter(created_at__lt=timezone.now() - timedelta(days=1)):
+            storage, stored = old.file.storage, old.file.name
+            old.delete()
+            if stored:
+                storage.delete(stored)
         if pending.count() >= services.MAX_ATTACHMENTS:
             raise ValidationError({"file": f"Не больше {services.MAX_ATTACHMENTS} вложений"})
         att = MailAttachment(

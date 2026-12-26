@@ -1,8 +1,8 @@
 """«Что делать без меня»: напоминания о сроках ТО, документов, страховок машин и документов
 водителей. Включается настройкой компании auto_deadline_reminders, запускается ежедневно.
 
-Каждое напоминание приходит один раз на состояние: «скоро» и затем «просрочено» (метка
-SentMarker), чтобы ежедневный запуск не повторял одно и то же.
+Каждое напоминание приходит один раз на каждый срок предупреждения (например, за 30, 7 и 1 день)
+и затем «просрочено» (метка SentMarker), чтобы ежедневный запуск не повторял одно и то же.
 """
 
 import hashlib
@@ -11,8 +11,7 @@ from django.utils.dateformat import format as date_format
 
 from apps.core.tenancy import get_current_company_id
 
-from .models import SentMarker
-from .services import module_enabled, notify, office_users
+from .services import module_enabled, notify_once, office_users, served
 
 STATE_WORD = {"due_soon": "скоро", "overdue": "просрочено"}
 
@@ -29,11 +28,12 @@ def _when(item) -> str:
 
 def _send_once(raw: str, event: str, recipients, params: dict, link: str) -> int:
     key = "deadline:" + hashlib.sha1(raw.encode()).hexdigest()  # ключ метки до 80 символов
-    if SentMarker.objects.filter(key=key).exists():
-        return 0
-    SentMarker.objects.create(key=key)
-    notify(event, recipients, params, link=link)
-    return 1
+    return notify_once(key, event, recipients, params, link=link)
+
+
+def _step(item) -> str:
+    """Второй и следующие сроки предупреждения - отдельные напоминания."""
+    return f":{item['step']}" if item.get("step") is not None else ""
 
 
 def send_for_company() -> int:
@@ -49,7 +49,7 @@ def send_for_company() -> int:
         for item in fleet_reminders():
             key = (
                 f"v{item['vehicle']}:{item['type']}:{item['title']}:"
-                f"{item['due_date'] or ''}:{item['due_km'] or ''}:{item['state']}"
+                f"{item['due_date'] or ''}:{item['due_km'] or ''}:{item['state']}{_step(item)}"
             )
             sent += _send_once(
                 key, "deadline.soon", people,
@@ -59,7 +59,7 @@ def send_for_company() -> int:
     if "drivers" in modules:
         people = office_users("drivers.update")
         for item in driver_reminders():
-            key = f"d{item['driver']}:{item['title']}:{item['due_date']}:{item['state']}"
+            key = f"d{item['driver']}:{item['title']}:{item['due_date']}:{item['state']}{_step(item)}"
             sent += _send_once(
                 key, "deadline.driver_soon", people,
                 {"subject": item["full_name"], "title": item["title"], "when": _when(item)},
@@ -68,13 +68,13 @@ def send_for_company() -> int:
     return sent
 
 
-def send_deadline_reminders() -> int:
-    """По всем компаниям, где включены модуль уведомлений и правило «Напоминать о сроках»."""
+def send_deadline_reminders(company_ids=None) -> int:
+    """По компаниям, где включены модуль уведомлений и правило «Напоминать о сроках»."""
     from apps.core.models import Company
     from apps.core.tenancy import tenant_context
 
     sent = 0
-    companies = Company.objects.filter(auto_deadline_reminders=True).exclude(review="deleted")
+    companies = Company.objects.filter(auto_deadline_reminders=True, pk__in=served(company_ids))
     for company_id in companies.values_list("id", flat=True):
         with tenant_context(company_id):
             if module_enabled(company_id):

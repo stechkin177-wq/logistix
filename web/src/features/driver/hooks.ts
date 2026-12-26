@@ -3,7 +3,7 @@ import { archiveDriverReport, deleteDriverReport, doTripAction, getDriverMe, get
 import type { OcrDocType } from '../ocr/types'
 import type { DriverAction, DriverScope } from './types'
 
-export const useDriverMe = () => useQuery({ queryKey: ['driver', 'me'], queryFn: ({ signal }) => getDriverMe(signal) })
+export const useDriverMe = () => useQuery({ networkMode: 'offlineFirst', queryKey: ['driver', 'me'], queryFn: ({ signal }) => getDriverMe(signal) })
 export const useDriverTrips = (scope: DriverScope) =>
   useQuery({ queryKey: ['driver', 'trips', scope], networkMode: 'offlineFirst', queryFn: ({ signal }) => listDriverTrips(scope, signal), placeholderData: keepPreviousData })
 export const useDriverTrip = (id: number) => useQuery({ queryKey: ['driver', 'trip', id], networkMode: 'offlineFirst', queryFn: ({ signal }) => getDriverTrip(id, signal) })
@@ -22,8 +22,8 @@ export function useTripAction(id: number) {
   })
 }
 
-export const useDriverReports = (archived: boolean) => useQuery({ queryKey: ['driver', 'reports', archived], queryFn: ({ signal }) => listDriverReports(archived, signal) })
-export const useDriverReportTypes = () => useQuery({ queryKey: ['driver', 'report-types'], queryFn: ({ signal }) => listDriverReportTypes(signal) })
+export const useDriverReports = (archived: boolean) => useQuery({ networkMode: 'offlineFirst', queryKey: ['driver', 'reports', archived], queryFn: ({ signal }) => listDriverReports(archived, signal) })
+export const useDriverReportTypes = () => useQuery({ networkMode: 'offlineFirst', queryKey: ['driver', 'report-types'], queryFn: ({ signal }) => listDriverReportTypes(signal) })
 export function useSendReport() {
   const qc = useQueryClient()
   return useMutation({

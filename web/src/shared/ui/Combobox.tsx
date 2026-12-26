@@ -78,7 +78,8 @@ export function Combobox({
       setActive((i) => Math.max(0, i - 1))
     } else if (event.key === 'Enter' && open) {
       event.preventDefault()
-      const option = options[active]
+      // список ещё от прошлых букв: Enter выбрал бы не ту запись
+      const option = search === (text ?? '') && !query.isPlaceholderData ? options[active] : undefined
       if (option) pick(option)
     } else if (event.key === 'Escape' && open) {
       event.stopPropagation() // закрываем список, а не окно вокруг

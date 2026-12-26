@@ -13,7 +13,7 @@ import type { DriverReportData } from '../reports/types'
 import { useDriverReportTypes, useDriverTrip } from './hooks'
 import { queuedReport } from './offline/queue'
 import { ChatView } from './money/ChatView'
-import { daysBetween, fromReport, lastUsed, today, withStop, type DraftLine, type DraftMove, type Group, type TripDraft } from './money/draft'
+import { daysBetween, fromReport, lastUsed, today, withoutStop, withStop, type DraftLine, type DraftMove, type Group, type TripDraft } from './money/draft'
 import { ExchangeForm, ExpenseForm, FuelForm, IncomeForm, type FormProps } from './money/EntryForms'
 import { FinishView, LeftView } from './money/FinishViews'
 import { Entries, HomeView } from './money/HomeView'
@@ -56,7 +56,13 @@ function Screens({ tripId, data, queued }: { tripId: number; data: DriverReportD
     data, draft, day, onBack: back,
     onSaveLine: (l) => { add([l], []); back() },
     onSaveMove: (m) => { add([], [m]); back() },
-    onRemove: (key) => { update((d) => ({ ...d, lines: d.lines.filter((x) => x.key !== key), moves: d.moves.filter((x) => x.key !== key) })); back() },
+    onRemove: (key) => {
+      update((d) => {
+        const lines = d.lines.filter((x) => x.key !== key)
+        return { ...d, lines, moves: d.moves.filter((x) => x.key !== key), trip_data: withoutStop(d.trip_data, d.lines.find((x) => x.key === key), lines) }
+      })
+      back()
+    },
   }
   if (view === 'fuel') return <FuelForm {...props} country={country} />
   if (view === 'income') return <IncomeForm {...props} />

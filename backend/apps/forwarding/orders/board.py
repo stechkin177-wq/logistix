@@ -46,6 +46,7 @@ def carrier_names(order_ids) -> tuple[dict[int, list[str]], dict[int, list[str]]
             consignment__deleted_at__isnull=True,
             trip__deleted_at__isnull=True,
         )
+        .exclude(trip__status__code="CANCELLED")
         .values_list("consignment__order_id", "trip__carrier__name", "trip__vehicle__plate")
         .distinct()
     )

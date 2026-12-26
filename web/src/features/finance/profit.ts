@@ -49,6 +49,8 @@ export interface FullProfit {
   trips: number
   preliminary: number
   /** Завершённые заказы с незакрытым рейсом: их прибыль ещё не вошла ни в один месяц. */
+  /** Расходы «Водитель» без рейса при начисленной зарплате: похоже, она посчитана дважды. */
+  salary_twice?: string
   waiting?: { count: number; orders: { id: number; number: string }[] }
   no_fx: Record<string, string>
   rows?: ProfitRow[]

@@ -487,6 +487,10 @@ def test_accept_with_transfer_creates_expenses_once(rco):
     listed = api.get("/api/trip-reports/?status=submitted").json()["results"][0]
     # на листе есть «получено», но нет остатка - офис должен его указать
     assert listed["warnings"] == 1 and listed["notes"] >= 1
+    # без ответа об остатке отчёт не принять
+    review = f"/api/trip-reports/{rid}/review/"
+    assert api.post(review, {"decision": "accept"}, format="json").status_code == 400
+    api.post(f"/api/trip-reports/{rid}/fix/", {"resolve": "cash:KZT"}, format="json")
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept", "transfer": True},
                  format="json")  # fmt: skip
     assert r.status_code == 200, r.content
@@ -501,6 +505,7 @@ def test_accept_without_transfer_keeps_old_behaviour(rco):
     upload(drv, trip)
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
     rid = sent.json()["id"]
+    api.post(f"/api/trip-reports/{rid}/fix/", {"resolve": "cash:KZT"}, format="json")
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept"}, format="json")
     assert r.json()["status"] == "accepted" and r.json()["created"] == []
 

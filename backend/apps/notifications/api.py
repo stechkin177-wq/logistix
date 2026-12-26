@@ -1,5 +1,7 @@
 import hmac
 
+from django.db import transaction
+from django.utils.decorators import method_decorator
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -237,6 +239,7 @@ class TelegramWebhookView(APIView):
         return Response({"ok": True})
 
 
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
 class CronRemindersView(APIView):
     """Ежедневный запуск напоминаний водителям об отчёте. Планировщик Vercel присылает
     Authorization: Bearer <CRON_SECRET>; без секрета адрес закрыт."""
@@ -251,14 +254,6 @@ class CronRemindersView(APIView):
         given = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         if not secret or not hmac.compare_digest(given.encode(), secret.encode()):
             return Response({"detail": "Нет доступа"}, status=status.HTTP_403_FORBIDDEN)
-        from apps.board.reminders import send_still_free_reminders
+        from .cron import run_reminders
 
-        from .deadlines import send_deadline_reminders
-
-        return Response(
-            {
-                "sent": services.send_report_reminders(),
-                "board_sent": send_still_free_reminders(),
-                "deadlines_sent": send_deadline_reminders(),
-            }
-        )
+        return Response(run_reminders())

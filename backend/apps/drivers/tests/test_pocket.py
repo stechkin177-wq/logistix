@@ -219,3 +219,63 @@ def test_summary_counts_income_expenses_km_and_fuel(solo):
     assert s["profit"] == "390000.00" and s["km"] == 600
     assert s["fuel_per_100km"] == "25.00" and s["cost_per_km"] == "100.00"
     assert s["trips"][0]["profit"] == "390000.00" and "Астана" in s["trips"][0]["route"]
+
+
+def test_summary_converts_currency_or_shows_it_separately(solo):
+    from apps.core.handbooks.models import HandbookValue
+    from apps.finance.models import ExchangeRate
+
+    company, api, *_ = solo
+    trip = quick(api, rate="450000").json()
+    url = f"{TRIPS}{trip['id']}/action/"
+    api.post(url, {"action": "start"}, format="json")
+    api.post(url, {"action": "complete", "vehicle_km": 100600}, format="json")
+    with tenant_context(company.id):
+        for code, rate in (("RUB", "6"), ("USD", "500")):
+            currency = HandbookValue.objects.get(handbook__code="currency", code=code)
+            ExchangeRate.objects.create(currency=currency, date=timezone.localdate(), rate=rate)
+    body = {"category": "OTHER", "trip": trip["id"]}
+    for amount, currency in (("1000", "RUB"), ("10", "USD")):
+        r = api.post(
+            f"{POCKET}expenses/", {**body, "amount": amount, "currency": currency}, format="json"
+        )
+        assert r.status_code == 201, r.content
+    with tenant_context(company.id):  # курс убрали: сумма не пропадает, а показывается отдельно
+        ExchangeRate.objects.filter(currency__code="USD").delete()
+    s = api.get(f"{POCKET}summary/").json()
+    assert s["expenses"] == "6000.00" and s["profit"] == "444000.00"
+    assert s["trips"][0]["profit"] == "444000.00"
+    assert s["other"] == [{"currency": "USD", "income": "0.00", "expenses": "10.00"}]
+    month = api.get(f"{POCKET}expenses/").json()
+    assert month["total"] == "6000.00" and month["other"] == s["other"]
+
+
+def test_income_of_an_order_in_two_trips_is_not_doubled(solo):
+    from apps.drivers.pocket import trip_shares
+    from apps.forwarding.models import Trip, TripConsignment
+
+    company, api, *_ = solo
+    first = quick(api, rate="100.01").json()["id"]
+    second = quick(api, rate="50").json()["id"]
+    with tenant_context(company.id):
+        cargo = TripConsignment.objects.get(trip_id=first).consignment
+        TripConsignment.objects.filter(trip_id=second).update(consignment=cargo)
+        trips = list(Trip.objects.filter(pk__in=[first, second]))
+        shares = {k: [str(a) for _, a in v] for k, v in trip_shares(trips).items()}
+    assert shares == {first: ["50.00"], second: ["50.01"]}
+
+
+def test_next_service_is_the_nearest_one(solo):
+    company, api, driver, tractor, _ = solo
+    today = timezone.localdate()
+    with tenant_context(company.id):
+        for title, extra in (
+            ("Масло", {"next_due_km": 100500}), ("Осмотр", {"next_due_km": 130000}),
+            ("Тормоза", {"next_due_date": today + timedelta(days=40)}),
+        ):  # fmt: skip
+            ServiceRecord.objects.create(
+                vehicle=tractor, title=title, kind="other", status="done", done_date=today, **extra
+            )
+    quick(api)
+    nearest = api.get(f"{POCKET}vehicle/").json()["next_service"]
+    assert nearest["title"] == "Масло" and nearest["km_left"] == 500

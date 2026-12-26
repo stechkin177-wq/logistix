@@ -158,7 +158,7 @@ describe('Панель платформы', () => {
     expect(await within(table).findByText('Старт')).toBeInTheDocument()
     expect(within(table).getByText('по умолчанию')).toBeInTheDocument()
     expect(within(table).getByText('черновик')).toBeInTheDocument()
-    // у тарифа по умолчанию нет «В архив» и «Удалить»
+    // у тарифа по умолчанию нет «В архив» и «Убрать»
     expect(within(table).getAllByRole('button', { name: 'В архив' })).toHaveLength(1)
     await userEvent.click(within(table).getByRole('button', { name: 'Ниже: Старт' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/platform/plans/reorder/')).toBe(true) })
@@ -232,7 +232,29 @@ describe('Панель платформы', () => {
     await userEvent.selectOptions(within(drawer).getByLabelText('Период'), 'restart')
     await userEvent.click(within(drawer).getByRole('button', { name: 'Применить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/platform/subscriptions/7/change-plan/' && c.method === 'POST')).toBe(true) })
-    expect(m.calls.find((c) => c.path === '/api/platform/subscriptions/7/change-plan/' && c.method === 'POST')!.body).toEqual({ plan: 'pro', period: 'restart' })
+    expect(m.calls.find((c) => c.path === '/api/platform/subscriptions/7/change-plan/' && c.method === 'POST')!.body).toEqual({ plan: 'pro', period: 'restart', paid: true })
+  })
+
+  it('блокировка с причиной и отметка оплаты периода', async () => {
+    const row = { id: 31, plan: 'start', reason: 'renewal', starts_at: '2026-01-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z', price: '5000.00', currency: 'KZT', is_free: false, paid_at: null }
+    const SUB = { company: 7, plan: 'start', status: 'active', status_manual: 'active', is_free_period: false, starts_at: row.starts_at, ends_at: row.ends_at, current_period: row, periods: [row] }
+    const m = platformLoggedIn([
+      ['GET', /^\/api\/platform\/companies\/\?/, { body: page([{ id: 7, name: 'ТОО Альфа', plan: 'start', plan_name: 'Старт', status: 'active', is_free_period: false, ends_at: row.ends_at }]) }],
+      ['GET', '/api/platform/subscriptions/7/', { body: SUB }],
+      ['POST', '/api/platform/subscriptions/7/block/', { body: { ...SUB, status: 'blocked', status_manual: 'blocked' } }],
+      ['POST', '/api/platform/subscriptions/7/periods/31/paid/', { body: SUB }],
+      ...base,
+    ])
+    renderApp('/platform/companies')
+    await userEvent.click(await screen.findByRole('button', { name: 'ТОО Альфа' }))
+    const drawer = await screen.findByRole('dialog')
+    expect(await within(drawer).findByText('не оплачено')).toBeInTheDocument()
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Отметить оплату' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.path.endsWith('/periods/31/paid/'))?.body).toEqual({ paid: true }) })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Заблокировать' }))
+    await userEvent.type(within(drawer).getByLabelText(/^Причина/), 'долг')
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Заблокировать' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.path.endsWith('/block/'))?.body).toEqual({ reason: 'долг' }) })
   })
 
   it('журнал изменений: кто, когда и что изменено (было → стало)', async () => {

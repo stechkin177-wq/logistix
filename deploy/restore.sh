@@ -2,8 +2,9 @@
 # Восстановление из бэкапа deploy/backup.sh.
 #   restore.sh [--force] [--target-db ИМЯ] [--media АРХИВ.tar.gz[.gpg]] [--print-commands] ДАМП.dump[.gpg]
 # По умолчанию целевая БД - $POSTGRES_DB. Непустую БД (есть таблицы в public) без --force не
-# трогает; --force использует pg_restore --clean: объекты из дампа заменяются, а таблицы из
-# более новых миграций, которых в дампе нет, ОСТАЮТСЯ; медиа накладывается поверх, а не заменяет.
+# трогает; --force в ОДНОЙ транзакции очищает схему public и наполняет её из дампа: база становится
+# ровно такой, как в копии, даже если после неё прошли новые миграции; при ошибке остаётся прежней.
+# Медиа накладывается поверх, а не заменяет.
 # Порядок: ВСЕ дешёвые проверки (файлы, контрольные суммы, расшифровка) - ДО изменения БД;
 # затем pg_restore, права logistix_app (deploy/db-init.sql, нужен APP_DB_PASSWORD), медиа,
 # check_rls ролью приложения, число строк (сверка с .counts рядом с дампом).
@@ -43,14 +44,16 @@ TARGET_DB="${TARGET_DB:-${POSTGRES_DB:-logistix}}"
 [[ "$TARGET_DB" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "недопустимое имя БД: $TARGET_DB"
 
 # --- шаги, содержащие команды (используются и для печати, и для выполнения) ---
-step_pg_restore() { # stdin - дамп
+step_dump_to_sql() { # stdin - дамп, stdout - SQL
   if [[ "$PG_MODE" == local ]]; then
-    pg_restore --single-transaction --exit-on-error --clean --if-exists --no-owner --no-privileges \
-      -d "$TARGET_DB"
+    pg_restore --no-owner --no-privileges -f -
   else
-    dc exec -T postgres pg_restore -U "$POSTGRES_USER" --single-transaction --exit-on-error \
-      --clean --if-exists --no-owner --no-privileges -d "$TARGET_DB"
+    dc exec -T postgres pg_restore --no-owner --no-privileges -f -
   fi
+}
+step_pg_restore() { # stdin - SQL из дампа; прежнее содержимое public уходит в той же транзакции
+  { echo 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;'; cat; } \
+    | psql_owner -q --single-transaction -d "$TARGET_DB" >/dev/null
 }
 step_media() { # stdin - tar.gz
   if [[ "$PG_MODE" == local ]]; then
@@ -75,6 +78,7 @@ step_check_rls() {
 if ((PRINT)); then
   DC_PRINT=1
   APP_DB_PASSWORD="${APP_DB_PASSWORD:-PASSWORD}"
+  step_dump_to_sql </dev/null
   step_pg_restore </dev/null
   step_media </dev/null
   step_check_rls
@@ -135,7 +139,9 @@ fi
 
 # 4. восстановление одной транзакцией
 log "pg_restore в $TARGET_DB"
-step_pg_restore <"$PLAIN"
+# сначала дамп целиком в файл: оборванный поток не должен дойти до базы
+step_dump_to_sql <"$PLAIN" >"$TMPDIR_RESTORE/restore.sql" || die "дамп не читается, БД $TARGET_DB не тронута"
+step_pg_restore <"$TMPDIR_RESTORE/restore.sql" || die "БД $TARGET_DB не восстановлена и осталась прежней"
 
 # 5. права роли приложения (pg_restore --no-privileges их не переносит)
 log "выдача прав logistix_app"

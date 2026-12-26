@@ -83,6 +83,24 @@ class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet)
         except IntegrityError as exc:
             self._duplicate_or_raise(exc)
 
+    def perform_destroy(self, instance):
+        """Вместе с карточкой закрывается и вход водителя; место в тарифе освобождается."""
+        self._close_access(instance)
+        super().perform_destroy(instance)
+
+    @staticmethod
+    def _close_access(driver):
+        if not driver.user_id:
+            return
+        Membership.objects.filter(
+            user_id=driver.user_id,
+            company_id=driver.company_id,
+            role__name="Водитель",
+            role__is_system=True,
+        ).update(is_active=False)
+        driver.user = None
+        driver.save(update_fields=["user", "updated_at"])
+
     @action(detail=True, methods=["post"], url_path="grant-access")
     def grant_access(self, request, pk=None):
         """Доступ водителя в мобильную версию: пользователь по телефону карточки + пароль, который
@@ -133,7 +151,7 @@ class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet)
                     except DjangoValidationError as exc:
                         raise ValidationError({"password": list(exc.messages)}) from None
                     user.set_password(password)
-                    user.save(update_fields=["password"])
+                    user.save(update_fields=["password", "tokens_valid_after"])
                 elif not (user.is_active and user.check_password(password)):
                     raise ValidationError({"detail": ATTACH_ERROR})
             if existing is not None:
@@ -151,16 +169,7 @@ class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet)
         """Отзыв доступа: связь снимается, вход с ролью «Водитель» отключается. У сотрудника с
         другой ролью (руководитель сам за рулём) доступ в компанию остаётся - им управляют в
         разделе «Пользователи»."""
-        driver = self.get_object()
-        if driver.user_id:
-            Membership.objects.filter(
-                user_id=driver.user_id,
-                company_id=driver.company_id,
-                role__name="Водитель",
-                role__is_system=True,
-            ).update(is_active=False)
-            driver.user = None
-            driver.save(update_fields=["user", "updated_at"])
+        self._close_access(self.get_object())
         return Response({"revoked": True})
 
     @staticmethod

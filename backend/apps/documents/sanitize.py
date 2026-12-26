@@ -231,8 +231,9 @@ def sanitize_html(html: str | None, *, label: str = "Текст шаблона")
 # --- CSS вкладки «Стили» ----------------------------------------------------------------------
 
 _CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)", re.S)
-_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
-_CSS_URL = re.compile(r"url\s*\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
+# строка в кавычках сохраняется, комментарий за её пределами убирается
+_CSS_TOKEN = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|/\*.*?\*/", re.S)
+_CSS_URL_START = re.compile(r"url\s*\(", re.I)
 _CSS_FORBIDDEN = (
     ("@import", "@import"),
     ("expression(", "expression()"),
@@ -240,8 +241,10 @@ _CSS_FORBIDDEN = (
     ("-moz-binding", "-moz-binding"),
     ("javascript:", "javascript:"),
     ("vbscript:", "vbscript:"),
-    ("</", "</"),
-    ("<!--", "<!--"),
+    ("image-set(", "image-set()"),
+    ("image(", "image()"),
+    ("src(", "src()"),
+    ("<", "<"),
 )
 
 
@@ -264,19 +267,20 @@ def check_css(css: str | None) -> str:
     if not isinstance(css, str):
         raise DocumentError("css_invalid", "Стили: ожидается строка CSS.")
     _check_size(css, MAX_CSS_BYTES, "Стили")
-    decoded = _decode_css_escapes(_CSS_COMMENT.sub("", css))
+    css = _CSS_TOKEN.sub(lambda m: "" if m[0].startswith("/*") else m[0], css)
+    decoded = _decode_css_escapes(css)
     lowered = re.sub(r"\s+", "", decoded.lower())
     for needle, label in _CSS_FORBIDDEN:
         if needle in lowered:
             raise DocumentError("css_invalid", f"Стили: конструкция «{label}» запрещена.")
-    if "url(" in lowered:
-        for m in _CSS_URL.finditer(decoded):
-            target = re.sub(r"\s+", "", m.group(2)).lower()
-            if not re.match(r"^data:image/(png|jpeg|jpg|gif|webp)[;,]", target):
-                raise DocumentError(
-                    "css_invalid",
-                    "Стили: url(...) допускается только с картинкой data:image/…",
-                )
-        if lowered.count("url(") != len(_CSS_URL.findall(decoded)):
+    for m in _CSS_URL_START.finditer(decoded):
+        end = decoded.find(")", m.end())
+        if end < 0:  # первая же незакрытая скобка - отказ, дальше не ищем
             raise DocumentError("css_invalid", "Стили: некорректная конструкция url(...).")
+        head = re.sub(r"[\s'\"]+", "", decoded[m.end() : min(end, m.end() + 200)]).lower()
+        if not re.match(r"data:image/(png|jpeg|jpg|gif|webp)[;,]", head):
+            raise DocumentError(
+                "css_invalid",
+                "Стили: url(...) допускается только с картинкой data:image/…",
+            )
     return css

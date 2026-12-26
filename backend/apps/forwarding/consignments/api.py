@@ -84,19 +84,21 @@ class ConsignmentViewSet(
             if flag_param(params, "without_trip"):  # очередь распределения по рейсам
                 in_trip = TripConsignment.objects.filter(
                     consignment=OuterRef("pk"), trip__deleted_at__isnull=True
-                )
+                ).exclude(trip__status__code="CANCELLED")
                 qs = qs.filter(~Exists(in_trip))
+            if flag_param(params, "not_delivered"):  # подбор груза в рейс: довезённые не предлагаем
+                qs = qs.exclude(location_status="delivered").filter(order__status__is_final=False)
             if flag_param(params, "in_trip"):  # грузы, которые уже едут в рейсах
                 in_trip = TripConsignment.objects.filter(
                     consignment=OuterRef("pk"), trip__deleted_at__isnull=True
-                )
+                ).exclude(trip__status__code="CANCELLED")
                 qs = qs.filter(Exists(in_trip))
             if flag_param(params, "only_consolidated"):  # грузы в рейсе нескольких заказов
                 in_consolidated = TripConsignment.objects.filter(
                     consignment=OuterRef("pk"),
                     trip__deleted_at__isnull=True,
                     trip__is_consolidated=True,
-                )
+                ).exclude(trip__status__code="CANCELLED")
                 qs = qs.filter(Exists(in_consolidated))
             if (location := (params.get("location_status") or "").strip()) in dict(
                 Consignment.LOCATION_STATUSES

@@ -18,7 +18,7 @@ THEMES = ("light", "dark", "system")
 THEME_CHOICES = [("light", "Светлая"), ("dark", "Тёмная"), ("system", "Как в системе")]
 LOGO_EXTENSIONS = ("png", "jpg", "jpeg", "webp")  # SVG запрещён: в нём может быть скрипт
 LOGO_MAX_BYTES = 1024 * 1024
-BACKGROUND_MAX_BYTES = 5 * 1024 * 1024  # фон экрана входа и интерфейса
+BACKGROUND_MAX_BYTES = 4 * 1024 * 1024  # фон экрана входа и интерфейса
 HOST_MAX_LENGTH = 255
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -72,8 +72,8 @@ def validate_logo(file) -> None:
 
 
 def validate_background(file) -> None:
-    """Фон: png/jpg/webp до 5 МБ."""
-    _validate_image(file, "Фон", BACKGROUND_MAX_BYTES, "5 МБ")
+    """Фон: png/jpg/webp до 4 МБ."""
+    _validate_image(file, "Фон", BACKGROUND_MAX_BYTES, "4 МБ")
 
 
 def logo_upload_to(instance, filename: str) -> str:

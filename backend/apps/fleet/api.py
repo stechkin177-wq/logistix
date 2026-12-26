@@ -30,6 +30,11 @@ DUPLICATE_PLATE_MESSAGE = "Техника с таким госномером у�
 
 class _FleetPermissions(SectionPermissionMixin):
     permission_section = "fleet"
+    _action_map = {
+        **SectionPermissionMixin._action_map,
+        "mileage_check": "view",
+        "fuel_stats": "view",
+    }
 
     def get_permissions(self):
         return [ModuleRequired("fleet")(), *super().get_permissions()]

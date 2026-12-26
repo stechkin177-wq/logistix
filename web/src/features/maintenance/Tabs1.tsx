@@ -21,7 +21,7 @@ import { useCompleteRule, useCreateRepair, useDeleteRule, useOverview, useRepair
 import type { Repair, RepairStatus, Rule, RuleState, RuleStatus } from './types'
 import { DeleteButton, EditButton } from '../../shared/ui/IconButton'
 
-const STATE_TONE: Record<RuleState, Tone> = { overdue: 'danger', due_soon: 'warning', never: 'neutral', ok: 'success' }
+const STATE_TONE: Record<RuleState, Tone> = { overdue: 'danger', due_soon: 'warning', never: 'neutral', no_km: 'neutral', ok: 'success' }
 const int = (v: string) => v.replace(/\D/g, '')
 
 function Due({ r }: { r: RuleStatus }) {

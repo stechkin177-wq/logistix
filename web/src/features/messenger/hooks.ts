@@ -70,9 +70,12 @@ export function useMessages(id: number, q: string, anchor: number) {
       if (q) return listMessages(id, { q }, signal)
       if (prev && prev.has_newer) return prev
       if (prev && prev.results.length > 0) {
-        const fresh = await listMessages(id, { since: latestChange(prev.results) }, signal)
+        const fresh = await listMessages(id, { since: prev.synced_at ?? latestChange(prev.results) }, signal)
         if (fresh.results.length >= SINCE_LIMIT) return listMessages(id, {}, signal)
-        return fresh.results.length === 0 ? prev : { ...prev, results: upsert(prev.results, fresh.results) }
+        // пока шёл запрос, кэш мог измениться (своё сообщение, старые страницы): дополняем текущий
+        const now = qc.getQueryData<MessagesPage>(key) ?? prev
+        const synced_at = fresh.synced_at ?? now.synced_at
+        return fresh.results.length === 0 ? { ...now, synced_at } : { ...now, synced_at, results: upsert(now.results, fresh.results) }
       }
       return listMessages(id, anchor ? { around: anchor } : {}, signal)
     },
@@ -88,7 +91,7 @@ export function useLoadOlder(id: number, q: string, anchor: number) {
       const first = prev?.results[0]
       if (!prev || !first) return
       const older = await listMessages(id, { before: first.id, q })
-      qc.setQueryData<MessagesPage>(key, { ...prev, results: upsert(prev.results, older.results), has_more: older.has_more })
+      qc.setQueryData<MessagesPage>(key, (now) => now && { ...now, results: upsert(older.results, now.results), has_more: older.has_more })
     },
   })
 }

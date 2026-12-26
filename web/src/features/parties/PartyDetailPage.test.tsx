@@ -84,8 +84,8 @@ describe('Карточка клиента', () => {
       ['GET', /^\/api\/handbooks\/\?code=client_type/, { body: { code: 'client_type', name: 'x', group: 'g', values: [] } }],
     ])
     const { router } = renderApp('/clients/7')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/clients/7/')).toBe(true) })
     await waitFor(() => { expect(router.state.location.pathname).toBe('/clients') })
   })

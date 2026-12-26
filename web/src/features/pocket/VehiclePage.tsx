@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/format/today'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -15,13 +16,14 @@ import { Spinner } from '../../shared/ui/Spinner'
 import { TextField } from '../../shared/ui/TextField'
 import { Plus, Radar, Truck } from '../../shared/ui/icons'
 import { useAddService, useVehicle } from './hooks'
+import type { VehicleState } from './types'
 
 const KINDS = ['maintenance', 'oil', 'filters', 'tires', 'repair', 'inspection', 'other'] as const
 
 function ServiceDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const add = useAddService()
-  const [form, setForm] = useState({ kind: 'maintenance', title: '', done_date: new Date().toISOString().slice(0, 10), odometer_km: '', amount: '', next_due_km: '' })
+  const [form, setForm] = useState({ kind: 'maintenance', title: '', done_date: localDate(), odometer_km: '', amount: '', next_due_km: '' })
   const submit = () => {
     add.mutate({ kind: form.kind, title: form.title.trim() || t(`pocket.vehicle.kinds.${form.kind}`), done_date: form.done_date, odometer_km: form.odometer_km, amount: form.amount, next_due_km: form.next_due_km }, { onSuccess: onClose })
   }
@@ -48,6 +50,15 @@ export function VehiclePage() {
   const state = useVehicle()
   const [adding, setAdding] = useState(false)
   const data = state.data
+  /** Срок ближайшего обслуживания: километры и (или) дни; просроченное - словами. */
+  const nextLeft = (n: NonNullable<VehicleState['next_service']>) => {
+    if ((n.km_left !== null && n.km_left <= 0) || (n.days_left !== null && n.days_left < 0)) return t('pocket.vehicle.expired')
+    const parts = [
+      n.km_left !== null ? t('pocket.vehicle.inKm', { km: n.km_left.toLocaleString('ru-RU') }) : null,
+      n.days_left !== null ? t('pocket.vehicle.daysLeft', { days: n.days_left }) : null,
+    ].filter(Boolean)
+    return parts.length > 0 ? parts.join(' / ') : n.due_km !== null ? t('pocket.vehicle.atKm', { km: n.due_km.toLocaleString('ru-RU') }) : ''
+  }
   return (
     <div className="space-y-3">
       {hasPermission('board.publish') ? (
@@ -62,7 +73,7 @@ export function VehiclePage() {
           <Card className="p-3">
             <p className="text-xs text-muted">{t('pocket.vehicle.mileage')}</p>
             <p className="text-2xl font-extrabold" data-testid="odometer">{data.odometer_km !== null && data.odometer_km !== undefined ? `${data.odometer_km.toLocaleString('ru-RU')} ${t('pocket.vehicle.km')}` : '-'}</p>
-            {data.next_service ? <p className="text-xs text-muted">{data.next_service.km_left !== null ? t('pocket.vehicle.kmLeft', { km: data.next_service.km_left }) : data.next_service.title}</p> : null}
+            {data.next_service ? <p className="text-xs text-muted">{data.next_service.title}: {nextLeft(data.next_service)}</p> : null}
           </Card>
           {data.documents && data.documents.length > 0 ? (
             <Card className="divide-y divide-line px-3">

@@ -14,6 +14,8 @@ function canAnimate(): boolean {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const TYPED = 'textarea, input:not([type]), input[type="text"], input[type="tel"], input[type="email"], input[type="number"], input[type="password"], input[type="url"]'
+
 export interface OverlayProps {
   open: boolean
   title: string
@@ -40,6 +42,8 @@ export function Overlay({
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const backdrop = useRef<HTMLDivElement>(null)
+  /** В окне набрали текст: случайный щелчок мимо его уже не закрывает (крестик и «Отмена» закрывают). */
+  const typed = useRef(false)
   const openRef = useRef(open)
   useEffect(() => { openRef.current = open })
   const returnTo = useRef<Element | null>(null)
@@ -72,6 +76,7 @@ export function Overlay({
 
   useEffect(() => {
     if (!open) return
+    typed.current = false
     returnTo.current = document.activeElement
     const root = panel.current
     const first = root?.querySelector<HTMLElement>('[data-autofocus]') ?? root?.querySelector<HTMLElement>(FOCUSABLE)
@@ -116,7 +121,7 @@ export function Overlay({
       data-state={state}
       className={`ui-overlay fixed inset-0 z-40 flex bg-slate-200/60 backdrop-blur-[2px] dark:bg-black/55 ${open ? '' : 'pointer-events-none'} items-end justify-center sm:items-center sm:p-3`}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose()
+        if (event.target === event.currentTarget && !busy && !typed.current) onClose()
       }}
     >
       <div
@@ -125,6 +130,7 @@ export function Overlay({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        onInput={(event) => { if (event.target instanceof Element && event.target.matches(TYPED)) typed.current = true }}
         onKeyDown={onKeyDown}
         data-state={state}
         className={`ui-dialog flex max-h-full w-full flex-col rounded-t-card bg-surface text-ink shadow-pop outline-none sm:rounded-card ${width ?? 'max-w-md'} ${fullOnMobile ? 'max-sm:h-full max-sm:rounded-none' : ''}`}

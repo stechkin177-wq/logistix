@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/format/today'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../shared/api/errors'
@@ -13,12 +14,13 @@ import { TextField } from '../../shared/ui/TextField'
 import { Camera, Plus, Trash2, Wallet } from '../../shared/ui/icons'
 import { DOCUMENT_ACCEPT, prepareErrorKey, prepareUpload } from '../ocr/image'
 import { MonthSwitch } from './MonthSwitch'
+import { OtherCurrencies } from './OtherCurrencies'
 import { useCreateExpense, useDeleteExpense, useExpenses, usePocketMeta, useUploadReceipt } from './hooks'
 import { currentMonth, usePocket } from './usePocket'
 import type { ReceiptResult } from './types'
 import { IconButton } from '../../shared/ui/IconButton'
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 /** Новый расход. receipt - прочитанный чек: человек сверяет сумму с бумагой, только потом расход создаётся. */
 function ExpenseDialog({ onClose, receipt }: { onClose: () => void; receipt?: ReceiptResult }) {
@@ -104,6 +106,7 @@ export function ExpensesPage() {
         <Card className="space-y-1 p-3">
           <p className="text-xs text-muted">{t('pocket.expenses.total')}</p>
           <p className="text-2xl font-extrabold" data-testid="expenses-total">{money(data.total, data.currency)}</p>
+          <OtherCurrencies rows={data.other} />
           {data.shares.length > 0 ? <p className="text-xs text-muted">{data.shares.slice(0, 3).map((s) => `${s.category} ${String(s.percent)}%`).join(' · ')}</p> : null}
         </Card>
       ) : null}

@@ -213,6 +213,53 @@ def follow_price(trip: Trip, old_price, *, user, perms=(), reason: str | None = 
         shadow.mirror_order(order, "trip_expense")  # только engine=shadow
 
 
+@transaction.atomic
+def follow_cargo(trip: Trip, *, user, perms=(), reason: str | None = None) -> None:
+    """Рейс отменён или груз заказа из него убран: созданный из цены рейса расход уходит вместе
+    с ними, иначе прибыль заказа занижена.
+
+    Остаётся то, что решал человек: строки, вошедшие в счёт перевозчика, и суммы, которые правили
+    руками (уже не равны цене рейса, например штраф за срыв)."""
+    lines = list(OrderService.objects.select_for_update().filter(trip=trip).order_by("pk"))
+    total = sum((ln.expense for ln in lines), Decimal("0"))
+    if not lines or total != quantize_money(trip.carrier_price) or _busy_numbers(lines):
+        return
+    if any(ln.income for ln in lines):
+        return
+    cancelled = trip.status_id and trip.status.code == "CANCELLED"
+    live = set() if cancelled else {o.pk for o in _orders_of(trip)}
+    gone = [ln for ln in lines if ln.order_id not in live]
+    kept = [ln for ln in lines if ln.order_id in live]
+    if not gone:
+        return
+    periods.assert_finance_writable(trip.company_id)
+    left = sum((ln.expense for ln in kept), Decimal("0"))
+    if left:  # доля ушедшего заказа делится между оставшимися: рейс стоит столько же
+        parts = [(total * ln.expense / left).quantize(CENT, rounding="ROUND_DOWN") for ln in kept]
+        parts[0] += total - sum(parts)
+    else:
+        parts = [ln.expense for ln in kept]
+    for line, amount in [*((ln, None) for ln in gone), *zip(kept, parts, strict=True)]:
+        adjusted = periods.check_system_date(trip.company_id, line.date, perms, reason)
+        before = str(line.expense)
+        after = None if amount is None else str(amount)
+        changes = {"expense": [before, after]}
+        if adjusted:
+            changes |= periods.adjustment_changes(
+                reason, {"expense": before}, {"expense": after} if after else None
+            )
+        if amount is None:
+            line.delete()
+        else:
+            line.expense = amount
+            if line.expense_price is not None:
+                line.expense_price, line.expense_qty, line.expense_rate = amount, 1, 1
+            line.save()
+        audit.log("delete" if amount is None else "update", line, user, changes)
+    for order in Order.objects.filter(pk__in={ln.order_id for ln in lines}).order_by("pk"):
+        shadow.mirror_order(order, "trip_expense")  # только engine=shadow
+
+
 def check_currency_change(trip: Trip) -> None:
     """Сумма расхода записана в прежней валюте рейса: смена валюты её бы только переименовала."""
     if OrderService.objects.filter(trip=trip).exists():

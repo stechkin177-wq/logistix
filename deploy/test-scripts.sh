@@ -119,6 +119,13 @@ if command -v pg_isready >/dev/null && pg_isready -q -h "$PGHOST" -p "$PGPORT" &
     "$HERE/restore.sh" --force --target-db "$DST" --media "$T/badmedia.gpg" "$D" >/dev/null 2>&1
   check "restore с битым медиа: отказ" test $? -ne 0
   check "restore с битым медиа: БД не тронута (0 строк)" test "$(psql -X -At -d "$DST" -c 'SELECT count(*) FROM t')" = 0
+  # после копии прошла миграция: новая таблица ссылается на старую - откат всё равно должен пройти
+  psql -X -q -d "$DST" -c 'CREATE TABLE newer (t_id int REFERENCES t(id))' >/dev/null
+  "${common[@]}" POSTGRES_DB=$DST BACKUP_GPG_PASSPHRASE_FILE="$T/pass" PYTHON="$T/py" CHECK_RLS_DATABASE_URL=x \
+    "$HERE/restore.sh" --force --target-db "$DST" "$D" >"$T/force.out" 2>&1
+  check "restore --force после новой миграции: код 0" test $? -eq 0
+  check "restore --force: данные из копии" test "$(psql -X -At -d "$DST" -c 'SELECT count(*) FROM t')" = 25
+  check "restore --force: новых таблиц нет" test -z "$(psql -X -At -d "$DST" -c "SELECT to_regclass('newer')")"
 
   # сбой чистки по сроку хранения не уничтожает готовую копию
   mkdir -p "$T/failbin"; printf '#!/bin/sh\nexit 1\n' >"$T/failbin/find"; chmod +x "$T/failbin/find"

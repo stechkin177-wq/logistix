@@ -233,7 +233,6 @@ urlpatterns = [
     path("api/ocr/settings/", OcrSettingsView.as_view()),
     path("api/ocr/settings/test/", OcrSettingsTestView.as_view()),
     path("api/ocr/cron/purge/", OcrCronPurgeView.as_view()),
-    path("api/ocr/documents/<int:pk>/file/", OcrDocumentViewSet.as_view({"get": "file"})),
     path("api/gps/account/", GpsAccountView.as_view()),
     path("api/gps/account/test/", GpsAccountTestView.as_view()),
     path("api/gps/sync/", GpsSyncView.as_view()),

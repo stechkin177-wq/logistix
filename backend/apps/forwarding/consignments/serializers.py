@@ -352,7 +352,9 @@ class ConsignmentSerializer(ConsignmentBaseSerializer):
         points = validated_data.pop("points", None)
         stops = validated_data.pop("stops", None)
         validated_data.pop("order", None)
-        with transaction.atomic():
+        from ..trips.legs import keep_legs_valid
+
+        with transaction.atomic(), keep_legs_valid(instance):
             instance = super().update(instance, validated_data)
             if stops is not None:
                 instance._points_changed = services.replace_stops(instance, stops)

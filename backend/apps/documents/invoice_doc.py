@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -364,6 +364,7 @@ def save(doc: IssuedDocument, user, data: dict) -> IssuedDocument:
         .get(pk=doc.pk)
     )
     before = effective_content(doc)
+    touched = doc.manual_edited
     changed: list[str] = []
     if "title" in data:
         title = _clean_title(data["title"])
@@ -395,17 +396,22 @@ def save(doc: IssuedDocument, user, data: dict) -> IssuedDocument:
     doc.manual_edited = True
     doc.edited_at = timezone.now()
     doc.edited_by = user if getattr(user, "pk", None) else None
-    doc.save(
-        update_fields=[
-            "title",
-            "number",
-            "custom_content",
-            "custom_css",
-            "manual_edited",
-            "edited_at",
-            "edited_by",
-        ]
-    )
+    fields = ["title", "number", "custom_content", "custom_css", "manual_edited", "edited_at"]
+    fields.append("edited_by")
+    if "номер" in changed:  # номер в снимке - тот же: при пересборке он попадёт и в текст
+        block = {**(doc.snapshot or {}).get("doc", {}), "number": doc.number}
+        doc.snapshot = {**(doc.snapshot or {}), "doc": block}
+        fields.append("snapshot")
+        if not touched and content == before:  # текст не правили: в нём сразу новый номер
+            doc.custom_content = generated_content(doc)
+            doc.manual_edited = False
+    try:
+        with transaction.atomic():
+            doc.save(update_fields=fields)
+    except IntegrityError:
+        raise DocumentError(
+            "number_invalid", "Документ такого вида с этим номером уже есть."
+        ) from None
     _revision(doc, "edited", "Изменено: " + ", ".join(changed), user)
     audit.log("update", doc, user, {"edited": changed})
     sync_order_document(doc)

@@ -28,6 +28,15 @@ class WialonAPIError(Exception):
     """Ошибка Wialon или сети. Текст безопасен для показа (без токена)."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+MAX_ANSWER = 20 * 1024 * 1024
+
+
 class WialonClient:
     def __init__(self, token: str, base_url: str = DEFAULT_BASE_URL):
         self.token = token
@@ -42,8 +51,8 @@ class WialonClient:
         body = urllib.parse.urlencode(payload).encode()
         request = urllib.request.Request(url, data=body, method="POST")  # noqa: S310 - https, адрес проверен
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
-                data = json.loads(response.read().decode("utf-8"))
+            with _OPENER.open(request, timeout=TIMEOUT) as response:
+                data = json.loads(response.read(MAX_ANSWER).decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise WialonAPIError(f"Wialon недоступен: {type(exc).__name__}") from None
         except ValueError:

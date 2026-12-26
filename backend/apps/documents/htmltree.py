@@ -11,8 +11,11 @@ from __future__ import annotations
 from html import escape
 from html.parser import HTMLParser
 
+from .errors import DocumentError
+
 VOID_TAGS = frozenset({"br", "img", "col", "hr", "wbr", "input", "meta", "link", "area", "base"})
 # Содержимое этих элементов разбирается как сырой текст (html.parser) - отдельный учёт
+MAX_DEPTH = 200  # глубже настоящих документов не бывает; разбор и сборка рекурсивны
 RAW_TEXT_TAGS = frozenset({"script", "style"})
 
 
@@ -44,6 +47,8 @@ class _Builder(HTMLParser):
         el = Element(tag, [(k.lower(), v if v is not None else "") for k, v in attrs])
         self.stack[-1].children.append(el)
         if tag not in VOID_TAGS:
+            if len(self.stack) > MAX_DEPTH:
+                raise DocumentError("template_invalid", "Слишком много вложенных элементов в тексте.")
             self.stack.append(el)
 
     def handle_startendtag(self, tag, attrs):

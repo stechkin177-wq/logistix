@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from django.apps import apps as django_apps
 from django.db import connection
-from django.db.models.signals import pre_save
+from django.db.models.signals import post_save, pre_save
 from django.utils import timezone
 
 TOTAL = "total"
@@ -52,7 +52,8 @@ LIMITS = [
     {"code": "max_documents_per_month", "name": "Документы в месяц", "unit": "шт.",
      "model": "documents.IssuedDocument", "scope": MONTH, "date_field": "created_at"},
     {"code": "max_ocr_per_month", "name": "Распознавания документов в месяц", "unit": "шт.",
-     "model": "ocr.ScannedDocument", "scope": MONTH, "date_field": "created_at"},
+     "model": "ocr.ScannedDocument", "scope": MONTH, "date_field": "created_at",
+     "spent": True},  # распознано - израсходовано: удаление документа расход не возвращает
 ]  # fmt: skip
 
 BY_CODE = {spec["code"]: spec for spec in LIMITS}
@@ -111,7 +112,30 @@ def usage(company_id: int, code: str) -> int | None:
             qs = qs.filter(deleted_at__isnull=True)  # удалённое в корзину в счёт не идёт
         if spec["scope"] == MONTH:
             qs = qs.filter(**{f"{spec['date_field']}__gte": _month_start(company_id)})
-        return qs.count()
+        count = qs.count()
+    if spec.get("spent"):
+        from .models import MonthlyUsage
+
+        row = MonthlyUsage.objects.filter(
+            company_id=company_id, code=code, month=_month_start(company_id).date()
+        )
+        count = max(count, row.values_list("used", flat=True).first() or 0)
+    return count
+
+
+def _spend(company_id: int, code: str) -> None:
+    """Плюс один к расходу месяца (первая запись начинается с уже имеющихся документов)."""
+    from django.db.models import F
+
+    from .models import MonthlyUsage
+
+    have = usage(company_id, code) or 0
+    row, created = MonthlyUsage.objects.get_or_create(
+        company_id=company_id, code=code, month=_month_start(company_id).date(),
+        defaults={"used": max(1, have)},
+    )  # fmt: skip
+    if not created:
+        MonthlyUsage.objects.filter(pk=row.pk).update(used=F("used") + 1)
 
 
 def check(company_id: int, code: str, adding: int = 1, *, restore: bool = False) -> None:
@@ -269,3 +293,12 @@ def connect_signals() -> None:
             weak=False,
             dispatch_uid=f"limit:{spec['code']}",
         )
+        if spec.get("spent"):
+
+            def on_created(sender, instance, created, raw=False, code=spec["code"], **kwargs):
+                if created and not raw and instance.company_id:
+                    _spend(instance.company_id, code)
+
+            post_save.connect(
+                on_created, sender=model, weak=False, dispatch_uid=f"spend:{spec['code']}"
+            )

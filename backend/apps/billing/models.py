@@ -32,6 +32,9 @@ class Plan(models.Model):
     free_period_days = models.PositiveIntegerField(default=0)
     # с какого процента использования лимита предупреждать владельца (0 - не предупреждать заранее)
     limit_warn_percent = models.PositiveSmallIntegerField(default=80)
+    # просрочка: сколько дней всё работает и сколько потом «только чтение», дальше закрыто
+    grace_days = models.PositiveSmallIntegerField(default=14, db_default=14)
+    readonly_days = models.PositiveSmallIntegerField(default=30, db_default=30)
     limits = models.JSONField(default=dict, blank=True)
     modules = models.JSONField(default=list, blank=True)
     # функции внутри модулей {код: True | уровень}; каталог - apps/billing/features.py
@@ -45,6 +48,10 @@ class Plan(models.Model):
         ordering = ["sort_order", "id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(price__gte=0), name="plan_price_gte_0"),
+            models.CheckConstraint(
+                condition=models.Q(billing_type__in=["monthly", "yearly", "lifetime"]),
+                name="plan_billing_type_valid",
+            ),
             models.CheckConstraint(
                 condition=models.Q(limit_warn_percent__lte=100), name="plan_warn_percent_lte_100"
             ),
@@ -107,7 +114,7 @@ class SubscriptionPeriod(models.Model):
 
     Цена и валюта периода фиксируются в момент его начала: последующее изменение цены тарифа
     записанные периоды не трогает; новая цена применяется только к новым периодам (продление,
-    смена тарифа с новым периодом). Платежей нет: подтверждение оплаты вне системы.
+    смена тарифа с новым периодом). Оплата подтверждается вне системы: здесь только отметка.
     """
 
     START = "start"
@@ -123,6 +130,8 @@ class SubscriptionPeriod(models.Model):
     price = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="KZT")
     is_free = models.BooleanField(default=False)
+    # когда получена оплата (отмечает администратор платформы); пусто - в выручку не входит
+    paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -142,12 +151,14 @@ class BillingEvent(models.Model):
     PLAN = "plan"
     SUBSCRIPTION = "subscription"
     AUTH = "auth"  # вход и смена контекста платформенных аккаунтов; key - id пользователя
+    SETTINGS = "settings"  # настройки платформы (регистрация, доска); key - раздел
     COMPANY = "company"  # действия платформы над компанией (блокировка/возврат); key - id компании
     KINDS = [
         (PLAN, "Тариф"),
         (SUBSCRIPTION, "Подписка компании"),
         (AUTH, "Вход"),
         (COMPANY, "Компания"),
+        (SETTINGS, "Настройки платформы"),
     ]
 
     kind = models.CharField(max_length=16, choices=KINDS)
@@ -201,4 +212,20 @@ class SeatRequest(models.Model):
                 condition=models.Q(status__in=["new", "done", "rejected"]),
                 name="seatrequest_status_valid",
             ),
+        ]
+
+
+class MonthlyUsage(models.Model):
+    """Сколько единиц месячного лимита израсходовано: удаление записи расход не возвращает.
+
+    Нужен там, где услуга уже оказана (распознавание документа). Платформенная таблица, без RLS."""
+
+    company = models.ForeignKey("core.Company", on_delete=models.CASCADE, related_name="+")
+    code = models.CharField(max_length=40)
+    month = models.DateField()  # первое число месяца в поясе компании
+    used = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "code", "month"], name="monthlyusage_uniq")
         ]

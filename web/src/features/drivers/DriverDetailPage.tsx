@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/format/today'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +49,7 @@ export function DriverDetailPage() {
   if (!driver.data) return <Spinner />
   const d = driver.data
   const trip = d.current_trip ?? null
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDate()
   const licence = licenceOf(d)
   const expired = licence.expires !== null && licence.expires < today
   const canTrips = hasPermission('trips.view')

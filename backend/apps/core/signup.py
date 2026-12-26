@@ -19,13 +19,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
 from apps.billing import events
 from apps.billing.models import BillingEvent, Plan
 from apps.billing.plans import PlanError, default_plan
+from apps.billing.services import LimitExceeded
 from apps.billing.subscriptions import start_subscription
 from apps.core import activity as activities
 from apps.core import egov, messenger_auth
@@ -148,7 +149,7 @@ def _clean(
         raise ValidationError({"bin": "БИН/ИИН - 12 цифр"})
     elif not valid_bin(bin_code):
         raise ValidationError({"bin": "Такого БИН/ИИН не бывает. Проверьте цифры"})
-    elif (
+    elif _lock_bin(bin_code) or (
         Company.objects.filter(bin=bin_code)
         # чужая непроверенная заявка с этим БИН не мешает тому, кто подтвердил его подписью
         .exclude(review__in=[Company.REJECTED, Company.DELETED, *([Company.PENDING] if signed else [])])
@@ -186,6 +187,13 @@ def _clean(
         plate=plate, trailer_plate=trailer, bin=bin_code,
     )  # fmt: skip
     return out
+
+
+def _lock_bin(bin_code: str) -> bool:
+    """Две одновременные регистрации с одним БИН идут по очереди: вторая увидит первую."""
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"signup-bin:{bin_code}"])
+    return False
 
 
 def _guard(row: SignupSettings, ip: str) -> str:
@@ -274,6 +282,18 @@ def register_company(data: dict, activity: str, ip: str, attempt=None, sign=None
     return user, company
 
 
+def settings_state(row) -> dict:
+    """Настройки регистрации для журнала; текст условий - только объёмом."""
+    keys = ("enabled", "plan_code", "company_enabled", "company_approval", "company_plan_code",
+            "egov_enabled", "per_ip_per_day", "per_day_total")  # fmt: skip
+    return {**{k: getattr(row, k) for k in keys}, "terms_text": _terms_mark(row.terms_text)}
+
+
+def _terms_mark(text: str) -> str:
+    """Короткая отметка версии условий: число знаков и первые знаки контрольной суммы."""
+    return f"{len(text)} зн. / {hashlib.sha256(text.encode()).hexdigest()[:8]}" if text else ""
+
+
 @transaction.atomic
 def review_company(company: Company, decision: str, user=None) -> Company:
     """Платформа подтверждает или отклоняет заявку. Подтверждённую компанию не отклоняют:
@@ -333,7 +353,11 @@ def register_solo(data: dict, ip: str, attempt=None):
         if clean["plate"]:
             Vehicle.objects.create(plate=clean["plate"], kind=Vehicle.TRACTOR)
         if clean["trailer_plate"]:
-            Vehicle.objects.create(plate=clean["trailer_plate"], kind=Vehicle.TRAILER)
+            try:
+                with transaction.atomic():
+                    Vehicle.objects.create(plate=clean["trailer_plate"], kind=Vehicle.TRAILER)
+            except LimitExceeded:  # тариф на одну единицу: регистрация важнее прицепа
+                pass
     SignupLog.objects.create(ip_hash=ip_hash, phone_hash=_hash(clean["phone"]), company=company)
     _remember(user, company, attempt, data)
     return user, company

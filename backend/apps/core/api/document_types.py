@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
-from apps.billing.permissions import ModuleDisabled, company_enabled_modules
+from apps.billing.permissions import ModuleDisabled, effective_modules
 from apps.core import document_types as service
 from apps.core.audit import services as audit
 from apps.core.audit.mixins import AuditedMixin
@@ -21,7 +21,7 @@ SUBJECT_ACCESS = {
 
 def _allowed(request, subject, write):
     module, section = SUBJECT_ACCESS[subject]
-    if module not in company_enabled_modules(request):
+    if module not in effective_modules(request):
         return False
     role = request.membership.role
     return bool(role) and f"{section}.{'update' if write else 'view'}" in role.permissions
@@ -66,7 +66,7 @@ class DocumentTypeViewSet(AuditedMixin, viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def _require(self, subject, write):
-        if SUBJECT_ACCESS[subject][0] not in company_enabled_modules(self.request):
+        if SUBJECT_ACCESS[subject][0] not in effective_modules(self.request):
             raise ModuleDisabled()
         if not _allowed(self.request, subject, write):
             raise PermissionDenied()

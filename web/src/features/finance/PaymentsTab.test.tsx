@@ -62,8 +62,8 @@ describe('Оплаты: журнал', () => {
     const m = loggedIn([route(), ['DELETE', '/api/finance/payments/3/', { status: 204 }]])
     const user = userEvent.setup()
     renderApp('/finance?tab=payments')
-    await user.click(await screen.findByRole('button', { name: 'Удалить оплату от 2026-10-31' }))
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await user.click(await screen.findByRole('button', { name: 'Убрать оплату от 2026-10-31' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE')).toBe(true) })
   })
 
@@ -71,7 +71,7 @@ describe('Оплаты: журнал', () => {
     loggedIn([route()], { session: { permissions: ALL_PERMISSIONS.filter((p) => p !== 'finance.delete') } })
     renderApp('/finance?tab=payments')
     await screen.findByRole('link', { name: 'СЧ-2026-00001' })
-    expect(screen.queryByRole('button', { name: /Удалить оплату/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Убрать оплату/ })).not.toBeInTheDocument()
   })
 
   it('пустой журнал показывает подсказку', async () => {

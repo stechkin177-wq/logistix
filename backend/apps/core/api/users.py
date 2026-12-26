@@ -18,12 +18,15 @@ from apps.core.api_permissions import SectionPermissionMixin, permission_require
 from apps.core.audit import snapshot
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.audit.models import AuditLog
+from apps.core.audit.services import log_login
 from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Department, LegalEntity, Membership, Role
 from apps.core.permission_guard import ensure_can_grant
 from apps.core.permissions_catalog import ADMIN_ROLE_NAME
 from apps.core.phone import normalize_phone
 from apps.core.tenancy import get_current_company_id
+
+from .auth import LoginThrottle, memberships_of
 
 User = get_user_model()
 ATTACH_ERROR = "Пользователь уже зарегистрирован; для добавления нужен его действующий пароль"
@@ -179,6 +182,24 @@ def apply_card_fields(membership, data):
         membership._departments_after = [data["department"]] if data["department"] else []
 
 
+def ensure_own_scope(membership, data):
+    """Видимость своих заказов и свои отделы меняет другой сотрудник с правом на это; самому
+    можно только сузить. Администратора компании ограничение не касается."""
+    if _is_admin(membership):
+        return
+    mine = set(membership.departments.values_list("pk", flat=True))
+    wanted = data.get("departments")
+    if wanted is None and "department" in data:
+        wanted = [data["department"]] if data["department"] else []
+    wider = data.get("orders_scope", membership.orders_scope) == "all"
+    if (wider and membership.orders_scope != "all") or (
+        wanted is not None
+        and membership.orders_scope != "all"
+        and {d.pk for d in wanted} - mine
+    ):
+        raise PermissionDenied("Нельзя расширить собственный доступ к заказам")
+
+
 def save_departments(membership):
     """Состав отделов после сохранения членства (если он менялся)."""
     after = getattr(membership, "_departments_after", None)
@@ -219,7 +240,8 @@ class MembershipViewSet(
     def get_throttles(self):
         # подбор чужого пароля через «добавить существующего» ограничиваем по сотруднику
         if self.action == "create":
-            return [MemberAttachThrottle()]
+            # счётчик по логину общий со входом
+            return [MemberAttachThrottle(), LoginThrottle()]
         return super().get_throttles()
 
     def get_queryset(self):
@@ -281,7 +303,14 @@ class MembershipViewSet(
             elif not (user.is_active and user.check_password(password)):
                 # согласие владельца аккаунта: нужен его действующий пароль; какая именно
                 # проверка не прошла (нет аккаунта/неактивен/пароль) не раскрываем
-                raise serializers.ValidationError({"login": ATTACH_ERROR})
+                first = memberships_of(user).order_by("id").first()
+                if first is not None:
+                    log_login(
+                        request, user, first.company_id,
+                        {"reason": "attach_refused"}, action="login_failed",
+                    )  # fmt: skip
+                # ответом, а не исключением: оно откатило бы запись в журнал
+                return Response({"login": [ATTACH_ERROR]}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 with transaction.atomic():
                     membership = Membership(
@@ -338,6 +367,7 @@ class MembershipViewSet(
                     raise PermissionDenied("Нельзя менять собственную роль")
                 if data.get("is_active") is False:
                     raise PermissionDenied("Нельзя отключить самого себя")
+                ensure_own_scope(instance, data)
             if "role" in data and data["role"] != instance.role:
                 ensure_can_grant(actor, data["role"].permissions)
             if data.get("is_active") is True and not instance.is_active:

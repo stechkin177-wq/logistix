@@ -15,6 +15,7 @@ from apps.core.models import Company
 from apps.core.pagination import StandardPagination
 from apps.core.tenancy import tenant_context
 from apps.fleet.models import Vehicle
+from apps.fleet.services import company_zone
 
 from . import crypto, geometry, services
 from .models import Geofence, GeofenceEvent, GpsUnit, WialonAccount
@@ -80,6 +81,9 @@ class AccountView(APIView):
         account = WialonAccount.objects.first() or WialonAccount()
         if "base_url" in data:
             services.ensure_public_base_url(data["base_url"])
+            moved = account.pk and data["base_url"].rstrip("/") != account.base_url.rstrip("/")
+            if moved and not (data.get("token") or "").strip():
+                raise ValidationError({"token": "Адрес сервера изменён: введите токен заново"})
             account.base_url = data["base_url"]
         else:
             services.ensure_public_base_url(account.base_url or "https://hst-api.wialon.com")
@@ -211,8 +215,8 @@ class UnitViewSet(viewsets.ReadOnlyModelViewSet):
             if p.get("date_from") or p.get("date_to"):
                 first = date.fromisoformat(p.get("date_from", ""))
                 last = date.fromisoformat(p.get("date_to", ""))
-                start = datetime.combine(first, time.min, tzinfo=UTC)
-                end = datetime.combine(last, time.max, tzinfo=UTC)
+                start = datetime.combine(first, time.min, tzinfo=company_zone())
+                end = datetime.combine(last, time.max, tzinfo=company_zone())
             else:
                 end = datetime.now(tz=UTC)
                 start = end - timedelta(days=1)
@@ -383,8 +387,8 @@ class FuelCheckView(APIView):
                 float(reported)
             except ValueError:
                 raise ValidationError({"reported_l": "Ожидается число"}) from None
-        start = datetime.combine(first, time.min, tzinfo=UTC)
-        end = datetime.combine(last, time.max, tzinfo=UTC)
+        start = datetime.combine(first, time.min, tzinfo=company_zone())
+        end = datetime.combine(last, time.max, tzinfo=company_zone())
         data = services.fuel_fillings(vehicle, start, end)
         return Response({**data, **services.compare_fuel(reported, data["total_l"])})
 
@@ -413,7 +417,7 @@ class WialonWebhookView(APIView):
         return self._handle(request, company_id, secret)
 
     def _handle(self, request, company_id, secret):
-        company = Company.objects.filter(pk=company_id).first()
+        company = Company.objects.filter(pk=company_id, review=Company.APPROVED).first()
         if company is None:
             raise NotFound()
         with tenant_context(company.pk):

@@ -15,13 +15,13 @@ import { ManageHeader } from './ManageHeader'
 
 const TONE: Record<string, 'neutral' | 'success' | 'warning' | 'danger' | 'info'> = {
   create: 'success', publish: 'success', renew: 'success', unblock: 'success', restore: 'success',
-  delete: 'danger', contact_delete: 'danger', block: 'danger', login_failed: 'danger', totp_failed: 'danger',
+  delete: 'danger', contact_delete: 'danger', block: 'danger', paid: 'success', unpaid: 'warning', login_failed: 'danger', totp_failed: 'danger',
   archive: 'warning', unpublish: 'warning',
   update: 'info', change_plan: 'info', set_default: 'info',
 }
 
 const SCHEMA = {
-  kind: codecs.oneOf(['', 'plan', 'subscription', 'auth', 'company'] as const, ''),
+  kind: codecs.oneOf(['', 'plan', 'subscription', 'auth', 'company', 'settings'] as const, ''),
   key: codecs.string(''),
   page: codecs.positiveInt(1),
   pageSize: codecs.choiceInt(PAGE_SIZES, 50),
@@ -59,8 +59,8 @@ export function HistoryPage() {
             label={t('platform.history.object')} hideLabel
             value={state.kind}
             placeholder={t('platform.history.object')}
-            options={(['plan', 'subscription', 'company', 'auth'] as const).map((k) => ({ value: k, label: t(`platform.history.kind.${k}`) }))}
-            onChange={(v) => { setState({ kind: v === 'plan' || v === 'subscription' || v === 'auth' || v === 'company' ? v : '' }) }}
+            options={(['plan', 'subscription', 'company', 'auth', 'settings'] as const).map((k) => ({ value: k, label: t(`platform.history.kind.${k}`) }))}
+            onChange={(v) => { setState({ kind: v === 'plan' || v === 'subscription' || v === 'auth' || v === 'company' || v === 'settings' ? v : '' }) }}
           />
         </FilterItem>
       </FilterBar>

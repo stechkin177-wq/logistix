@@ -44,6 +44,11 @@ FEATURES = [
      "description": "Вкладка «Документы» у клиента и перевозчика: договоры, соглашения, файлы"},
 ]  # fmt: skip
 
+#: что код уже проверяет; остальное в тарифе отмечается «пока не действует»
+WORKING = {"counterparty_documents"}
+for _f in FEATURES:
+    _f["active"] = _f["code"] in WORKING
+
 BY_CODE = {f["code"]: f for f in FEATURES}
 
 

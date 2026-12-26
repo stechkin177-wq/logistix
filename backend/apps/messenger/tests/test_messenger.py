@@ -442,3 +442,42 @@ def test_star_and_archive_are_personal(admin_client, admin_user, company):
     assert admin_client.post(flags, {"starred": "да"}, format="json").status_code == 400
     _, stranger = make_user(company, "Менеджер", "Олег")
     assert stranger.post(flags, {"starred": True}, format="json").status_code == 404
+
+
+def test_messages_carry_server_time_and_bad_links_are_400(admin_client, company):
+    anna, _ = make_user(company, "Менеджер", "Анна")
+    cid = admin_client.post(CONV, {"kind": "direct", "user": anna.pk}, format="json").json()["id"]
+    body = admin_client.get(msgs(cid)).json()
+    assert body["synced_at"]
+    for field in ("reply_to", "thread_root"):
+        bad = admin_client.post(msgs(cid), {"text": "x", field: "abc"}, format="json")
+        assert bad.status_code == 400, bad.content
+
+
+def test_forwarding_does_not_mark_the_target_chat_as_read(admin_client, admin_user, company):
+    anna, anna_api = make_user(company, "Менеджер", "Анна")
+    oleg, _ = make_user(company, "Менеджер", "Олег")
+    a = admin_client.post(CONV, {"kind": "direct", "user": anna.pk}, format="json").json()["id"]
+    o = admin_client.post(CONV, {"kind": "direct", "user": oleg.pk}, format="json").json()["id"]
+    source = admin_client.post(msgs(o), {"text": "Перешлите"}, format="json").json()["id"]
+    anna_api.post(msgs(a), {"text": "Непрочитанное"}, format="json")
+    r = admin_client.post(
+        f"{CONV}{o}/messages/{source}/forward/", {"conversation_ids": [a]}, format="json"
+    )
+    assert r.status_code < 300, r.content
+    chats = admin_client.get(CONV).json()
+    rows = chats["results"] if isinstance(chats, dict) else chats
+    assert next(c for c in rows if c["id"] == a)["unread"] == 1
+
+
+def test_group_gets_a_new_admin_when_the_admin_is_disabled(admin_client, company):
+    anna, anna_api = make_user(company, "Менеджер", "Анна")
+    oleg, _ = make_user(company, "Менеджер", "Олег")
+    group = anna_api.post(
+        CONV, {"kind": "group", "title": "Рейсы", "users": [oleg.pk]}, format="json"
+    ).json()
+    member = Membership.objects.get(user=anna, company=company)
+    member.is_active = False
+    member.save()
+    with tenant_context(company.id):
+        assert Conversation.objects.get(pk=group["id"]).created_by_id == oleg.pk

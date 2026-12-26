@@ -14,7 +14,7 @@ import { FormBanner } from '../../../shared/ui/FormBanner'
 import { TextField } from '../../../shared/ui/TextField'
 import { Toggle } from '../../../shared/ui/Toggle'
 import { WriteButton } from '../../../shared/ui/WriteButton'
-import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, RESTRICTION_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
+import { ACTIONS, ALL_CODES, AUDIT_CODES, EXTRA_CODES, LABEL_CODES, MAIL_CODES, MESSENGER_CODES, MODULE_CODES, RESTRICTION_CODES, SECTION_EXTRA_CODES, SECTIONS, TRANSFER_CODES } from './catalog'
 import { Copy } from '../../../shared/ui/icons'
 import { DeleteButton } from '../../../shared/ui/IconButton'
 
@@ -57,7 +57,7 @@ export function RoleDrawer({ role, base, onClose, onDelete, onCopy }: { role: Ro
       return
     }
     setErrors(NO_ERRORS)
-    save.mutate({ name: name.trim(), permissions: ALL_CODES.filter((c) => perms.has(c)) })
+    save.mutate({ name: name.trim(), permissions: [...ALL_CODES.filter((c) => perms.has(c)), /* права, которых редактор не знает, не теряем */ ...[...perms].filter((c) => !ALL_CODES.includes(c))] })
   }
   const toggle = (code: string) => {
     setPerms((prev) => {
@@ -136,7 +136,7 @@ export function RoleDrawer({ role, base, onClose, onDelete, onCopy }: { role: Ro
         </div>
         <fieldset className="space-y-1">
           <legend className="text-xs font-medium">{t('roles.extra.title')}</legend>
-          {[...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES, ...MESSENGER_CODES].map((code) => {
+          {[...EXTRA_CODES, ...MODULE_CODES, ...TRANSFER_CODES, ...AUDIT_CODES, ...LABEL_CODES, ...MAIL_CODES, ...SECTION_EXTRA_CODES, ...MESSENGER_CODES].map((code) => {
             const held = hasPermission(code) || RESTRICTION_CODES.includes(code)
             return (
               <Checkbox

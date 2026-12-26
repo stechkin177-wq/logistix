@@ -20,7 +20,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.billing.permissions import ModuleRequired, company_enabled_modules
+from apps.billing.permissions import ModuleRequired, effective_modules
 from apps.core.api_permissions import permission_required
 from apps.core.models import Company
 from apps.core.visibility import restrict_orders
@@ -100,7 +100,7 @@ def fleet_money(company, first, last, membership) -> dict:
         consignment__order_id__in=visible,
         consignment__deleted_at__isnull=True,
         trip__deleted_at__isnull=True,
-    ).values(
+    ).exclude(trip__status__code="CANCELLED").values(
         "consignment__order_id", "trip_id", "trip__carrier_id", "trip__vehicle_id",
         "trip__vehicle__plate",
     ):  # fmt: skip
@@ -190,11 +190,15 @@ class FleetMoneyView(APIView):
 
 def _consumption(fills) -> tuple[Decimal, int]:
     """(литры, км) между полными заправками с пробегом - как fleet.services.fuel_stats."""
+    from apps.fleet.services import fuel_anchors
+
+    fills = list(fills)
+    anchors = fuel_anchors(fills)
     anchor = None
     liters = total_l = ZERO
     total_km = 0
     for f in fills:
-        is_anchor = f.full_tank and f.odometer_km is not None
+        is_anchor = f.pk in anchors
         if anchor is None:
             if is_anchor:
                 anchor, liters = f, ZERO
@@ -329,5 +333,5 @@ class DocsView(APIView):
         return [ModuleRequired("logistics")(), permission_required("orders.view")()]
 
     def get(self, request):
-        modules = set(company_enabled_modules(request))
+        modules = set(effective_modules(request))
         return Response(missing_docs(request.membership, modules))

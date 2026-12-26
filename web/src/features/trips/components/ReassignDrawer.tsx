@@ -42,9 +42,9 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
 
   // строки не исчезают при снятии флажка (можно вернуть); добавленные из поиска остаются в списке
   const listed = [...trip.consignments, ...[...chosen.values()].filter((c) => !trip.consignments.some((own) => own.id === c.id))]
-  const found: TripCargo[] = (search.data?.results ?? [])
+  const found: (TripCargo & { busy: boolean })[] = (search.data?.results ?? [])
     .filter((c) => !listed.some((own) => own.id === c.id))
-    .map((c) => ({ id: c.id, name: c.name, order: c.order, order_number: c.order_number }))
+    .map((c) => ({ id: c.id, name: c.name, order: c.order, order_number: c.order_number, busy: c.trips_count > 0 }))
 
   return (
     <Dialog fullOnMobile width="max-w-xl"
@@ -84,8 +84,9 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
               <li className="px-2 py-1 text-xs text-muted">{search.isFetching ? t('combobox.loading') : t('common.noResults')}</li>
             ) : (
               found.map((c) => (
-                <li key={c.id} className="px-2">
-                  <Checkbox variant="check" checked={chosen.has(c.id)} label={`${c.name} (${c.order_number})`} onChange={() => { toggle(c) }} />
+                <li key={c.id} className="flex items-center justify-between gap-2 px-2">
+                  <Checkbox variant="check" checked={chosen.has(c.id)} label={`${c.name} (${c.order_number})`} onChange={() => { toggle({ id: c.id, name: c.name, order: c.order, order_number: c.order_number }) }} />
+                  {c.busy ? <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">{t('trips.cargoBusy')}</span> : null}
                 </li>
               ))
             )}

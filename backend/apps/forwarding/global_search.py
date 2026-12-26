@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.billing.permissions import company_enabled_modules
+from apps.billing.permissions import SubscriptionGate, effective_modules
 from apps.core.search import search
 from apps.core.visibility import restrict, restrict_orders
 from apps.finance.periods import request_perms
@@ -249,9 +249,9 @@ def _documents(request, q):
 
 
 def _mail(request, q):
-    from apps.mail.models import MailMessage
+    from apps.mail.api import _visible_messages
 
-    qs = search(MailMessage.objects.all(), q, fields=("subject", "body", "error")).order_by(
+    qs = search(_visible_messages(request), q, fields=("subject", "body", "error")).order_by(
         "-created_at", "-id"
     )
     return qs, lambda m: {
@@ -315,7 +315,7 @@ GROUPS = [
 class GlobalSearchView(APIView):
     """GET ?q=текст - до 5 совпадений в каждой доступной группе и их общее число."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SubscriptionGate]
 
     def get(self, request):
         q = (request.query_params.get("q") or "").strip()
@@ -325,7 +325,7 @@ class GlobalSearchView(APIView):
             return Response({"q": q, "groups": []})
         if getattr(request, "membership", None) is None:
             return Response({"q": q, "groups": []})
-        modules = company_enabled_modules(request)
+        modules = effective_modules(request)
         perms = request_perms(request)
         groups = []
         for key, module, perm, build in GROUPS:

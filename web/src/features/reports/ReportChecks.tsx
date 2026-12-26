@@ -30,7 +30,7 @@ export function ReportChecks({ report }: { report: Report }) {
   if (checks.length === 0) return <Banner kind="info">{t('reports.office.noChecks')}</Banner>
   const firstOpen = items.find(({ c }) => !c.resolved)?.key ?? null
   const active = open ?? firstOpen
-  const run = (c: ReportCheck, key: string, body: { set?: CheckOption['set']; delete_line?: number }) => {
+  const run = (c: ReportCheck, key: string, body: { set?: CheckOption['set']; delete_line?: number; delete_move?: number }) => {
     fix.mutate({ id: report.id, ...body, resolve: c.key ?? key }, { onSuccess: () => { setOpen(null); setOwn('') } })
   }
   const ownFix = (c: ReportCheck, key: string) => {
@@ -65,14 +65,14 @@ export function ReportChecks({ report }: { report: Report }) {
               }
               const options = c.options ?? []
               // у валюты среди вариантов уже есть нынешняя
-              const hasAsIs = c.code === 'currency' || options.some((o) => o.set === undefined && o.delete_line === undefined)
+              const hasAsIs = c.code === 'currency' || options.some((o) => o.set === undefined && o.delete_line === undefined && o.delete_move === undefined)
               return (
                 <li key={key} className="space-y-2 rounded-card border-2 border-brand-600 bg-brand-50/40 p-3 dark:bg-brand-950/30" data-testid="report-remark-open">
                   <p className="text-base font-semibold">{n + 1}. {title}</p>
                   {c.cash && c.resolved ? null : <p className="text-sm">{c.message}</p>}
                   {c.cash ? <CashRemark key={`${c.cash.diff}:${String(c.cash.received)}:${String(c.cash.remaining)}:${String(c.cash.entries.length)}`} gap={c.cash} checkKey={c.key} busy={fix.isPending} onFix={(body) => { fix.mutate({ id: report.id, ...body }, { onSuccess: () => { setOpen(null) } }) }} /> : <div className="grid gap-2 sm:grid-cols-2">
                     {options.map((o) => (
-                      <Button key={o.label} disabled={fix.isPending} onClick={() => { run(c, key, { set: o.set, delete_line: o.delete_line }) }}>{o.label}</Button>
+                      <Button key={o.label} disabled={fix.isPending} onClick={() => { run(c, key, { set: o.set, delete_line: o.delete_line, delete_move: o.delete_move }) }}>{o.label}</Button>
                     ))}
                     {hasAsIs ? null : <Button disabled={fix.isPending} onClick={() => { run(c, key, {}) }}>{t('reports.fix.asIs')}</Button>}
                   </div>}

@@ -23,6 +23,8 @@ class OwnerSectionPermission(BasePermission):
         return {f: SECTIONS[f] for f in allowed}
 
     def has_permission(self, request, view):
+        if getattr(request, "membership", None) is None:  # без входа - 401, а не ошибка сервера
+            return False
         action = getattr(view, "action", None)
         sections = self._sections(view)
         if action in ("list", "create"):

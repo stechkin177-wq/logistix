@@ -222,6 +222,14 @@ class IssuedDocument(TenantModel, SoftDeleteModel):
             models.CheckConstraint(condition=Q(kind__in=KINDS), name="issueddocument_kind_valid"),
         ]
 
+    def purge_related(self) -> None:
+        """Вместе с документом уходит его строка в документах заказа: без файла она пустая."""
+        from apps.forwarding.models import Contract
+
+        rows = Contract.all_objects.filter(document=self, order__isnull=False, file="")
+        for row in rows.filter(deleted_at__isnull=False):
+            row.hard_delete()
+
     def __str__(self):
         name = KIND_NAMES.get(self.kind, self.kind)
         if self.number.startswith(name):  # «CMR-2026-00001», а не «CMR CMR-2026-00001»

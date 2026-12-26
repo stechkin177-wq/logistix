@@ -167,7 +167,7 @@ def _act(doc) -> None:
         ["{{ it.n }}", "{{ it.title }}", "{{ it.amount_net }}"],
     )
     doc.add_paragraph("Итого без НДС: {{ invoice.net }}")
-    doc.add_paragraph("НДС ({{ invoice.vat_rate }}%): {{ invoice.vat }}")
+    doc.add_paragraph("{{ invoice.vat_label }}: {{ invoice.vat }}")
     doc.add_paragraph("Всего с НДС: {{ invoice.gross }} ({{ invoice.gross_words }})")
     doc.add_paragraph("Стороны претензий по объёму, качеству и срокам услуг не имеют.")
     _signatures(doc, "Исполнитель: {{ company.name }}", "Заказчик: {{ client.name }}")
@@ -184,7 +184,7 @@ def _invoice_print(doc) -> None:
         ["{{ it.n }}", "{{ it.title }}", "{{ it.amount_net }}"],
     )
     doc.add_paragraph("Итого без НДС: {{ invoice.net }}")
-    doc.add_paragraph("НДС ({{ invoice.vat_rate }}%): {{ invoice.vat }}")
+    doc.add_paragraph("{{ invoice.vat_label }}: {{ invoice.vat }}")
     doc.add_paragraph("Всего к оплате: {{ invoice.gross }} ({{ invoice.gross_words }})")
     _signatures(doc, "Руководитель: {{ company.name }}", "Главный бухгалтер")
 

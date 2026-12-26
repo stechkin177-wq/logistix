@@ -53,7 +53,7 @@ export interface ChatMessage {
   thread_has_new: boolean
 }
 
-export interface MessagesPage { results: ChatMessage[]; has_more: boolean; has_newer: boolean; last_read_id: number }
+export interface MessagesPage { results: ChatMessage[]; has_more: boolean; has_newer: boolean; last_read_id: number; /** время сервера до чтения: с него начнётся следующий опрос */ synced_at?: string }
 
 export interface ThreadPage { root: ChatMessage; results: ChatMessage[] }
 

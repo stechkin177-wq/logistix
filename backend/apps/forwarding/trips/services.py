@@ -545,6 +545,8 @@ def reassign(
         TripConsignment.objects.filter(trip=locked).select_related("from_stop", "to_stop")
     )
     old_ids = sorted({link.consignment_id for link in current})
+    if locked.status.code == COMPLETED_CODE and set(new_ids) - set(old_ids):
+        raise ValidationError({"trip": "В завершённый рейс грузы добавлять нельзя"})
     by_consignment: dict[int, list] = {}
     for link in current:
         by_consignment.setdefault(link.consignment_id, []).append(link)

@@ -52,6 +52,8 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
     currency: plan?.currency ?? 'KZT',
     free_period_days: String(plan?.free_period_days ?? 0),
     limit_warn_percent: String(plan?.limit_warn_percent ?? 80),
+    grace_days: String(plan?.grace_days ?? 14),
+    readonly_days: String(plan?.readonly_days ?? 30),
   }))
   const [modules, setModules] = useState<string[]>(plan?.modules ?? [])
   const [features, setFeatures] = useState<Record<string, boolean | string>>(plan?.features ?? {})
@@ -72,6 +74,8 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
       currency: form.currency,
       free_period_days: Number(form.free_period_days),
       limit_warn_percent: Number(form.limit_warn_percent),
+      grace_days: Number(form.grace_days),
+      readonly_days: Number(form.readonly_days),
       modules,
       features: Object.fromEntries(Object.entries(features).filter(([, v]) => v !== false && v !== '')),
       limits: Object.fromEntries((catalog?.limits ?? []).map((l) => [l.code, limits[l.code] ? Number(limits[l.code]) : null])),
@@ -106,9 +110,11 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
             <TextArea fieldClassName="col-span-2" label={t('platform.plans.description')} value={form.description} onChange={(e) => { set('description', e.target.value) }} />
             <TextField label={t('platform.plans.price')} inputMode="decimal" value={form.price} onChange={(e) => { set('price', e.target.value) }} />
             <TextField label={t('platform.plans.currency')} hint={t('platform.plans.currencyHint')} value={form.currency} onChange={(e) => { set('currency', e.target.value.toUpperCase()) }} />
-            <Select label={t('platform.plans.period')} value={form.billing_type} options={PERIODS.map((p) => ({ value: p, label: t(`platform.plans.periods.${p}`) }))} onChange={(v) => { set('billing_type', v) }} />
+            <Select label={t('platform.plans.period')} value={form.billing_type} disabled={(plan?.subscriptions_count ?? 0) > 0} hint={(plan?.subscriptions_count ?? 0) > 0 ? t('platform.plans.periodLocked') : undefined} options={PERIODS.map((p) => ({ value: p, label: t(`platform.plans.periods.${p}`) }))} onChange={(v) => { set('billing_type', v) }} />
             <TextField label={t('platform.plans.freePeriod')} hint={t('platform.plans.freePeriodHint')} inputMode="numeric" value={form.free_period_days} onChange={(e) => { set('free_period_days', e.target.value) }} />
             <TextField label={t('platform.plans.warnPercent')} hint={t('platform.plans.warnPercentHint')} inputMode="numeric" value={form.limit_warn_percent} onChange={(e) => { set('limit_warn_percent', e.target.value) }} />
+            <TextField label={t('platform.plans.graceDays')} hint={t('platform.plans.graceDaysHint')} inputMode="numeric" value={form.grace_days} onChange={(e) => { set('grace_days', e.target.value) }} />
+            <TextField label={t('platform.plans.readonlyDays')} hint={t('platform.plans.readonlyDaysHint')} inputMode="numeric" value={form.readonly_days} onChange={(e) => { set('readonly_days', e.target.value) }} />
           </div>
         ) : null}
         {tab === 'content' && catalog ? (
@@ -140,6 +146,7 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
                   <li key={f.code} className="flex items-center justify-between gap-2">
                     <span className={available ? '' : 'text-muted'}>
                       {f.name}
+                      {f.active === false ? <span className="text-xs text-muted"> ({t('platform.plans.notWorking')})</span> : null}
                       {!available ? ` (${t('platform.plans.needsModule', { module: f.module })})` : ''}
                     </span>
                     {f.kind === 'bool' ? (

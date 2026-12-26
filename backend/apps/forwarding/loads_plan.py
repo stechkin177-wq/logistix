@@ -16,7 +16,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.billing.permissions import ModuleRequired, company_enabled_modules
+from apps.billing.permissions import ModuleRequired, effective_modules
 from apps.core.api_permissions import permission_required
 from apps.core.models import Company
 from apps.core.tenancy import get_current_company_id
@@ -71,7 +71,7 @@ def loads_plan(request):
     vehicles_out = []
     role = getattr(membership, "role", None)
     can_fleet = (
-        "fleet" in company_enabled_modules(request)
+        "fleet" in effective_modules(request)
         and bool(role)
         and "fleet.view" in role.permissions
     )
@@ -143,7 +143,7 @@ def loads_plan(request):
 
     in_trip = TripConsignment.objects.filter(
         consignment=OuterRef("pk"), trip__deleted_at__isnull=True
-    )
+    ).exclude(trip__status__code="CANCELLED")
     queue_qs = (
         Consignment.objects.filter(order__deleted_at__isnull=True, order__status__is_final=False)
         .filter(~Exists(in_trip))

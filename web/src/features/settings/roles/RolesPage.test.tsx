@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loggedIn, type MockRoutes } from '../../../test/harness'
 import { ALL_PERMISSIONS } from '../../../test/permissions'
+import { ALL_CODES } from './catalog'
 import { renderApp } from '../../../test/renderApp'
 
 const roles = [
@@ -81,13 +82,13 @@ describe('Роли и права', () => {
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Новая', permissions: ['clients.view', 'trips.view'] }) })
   })
 
-  it('матрица содержит 14 разделов x 4 действия', async () => {
+  it('матрица содержит все разделы x 4 действия', async () => {
     loggedIn(base)
     renderApp('/settings/roles')
     await userEvent.click(await screen.findByRole('button', { name: 'Новая роль' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(within(dialog).getByRole('table')).getAllByRole('checkbox')).toHaveLength(56)
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(73) // 56 + особые права: финансы (2), выход рейса из «Завершён», права финансовой архитектуры (5), company.manage_modules, consignments.transfer, audit.view, labels.manage, почта (4, в т.ч. «видеть только свои») и мессенджер (messenger.use)
+    expect(within(within(dialog).getByRole('table')).getAllByRole('checkbox')).toHaveLength(68)
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(ALL_CODES.length)
   })
 
   it('403 сервера при выдаче чужих прав показывается как есть', async () => {
@@ -105,11 +106,11 @@ describe('Роли и права', () => {
     renderApp('/settings/roles')
     // удаление - в окне роли; у системной роли кнопки нет
     await userEvent.click(await screen.findByRole('button', { name: 'Администратор' }))
-    expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+    expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: 'Убрать' })).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     await userEvent.click(await screen.findByRole('button', { name: 'Склад' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Убрать' }))
     expect(await screen.findByText('Роль назначена сотрудникам, сначала переназначьте их')).toBeInTheDocument()
     expect(m.count('DELETE', '/api/roles/9/')).toBe(1)
   })

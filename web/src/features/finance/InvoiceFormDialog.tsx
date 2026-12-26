@@ -237,6 +237,19 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
     }
     setPicks(next)
   }
+  /** Ставка сменилась при ценах «с НДС»: суммы, которые никто не правил, считаются заново от цены заказа. */
+  const changeVat = (id: string) => {
+    const next = vatValues.values.find((v) => String(v.id) === id)
+    const p = next ? (vatPercent(next.code) ?? 0) : 0
+    if (priceMode === 'gross') {
+      setPicks((prev) => Object.fromEntries(Object.entries(prev).map(([key, pick]) => {
+        const line = rows.find((r) => String(r.line.id) === key)?.line
+        const net = line && (isOut ? line.income : line.expense)
+        return [key, net && pick.keptNet === undefined && pick.amount === netOf2(net) ? { ...pick, amount: netToGross(net, p) } : pick]
+      })))
+    }
+    setVatId(id)
+  }
   const changePriceMode = (mode: PriceMode) => {
     if (mode === priceMode) return
     const p = percent ?? 0
@@ -523,7 +536,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
               placeholder="—"
               options={vatValues.values.map((v) => ({ value: String(v.id), label: v.name }))}
               error={f.vat_rate}
-              onChange={setVatId}
+              onChange={changeVat}
             />
             {isOut && invoice === null ? (
               <Select

@@ -7,9 +7,6 @@ from rest_framework.exceptions import APIException
 
 from .models import Plan, Subscription
 
-GRACE_DAYS = 14
-READONLY_DAYS = 30
-
 
 class LimitExceeded(APIException):
     status_code = http.HTTP_402_PAYMENT_REQUIRED
@@ -32,10 +29,10 @@ def effective_status(sub: Subscription, now: datetime) -> str:
         return held
     if now <= sub.ends_at:
         return held
-    grace_end = sub.ends_at + timedelta(days=GRACE_DAYS)
+    grace_end = sub.ends_at + timedelta(days=sub.plan.grace_days)
     if now <= grace_end:
         return Subscription.GRACE
-    if now <= grace_end + timedelta(days=READONLY_DAYS):
+    if now <= grace_end + timedelta(days=sub.plan.readonly_days):
         return Subscription.READONLY
     return Subscription.BLOCKED
 
@@ -51,7 +48,7 @@ def grace_days_left(sub: Subscription, now: datetime) -> int | None:
     """Дней льготного периода до перехода в «только чтение» (только в статусе grace, иначе None)."""
     if effective_status(sub, now) != Subscription.GRACE:
         return None
-    grace_end = sub.ends_at + timedelta(days=GRACE_DAYS)
+    grace_end = sub.ends_at + timedelta(days=sub.plan.grace_days)
     return max(0, math.ceil((grace_end - now).total_seconds() / 86400))
 
 

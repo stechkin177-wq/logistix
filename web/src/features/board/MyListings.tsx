@@ -1,3 +1,4 @@
+import { localDate } from '../../shared/format/today'
 import { useEffect, useRef, useState } from 'react'
 import { BodyTypeSelect } from '../../shared/handbooks/BodyTypeSelect'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +19,7 @@ import { CityField } from './CityField'
 import { useExtend, useMyListings, usePublish, useSuggestion, useWithdraw } from './hooks'
 import { listingTitle, ListingFacts } from './ListingFacts'
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 function PublishDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()

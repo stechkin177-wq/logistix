@@ -488,7 +488,7 @@ class ReportDetailView(APIView):
         if doc is None:
             raise NotFound()
         if doc.driver_archived_at is None:
-            raise serializers.ValidationError({"detail": "Удалить можно только документ из архива"})
+            raise serializers.ValidationError({"detail": "Убрать навсегда можно только документ из архива"})
         doc.driver_deleted_at = timezone.now()
         doc.save(update_fields=["driver_deleted_at"])
         return Response(status=204)

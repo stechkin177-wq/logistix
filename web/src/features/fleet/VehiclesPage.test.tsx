@@ -31,11 +31,11 @@ describe('Техника', () => {
       { session: { modules: MODULES } },
     )
     renderApp('/vehicles/3')
-    await userEvent.click(await screen.findByRole('button', { name: 'Удалить' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Убрать' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Машина сейчас в рейсе R-9.')
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Убрать' }))
     expect(await screen.findByRole('table')).toBeInTheDocument()
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/vehicles/3/')).toBe(true)
   })
@@ -44,7 +44,7 @@ describe('Техника', () => {
     loggedIn([...base], { session: { modules: MODULES, permissions: ['fleet.view', 'fleet.update'] } })
     renderApp('/vehicles/3')
     await screen.findByRole('tablist', { name: 'Разделы карточки техники' })
-    expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Убрать' })).not.toBeInTheDocument()
   })
 
   it('список, предупреждения на главном экране и отметка у машины', async () => {

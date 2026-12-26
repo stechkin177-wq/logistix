@@ -16,7 +16,7 @@ from apps.fleet.models import Vehicle
 
 from . import crypto, geometry
 from .models import Geofence, GeofenceEvent, GpsUnit, VehicleGeofenceState, WialonAccount
-from .wialon import WialonAPIError, WialonClient
+from .wialon import DEFAULT_BASE_URL, WialonAPIError, WialonClient
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,12 @@ def ensure_public_base_url(url: str) -> None:
 
 
 def client_for(account: WialonAccount) -> WialonClient:
+    from rest_framework.exceptions import ValidationError
+
+    try:
+        ensure_public_base_url(account.base_url or DEFAULT_BASE_URL)
+    except ValidationError:
+        raise WialonAPIError("Адрес сервера Wialon недоступен или не разрешён") from None
     return WialonClient(token=crypto.decrypt(account.token_enc), base_url=account.base_url)
 
 
@@ -117,12 +123,14 @@ def sync_units(account: WialonAccount, client: WialonClient | None = None) -> di
             unit.lat, unit.lon = _dec(pos["lat"], 6), _dec(pos["lon"], 6)
             unit.speed_kmh = int(pos["speed"]) if pos.get("speed") is not None else None
             unit.position_at = _dt(pos.get("timestamp")) or now
+        # счётчики - от последнего сообщения блока: молчащий блок не выглядит свежим
+        heard = (_dt(pos.get("timestamp")) if pos else None) or now
         mileage = client.extract_mileage_km(item)
         if mileage is not None:
-            unit.odometer_km, unit.odometer_at = _dec(mileage, 1), now
+            unit.odometer_km, unit.odometer_at = _dec(mileage, 1), heard
         fuel = client.extract_fuel_level_l(item)
         if fuel is not None:
-            unit.fuel_level_l, unit.fuel_level_at = _dec(fuel, 1), now
+            unit.fuel_level_l, unit.fuel_level_at = _dec(fuel, 1), heard
         else:
             result["no_sensor"].append({"unit_id": unit_id, "name": unit.name})
         if unit.vehicle_id is None:

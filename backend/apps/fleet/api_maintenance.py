@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -35,21 +36,29 @@ class Base(APIView):
         return [ModuleRequired("fleet")(), permission_required(code)()]
 
 
+MAX_INT = 2_000_000_000  # предел целого в базе
+
+
 def _int(value, field, *, lo=0):
     try:
         v = int(value)
     except (TypeError, ValueError):
         raise ValidationError({field: "Нужно целое число"}) from None
-    if v < lo:
+    if v < lo or v > MAX_INT:
         raise ValidationError({field: "Неверное значение"})
     return v
 
 
 def _dec(value, field):
     try:
-        return Decimal(str(value).replace(",", "."))
+        out = Decimal(str(value).replace(",", "."))
     except InvalidOperation:
         raise ValidationError({field: "Неверное число"}) from None
+    if not out.is_finite() or abs(out) >= 10**8:
+        raise ValidationError({field: "Неверное число"})
+    if out != round(out, 2):
+        raise ValidationError({field: "Не больше двух знаков после запятой"})
+    return out
 
 
 def _date(value, field, *, required=True):
@@ -226,6 +235,8 @@ def _fill_repair(r: ServiceRecord, data) -> ServiceRecord:
     for field in ("planned_date", "done_date", "warranty_until"):
         if field in data:
             setattr(r, field, _date(data[field], field, required=False))
+    if data.get("done_date"):
+        m.check_done_date(r.done_date)
     if "odometer_km" in data:
         r.odometer_km = (
             None if data["odometer_km"] in (None, "") else _int(data["odometer_km"], "odometer_km")
@@ -238,6 +249,13 @@ def _fill_repair(r: ServiceRecord, data) -> ServiceRecord:
         r.done_date = services.company_today()
     r.save()
     return r
+
+
+def _with_open(qs) -> list[ServiceRecord]:
+    """Открытые ремонты - все, закрытые - последние 200."""
+    open_ = Q(status__in=[ServiceRecord.PLANNED, ServiceRecord.IN_PROGRESS])
+    rows = [*qs.filter(open_), *qs.exclude(open_).order_by("-id")[:200]]
+    return sorted(rows, key=lambda r: -r.pk)
 
 
 class RepairsView(Base):
@@ -264,7 +282,7 @@ class RepairsView(Base):
         ]
         return Response(
             {
-                "results": [repair_json(r, request) for r in qs.order_by("-id")[:200]],
+                "results": [repair_json(r, request) for r in _with_open(qs)],
                 "categories": cats,
                 "vehicles": list(
                     Vehicle.objects.exclude(status=Vehicle.INACTIVE)

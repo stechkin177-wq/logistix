@@ -3,7 +3,7 @@
   "short_name": "Водитель",
   "description": "Мобильная версия водителя Logistix",
   "start_url": "/driver",
-  "scope": "/driver/",
+  "scope": "/driver",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f8fafc",

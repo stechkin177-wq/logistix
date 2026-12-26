@@ -118,6 +118,12 @@ def image_response(doc: ScannedDocument) -> HttpResponse:
     return response
 
 
+def _in_report(doc) -> bool:
+    from apps.reports.models import ReportLine
+
+    return ReportLine.objects.filter(source_doc=doc).exists()
+
+
 def clean_review(data) -> dict:
     """Результат сверки: {"edits": {путь: строка}, "checked": [путь]}, размеры ограничены."""
     if not isinstance(data, dict):
@@ -312,6 +318,10 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         документ проверенным."""
         doc = self.get_object()
         review = clean_review(request.data)
+        if review.get("edits") != (doc.review or {}).get("edits") and _in_report(doc):
+            raise ValidationError(
+                {"detail": "Лист уже в отчёте водителя: исправьте строку в самом отчёте"}
+            )
         if transferred := (doc.review or {}).get("transferred"):
             review["transferred"] = transferred  # перенос в расходы не сбрасывается
         doc.review = review
@@ -351,11 +361,11 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
     def to_expenses(self, request, pk=None):
         """Создаёт расходы по подтверждённым строкам (категория, сумма, валюта, дата, название);
         перенесённые строки запоминаются, повторно не создаются."""
-        from apps.billing.permissions import company_enabled_modules
+        from apps.billing.permissions import effective_modules
         from apps.finance import expenses as expense_service
         from apps.finance import periods
 
-        if "finance" not in company_enabled_modules(request):
+        if "finance" not in effective_modules(request):
             raise ValidationError({"detail": "Модуль финансов не подключён"})
         if "finance.create" not in periods.request_perms(request):
             raise PermissionDenied("Нет права вносить расходы")

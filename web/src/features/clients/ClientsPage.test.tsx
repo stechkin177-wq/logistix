@@ -100,14 +100,14 @@ describe('Клиенты', () => {
     })
     renderApp('/clients')
     await screen.findByText('ТОО Ромашка')
-    expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Убрать/ })).not.toBeInTheDocument()
   })
 
   it('в строке списка кнопки удаления нет: клиент удаляется из своей карточки', async () => {
     loggedIn([['GET', /^\/api\/clients\/\?/, { body: page([CLIENT]) }], typesRoute])
     renderApp('/clients')
     await screen.findByText('ТОО Ромашка')
-    expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Убрать/ })).not.toBeInTheDocument()
   })
 
   it('режим только чтения отключает запись', async () => {

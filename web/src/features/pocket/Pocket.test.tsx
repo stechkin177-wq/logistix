@@ -84,12 +84,12 @@ describe('Карман владельца-водителя', () => {
     await userEvent.type(within(dialog).getByLabelText(/Сумма/), '1500')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ category: 'FUEL', amount: '1500' }) })
-    await userEvent.click(screen.getAllByRole('button', { name: 'Удалить' })[0] as HTMLElement)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Убрать' })[0] as HTMLElement)
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'DELETE' && c.path === '/api/pocket/expenses/5/')).toBe(true) })
   })
 
   it('машина: пробег, срок страховки и запись ТО', async () => {
-    const STATE = { vehicle: { id: 1, plate: '886AIA14', kind: 'tractor' }, odometer_km: 104600, next_service: { title: 'Замена масла', due_km: 108000, km_left: 3400, due_date: null }, documents: [{ title: 'ОСАГО', expires_at: '2027-03-14', days_left: 400 }, { title: 'Техосмотр', expires_at: '2026-12-10', days_left: 18 }], history: [{ id: 1, title: 'Замена масла', kind: 'oil', done_date: '2026-10-08', odometer_km: 98400, amount: '42000.00' }] }
+    const STATE = { vehicle: { id: 1, plate: '886AIA14', kind: 'tractor' }, odometer_km: 104600, next_service: { title: 'Замена масла', due_km: 108000, km_left: 3400, due_date: null, days_left: null }, documents: [{ title: 'ОСАГО', expires_at: '2027-03-14', days_left: 400 }, { title: 'Техосмотр', expires_at: '2026-12-10', days_left: 18 }], history: [{ id: 1, title: 'Замена масла', kind: 'oil', done_date: '2026-10-08', odometer_km: 98400, amount: '42000.00' }] }
     const m = loggedIn(
       [
         ['GET', '/api/pocket/vehicle/', { body: STATE }],
@@ -99,7 +99,7 @@ describe('Карман владельца-водителя', () => {
     )
     renderApp('/driver/vehicle')
     expect(await screen.findByTestId('odometer')).toHaveTextContent('104')
-    expect(screen.getByText('До ТО осталось 3400 км')).toBeInTheDocument()
+    expect(screen.getByText(/^Замена масла: через 3.400 км$/)).toBeInTheDocument()
     expect(screen.getByText('через 18 дн.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Записать ТО или ремонт' }))
     const dialog = await screen.findByRole('dialog')

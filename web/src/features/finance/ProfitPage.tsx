@@ -11,7 +11,7 @@ import { Wallet } from '../../shared/ui/icons'
 import { HaulBadge } from '../company/HaulBadge'
 import { PeriodPicker } from '../dashboard/PeriodPicker'
 import { OldProfit } from './OldProfit'
-import { NoFx, ProfitSummary } from './ProfitSummary'
+import { NoFx, ProfitSummary, SalaryTwice } from './ProfitSummary'
 import { dmy, useProfit, useProfitTitles, useShortMoney, type FullProfit, type ProfitRow } from './profit'
 
 const dm = (iso: string, years: boolean) => (years ? dmy(iso) : dmy(iso).slice(0, 5))
@@ -110,6 +110,7 @@ function Breakdown({ data, tripsTitle }: { data: FullProfit; tripsTitle: string 
         </div>
         {data.preliminary > 0 ? <p className="mt-1 text-xs text-muted">{t('finance.profit.preliminaryTrips', { count: data.preliminary })}</p> : null}
         <NoFx sums={data.no_fx} />
+        <SalaryTwice value={data.salary_twice} />
       </Card>
       <Waiting data={data} />
     </>
