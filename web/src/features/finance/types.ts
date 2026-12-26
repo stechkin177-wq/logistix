@@ -91,11 +91,13 @@ export interface Invoice {
   items: InvoiceItem[]
   created_at: string
   updated_at?: string
+  /** Счета перевозчика вместе с этим больше цены рейса (без НДС); только в ответе на один счёт. */
+  over_trip?: { price: string; total: string } | null
   /** Только в ответе на создание с разбивкой: обе части. */
   siblings?: Invoice[]
 }
 
-export type InvoiceLanguage = '' | 'ru' | 'en' | 'kk'
+export type InvoiceLanguage = '' | 'ru' | 'kk'
 export type PriceMode = 'net' | 'gross'
 
 export interface InvoiceOptions {

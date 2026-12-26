@@ -630,6 +630,25 @@ def _active_out_net(order: Order, exclude: Invoice) -> Decimal:
     return total or ZERO
 
 
+def over_trip_price(invoice: Invoice) -> dict | None:
+    """{price, total} без НДС, если выставленные счета перевозчика по рейсу вместе с этим больше
+    цены рейса; None - укладываются, цены нет или счёт не от перевозчика."""
+    trip = invoice.trip
+    if invoice.direction != "in" or trip is None or invoice.status == "cancelled":
+        return None
+    price = trip.carrier_price
+    if not price:
+        return None
+    others = (
+        Invoice.objects.filter(trip=trip, direction="in", status="issued")
+        .exclude(pk=invoice.pk).aggregate(t=Sum("total_net"))["t"]
+    )  # fmt: skip
+    draft = invoice.status == "draft"  # итоги черновика ещё не записаны: считаем по позициям
+    own = sum((i.amount_net for i in invoice.items.all()), ZERO) if draft else invoice.total_net
+    total = (others or ZERO) + own
+    return {"price": price, "total": total} if total > price else None
+
+
 def client_debt_kzt(client: Client) -> Decimal:
     """Долг клиента в тенге: остатки выставленных счетов по курсу счёта."""
     paid = Coalesce(

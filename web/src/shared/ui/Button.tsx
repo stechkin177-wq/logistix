@@ -27,7 +27,7 @@ export function Button({ variant = 'secondary', icon: Icon, className = '', type
   return (
     <button
       type={type}
-      className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-3.5 text-sm font-medium outline-offset-2 transition-colors focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex h-9 items-center max-md:min-h-10 max-md:min-w-10 justify-center gap-1.5 whitespace-nowrap rounded-control px-3.5 text-sm font-medium outline-offset-2 transition-colors focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
       {...rest}
     >
       {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}

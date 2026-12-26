@@ -14,6 +14,7 @@ import { useCapabilities } from '../documents/hooks'
 import { downloadIssuedPdf } from '../documents/download'
 import { ComposeMailDialog } from '../mail/ComposeMailDialog'
 import { useMailStatus } from '../mail/hooks'
+import { IconButton } from '../../shared/ui/IconButton'
 import { Download, Mail, Plus, Printer } from '../../shared/ui/icons'
 import { ensureInvoiceDocument } from './invoiceFiles'
 import { invoiceLabel } from './StatusBadge'
@@ -97,9 +98,9 @@ export function InvoiceActions({ invoice, onEdit, onPayment }: { invoice: Invoic
 
   return (
     <>
-      {printable && mail.allowed ? <Button icon={Mail} onClick={() => { setSending(true) }}>{t('finance.invoices.send.button')}</Button> : null}
-      {printable ? <Button icon={Printer} disabled={busy !== null} onClick={() => { void run('print') }}>{t('finance.invoices.print')}</Button> : null}
-      {printable ? <Button icon={Download} disabled={busy !== null} onClick={() => { void run('download') }}>{t('finance.invoices.download')}</Button> : null}
+      {printable && mail.allowed ? <IconButton icon={Mail} label={t('finance.invoices.send.button')} onClick={() => { setSending(true) }} /> : null}
+      {printable ? <IconButton icon={Printer} label={t('finance.invoices.print')} disabled={busy !== null} onClick={() => { void run('print') }} /> : null}
+      {printable ? <IconButton icon={Download} label={t('finance.invoices.download')} disabled={busy !== null} onClick={() => { void run('download') }} /> : null}
       {issued && Number(invoice.balance) > 0 && hasPermission('finance.create') ? (
         <WriteButton variant="primary" icon={Plus} permission="finance.create" onClick={onPayment}>{t('finance.invoices.payment')}</WriteButton>
       ) : null}

@@ -213,8 +213,8 @@ describe('Дашборд', () => {
   it('ошибка загрузки: сообщение и повтор', async () => {
     loggedIn([['GET', '/api/dashboard/summary/', { status: 403, body: { detail: 'x', code: 'module_disabled' } }]])
     renderApp('/')
-    expect(await screen.findByText('Модуль не подключён')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    const note = (await screen.findByText('Модуль не подключён')).closest('[role="alert"]')?.parentElement
+    expect(within(note as HTMLElement).getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
   })
 })
 

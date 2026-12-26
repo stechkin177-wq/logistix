@@ -15,7 +15,7 @@ export function HintButton() {
       aria-expanded={open}
       aria-label={t('nav.sectionHint')}
       title={t('nav.sectionHint')}
-      className={`grid size-9 place-items-center rounded-control transition-colors hover:bg-surface-2 ${open ? 'text-brand-600 dark:text-brand-300' : 'text-ink'}`}
+      className={`grid size-9 max-md:size-10 place-items-center rounded-control transition-colors hover:bg-surface-2 ${open ? 'text-brand-600 dark:text-brand-300' : 'text-ink'}`}
     >
       <CircleHelp className="size-5" aria-hidden="true" />
     </button>

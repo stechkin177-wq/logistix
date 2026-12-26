@@ -20,7 +20,7 @@ export function SegmentedControl({
           onClick={() => {
             onChange(option.value)
           }}
-          className={`h-8 rounded-[0.4rem] px-3 text-sm font-medium transition-colors ${
+          className={`h-8 max-md:h-10 rounded-[0.4rem] px-3 text-sm font-medium transition-colors ${
             value === option.value ? 'bg-brand-600 text-brand-fg shadow-sm' : 'text-muted hover:text-ink'
           }`}
         >

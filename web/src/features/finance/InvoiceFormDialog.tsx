@@ -19,6 +19,7 @@ import { DateInput } from '../../shared/ui/DateInput'
 import { FormBanner } from '../../shared/ui/FormBanner'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Overlay } from '../../shared/ui/Overlay'
+import { pushToast } from '../../shared/ui/toast'
 import { Plus, Trash2 } from '../../shared/ui/icons'
 import type { Paginated } from '../../shared/ui/Pagination'
 import { Select } from '../../shared/ui/Select'
@@ -79,7 +80,7 @@ function trimPrice(value: string): string {
   return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
 }
 
-const LANGUAGES: InvoiceLanguage[] = ['', 'ru', 'en', 'kk']
+const LANGUAGES: InvoiceLanguage[] = ['', 'ru', 'kk']
 
 const searchOrders = async (q: string, signal: AbortSignal): Promise<ComboOption[]> => {
   const page = await api.get<Paginated<Order>>('/orders/', { q, page_size: 20 }, { signal })
@@ -365,6 +366,12 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
           const ids = (saved.siblings ?? [saved]).map((i) => i.id)
           const finish = () => { onSaved(saved, invoice === null) }
           if (!thenIssue) {
+            finish()
+            return
+          }
+          // дороже рейса: остаётся черновиком, предупреждение и «Выставить» - на странице счёта
+          if (saved.over_trip) {
+            pushToast('warning', t('finance.invoices.overTrip', { total: money(saved.over_trip.total, saved.currency.code), price: money(saved.over_trip.price, saved.currency.code) }), { label: t('finance.orderBlock.open'), to: `/finance/invoices/${String(saved.id)}` })
             finish()
             return
           }

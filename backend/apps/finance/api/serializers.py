@@ -224,6 +224,12 @@ def excluded_data(excluded: dict | None) -> dict | None:
     return out
 
 
+def over_trip_data(invoice: Invoice) -> dict | None:
+    """Счета перевозчика вместе с этим больше цены рейса (без НДС): предупреждение, не запрет."""
+    over = svc.over_trip_price(invoice)
+    return over and {k: money(v) for k, v in over.items()}
+
+
 def invoice_data(invoice: Invoice, today) -> dict:
     """Представление счёта; invoice должен быть выбран через view.get_queryset (paid, связи)."""
     paid = invoice.paid
@@ -258,7 +264,8 @@ def invoice_data(invoice: Invoice, today) -> dict:
             else {"id": invoice.composed_by_id, "name": invoice.composed_by.full_name}
         ),
         "legal_entity": _ref(invoice.legal_entity, "name"),
-        "language": invoice.language,
+        # английской печатной формы нет: старые счета с этим выбором печатались по-русски
+        "language": "ru" if invoice.language == "en" else invoice.language,
         "print_template": _ref(invoice.print_template, "name"),
         "delay_days": invoice.delay_days,
         "price_mode": invoice.price_mode,

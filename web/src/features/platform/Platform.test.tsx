@@ -191,7 +191,7 @@ describe('Панель платформы', () => {
   it('снятие модуля убирает зависящие от него модули', async () => {
     platformLoggedIn([...base])
     renderApp('/platform/plans')
-    await userEvent.click(await screen.findByRole('button', { name: 'Старт (start)' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Старт' }))
     const drawer = await screen.findByRole('dialog')
     await userEvent.click(within(drawer).getByRole('tab', { name: 'Опции' }))
     await userEvent.click(await within(drawer).findByLabelText(/Финансы/))
@@ -203,7 +203,7 @@ describe('Панель платформы', () => {
   it('ошибка сервера при сохранении показывается в панели', async () => {
     platformLoggedIn([...base, ['PATCH', '/api/platform/plans/start/', { status: 400, body: { detail: 'В тариф нужно добавить зависимости: finance -> logistics', code: 'plan_modules_incomplete' } }]])
     renderApp('/platform/plans')
-    await userEvent.click(await screen.findByRole('button', { name: 'Старт (start)' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Старт' }))
     const drawer = await screen.findByRole('dialog')
     await userEvent.click(within(drawer).getByRole('button', { name: 'Сохранить' }))
     expect(await within(drawer).findByText(/нужно добавить зависимости/)).toBeInTheDocument()

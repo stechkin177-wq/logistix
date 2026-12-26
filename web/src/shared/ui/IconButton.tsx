@@ -26,7 +26,7 @@ export function IconButton({ icon: Icon, label, tone = 'neutral', size = 'md', c
       type={type}
       aria-label={label}
       title={title ?? label}
-      className={`inline-flex shrink-0 items-center justify-center rounded-control outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'size-7' : 'size-8'} ${TONES[tone]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-control max-md:min-h-10 max-md:min-w-10 outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'size-7' : 'size-8'} ${TONES[tone]} ${className}`}
       {...rest}
     >
       <Icon className={size === 'sm' ? 'size-4' : 'size-[1.125rem]'} aria-hidden="true" />

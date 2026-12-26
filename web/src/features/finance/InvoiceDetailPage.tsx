@@ -15,6 +15,7 @@ import { DateTime } from '../../shared/ui/DateTime'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { FormBanner } from '../../shared/ui/FormBanner'
+import { useFormat } from '../../shared/format/useFormat'
 import { Money } from '../../shared/ui/Money'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { ReceiptText, Send } from '../../shared/ui/icons'
@@ -95,7 +96,7 @@ export function LightEditDrawer({ invoice, onClose }: { invoice: Invoice; onClos
           <Select
             label={t('finance.invoices.language')}
             value={form.language}
-            options={(['', 'ru', 'en', 'kk'] as const).map((l) => ({ value: l, label: l === '' ? t('finance.invoices.languageCompany') : t(`finance.invoices.languages.${l}`) }))}
+            options={(['', 'ru', 'kk'] as const).map((l) => ({ value: l, label: l === '' ? t('finance.invoices.languageCompany') : t(`finance.invoices.languages.${l}`) }))}
             error={errors.fields.language}
             onChange={(v) => { setForm((x) => ({ ...x, language: v as InvoiceLanguage })) }}
           />
@@ -172,6 +173,7 @@ export function InvoiceDetailPage() {
   const remove = useDeleteInvoice()
   const [dialog, setDialog] = useState<'payment' | 'cancel' | 'delete' | 'edit' | 'send' | null>(null)
   const isMobile = useIsMobile()
+  const { money } = useFormat()
 
   if (id === null || query.isError) {
     return <Banner kind="error">{query.isError ? errorMessage(query.error, t) : t('errors.notFound')}</Banner>
@@ -233,6 +235,7 @@ export function InvoiceDetailPage() {
         }
       />
 
+      {invoice.over_trip ? <Banner kind="warning">{t('finance.invoices.overTrip', { total: money(invoice.over_trip.total, code), price: money(invoice.over_trip.price, code) })}</Banner> : null}
       {isMobile ? <InvoicePhone invoice={invoice} /> : null}
       {isMobile && draftActions ? <div className="flex items-center gap-3">{draftActions}</div> : null}
       {isMobile ? null : (

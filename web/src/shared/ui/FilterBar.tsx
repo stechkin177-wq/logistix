@@ -45,7 +45,7 @@ export function FilterBar({
         ref={(el) => {
           if (el) { slotRef.current = el; registerFilterActionsSlot(el) } else { registerFilterActionsSlot(null, slotRef.current); slotRef.current = null }
         }}
-        className="ml-auto flex shrink-0 flex-wrap items-end justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1"
+        className="ml-auto flex shrink-0 flex-wrap items-end justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:min-w-min max-sm:[&>*]:flex-1"
       >
         {actions}
       </div>

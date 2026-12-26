@@ -9,7 +9,8 @@ import { useFormat } from '../../shared/format/useFormat'
 import { useIsMobile } from '../../shared/hooks/useIsMobile'
 import { Dialog } from '../../shared/ui/Dialog'
 import { ExcludedHint } from '../../shared/ui/ExcludedHint'
-import { BellRing, Boxes, CarFront, ChevronRight, ClipboardList, Clock, MessageSquare, ReceiptText, Route, Send, UserRound, Wrench, type LucideIcon } from '../../shared/ui/icons'
+import { IconButton } from '../../shared/ui/IconButton'
+import { BellRing, Boxes, CarFront, ChevronRight, ClipboardList, Clock, MessageSquare, ReceiptText, RotateCcw, Route, Send, UserRound, Wrench, type LucideIcon } from '../../shared/ui/icons'
 import { useFinanceSummary, useReadyInvoices } from '../finance/hooks'
 import { DarkHero, MoneyHero } from '../finance/MoneyHero'
 import { pct, useShortMoney } from '../finance/profit'
@@ -44,6 +45,20 @@ export function CardFrame({ title, to, children, id }: { title: string; to?: str
 }
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted">{children}</p>
+
+interface Loadable { isError: boolean; refetch: () => unknown }
+
+/** Данных ещё нет: идёт загрузка или сервер не ответил (тогда - повторить). */
+function Waiting({ q }: { q: Loadable }) {
+  const { t } = useTranslation()
+  if (!q.isError) return <Empty>{t('common.loading')}</Empty>
+  return (
+    <div role="alert" className="flex items-center gap-1 text-sm text-red-700 dark:text-red-300">
+      {t('dashboard.cards.failed')}
+      <IconButton icon={RotateCcw} label={t('common.retry')} onClick={() => { void q.refetch() }} />
+    </div>
+  )
+}
 
 type TopCarrierRow = NonNullable<DashboardSummary['top_carriers']>[number]
 
@@ -120,11 +135,12 @@ const ruDate = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.')
 /** «Сообщения»: разговоры с непрочитанным. */
 function ChatCard() {
   const { t } = useTranslation()
-  const list = useConversations().data ?? []
+  const q = useConversations()
+  const list = q.data ?? []
   const unread = list.filter((c) => c.unread > 0).slice(0, 5)
   return (
     <CardFrame id="chat" title={t('dashboard.cards.chat.title')} to="/messenger">
-      {unread.length === 0 ? <Empty>{t('dashboard.cards.chat.empty')}</Empty> : (
+      {!q.data && q.isError ? <Waiting q={q} /> : unread.length === 0 ? <Empty>{t('dashboard.cards.chat.empty')}</Empty> : (
         <ul className="space-y-1">
           {unread.map((c) => (
             <li key={c.id}>
@@ -172,18 +188,24 @@ function TodoCard() {
   const [all, setAll] = useState(false)
   const canFinance = hasModule('finance') && hasPermission('finance.view')
   const access = useTermsAccess()
-  const fleet = useReminders(access.fleet).data?.results ?? []
-  const drivers = useDriverReminders(access.drivers).data?.results ?? []
+  const terms = useReminders(access.fleet)
+  const papers = useDriverReminders(access.drivers)
+  const fleet = terms.data?.results ?? []
+  const drivers = papers.data?.results ?? []
   const chat = useUnread().data?.total ?? 0
-  const loads = useLogistics().data?.loads ?? []
+  const logistics = useLogistics()
+  const loads = logistics.data?.loads ?? []
   const reports = useReportsToCheck()
   const ready = useReadyInvoices().data?.count ?? 0
   const queue = useQueueCount() ?? 0
-  const invoices = useQuery({
+  const late = useQuery({
     queryKey: ['dashboard', 'todo', 'overdue-invoices'],
     queryFn: ({ signal }) => api.get<{ count: number; results: InvoiceRow[] }>('/finance/invoices/', { direction: 'out', status: 'overdue', page_size: 3 }, { signal }),
     enabled: canFinance,
-  }).data
+  })
+  const invoices = late.data
+  // часть списка не пришла: «всё в порядке» говорить нельзя
+  const broken = [terms, papers, logistics, late].filter((x) => x.isError && !x.data)
   const T = 'dashboard.cards.todo'
   const rows: TodoRow[] = []
   const wrong = reports.filter((r) => (r.warnings ?? 0) > 0)
@@ -217,7 +239,8 @@ function TodoCard() {
         {total > 0 ? <span aria-hidden="true" className="min-w-6 rounded-full bg-red-600 px-2 text-center text-xs font-semibold leading-5 text-white tabular-nums">{total}</span> : null}
       </h2>
       <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
-        {rows.length === 0 ? <p className="p-4 text-sm text-muted">{t(`${T}.empty`)}</p> : (
+        {broken.length > 0 ? <div className="px-4 pt-3"><Waiting q={{ isError: true, refetch: () => Promise.all(broken.map((x) => x.refetch())) }} /></div> : null}
+        {rows.length === 0 ? broken.length > 0 ? <div className="h-3" /> : <p className="p-4 text-sm text-muted">{t(`${T}.empty`)}</p> : (
           <ul>
             {shown.map((r, i) => {
               const Icon = r.icon
@@ -263,11 +286,12 @@ interface PlanData {
  */
 function PlanCard() {
   const { t, i18n } = useTranslation()
-  const plan = useQuery({
+  const q = useQuery({
     queryKey: ['dashboard', 'loads-plan'],
     queryFn: ({ signal }) => api.get<PlanData>('/dashboard/loads-plan/', undefined, { signal }),
     staleTime: 60_000,
-  }).data
+  })
+  const plan = q.data
   const days = plan?.days ?? []
   const col = (d: string) => Math.max(0, days.indexOf(d))
   const place = (b: PlanBar) => {
@@ -280,7 +304,7 @@ function PlanCard() {
   const empty = plan && plan.vehicles.length === 0 && plan.queue.length === 0
   return (
     <CardFrame id="plan" title={t('dashboard.cards.plan.title')} to="/trips">
-      {!plan ? <Empty>{t('common.loading')}</Empty> : empty ? <Empty>{t('dashboard.cards.plan.empty')}</Empty> : (
+      {!plan ? <Waiting q={q} /> : empty ? <Empty>{t('dashboard.cards.plan.empty')}</Empty> : (
         <div className="overflow-x-auto">
           <div className="min-w-[44rem]">
             <div className="grid items-center gap-y-1 border-b border-line pb-1.5 text-xs text-muted" style={grid}>
@@ -393,7 +417,7 @@ function CargoCard() {
   const cargo = q.data?.cargo
   return (
     <CardFrame id="cargo" title={t('dashboard.cards.cargo.title')} to="/consignments">
-      {!cargo ? <Empty>{t('common.loading')}</Empty> : (
+      {!cargo ? <Waiting q={q} /> : (
         <>
           <div className="mb-2 grid grid-cols-4 gap-2">
             {CARGO_KEYS.map((k) => (
@@ -428,13 +452,14 @@ interface DraftInvoice { id: number; number: string; client: { name: string } | 
 function AutoCard() {
   const { t } = useTranslation()
   const { money } = useFormat()
-  const drafts = useQuery({
+  const q = useQuery({
     queryKey: ['dashboard', 'auto', 'drafts'],
     queryFn: ({ signal }) => api.get<{ count: number; results: DraftInvoice[] }>('/finance/invoices/', { direction: 'out', status: 'draft', page_size: 5 }, { signal }),
-  }).data
+  })
+  const drafts = q.data
   return (
     <CardFrame id="auto" title={t('dashboard.cards.auto.title')} to="/finance/ready">
-      {!drafts ? <Empty>{t('common.loading')}</Empty> : drafts.results.length === 0 ? <Empty>{t('dashboard.cards.auto.empty')}</Empty> : (
+      {!drafts ? <Waiting q={q} /> : drafts.results.length === 0 ? <Empty>{t('dashboard.cards.auto.empty')}</Empty> : (
         <>
           <p className="mb-1 text-xs text-muted">{t('dashboard.cards.auto.hint', { count: drafts.count })}</p>
           <ul className="divide-y divide-line">
@@ -460,7 +485,7 @@ function InspCard() {
   const rows = (q.data?.results ?? []).slice(0, 5)
   return (
     <CardFrame id="insp" title={t('dashboard.cards.insp.title')} to="/maintenance">
-      {q.isPending ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.insp.empty')}</Empty> : (
+      {!q.data ? <Waiting q={q} /> : rows.length === 0 ? <Empty>{t('dashboard.cards.insp.empty')}</Empty> : (
         <ul className="divide-y divide-line">
           {rows.map((r) => (
             <li key={r.id}>
@@ -483,11 +508,12 @@ function FxCard() {
   const { money } = useFormat()
   const { session } = useSession()
   const [period] = usePeriod()
-  const finance = useFinanceSummary(true, financePeriodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined).data
+  const q = useFinanceSummary(true, financePeriodQuery(period, session?.company.timezone ?? 'UTC') ?? undefined)
+  const finance = q.data
   const base = finance?.base_currency
   return (
     <CardFrame id="fx" title={t('dashboard.cards.fx.title')} to="/finance?tab=payments">
-      {!finance ? <Empty>{t('common.loading')}</Empty> : !base ? <Empty>{t('dashboard.cards.fx.noBase')}</Empty> : (
+      {!finance ? <Waiting q={q} /> : !base ? <Empty>{t('dashboard.cards.fx.noBase')}</Empty> : (
         <div className="divide-y divide-line text-sm">
           <Link to="/finance?tab=payments" className="flex justify-between gap-3 py-1.5 hover:text-brand-700"><span className="text-muted">{t('finance.fx.dashboardRealized')}</span><span className="font-semibold tabular-nums">{money(finance.fx_realized_base ?? '0', base)}</span></Link>
           <Link to="/finance?tab=debts" className="flex justify-between gap-3 py-1.5 hover:text-brand-700"><span className="text-muted">{t('finance.fx.dashboardUnrealized')}</span><span className="font-semibold tabular-nums">{money(finance.fx_unrealized_base ?? '0', base)}</span></Link>
@@ -534,7 +560,7 @@ function MapCard() {
   const plateOf = (u: { vehicle_plate: string | null; name: string }) => u.vehicle_plate ?? u.name
   return (
     <CardFrame id="map" title={t('dashboard.cards.map.title')} to="/gps">
-      {units.isPending ? <Empty>{t('common.loading')}</Empty> : withPos.length === 0 ? <Empty>{t('dashboard.cards.map.empty')}</Empty> : (
+      {!units.data ? <Waiting q={units} /> : withPos.length === 0 ? <Empty>{t('dashboard.cards.map.empty')}</Empty> : (
         <div className={phone ? '' : 'grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'}>
           {phone ? null : <div>
             <div className="h-72 overflow-hidden rounded-control border border-line md:h-80">
@@ -608,12 +634,12 @@ function useStatusCounts<S extends string>(key: string, statuses: readonly S[], 
   })
 }
 
-function StatusCounts({ id, title, to, rows, label, link }: { id: string; title: string; to: string; rows: { status: string; count: number }[] | undefined; label: (s: string) => string; link: (s: string) => string }) {
-  const { t } = useTranslation()
+function StatusCounts({ id, title, to, q, label, link }: { id: string; title: string; to: string; q: Loadable & { data?: { status: string; count: number }[] }; label: (s: string) => string; link: (s: string) => string }) {
+  const rows = q.data
   const tone: Record<string, string> = { active: 'text-emerald-600 dark:text-emerald-400', repair: 'text-red-600 dark:text-red-400', on_leave: 'text-amber-600 dark:text-amber-400' }
   return (
     <CardFrame id={id} title={title} to={to}>
-      {!rows ? <Empty>{t('common.loading')}</Empty> : (
+      {!rows ? <Waiting q={q} /> : (
         <div className="grid grid-cols-3 gap-2">
           {rows.map((r) => (
             <Link key={r.status} to={link(r.status)} className="rounded-control bg-surface-2 px-2 py-2 text-center hover:bg-brand-50 dark:hover:bg-white/10">
@@ -631,14 +657,14 @@ function StatusCounts({ id, title, to, rows, label, link }: { id: string; title:
 function NowCard() {
   const { t } = useTranslation()
   const q = useStatusCounts('vehicles', VEHICLE_STATUSES, (status, signal) => listVehicles({ q: '', kind: '', status, ordering: 'plate', page: 1, pageSize: 1 }, signal))
-  return <StatusCounts id="now" title={t('dashboard.cards.now.title')} to="/vehicles" rows={q.data} label={(s) => t(`fleet.status.${s}`)} link={(s) => `/vehicles?status=${s}`} />
+  return <StatusCounts id="now" title={t('dashboard.cards.now.title')} to="/vehicles" q={q} label={(s) => t(`fleet.status.${s}`)} link={(s) => `/vehicles?status=${s}`} />
 }
 
 /** «Водители»: сколько работает, в отпуске и не работает. */
 function DrvCard() {
   const { t } = useTranslation()
   const q = useStatusCounts('drivers', DRIVER_STATUSES, (status, signal) => listDrivers({ q: '', status, ordering: 'full_name', page: 1, pageSize: 1 }, signal))
-  return <StatusCounts id="drv" title={t('dashboard.cards.drv.title')} to="/drivers" rows={q.data} label={(s) => t(`drivers.status.${s}`)} link={(s) => `/drivers?status=${s}`} />
+  return <StatusCounts id="drv" title={t('dashboard.cards.drv.title')} to="/drivers" q={q} label={(s) => t(`drivers.status.${s}`)} link={(s) => `/drivers?status=${s}`} />
 }
 
 interface FleetMoney {
@@ -678,7 +704,7 @@ function VehCard() {
   const max = Math.max(0, ...(d?.vehicles ?? []).map((v) => Math.abs(Number(v.profit))))
   return (
     <CardFrame id="veh" title={t('dashboard.cards.veh.title')} to="/vehicles">
-      {!d ? <Empty>{t('common.loading')}</Empty> : d.vehicles.length === 0 ? <Empty>{t('dashboard.cards.veh.empty')}</Empty> : (
+      {!d ? <Waiting q={q} /> : d.vehicles.length === 0 ? <Empty>{t('dashboard.cards.veh.empty')}</Empty> : (
         <>
           <p className="-mt-1 mb-2 text-xs text-muted">{periodLabel(d)}</p>
           <ul className="space-y-1.5">
@@ -710,13 +736,14 @@ function VehCard() {
 function OwnCard() {
   const { t } = useTranslation()
   const { money } = useFormat()
-  const d = useFleetMoney().data
+  const q = useFleetMoney()
+  const d = q.data
   const own = d ? Number(d.own.profit) : 0
   const hired = d ? Number(d.hired.profit) : 0
   const total = Math.abs(own) + Math.abs(hired)
   return (
     <CardFrame id="own" title={t('dashboard.cards.own.title')} to="/trips">
-      {!d ? <Empty>{t('common.loading')}</Empty> : d.own.trips + d.hired.trips === 0 ? <Empty>{t('dashboard.cards.own.empty')}</Empty> : (
+      {!d ? <Waiting q={q} /> : d.own.trips + d.hired.trips === 0 ? <Empty>{t('dashboard.cards.own.empty')}</Empty> : (
         <>
           <p className="-mt-1 mb-2 text-xs text-muted">{periodLabel(d)}</p>
           <div className="mb-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
@@ -748,7 +775,7 @@ function FuelCard() {
   const high = (q.data?.results ?? []).filter((r) => r.high).length
   return (
     <CardFrame id="fuel" title={t('dashboard.cards.fuel.title')} to="/vehicles">
-      {q.isPending ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('dashboard.cards.fuel.empty')}</Empty> : (
+      {!q.data ? <Waiting q={q} /> : rows.length === 0 ? <Empty>{t('dashboard.cards.fuel.empty')}</Empty> : (
         <>
           <p className={`-mt-1 mb-2 text-xs ${high > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>{high > 0 ? t('dashboard.cards.fuel.high', { count: high }) : t('dashboard.cards.fuel.ok')}</p>
           <ul className="divide-y divide-line">
@@ -778,7 +805,7 @@ function DocsCard() {
   const d = q.data
   return (
     <CardFrame id="docs" title={t('dashboard.cards.docs.title')} to="/orders">
-      {!d ? <Empty>{t('common.loading')}</Empty> : d.checks.length === 0 ? <Empty>{t('dashboard.cards.docs.noModules')}</Empty> : d.count === 0 ? <Empty>{t('dashboard.cards.docs.empty')}</Empty> : (
+      {!d ? <Waiting q={q} /> : d.checks.length === 0 ? <Empty>{t('dashboard.cards.docs.noModules')}</Empty> : d.count === 0 ? <Empty>{t('dashboard.cards.docs.empty')}</Empty> : (
         <>
           <p className="-mt-1 mb-2 text-xs text-amber-700 dark:text-amber-300">{t('dashboard.cards.docs.count', { count: d.count })}</p>
           <ul className="divide-y divide-line">

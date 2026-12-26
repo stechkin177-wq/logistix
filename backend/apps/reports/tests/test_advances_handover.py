@@ -12,7 +12,7 @@ from apps.drivers.tests.test_mobile import trip_for
 from apps.forwarding.models import Trip
 from apps.reports import payroll
 from apps.reports.models import DriverAdvance, DriverRate, ReportCashEntry, ReportMove, TripReport
-from apps.reports.tests.test_reports import rc, url  # noqa: F401
+from apps.reports.tests.test_reports import rc, set_trip_status, url  # noqa: F401
 from apps.reports.tests.test_trip_money_moves import finish, move, office, rows, send, spend
 
 pytestmark = pytest.mark.django_db
@@ -84,6 +84,7 @@ def test_trip_money_without_trip_waits_for_departure(rc):  # noqa: F811
     company, api, driver, drv, trip = rc
     assert give(api, driver, "7000", "trip").json()["trip_id"] is None
     assert drv.get(url(trip)).json()["report"]["moves"] == []
+    set_trip_status(company, trip["id"], "ASSIGNED")
     r = drv.post(f"/api/driver/trips/{trip['id']}/action/", {"action": "start"}, format="json")
     assert r.status_code == 200 and r.json()["consignments"], r.content
     assert drv.get(url(trip)).json()["report"]["moves"][0]["amount"] == "7000.00"

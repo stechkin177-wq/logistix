@@ -107,7 +107,7 @@ export function DateInput({ value, onChange, withTime = false, label, error, hin
               if (typeof el.showPicker === 'function') { try { el.showPicker(); return } catch { /* не поддерживается */ } }
               el.focus()
             }}
-            className="absolute right-1 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+            className="absolute right-1 top-1/2 inline-flex size-7 max-md:right-0 max-md:size-10 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
           >
             <Calendar className="size-4" aria-hidden="true" />
           </button>

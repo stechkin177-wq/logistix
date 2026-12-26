@@ -461,8 +461,6 @@ def _company_as_carrier(company: dict) -> dict:
 def _vat_label(invoice, language: str) -> str:
     """«НДС (12%)», «Без НДС», а при разных ставках - сумма НДС по каждой."""
     word, without = ("ҚҚС", "ҚҚС-сыз") if language == "kk" else ("НДС", "Без НДС")
-    if language == "en":
-        word, without = "VAT", "No VAT"
     sums: dict[str, Decimal] = {}
     for item in invoice.items.select_related("vat_rate").order_by("id"):
         code = _code(item.vat_rate if item.vat_rate_id else invoice.vat_rate)

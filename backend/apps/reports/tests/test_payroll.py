@@ -237,3 +237,13 @@ def test_removed_driver_still_gets_last_salary(rc, make_company):  # noqa: F811
     assert api.post("/api/driver-payouts/", body, format="json").status_code == 201
     other, _, other_api = make_company("Чужая", modules=["logistics", "drivers", "finance"])
     assert other_api.post("/api/driver-payouts/", body, format="json").status_code == 404
+
+
+def test_working_driver_without_trips_is_listed_to_set_rate(ctx):
+    _, driver, _, _ = ctx
+    month = pay.parse_month(None)
+    assert pay.payroll(month) == []
+    row = pay.payroll(month, everyone=True)[0]
+    assert row["driver_id"] == driver.pk and row["trips"] == 0 and not row["trip_rows"]
+    type(driver).objects.filter(pk=driver.pk).update(status="inactive")
+    assert pay.payroll(month, everyone=True) == []

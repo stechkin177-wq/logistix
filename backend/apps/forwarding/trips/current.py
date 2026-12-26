@@ -1,18 +1,21 @@
 """Текущий рейс машины или водителя для колонки «Сейчас» в списках техники и водителей.
 
-Текущий - последний созданный не удалённый рейс в незавершённом статусе (не «Завершён» и не
-«Отменён»), где машина стоит тягачом/машиной или прицепом, а водитель - водителем рейса.
+Текущий - незавершённый рейс, который уже едет («В пути», «На выгрузке»); если такого нет -
+последний созданный из ожидающих. Машина стоит тягачом/машиной или прицепом, водитель - водителем рейса.
 """
 
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Case, OuterRef, Q, Subquery, Value, When
 
 from .models import Trip
+
+MOVING = ("IN_PROGRESS", "UNLOADING")
 
 
 def _subquery(cond, field):
     return Subquery(
         Trip.objects.filter(cond, deleted_at__isnull=True, status__is_final=False)
-        .order_by("-created_at", "-id")
+        .annotate(moving=Case(When(status__code__in=MOVING, then=Value(0)), default=Value(1)))
+        .order_by("moving", "-created_at", "-id")
         .values(field)[:1]
     )
 

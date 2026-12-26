@@ -109,8 +109,10 @@ def _local_day(moment) -> date:
     return timezone.localtime(moment).date()
 
 
-def payroll(month: date, driver_id: int | None = None) -> list[dict]:
-    """Расчёт за месяц по водителям: с начала истории, чтобы долг дошёл до этого месяца."""
+def payroll(month: date, driver_id: int | None = None, *, everyone: bool = False) -> list[dict]:
+    """Расчёт за месяц по водителям: с начала истории, чтобы долг дошёл до этого месяца.
+
+    everyone - показать и работающих водителей без рейсов: ставку задают заранее."""
     month = month.replace(day=1)
     last = next_month(month) - timedelta(days=1)
     only = {} if driver_id is None else {"driver_id": driver_id}
@@ -157,6 +159,12 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
         drivers[p.driver_id] = p.driver
         paid[p.driver_id][p.month] = p
 
+    idle = set()
+    if everyone:
+        for d in Driver.objects.exclude(status=Driver.INACTIVE):
+            drivers.setdefault(d.pk, d)
+            idle.add(d.pk)
+
     fx = _Rates()
     out = []
     for pk, driver in drivers.items():
@@ -173,7 +181,7 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
                 driver, _trip_rows(done[pk][m], rate, km, accepted, days), rate, items, payout, fx,
                 missing,
             )  # fmt: skip
-            shown = bool(row["trip_rows"] or items or payout)
+            shown = bool(row["trip_rows"] or items or payout or pk in idle)
             carry = _carry(left, rate, payout, m) or (carry if rate is None else None)
         if shown:
             out.append(row)

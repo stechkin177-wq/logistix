@@ -43,7 +43,7 @@ export function Pagination({ page, pageSize, count, onPage, onPageSize }: Props)
                 onChange={(event) => {
                   onPageSize(Number(event.target.value))
                 }}
-                className="h-8 appearance-none rounded-control border border-line bg-surface pl-2 pr-7 text-sm text-ink"
+                className="h-8 max-md:h-10 appearance-none rounded-control border border-line bg-surface pl-2 pr-7 text-sm text-ink"
               >
                 {PAGE_SIZES.map((size) => (
                   <option key={size} value={size}>

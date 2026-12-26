@@ -105,7 +105,7 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
     <Dialog open fullOnMobile width={docs.length > 0 ? 'max-w-6xl' : money.length > 0 ? 'max-w-4xl' : undefined} title={report ? t('reports.detail', { number: report.trip_number }) : t('reports.title')} onClose={onClose} busy={review.isPending || toExpenses.isPending}
       footer={report?.status === 'submitted' && !rejecting ? (
         <>
-          {unresolved > 0 ? <span className="mr-auto hidden text-xs text-muted sm:inline">{t('reports.fix.needAll')}</span> : null}
+          {unresolved > 0 ? <span className="mr-auto text-xs text-muted max-sm:w-full">{t('reports.fix.needAll')}</span> : null}
           <WriteButton permission="ocr.update" icon={Undo2} aria-label={t('reports.review.reject')} title={t('reports.review.reject')} disabled={review.isPending} onClick={() => { setRejecting(true) }} />
           <WriteButton permission="ocr.update" variant="primary" icon={Check} aria-label={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} title={canFinance && pending ? t('reports.review.acceptTransfer') : t('reports.review.accept')} disabled={review.isPending || unresolved > 0 || leave === null} onClick={accept} />
         </>

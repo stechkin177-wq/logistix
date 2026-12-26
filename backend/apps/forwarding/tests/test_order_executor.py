@@ -2,6 +2,7 @@
 
 import pytest
 
+from apps.core.handbooks.models import HandbookValue
 from apps.core.tenancy import tenant_context
 from apps.fleet.models import Vehicle
 from apps.forwarding.models import Consignment, Trip
@@ -166,6 +167,13 @@ def test_vehicle_and_driver_current_trip(make_company):
     trip_id = vehicles["777NOW01"]["current_trip"]["id"]
     assert api.get(f"/api/vehicles/{truck.pk}/").json()["current_trip"]["id"] == trip_id
     assert api.get(f"/api/vehicles/{idle.pk}/").json()["current_trip"] is None
+    assert api.get(f"/api/drivers/{driver.pk}/").json()["current_trip"]["id"] == trip_id
+    # запланировали следующий рейс, а первый едет: «Сейчас» - тот, что едет
+    order_in_trip(company, vehicle=truck, driver=driver)
+    with tenant_context(company.id):
+        moving = HandbookValue.objects.get(handbook__code="trip_status", code="IN_PROGRESS")
+        Trip.objects.filter(pk=trip_id).update(status=moving)
+    assert api.get(f"/api/vehicles/{truck.pk}/").json()["current_trip"]["id"] == trip_id
     assert api.get(f"/api/drivers/{driver.pk}/").json()["current_trip"]["id"] == trip_id
 
 

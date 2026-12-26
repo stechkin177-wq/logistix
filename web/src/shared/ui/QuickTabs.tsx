@@ -20,7 +20,7 @@ export function QuickTabs({ label, tabs }: { label: string; tabs: QuickTab[] }) 
           type="button"
           aria-pressed={tab.active}
           onClick={tab.onClick}
-          className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors ${
+          className={`inline-flex h-9 shrink-0 max-md:h-10 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors ${
             tab.active ? 'border-transparent bg-brand-100 font-medium text-brand-800 dark:bg-brand-900 dark:text-brand-100' : `border-line bg-surface hover:border-brand-400 ${tab.warn ? 'text-amber-700 dark:text-amber-300' : 'text-ink'}`
           }`}
         >

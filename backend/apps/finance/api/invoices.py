@@ -22,6 +22,7 @@ from .serializers import (
     InvoiceWriteSerializer,
     PaymentWriteSerializer,
     invoice_data,
+    over_trip_data,
     payment_data,
 )
 
@@ -88,7 +89,8 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
 
     def respond(self, invoice, code=status.HTTP_200_OK):
         fresh = self.all_rows().get(pk=invoice.pk)
-        return Response(invoice_data(fresh, self.today()), status=code)
+        data = {**invoice_data(fresh, self.today()), "over_trip": over_trip_data(fresh)}
+        return Response(data, status=code)
 
     def list(self, request):
         page = self.paginate_queryset(self.get_queryset())

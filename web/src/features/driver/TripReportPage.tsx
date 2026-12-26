@@ -99,7 +99,7 @@ function Screens({ tripId, data, queued }: { tripId: number; data: DriverReportD
       {report.status === 'rejected' && report.review_note ? <Banner kind="error">{t('reports.driver.returned', { note: report.review_note })}</Banner> : null}
       {home
         ? <HomeView tripId={tripId} data={data} draft={draft} trip={trip} types={types} country={country} onCountry={setCountry} day={day} onDay={setDay} onAdd={add} go={go} flush={state.flush} />
-        : <SummaryView tripId={tripId} data={data} state={state} types={types} canFinish={canFinish} go={go} />}
+        : <SummaryView tripId={tripId} data={data} state={state} types={types} canFinish={canFinish} over={data.form.completed || trip?.status.code === 'COMPLETED' || trip?.status.code === 'CANCELLED'} go={go} />}
     </div>
   )
 }

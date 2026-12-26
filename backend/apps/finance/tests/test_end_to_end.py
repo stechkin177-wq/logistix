@@ -6,6 +6,7 @@ import pytest
 import time_machine
 
 from apps.core.api.auth import issue_tokens
+from apps.core.tenancy import tenant_context
 from apps.core.tests.test_rls import app_role
 from apps.finance.tests.helpers import add_line, cur, make_carrier, set_rate, vat
 from apps.forwarding.tests.test_trips import make_cargos, svc_create
@@ -86,7 +87,14 @@ def test_full_flow_two_currencies(admin_client, company, admin_user):
         )
         assert r.status_code == 201, r.content
         cin = r.data["id"]
-        assert admin_client.post(f"{F}/invoices/{cin}/issue/", {}, format="json").status_code == 200
+        assert r.data["over_trip"] is None  # цена рейса не указана или счёт в неё укладывается
+        with tenant_context(company.id):
+            type(trip).objects.filter(pk=trip.pk).update(carrier_price="500")
+        draft = admin_client.get(f"{F}/invoices/{cin}/").data
+        assert draft["over_trip"] == {"price": "500.00", "total": "600.00"}
+        issued = admin_client.post(f"{F}/invoices/{cin}/issue/", {}, format="json")
+        assert issued.status_code == 200  # предупреждение, а не запрет
+        assert issued.data["over_trip"] == {"price": "500.00", "total": "600.00"}
 
         summary = admin_client.get(f"{F}/summary/").data
         clients = admin_client.get(f"{F}/debts/clients/").data["results"]

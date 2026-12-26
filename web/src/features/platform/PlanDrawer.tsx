@@ -89,7 +89,7 @@ export function PlanDrawer({ plan, onClose }: { plan: AdminPlan | null; onClose:
   return (
     <Dialog fullOnMobile
       open
-      title={creating ? t('platform.plans.new') : `${plan.name} (${plan.code})`}
+      title={creating ? t('platform.plans.new') : plan.name}
       onClose={onClose}
       busy={save.isPending}
       width="max-w-2xl"

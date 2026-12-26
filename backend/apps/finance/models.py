@@ -120,7 +120,7 @@ class Invoice(TenantModel, SoftDeleteModel):
     total_gross = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     comment = models.TextField(blank=True)
     # реквизиты печатной формы и условий (форма «Новый счёт»)
-    LANGUAGES = [("", "Язык компании"), ("ru", "Русский"), ("en", "English"), ("kk", "Қазақша")]
+    LANGUAGES = [("", "Язык компании"), ("ru", "Русский"), ("kk", "Қазақша")]
     PRICE_MODES = [("net", "Цена без НДС"), ("gross", "Цена с НДС")]
     contract = models.ForeignKey(
         "forwarding.Contract", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

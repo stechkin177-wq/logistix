@@ -62,7 +62,7 @@ export function PlansPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <button type="button" className="block max-w-full truncate text-left text-base font-semibold name-link" onClick={() => { setEditor({ plan: p, nonce: Date.now() }) }}>
-                    {p.name} <span className="text-xs font-normal text-muted">({p.code})</span>
+                    {p.name}
                   </button>
                   <p className="mt-0.5 text-sm text-ink">{money(p.price, p.currency)}{(p.billing_type as string) !== '' ? ` / ${t(`platform.plans.periods.${p.billing_type}`)}` : ''}</p>
                 </div>
@@ -74,14 +74,14 @@ export function PlansPage() {
               <p className="text-xs text-muted">{t('platform.plans.subscriptions')}: <b className="text-ink">{p.subscriptions_count}</b></p>
               <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
                 <span className="flex gap-1">
-                  <Button variant="secondary" className="size-8! p-0!" aria-label={t('platform.plans.moveUp', { name: p.name })} disabled={index === 0 || reorder.isPending} onClick={() => { move(index, -1) }}><ArrowUp className="size-4" aria-hidden="true" /></Button>
-                  <Button variant="secondary" className="size-8! p-0!" aria-label={t('platform.plans.moveDown', { name: p.name })} disabled={index === rows.length - 1 || reorder.isPending} onClick={() => { move(index, 1) }}><ArrowDown className="size-4" aria-hidden="true" /></Button>
+                  <IconButton icon={ArrowUp} label={t('platform.plans.moveUp', { name: p.name })} disabled={index === 0 || reorder.isPending} onClick={() => { move(index, -1) }} />
+                  <IconButton icon={ArrowDown} label={t('platform.plans.moveDown', { name: p.name })} disabled={index === rows.length - 1 || reorder.isPending} onClick={() => { move(index, 1) }} />
                 </span>
-                {p.status === 'draft' ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Rocket} onClick={() => { run(p.code, 'publish') }}>{t('platform.plans.publish')}</Button> : null}
-                {p.status === 'active' && !p.is_default ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={EyeOff} onClick={() => { run(p.code, 'unpublish') }}>{t('platform.plans.unpublish')}</Button> : null}
-                {p.status === 'active' && !p.is_default ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Star} onClick={() => { run(p.code, 'set-default') }}>{t('platform.plans.makeDefault')}</Button> : null}
-                {p.status !== 'archived' && !p.is_default ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={Archive} onClick={() => { run(p.code, 'archive') }}>{t('platform.plans.archive')}</Button> : null}
-                {p.status === 'archived' ? <Button variant="secondary" className="h-8! gap-1.5! px-2.5! text-xs!" icon={ArchiveRestore} onClick={() => { run(p.code, 'restore') }}>{t('platform.plans.restore')}</Button> : null}
+                {p.status === 'draft' ? <IconButton icon={Rocket} label={t('platform.plans.publish')} onClick={() => { run(p.code, 'publish') }} /> : null}
+                {p.status === 'active' && !p.is_default ? <IconButton icon={EyeOff} label={t('platform.plans.unpublish')} onClick={() => { run(p.code, 'unpublish') }} /> : null}
+                {p.status === 'active' && !p.is_default ? <IconButton icon={Star} label={t('platform.plans.makeDefault')} onClick={() => { run(p.code, 'set-default') }} /> : null}
+                {p.status !== 'archived' && !p.is_default ? <IconButton icon={Archive} label={t('platform.plans.archive')} onClick={() => { run(p.code, 'archive') }} /> : null}
+                {p.status === 'archived' ? <IconButton icon={ArchiveRestore} label={t('platform.plans.restore')} onClick={() => { run(p.code, 'restore') }} /> : null}
                 {!p.is_default ? <IconButton icon={Trash2} tone="danger" label={t('platform.plans.deleteNamed', { name: p.name })} onClick={() => { setToDelete(p) }} className="ml-auto" /> : null}
               </div>
             </li>

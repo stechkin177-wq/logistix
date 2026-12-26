@@ -3,8 +3,11 @@
 import pytest
 
 from apps.billing.models import Plan
+from apps.core.handbooks.models import HandbookValue
 from apps.core.module_services import set_company_modules
+from apps.core.tenancy import tenant_context
 from apps.drivers.tests.test_mobile import app_company, driver_with_login, trip_for
+from apps.forwarding.models import Trip
 from apps.reports.models import ReportLine, TripReport
 
 pytestmark = pytest.mark.django_db
@@ -27,7 +30,25 @@ def rc(make_company):
     set_company_modules(company, ["logistics", "drivers", "driver_app", "finance"])
     driver, drv_api = driver_with_login(company)
     trip = trip_for(api, company, driver)
+    set_trip_status(company, trip["id"], "COMPLETED")  # отчёт сдают после завершения рейса
     return company, api, driver, drv_api, trip
+
+
+def set_trip_status(company, trip_id, code):
+    with tenant_context(company.pk):
+        status = HandbookValue.objects.get(handbook__code="trip_status", code=code)
+        Trip.objects.filter(pk=trip_id).update(status=status)
+
+
+def test_report_is_closed_only_after_the_trip(rc):
+    company, _, _, drv, trip = rc
+    set_trip_status(company, trip["id"], "IN_PROGRESS")
+    body = {"values": {"cargo_intact": True}}
+    assert drv.put(url(trip), body, format="json").status_code == 200  # черновик - в любой момент
+    early = drv.post(url(trip, "submit/"), body, format="json")
+    assert early.status_code == 400 and "не завершён" in early.json()["detail"]
+    set_trip_status(company, trip["id"], "COMPLETED")
+    assert drv.post(url(trip, "submit/"), body, format="json").json()["status"] == "submitted"
 
 
 def url(trip, suffix=""):

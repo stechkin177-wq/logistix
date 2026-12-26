@@ -50,7 +50,7 @@ export function PageHeader({ title, icon: Icon, subtitle, summary, back, meta, a
     <header className={`${slot ? 'order-1 ' : ''}flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${slot ? 'rounded-card border border-line bg-surface shadow-card ' + (compact ? 'px-2.5 py-1.5' : 'px-3 py-2 md:px-4') : 'pb-2 pt-3'}`}>
       <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-x-3 gap-y-1">
         {back ? (
-          <BackLink to={back.to} label={back.label} className={compact ? 'size-8' : 'size-9'} />
+          <BackLink to={back.to} label={back.label} className={compact ? 'size-8 max-md:size-10' : 'size-9 max-md:size-10'} />
         ) : null}
         {Icon ? (
           <span className={`inline-flex shrink-0 items-center justify-center rounded-control bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200 ${compact ? 'size-8' : 'size-9'}`}>

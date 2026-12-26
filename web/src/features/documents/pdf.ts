@@ -21,6 +21,12 @@ export function breakAt(start: number, limit: number, atoms: Box[], forced: numb
   }
 }
 
+/** Шапка таблицы, которую разорвал конец листа: повторяется на следующем. Слишком высокую не повторяем. */
+export function headAt(start: number, tables: { head: Box; bottom: number }[], page: number): Box | null {
+  const t = tables.find((x) => x.head.bottom <= start + 1 && x.bottom > start + 1)
+  return t && t.head.bottom - t.head.top < page / 3 ? t.head : null
+}
+
 /** Настоящий файл PDF из готовой страницы документа, без сервера и без окна печати. Библиотеки грузятся по нажатию. */
 async function make(html: string): Promise<Blob> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')])
@@ -65,13 +71,17 @@ async function make(html: string): Promise<Blob> {
     const box = (el: Element): Box => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom } }
     const atoms = Array.from(doc.querySelectorAll('.sheet')).flatMap((s) => Array.from(s.querySelectorAll(ATOMS))).map(box)
     const forced = Array.from(doc.querySelectorAll('.page-break')).map((el) => box(el).bottom)
+    const tables = Array.from(doc.querySelectorAll<HTMLTableElement>('.sheet table:not(.sheet-frame)')).flatMap((el) => (el.tHead ? [{ head: box(el.tHead), bottom: box(el).bottom }] : []))
     const end = height - bottom
     for (let start = top; start < end - 1;) {
-      const limit = start + pageH - top - bottom
+      const head = start === top ? null : headAt(start, tables, pageH)
+      const headH = head ? head.bottom - head.top : 0
+      const limit = start + pageH - top - bottom - headH
       const stop = limit >= end && !forced.some((y) => y > start + 1 && y < end - 1) ? end : breakAt(start, Math.min(limit, end), atoms, forced)
       clear()
       put(0, top, 0)
-      put(start, stop, top)
+      if (head) put(head.top, head.bottom, top)
+      put(start, stop, top + headH)
       put(end, height, pageH - bottom)
       add(start === top)
       start = stop

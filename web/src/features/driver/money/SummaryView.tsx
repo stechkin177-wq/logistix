@@ -32,7 +32,7 @@ export function GroupRows({ draft, onOpen }: { draft: TripDraft; onOpen?: (g: Gr
 }
 
 /** Отчёт за рейс: проверить, дополнить, приложить лист и сдать. */
-export function SummaryView({ tripId, data, state, types, canFinish, go }: { tripId: number; data: DriverReportData; state: DraftState; types: DocType[]; canFinish: boolean; go: (view: string, extra?: Record<string, string>) => void }) {
+export function SummaryView({ tripId, data, state, types, canFinish, over, go }: { tripId: number; data: DriverReportData; state: DraftState; types: DocType[]; canFinish: boolean; over: boolean; go: (view: string, extra?: Record<string, string>) => void }) {
   const { t } = useTranslation()
   const { draft, update } = state
   const { report } = data
@@ -46,7 +46,7 @@ export function SummaryView({ tripId, data, state, types, canFinish, go }: { tri
   const missing = data.fields.some((f) => f.required && (draft.values[f.code] === undefined || draft.values[f.code] === ''))
   const doubts = draft.lines.filter(isDoubt)
   const mark = (ok: boolean) => (ok ? <Check className="size-5 text-emerald-600" role="img" aria-label={t('driver.money.filled')} /> : <span className="text-sm font-medium text-amber-800 dark:text-amber-300">{sheet ? t('driver.money.onSheet') : t('driver.money.fill')}</span>)
-  const ready = !missing && !canFinish && (sheet || (leftDone && tripDone))
+  const ready = !missing && !canFinish && over && (sheet || (leftDone && tripDone))
   return (
     <div className="flex min-h-full flex-col gap-3">
       <Rows label={t('driver.money.entries')}>
@@ -78,7 +78,7 @@ export function SummaryView({ tripId, data, state, types, canFinish, go }: { tri
         {canFinish ? <Primary onClick={() => { go('finish') }}>{t('driver.actions.complete')}</Primary> : (
           <Primary disabled={!ready || state.submitting || state.waiting === 'submit'} onClick={() => { void state.submit() }}>{state.submitting ? t('common.saving') : t('driver.money.submit')}</Primary>
         )}
-        {!canFinish && !ready ? <p className="text-center text-sm text-muted">{t(missing ? 'reports.driver.requiredHint' : 'driver.money.fillHint')}</p> : null}
+        {!canFinish && !ready ? <p className="text-center text-sm text-muted">{t(!over ? 'driver.money.afterTrip' : missing ? 'reports.driver.requiredHint' : 'driver.money.fillHint')}</p> : null}
       </div>
     </div>
   )

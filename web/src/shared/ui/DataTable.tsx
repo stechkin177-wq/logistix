@@ -104,7 +104,7 @@ export function DataTable<T>({
                 aria-label={t('table.sortLabel')}
                 value={ordering ?? ''}
                 onChange={(event) => { onOrderingChange(event.target.value) }}
-                className="h-9 w-full appearance-none rounded-control border border-line bg-surface pl-2 pr-8 text-sm text-ink"
+                className="h-9 max-md:h-10 w-full appearance-none rounded-control border border-line bg-surface pl-2 pr-8 text-sm text-ink"
               >
                 {ordering === undefined || !columns.some((c) => c.sortKey !== undefined && (ordering === c.sortKey || ordering === `-${c.sortKey}`)) ? <option value="">—</option> : null}
                 {columns.flatMap((c) => c.sortKey === undefined ? [] : [

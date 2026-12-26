@@ -132,7 +132,7 @@ export function StatusMenu({ name, bg, fg, options, value, onSelect, disabled, a
           setActive(options.findIndex((o) => o.id === value))
           setOpen((v) => !v)
         }}
-        className={`inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium ring-1 ring-inset ring-black/10 transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+        className={`inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 relative max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 text-xs font-medium ring-1 ring-inset ring-black/10 transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       >
         <span className="truncate">{name}</span>
         <ChevronDown className="size-4 shrink-0" aria-hidden="true" />

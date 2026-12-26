@@ -112,7 +112,8 @@ class PayrollView(FinanceBase):
         month = pay.parse_month(
             request.query_params.get("month") or request.query_params.get("from")
         )
-        return Response({"month": month.isoformat()[:7], "results": pay.payroll(month)})
+        rows = pay.payroll(month, everyone=month == pay.parse_month(None))
+        return Response({"month": month.isoformat()[:7], "results": rows})
 
 
 class PayoutsView(FinanceBase):

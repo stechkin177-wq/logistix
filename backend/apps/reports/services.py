@@ -311,10 +311,17 @@ def save_draft(
     return report
 
 
+def _trip_done(report: TripReport) -> None:
+    """Отчёт закрывает рейс: пока машина едет, расходы и пробег ещё меняются."""
+    if not report.trip.status.is_final:
+        raise ValidationError({"detail": "Рейс ещё не завершён. Сначала завершите рейс"})
+
+
 @transaction.atomic
 def submit(report: TripReport) -> TripReport:
     if report.status not in EDITABLE:
         raise ValidationError({"detail": "Отчёт уже отправлен на проверку"})
+    _trip_done(report)
     fields = active_fields()
     missing = [f.label for f in fields if f.required and f.code not in (report.values or {})]
     if missing:
@@ -379,6 +386,7 @@ def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None
     if not accept and report.lines.filter(expense__status="active").exists():
         raise ValidationError({"note": "Расходы отчёта уже в учёте, вернуть его водителю нельзя"})
     if accept:
+        _trip_done(report)
         _money_decided(report)
     before = history.state(report)
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED

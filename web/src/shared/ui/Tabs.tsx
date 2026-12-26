@@ -125,7 +125,7 @@ export function Tabs({
     } ${inMenu ? 'ml-auto' : ''}`}>{count}</span>
   ) : null)
   const tone = (on: boolean) => (on ? 'font-medium text-brand-700 dark:text-brand-300' : 'text-muted hover:text-ink')
-  const actionClass = (on?: boolean) => `inline-flex size-9 items-center justify-center rounded-control transition-colors ${on ? 'bg-brand-50 text-brand-700 dark:bg-white/10 dark:text-brand-200' : 'text-muted hover:bg-surface-2 hover:text-ink'}`
+  const actionClass = (on?: boolean) => `inline-flex size-9 max-md:size-10 items-center justify-center rounded-control transition-colors ${on ? 'bg-brand-50 text-brand-700 dark:bg-white/10 dark:text-brand-200' : 'text-muted hover:bg-surface-2 hover:text-ink'}`
 
   const panel = (
     <div className="flex items-stretch rounded-card border border-line bg-surface px-1 shadow-card">

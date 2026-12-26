@@ -5,7 +5,7 @@ import { stepsBack } from '../hooks/navHistory'
 import { ArrowLeft } from './icons'
 
 /** Стрелка «назад» на странице: возвращает туда, откуда пришли (например, из заказа - в «Операции» финансов), а не всегда в список. */
-export function BackLink({ to, label, className = 'size-9' }: { to: string; label: string; className?: string }) {
+export function BackLink({ to, label, className = 'size-9 max-md:size-10' }: { to: string; label: string; className?: string }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const navigate = useNavigate()

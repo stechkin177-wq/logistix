@@ -144,7 +144,7 @@ export function Overlay({
             aria-label={t('common.close')}
             disabled={busy}
             onClick={onClose}
-            className="inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+            className="inline-flex size-8 max-md:size-10 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
