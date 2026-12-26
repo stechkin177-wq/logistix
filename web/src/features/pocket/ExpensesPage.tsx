@@ -20,26 +20,35 @@ import { IconButton } from '../../shared/ui/IconButton'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
-function ExpenseDialog({ onClose, initial }: { onClose: () => void; initial?: { amount?: string; category?: string } }) {
+/** Новый расход. receipt - прочитанный чек: человек сверяет сумму с бумагой, только потом расход создаётся. */
+function ExpenseDialog({ onClose, receipt }: { onClose: () => void; receipt?: ReceiptResult }) {
   const { t } = useTranslation()
   const meta = usePocketMeta()
   const create = useCreateExpense()
-  const [form, setForm] = useState({ category: initial?.category ?? 'FUEL', amount: initial?.amount ?? '', title: '', date: today(), trip: '' })
+  const [form, setForm] = useState({ category: 'FUEL', amount: receipt?.fields.amount ?? '', currency: receipt?.currency ?? '', liters: receipt?.fields.liters ?? '', title: '', date: receipt?.fields.date ?? today(), trip: '' })
+  const currency = form.currency || (meta.data?.base_currency ?? '')
+  const fuel = receipt !== undefined && form.category === 'FUEL'
   const ok = Number(form.amount.replace(',', '.').replace(/\s/g, '')) > 0
   const submit = () => {
-    create.mutate({ category: form.category, amount: form.amount, title: form.title.trim() || undefined, date: form.date, trip: form.trip ? Number(form.trip) : null }, { onSuccess: onClose })
+    create.mutate({ category: form.category, amount: form.amount, currency: currency || undefined, receipt: receipt?.document, liters: fuel && form.liters.trim() ? form.liters : undefined, title: form.title.trim() || undefined, date: form.date, trip: form.trip ? Number(form.trip) : null }, { onSuccess: onClose })
   }
   return (
     <Dialog
       open
-      title={t('pocket.expenses.add')}
+      title={t(receipt ? 'pocket.expenses.check' : 'pocket.expenses.add')}
       onClose={onClose}
       busy={create.isPending}
       footer={<><Button onClick={onClose} disabled={create.isPending}>{t('common.cancel')}</Button><Button variant="primary" disabled={!ok || create.isPending} onClick={submit}>{create.isPending ? t('common.saving') : t('common.save')}</Button></>}
     >
       <div className="space-y-2">
+        {receipt ? <Banner kind={receipt.fields.amount ? 'info' : 'warning'}>{t(receipt.fields.amount ? 'pocket.expenses.checkHint' : 'pocket.expenses.notRead')}</Banner> : null}
+        {receipt?.same_exists ? <Banner kind="warning">{t('pocket.expenses.same')}</Banner> : null}
         <Select label={t('pocket.expenses.category')} value={form.category} options={(meta.data?.categories ?? []).map((c) => ({ value: c.code, label: c.name }))} onChange={(v) => { setForm({ ...form, category: v }) }} />
-        <TextField label={t('pocket.expenses.amount')} inputMode="decimal" required data-autofocus value={form.amount} onChange={(e) => { setForm({ ...form, amount: e.target.value }) }} />
+        <div className="grid grid-cols-[1fr_6rem] gap-2">
+          <TextField label={t('pocket.expenses.amount')} inputMode="decimal" required data-autofocus value={form.amount} onChange={(e) => { setForm({ ...form, amount: e.target.value }) }} />
+          <Select label={t('reports.lines.currency')} value={currency} options={(meta.data?.currencies ?? []).map((c) => ({ value: c, label: c }))} onChange={(v) => { setForm({ ...form, currency: v }) }} />
+        </div>
+        {fuel ? <TextField label={t('pocket.expenses.liters')} inputMode="decimal" value={form.liters} onChange={(e) => { setForm({ ...form, liters: e.target.value }) }} /> : null}
         <TextField label={t('pocket.expenses.date')} type="date" value={form.date} onChange={(e) => { setForm({ ...form, date: e.target.value }) }} />
         <TextField label={t('pocket.expenses.titleField')} value={form.title} maxLength={200} onChange={(e) => { setForm({ ...form, title: e.target.value }) }} />
         {(meta.data?.trips.length ?? 0) > 0 ? <Select label={t('pocket.expenses.trip')} value={form.trip} placeholder={t('pocket.expenses.noTrip')} options={(meta.data?.trips ?? []).map((tr) => ({ value: String(tr.id), label: tr.number }))} onChange={(v) => { setForm({ ...form, trip: v }) }} /> : null}
@@ -59,18 +68,14 @@ export function ExpensesPage() {
   const remove = useDeleteExpense()
   const upload = useUploadReceipt()
   const input = useRef<HTMLInputElement>(null)
-  const [manual, setManual] = useState<{ amount?: string } | null>(null)
-  const [result, setResult] = useState<ReceiptResult | null>(null)
+  const [adding, setAdding] = useState<{ receipt?: ReceiptResult } | null>(null)
   const [error, setError] = useState<string>()
   const onFile = async (file: File | undefined) => {
     if (!file) return
     setError(undefined)
-    setResult(null)
     try {
       const { blob, name } = await prepareUpload(file)
-      const r = await upload.mutateAsync({ file: blob, name })
-      setResult(r)
-      if (!r.expense) setManual({ amount: r.fields.amount })
+      setAdding({ receipt: await upload.mutateAsync({ file: blob, name }) })
     } catch (e) {
       const key = prepareErrorKey(e)
       setError(key ? t(key) : errorMessage(e, t))
@@ -89,11 +94,9 @@ export function ExpensesPage() {
             <Button variant="primary" icon={Camera} className="h-12! flex-1" disabled={upload.isPending} onClick={() => { input.current?.click() }}>{upload.isPending ? t('driver.report.reading') : t('pocket.expenses.receipt')}</Button>
           </>
         ) : null}
-        <Button icon={Plus} className="h-12! flex-1" onClick={() => { setManual({}) }}>{t('pocket.expenses.manual')}</Button>
+        <Button icon={Plus} className="h-12! flex-1" onClick={() => { setAdding({}) }}>{t('pocket.expenses.manual')}</Button>
       </div>
       {error ? <Banner kind="error">{error}</Banner> : null}
-      {result?.expense ? <Banner kind="info">{t('pocket.expenses.created', { title: result.expense.title, amount: result.expense.amount })}</Banner> : null}
-      {result && !result.expense ? <Banner kind="warning">{t('pocket.expenses.notRead')}</Banner> : null}
       <MonthSwitch month={month} onChange={setMonth} />
       {list.isPending ? <Spinner /> : null}
       {list.isError ? <Banner kind="error">{errorMessage(list.error, t)}</Banner> : null}
@@ -116,7 +119,7 @@ export function ExpensesPage() {
         </Card>
       ) : null}
       {remove.isError ? <Banner kind="error">{errorMessage(remove.error, t)}</Banner> : null}
-      {manual ? <ExpenseDialog initial={{ amount: manual.amount }} onClose={() => { setManual(null) }} /> : null}
+      {adding ? <ExpenseDialog receipt={adding.receipt} onClose={() => { setAdding(null) }} /> : null}
     </div>
   )
 }

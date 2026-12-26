@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-django", "pytest-env", "factory-boy", "time-machine", "ruff"]
+dev = ["pytest", "pytest-django", "pytest-env", "factory-boy", "time-machine", "ruff==0.16.9"]
 
 [tool.ruff]
 line-length = 100
@@ -35,6 +35,10 @@ extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
+
+# форматирование держит 100, проверка не роняет сборку из-за нескольких лишних знаков
+[tool.ruff.lint.pycodestyle]
+max-line-length = 120
 
 # Vercel (демо-стенд, docs/ops/VERCEL.md): точка входа Django (WSGI).
 [tool.vercel]

@@ -20,8 +20,17 @@ import type { PayrollHeld, PayrollRow } from './types'
 const clean = (v: string) => v.replace(/[^\d.,]/g, '')
 const show = (v: string) => (Number(v) > 0 ? String(Number(v)) : '')
 
-function RateForm({ row, onDone }: { row: PayrollRow; onDone: () => void }) {
-  const { t } = useTranslation()
+/** Месяцы для «Действует с»: открытый и соседние, новые снизу. */
+const monthsAround = (month: string) => {
+  const [y = 0, m = 1] = month.split('-').map(Number)
+  return Array.from({ length: 8 }, (_, i) => { const d = new Date(y, m - 6 + i, 1); return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}` })
+}
+
+/** Ставка с месяца: прошлые месяцы не пересчитываются. Самая первая действует и на них. */
+function RateForm({ row, month, onDone }: { row: PayrollRow; month: string; onDone: () => void }) {
+  const { t, i18n } = useTranslation()
+  const [since, setSince] = useState(month)
+  const named = (v: string) => { const s = new Date(`${v}-01T00:00`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1) }
   const save = useSaveRate()
   const rates = useRates()
   const [form, setForm] = useState({ per_km: show(row.rate.per_km), per_day: show(row.rate.per_day), per_trip: show(row.rate.per_trip), currency: row.rate.currency })
@@ -38,10 +47,12 @@ function RateForm({ row, onDone }: { row: PayrollRow; onDone: () => void }) {
         ))}
         <Select label={t('reports.lines.currency')} value={currency} options={currencies.map((c) => ({ value: c.code, label: c.code }))} onChange={(v) => { setForm({ ...form, currency: v }) }} />
       </div>
-      <div className="flex justify-end">
+      <div className="flex items-end justify-between gap-2">
+        {row.currency ? <div className="min-w-0 max-w-60 flex-1"><Select label={t('reports.pay.since')} value={since} options={monthsAround(month).map((v) => ({ value: v, label: named(v) }))} onChange={setSince} /></div> : <span />}
         <Button variant="primary" icon={Check} aria-label={t('reports.pay.saveRate')} title={t('reports.pay.saveRate')} disabled={empty || currency === '' || save.isPending}
-          onClick={() => { save.mutate({ driver: row.driver_id, currency, per_km: num(form.per_km), per_day: num(form.per_day), per_trip: num(form.per_trip) }, { onSuccess: onDone }) }} />
+          onClick={() => { save.mutate({ driver: row.driver_id, since, currency, per_km: num(form.per_km), per_day: num(form.per_day), per_trip: num(form.per_trip) }, { onSuccess: onDone }) }} />
       </div>
+      {row.currency ? <p className="text-xs text-muted">{t('reports.pay.sinceHint')}</p> : null}
     </div>
   )
 }
@@ -116,7 +127,7 @@ export function PayrollDialog({ row, month, title, onClose }: { row: PayrollRow;
             <p className="text-sm">{row.currency ? <><span className="text-muted">{t('reports.pay.rate')}: </span>{rateText || t('reports.money.noRate')}</> : <Badge tone="warning">{t('reports.money.noRate')}</Badge>}</p>
             {can('finance.update') && !editing && !row.payout ? <IconButton icon={Pencil} label={t('reports.pay.editRate')} onClick={() => { setEditing(true) }} /> : null}
           </div>
-          {editing ? <RateForm row={row} onDone={() => { setEditing(false) }} /> : null}
+          {editing ? <RateForm row={row} month={month} onDone={() => { setEditing(false) }} /> : null}
         </section>
         {row.trip_rows.length > 0 ? (
           <section>

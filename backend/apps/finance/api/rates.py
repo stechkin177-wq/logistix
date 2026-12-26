@@ -82,7 +82,8 @@ class RateViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="nbrk")
     def nbrk(self, request):
-        """Курсы базовых и заведённых в справочнике валют на сегодня у Нацбанка: запрос и сохранение (запись на дату)."""
+        """Курсы базовых и заведённых в справочнике валют на сегодня у Нацбанка:
+        запрос и сохранение (запись на дату)."""
         today = timezone.localdate()
         handbook = Handbook.objects.get(code="currency")
         # базовый набор плюс все активные валюты справочника компании (AED, TRY, UZS...)

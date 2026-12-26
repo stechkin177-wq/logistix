@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { digits, sum, toNumber } from '../../shared/format/sum'
+import { useFormat } from '../../shared/format/useFormat'
 import type { Leave } from './api'
 import { CashRemark } from './CashRemark'
 import { useReportSettings } from './hooks'
@@ -79,6 +80,7 @@ export function MoneyTable({ report, carry, onCarry, busy, onFix }: { report: Re
         <div className="flex flex-col gap-2 @2xl:min-h-9 @2xl:flex-row @2xl:items-center @2xl:justify-between">
           <span className={`hidden text-sm font-semibold @2xl:block ${TONE[r.state]}`}>{state(r)}</span>
           {r.state === 'debt' ? <span className="text-sm text-muted">{t('reports.trip.debtHint')}</span> : null}
+          {zero(r.issued ?? null) ? null : <span className="hidden text-sm text-muted @2xl:block">{t('reports.trip.cashIssued', { sum: sum(r.issued, r.currency) })}</span>}
           {editable && !zero(r.remaining) ? <LeaveInputs key={r.remaining} row={r} carry={carry[r.currency]} onCarry={(v) => { onCarry({ ...carry, [r.currency]: v }) }} /> : null}
           {!editable ? decided(r).map((e) => <span key={e.id} className="text-sm text-muted">{e.text}</span>) : null}
           {!editable && (r.next_trip !== null || r.desk !== null) ? (
@@ -117,6 +119,7 @@ export function MoneyTable({ report, carry, onCarry, busy, onFix }: { report: Re
             <p className="text-sm text-muted">
               {t('reports.trip.formula', { got: sum(received(r), r.currency), spent: sum(r.spent, r.currency), due: sum(due(r), r.currency) })}
               {zero(r.carry) ? '' : ` ${t('reports.trip.withCarry', { sum: digits(r.carry) })}`}
+              {zero(r.issued ?? null) ? '' : ` ${t('reports.trip.withIssued', { sum: digits(r.issued) })}`}
             </p>
             {footer(r)}
           </div>
@@ -126,23 +129,30 @@ export function MoneyTable({ report, carry, onCarry, busy, onFix }: { report: Re
   )
 }
 
-/** Зарплата за рейс вместе с долгом водителю. Видит только офис с правом на финансы. */
+/** Зарплата за рейс строками, как в расчётном листе: начислено, долг водителю, недостача, авансы, к выдаче. */
 export function PayBlock({ report }: { report: Report }) {
   const { t } = useTranslation()
+  const { date } = useFormat()
   const pay = report.salary
-  if (!pay || (pay.amount === null && pay.debts.length === 0 && pay.shortages.length === 0)) return null
-  const list = (items: { amount: number; currency: string }[]) => items.map((x) => sum(x.amount, x.currency)).join(', ')
+  const advances = report.advances ?? []
+  if (!pay || (pay.amount === null && pay.debts.length === 0 && pay.shortages.length === 0 && advances.length === 0)) return null
+  const row = (key: string, label: string, value: string, hint = '') => (
+    <div key={key} className="flex justify-between gap-3"><dt className="min-w-0">{label}{hint ? <span className="text-muted"> · {hint}</span> : null}</dt><dd className="shrink-0 whitespace-nowrap tabular-nums">{value}</dd></div>
+  )
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-card bg-surface-2 px-4 py-3 text-sm" data-testid="report-pay">
-      <span>
-        {pay.amount !== null && pay.currency ? `${t('reports.trip.salary')} ${sum(pay.amount, pay.currency)}` : t('reports.trip.noRate')}
-        {pay.debts.length > 0 ? ` + ${t('reports.trip.debt')} ${list(pay.debts)}` : ''}
-        {pay.shortages.length > 0 ? ` − ${t('reports.trip.shortage')} ${list(pay.shortages)}` : ''}
-        <span className="block text-xs text-muted">{pay.amount !== null ? `${t('reports.pay.tripWork', { km: digits(pay.km ?? 0), days: pay.days ?? 0 })} · ` : ''}{t('reports.trip.hidden')}</span>
-        {(pay.issues ?? []).map((x) => <span key={x} className="block text-xs text-amber-800 dark:text-amber-300">{t(`reports.pay.issue.${x}`)}</span>)}
-      </span>
-      {pay.to_pay !== null && pay.currency ? <b className="text-base font-semibold">{t('reports.trip.toPay', { sum: sum(pay.to_pay, pay.currency) })}</b> : null}
-    </div>
+    <section className="rounded-card bg-surface-2 px-4 py-3 text-sm" data-testid="report-pay" aria-label={t('reports.trip.salary')}>
+      <dl className="space-y-1.5">
+        {row('salary', t('reports.trip.salary'), pay.amount !== null && pay.currency ? sum(pay.amount, pay.currency) : t('reports.trip.noRate'), pay.amount !== null ? t('reports.pay.tripWork', { km: digits(pay.km ?? 0), days: pay.days ?? 0 }) : '')}
+        {pay.debts.map((x) => row(`debt-${x.currency}`, t('reports.trip.debt'), `+ ${sum(x.amount, x.currency)}`))}
+        {pay.shortages.map((x) => row(`lack-${x.currency}`, t('reports.trip.shortage'), `− ${sum(x.amount, x.currency)}`))}
+        {advances.map((a) => row(`advance-${String(a.id)}`, t('reports.pay.kind.advance'), `− ${sum(a.amount, a.currency)}`, [date(a.given_on), a.note].filter(Boolean).join(', ')))}
+        {pay.to_pay !== null && pay.currency ? (
+          <div className="flex justify-between gap-3 border-t border-line pt-1.5 text-base font-semibold"><dt>{t('reports.trip.toPay')}</dt><dd className={`whitespace-nowrap tabular-nums ${pay.to_pay < 0 ? 'text-red-700 dark:text-red-300' : ''}`}>{sum(pay.to_pay, pay.currency)}</dd></div>
+        ) : null}
+      </dl>
+      {(pay.issues ?? []).map((x) => <p key={x} className="mt-1.5 text-xs text-amber-800 dark:text-amber-300">{t(`reports.pay.issue.${x}`)}</p>)}
+      <p className="mt-1.5 text-xs text-muted">{t('reports.trip.hidden')}</p>
+    </section>
   )
 }
 

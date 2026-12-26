@@ -27,7 +27,7 @@ export function Entries({ data, draft, onOpen, group, limit }: { data: DriverRep
   const text = useEntryText()
   const moves = draft.moves.filter((m) => !group || moveGroup(m) === group).map((m, i) => ({
     key: m.key, on: m.on, i: i + 1000, warn: false, note: [day(m.on), m.source === 'sheet' ? t('reports.driver.fromSheet') : ''].filter(Boolean).join(' · '),
-    title: m.kind === 'exchange' ? text.move(m) : t(`driver.money.kinds.${m.kind}`), value: m.kind === 'exchange' ? '' : `+${sum(m.amount, m.currency)}`, open: m.kind !== 'carry',
+    title: m.kind === 'exchange' ? text.move(m) : t(`driver.money.kinds.${m.kind}`), value: m.kind === 'exchange' ? '' : `+${sum(m.amount, m.currency)}`, open: m.kind !== 'carry' && m.kind !== 'issued',
   }))
   const all = [...lines, ...moves].sort((a, b) => b.on.localeCompare(a.on) || b.i - a.i)
   if (all.length === 0) return <p className="py-2 text-sm text-muted">{t('driver.money.noEntries')}</p>

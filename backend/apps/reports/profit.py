@@ -345,12 +345,8 @@ class Book:
             s.items += self._own[pk]
             s.items += [i for i, _ in expenses[pk]]
             t = s.trip
-            if t.carrier_id and t.carrier_price and not any(i.kind == "carrier" for i in s.items):
-                on = s.done or self.today
-                s.items.append(Item(
-                    COST, "carrier", "", self.sheet.convert(t.carrier_price, t.currency, on),
-                    t.carrier_price, t.currency.code, day=on,
-                ))  # fmt: skip
+            if t.carrier_id and t.carrier_price:
+                self._carrier_rest(s)
             if t.driver_id:
                 s.pending = dict(pending[pk])
                 s.no_report = s.done is not None and pk not in accepted
@@ -358,6 +354,34 @@ class Book:
                     "state": "off"
                 }  # fmt: skip
                 s.double_salary = s.salary["state"] == "ok" and pk in by_hand
+
+    def _carrier_rest(self, s: TripSum) -> None:
+        """Цена перевозчика всегда в расходах целиком: строками закрыта часть - добавляется остаток.
+
+        Закрывают её строки этого рейса. Строка «Перевозка» без рейса - обычный расход заказа
+        («Подача»); оплатой перевозчику она считается, только когда не меньше всей цены."""
+        t, on = s.trip, s.done or self.today
+        rows = [i for i in s.items if i.kind == "carrier"]
+        value = self.sheet.convert(t.carrier_price, t.currency, on)
+        if any(i.shared and i.currency == t.currency.code and i.raw >= t.carrier_price - 1
+               for i in rows):  # fmt: skip
+            return
+        rows = [i for i in rows if not i.shared]
+        if all(i.currency == t.currency.code for i in rows):
+            left = t.carrier_price - sum((i.raw for i in rows), ZERO)
+            if left > 0 and rows:
+                value = self.sheet.convert(left, t.currency, on)
+        elif value is None or any(i.value is None for i in rows):
+            return  # нет курса: строки уже показаны как суммы без курса
+        else:
+            # строки в валюте заказа, цена в другой: расхождение курсов - не недостающая часть
+            left = value - sum((i.value for i in rows), ZERO)
+            if left <= value * Decimal("0.05"):
+                return
+            value = q(left)
+            left = q(t.carrier_price * left / self.sheet.convert(t.carrier_price, t.currency, on))
+        if left > 0:
+            s.items.append(Item(COST, "carrier", "", value, left, t.currency.code, day=on))
 
     def _salary(self, s: TripSum, found: dict | None) -> dict:
         if s.done is None:

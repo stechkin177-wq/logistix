@@ -44,9 +44,11 @@ def test_custom_role_marks_roles_step_done(admin_client, company):
 
 
 def test_requires_company_update(company, make_company):
-    from apps.core.api.auth import issue_tokens
-    from apps.core.models import Membership, Role as R, User
     from rest_framework.test import APIClient
+
+    from apps.core.api.auth import issue_tokens
+    from apps.core.models import Membership, User
+    from apps.core.models import Role as R
 
     user = User.objects.create_user(email="obs@x.kz", password="s3cret-pass-1")
     Membership.objects.create(user=user, company=company, role=R.all_objects.get(company=company, name="Наблюдатель"))

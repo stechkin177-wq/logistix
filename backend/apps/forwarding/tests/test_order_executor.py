@@ -254,6 +254,11 @@ def test_loads_plan(make_company):
     plan = api.get("/api/dashboard/loads-plan/").json()
     [bar] = {v["plate"]: v for v in plan["vehicles"]}["333PLN03"]["trips"]
     assert bar["end"] == data["days"][0]
+    # у остановок груза ещё нет дат: в очередь не попадает, дашборд открывается
+    with tenant_context(company.id):
+        ConsignmentPoint.objects.filter(consignment__order=waiting).update(window_from=None)
+    r = api.get("/api/dashboard/loads-plan/")
+    assert r.status_code == 200 and r.json()["queue"] == []
 
 
 def test_trips_stage_filter_matches_dashboard(make_company):

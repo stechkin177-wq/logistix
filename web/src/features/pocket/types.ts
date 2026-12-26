@@ -16,8 +16,9 @@ export type QuickTripResult = DriverTrip
 
 export interface PocketExpense { id: number; title: string; category: string; amount: string; currency: string; expense_date: string; trip_number: string }
 export interface ExpensesMonth { month: string; currency: string; total: string; shares: { category: string; amount: string; percent: number }[]; results: PocketExpense[] }
-export interface ExpenseBody { category: string; amount: string; title?: string; date?: string; trip?: number | null }
-export interface ReceiptResult { document: number; status: string; fields: Record<string, string>; error: string; expense: { id: number; amount: string; title: string } | null }
+/** receipt - проверенный чек: расход создаётся из него один раз, литры становятся заправкой. */
+export interface ExpenseBody { category: string; amount: string; currency?: string; title?: string; date?: string; trip?: number | null; receipt?: number; liters?: string }
+export interface ReceiptResult { document: number; status: string; fields: Record<string, string>; error: string; currency: string; same_exists: boolean }
 
 export interface VehicleState {
   vehicle: { id: number; plate: string; kind: string; make?: string; model?: string } | null

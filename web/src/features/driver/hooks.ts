@@ -15,6 +15,7 @@ export function useTripAction(id: number) {
     mutationFn: (body: { action: DriverAction; vehicle_km?: number; engine_hours?: number }) => doTripAction(id, body),
     onSuccess: (trip) => {
       qc.setQueryData(['driver', 'trip', id], trip)
+      void qc.invalidateQueries({ queryKey: ['driver', 'trip-report', id] })
       void qc.invalidateQueries({ queryKey: ['driver', 'trips'] })
       void qc.invalidateQueries({ queryKey: ['driver', 'reports-pending'] })
     },

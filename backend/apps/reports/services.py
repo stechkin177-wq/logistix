@@ -332,10 +332,32 @@ def submit(report: TripReport) -> TripReport:
     return report
 
 
+def issued_changed(trip, user) -> None:
+    """Деньги «на рейс» выдали или убрали, когда отчёт уже на проверке: найденное системой по
+    прежним суммам (обмен, доплата своими) считается заново, решения офиса остаются."""
+    from . import cash, checks, history
+
+    report = TripReport.objects.select_for_update().filter(trip=trip).first()
+    if report is None or report.status != TripReport.SUBMITTED:
+        return
+    before = history.state(report)
+    report.cash_entries.filter(auto=True).delete()
+    cash.auto_match(report)
+    report.checks = checks.run(report)
+    report.save(update_fields=["checks", "updated_at"])
+    history.log(report, before, user)
+
+
+def _lock(report: TripReport) -> None:
+    TripReport.objects.select_for_update().get(pk=report.pk)
+    report.refresh_from_db()
+
+
 @transaction.atomic
 def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None) -> TripReport:
-    from . import cash
+    from . import cash, history
 
+    _lock(report)  # вторая одновременная приёмка ждёт первую и видит, что отчёт уже принят
     if report.status != TripReport.SUBMITTED:
         raise ValidationError({"detail": "Проверять можно только отчёт на проверке"})
     note = (note or "").strip()[:500]
@@ -343,6 +365,7 @@ def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None
         raise ValidationError({"note": "Укажите, что исправить"})
     if not accept and report.lines.filter(expense__status="active").exists():
         raise ValidationError({"note": "Расходы отчёта уже в учёте, вернуть его водителю нельзя"})
+    before = history.state(report)
     report.status = TripReport.ACCEPTED if accept else TripReport.REJECTED
     if accept:
         cash.settle(report, leave, user)
@@ -353,6 +376,7 @@ def review(report: TripReport, *, accept: bool, user, note: str = "", leave=None
         report.returns_count += 1
     report.reviewed_by, report.reviewed_at, report.review_note = user, timezone.now(), note
     report.save()
+    history.log(report, before, user, note)
     if accept:
         money_moves.claim_carry(report.driver_id or report.trip.driver_id)
     return report
@@ -429,13 +453,12 @@ def _number(value):
 def apply_fix(report: TripReport, data, user=None) -> None:
     """Правка офисом: set {target: header|line|cash, ...value}, cash (чем объяснена разница
     наличных), undo_cash, delete_line, resolve (ключ замечания)."""
-    from . import cash
+    from . import cash, history
 
-    # два одновременных решения по одной разнице не должны объяснить её дважды
-    TripReport.objects.select_for_update().get(pk=report.pk)
-    report.refresh_from_db()
+    _lock(report)  # два одновременных решения по одной разнице не должны объяснить её дважды
     if report.status != TripReport.SUBMITTED:
         raise ValidationError({"detail": "Править можно только отчёт на проверке"})
+    before = history.state(report)
     fix = data.get("set")
     if fix:
         if fix.get("target") == "header":
@@ -499,3 +522,4 @@ def apply_fix(report: TripReport, data, user=None) -> None:
     if key and not str(key).startswith("cash:"):  # разница денег закрывается только решением
         report.resolved = sorted({*(report.resolved or []), str(key)})
     report.save()
+    history.log(report, before, user)

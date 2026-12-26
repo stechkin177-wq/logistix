@@ -138,14 +138,6 @@ function ReportDialog({ id, onClose }: { id: number; onClose: () => void }) {
             <PayBlock report={report} />
             <details className="rounded-card border border-line p-2"><summary className="cursor-pointer text-sm font-semibold">{t('reports.driver.header.title')}</summary><div className="mt-2"><SheetHeaderView report={report} /></div></details>
             <details className="rounded-card border border-line p-2" open={remarks(report).length === 0}><summary className="cursor-pointer text-sm font-semibold">{t('reports.lines.title')}</summary><div className="mt-2"><ReportView report={report} /></div></details>
-            {(report.advances ?? []).length > 0 ? (
-              <section data-testid="report-advances">
-                <h3 className="mb-1 text-sm font-semibold">{t('reports.office.advances')}</h3>
-                <ul className="divide-y divide-line rounded-card border border-line text-sm">
-                  {(report.advances ?? []).map((a) => <li key={a.id} className="flex justify-between gap-2 p-2"><span>{a.given_on}{a.note ? ` · ${a.note}` : ''}</span><span className="font-medium">{a.amount} {a.currency}</span></li>)}
-                </ul>
-              </section>
-            ) : null}
             {rejecting ? <TextArea label={t('reports.review.reason')} required value={note} onChange={(e) => { setNote(e.target.value) }} /> : null}
           </div>
         </div>

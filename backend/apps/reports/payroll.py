@@ -4,7 +4,8 @@
 - выплаченный месяц передаёт дальше разницу «к выплате - выплачено» (и долг, и недоплату);
 - невыплаченный передаёт только долг водителя, а плюс ждёт выплаты в своём месяце.
 Месяцы всегда считаются заново, поэтому недостача или аванс, внесённые в уже выплаченный месяц,
-сами попадают в следующий. Ставка выплаченного месяца заморожена в выплате."""
+сами попадают в следующий. Ставка действует с указанного месяца и прошлые не пересчитывает; у
+выплаченного месяца она заморожена в выплате."""
 
 from collections import defaultdict
 from datetime import date, timedelta
@@ -65,6 +66,45 @@ class _Rates:
         return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP), rate
 
 
+class RateBook:
+    """Ставки водителей по месяцам: у месяца - последняя, начавшая действовать не позже него."""
+
+    def __init__(self, driver_ids=None):
+        rows = DriverRate.objects.select_related("currency").order_by("since")
+        if driver_ids is not None:
+            rows = rows.filter(driver_id__in=driver_ids)
+        self._rows: dict[int, list[DriverRate]] = defaultdict(list)
+        for r in rows:
+            self._rows[r.driver_id].append(r)
+
+    def on(self, driver_id: int, day: date) -> DriverRate | None:
+        found = None
+        for r in self._rows.get(driver_id, ()):
+            if r.since > day:
+                break
+            found = r
+        return found
+
+
+def set_rate(driver: Driver, since: date, values: dict, user) -> DriverRate:
+    """Ставка с месяца since. Первая ставка водителя действует и на прошлые месяцы."""
+    Driver.all_objects.select_for_update().get(pk=driver.pk)
+    known = DriverRate.objects.filter(driver=driver)
+    if not known.exists():
+        since = DriverRate.ALWAYS
+    rate = known.filter(since=since).first()
+    before = audit.snapshot(rate) if rate else {}
+    if rate is None:
+        rate = DriverRate(driver=driver, since=since)
+    for key, value in values.items():
+        setattr(rate, key, value)
+    rate.save()
+    changes = audit.diff(before, audit.snapshot(rate))
+    if changes:
+        audit.log("update" if before else "create", rate, user, changes)
+    return rate
+
+
 def _local_day(moment) -> date:
     return timezone.localtime(moment).date()
 
@@ -74,7 +114,7 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
     month = month.replace(day=1)
     last = next_month(month) - timedelta(days=1)
     only = {} if driver_id is None else {"driver_id": driver_id}
-    rates = {r.driver_id: r for r in DriverRate.objects.filter(**only).select_related("currency")}
+    rates = RateBook(None if driver_id is None else [driver_id])
     trips = list(
         Trip.objects.filter(driver__isnull=False, completed_at__date__lte=last, **only)
         .select_related("driver", "vehicle")
@@ -93,7 +133,9 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
     for t in trips:
         drivers[t.driver_id] = t.driver
         done[t.driver_id][_local_day(t.completed_at).replace(day=1)].append(t)
-    for a in DriverAdvance.objects.filter(given_on__lte=last, **only).select_related(
+    for a in DriverAdvance.objects.filter(
+        purpose=DriverAdvance.SALARY, given_on__lte=last, **only
+    ).select_related(
         "driver", "currency", "trip"
     ):
         drivers[a.driver_id] = a.driver
@@ -123,7 +165,7 @@ def payroll(month: date, driver_id: int | None = None) -> list[dict]:
         carry, missing = None, {}
         for m in [*months, month]:
             payout = paid[pk].get(m)
-            rate = payout or rates.get(pk)  # у выплаты та же четвёрка полей, что у ставки
+            rate = payout or rates.on(pk, m)  # у выплаты та же четвёрка полей, что у ставки
             items = list(held[pk][m])
             if carry:
                 items.append(carry)
@@ -168,9 +210,7 @@ def trip_accruals(driver_ids) -> dict[int, dict]:
         .only("pk", "number", "driver_id", "vehicle_id", "completed_at", "company_id")
         .order_by("completed_at", "pk")
     )  # fmt: skip
-    rates = {
-        r.driver_id: r for r in DriverRate.objects.filter(driver_id__in=ids).select_related("currency")
-    }  # fmt: skip
+    rates = RateBook(ids)
     paid = {
         (p.driver_id, p.month): p
         for p in DriverPayout.objects.filter(driver_id__in=ids).select_related("currency")
@@ -183,7 +223,7 @@ def trip_accruals(driver_ids) -> dict[int, dict]:
     for driver_id, months in done.items():
         days: set[date] = set()
         for month in sorted(months):
-            rate = paid.get((driver_id, month)) or rates.get(driver_id)
+            rate = paid.get((driver_id, month)) or rates.on(driver_id, month)
             for row in _trip_rows(months[month], rate, km, set(), days):
                 out[row["trip_id"]] = {
                     "rate": rate, "row": row, "amount": _accrual(rate, row) if rate else None,
@@ -282,13 +322,15 @@ def _month_row(driver, rows, rate, held, payout, fx: _Rates, missing: dict) -> t
 
 
 def trip_preview(report) -> dict:
-    """Окно приёмки: начисление за рейс, долг водителю и недостача по отчёту. Долг ещё не
-    принятого отчёта - расчётный: записью он станет при приёмке."""
+    """Окно приёмки: начисление за рейс, долг водителю, недостача и авансы этого рейса в счёт
+    зарплаты; to_pay - сколько выдать после всех вычетов. Долг ещё не принятого отчёта -
+    расчётный: записью он станет при приёмке."""
     trip = report.trip
     found = trip_accruals([trip.driver_id]).get(trip.pk) or {}
     rate = found.get("rate")
     debts: dict[str, Decimal] = defaultdict(Decimal)
     lacks: dict[str, Decimal] = defaultdict(Decimal)
+    given: dict[str, Decimal] = defaultdict(Decimal)
     for e in cash.entries_of(report):
         if e.kind in ("own", "shortage"):
             (debts if e.kind == "own" else lacks)[e.currency.code] += e.amount
@@ -298,18 +340,25 @@ def trip_preview(report) -> dict:
                 debts[row.code] -= row.diff
     total = found.get("amount")
     day = _local_day(trip.completed_at) if trip.completed_at else timezone.localdate()
-    if total is not None:
-        fx = _Rates()
-        currencies = {v.code: v for v in HandbookValue.objects.filter(handbook__code="currency")}
-        for sums, sign in ((debts, 1), (lacks, -1)):
-            for code, amount in sums.items():
-                value = fx.convert(report.company, amount, currencies[code], rate.currency, day)[0]
-                total = None if value is None or total is None else total + sign * value
+    currencies = {v.code: v for v in HandbookValue.objects.filter(handbook__code="currency")}
+    fx, parts = _Rates(), []
+    for a in DriverAdvance.objects.filter(
+        trip=trip, driver_id=trip.driver_id, purpose=DriverAdvance.SALARY
+    ).select_related("currency"):
+        given[a.currency.code] += a.amount
+        parts.append((-a.amount, a.currency, a.given_on))
+    parts += [(v, currencies[c], day) for c, v in debts.items()]
+    parts += [(-v, currencies[c], day) for c, v in lacks.items()]
+    for amount, currency, on in parts:
+        if total is None:
+            break
+        value = fx.convert(report.company, amount, currency, rate.currency, on)[0]
+        total = None if value is None else total + value
     pair = lambda sums: [{"amount": _money(v), "currency": c} for c, v in sums.items() if v]  # noqa: E731
     return {
         "amount": None if found.get("amount") is None else _money(found["amount"]),
         "currency": rate.currency.code if rate else None,
-        "debts": pair(debts), "shortages": pair(lacks),
+        "debts": pair(debts), "shortages": pair(lacks), "advances": pair(given),
         "to_pay": None if total is None else _money(total),
         "km": found["row"]["km"] if found else 0, "days": found["row"]["days"] if found else 0,
         "issues": [x for x in found["row"]["issues"] if x != "no_report"] if found else [],
@@ -328,7 +377,7 @@ def pay(driver: Driver, month: date, amount: Decimal, paid_on: date, expected, u
     if paid_on < month:
         raise ValidationError({"paid_on": "Дата выплаты раньше начала месяца"})
     Driver.all_objects.select_for_update().get(pk=driver.pk)
-    rate = DriverRate.objects.select_for_update().filter(driver=driver).first()
+    rate = RateBook([driver.pk]).on(driver.pk, month)
     row = next(iter(payroll(month, driver.pk)), None)
     if row and row["payout"]:
         raise ValidationError({"detail": "Этот месяц уже выплачен"})

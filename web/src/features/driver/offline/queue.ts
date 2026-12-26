@@ -21,9 +21,10 @@ export async function enqueuePhoto(userId: number, blob: Blob, name: string, doc
   await putItem({ id: newId(), userId, createdAt: Date.now(), attempts: 0, kind: 'photo', tripId, docType, name, blob })
 }
 
-/** Фото листа или чека в отчёт по рейсу без связи: уйдёт само, id элемента - метка повтора. */
-export async function enqueueReportPhoto(userId: number, tripId: number, blob: Blob, name: string, docType: string): Promise<void> {
-  await putItem({ id: newId(), userId, createdAt: Date.now(), attempts: 0, kind: 'reportPhoto', tripId, docType, name, blob })
+/** Фото листа или чека в отчёт по рейсу без связи: уйдёт само. id - та же метка, что у первой попытки:
+ * если сервер фото принял, а ответ потерялся, второго документа не будет. */
+export async function enqueueReportPhoto(userId: number, tripId: number, blob: Blob, name: string, docType: string, id: string): Promise<void> {
+  await putItem({ id, userId, createdAt: Date.now(), attempts: 0, kind: 'reportPhoto', tripId, docType, name, blob })
 }
 
 /** Черновик ушёл на сервер напрямую: сохранённый на телефоне старый больше не нужен. */

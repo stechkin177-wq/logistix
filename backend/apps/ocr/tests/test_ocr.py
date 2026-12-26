@@ -2,6 +2,7 @@
 
 import json
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from rest_framework.test import APIClient
@@ -458,3 +459,22 @@ def test_tesseract_does_not_take_pdf(monkeypatch):
     monkeypatch.setattr(engines.shutil, "which", lambda cmd: "/usr/bin/tesseract")
     with pytest.raises(engines.OcrError, match="PDF"):
         engines.Tesseract().recognize(PDF, "application/pdf")
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("АЗС\nДТ 100,00 л x 295,00\nСумма НДС 12%: 3 160,71\nИТОГО: 29 500,00", "29500"),
+        ("ТОО АЗС БИН 990140001234\nДТ\n29 500,00", "29500"),
+        ("Всего товаров 1\nИТОГО: 29 500,00", "29500"),
+        ("ИТОГО: 29,500.00", "29500"),
+        ("Сумма 29.500,00", "29500"),
+        ("ИТОГО\n29 500,00\nНаличные 30 000\nСдача 500", "29500"),
+        ("ИТОГО НДС 3160\nИТОГО К ОПЛАТЕ 29500", "29500"),
+        ("ИТОГО: 29500 в т.ч. НДС 12% 3160,71", "29500"),
+        ("ТОО АЗС БИН 990140001234\nтел. 87010000001", None),
+    ],
+)
+def test_receipt_total_is_not_vat_or_bin(text, amount):
+    found = fields.parse_fields(text, "fuel_receipt").get("amount")
+    assert (Decimal(found) if found else None) == (Decimal(amount) if amount else None)

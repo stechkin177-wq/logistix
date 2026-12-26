@@ -26,7 +26,7 @@ export function useDeleteExpense() {
 }
 export function useUploadReceipt() {
   const invalidate = useInvalidatePocket()
-  return useMutation({ meta: { toast: 'toasts.pocket.receiptUploaded' }, mutationFn: ({ file, name }: { file: Blob; name: string }) => uploadReceipt(file, name), onSuccess: invalidate })
+  return useMutation({ mutationFn: ({ file, name }: { file: Blob; name: string }) => uploadReceipt(file, name), onSuccess: invalidate })
 }
 export function useAddService() {
   const invalidate = useInvalidatePocket()

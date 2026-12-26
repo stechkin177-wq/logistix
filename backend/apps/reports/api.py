@@ -70,7 +70,10 @@ def report_json(report: TripReport, *, detail=True) -> dict:
         "review_note": report.review_note, "totals": _totals(report),
         "archived": report.archived_at is not None,
         "updated_at": report.updated_at, "returns_count": report.returns_count,
-        "reviewed_by_name": (report.reviewed_by.full_name or report.reviewed_by.email or "") if report.reviewed_by_id else "",
+        "reviewed_by_name": (
+            (report.reviewed_by.full_name or report.reviewed_by.email or "")
+            if report.reviewed_by_id else ""
+        ),
         # замечания сверки на момент сдачи: warning - проверить обязательно, info - к сведению
         "warnings": sum(1 for c in report.checks or [] if c.get("level") == "warning" and not c.get("resolved")),
         "notes": sum(1 for c in report.checks or [] if c.get("level") != "warning"),
@@ -87,12 +90,17 @@ def report_json(report: TripReport, *, detail=True) -> dict:
             checks=report.checks or [],
             advances=[
                 accounting.advance_json(a)
-                for a in DriverAdvance.objects.filter(trip=trip).select_related("driver", "currency")
+                for a in DriverAdvance.objects.filter(
+                    trip=trip, purpose=DriverAdvance.SALARY
+                ).select_related("driver", "currency")
             ],
             cash_entries=[
                 cash.entry_json(e) for e in cash.entries_of(report) if e.kind not in cash.LEFT_KINDS
             ],
-            moves=[moves.move_json(m) for m in moves.moves_of(report)],
+            moves=[
+                *(moves.issued_json(a) for a in moves.issued_of(report)),
+                *(moves.move_json(m) for m in moves.moves_of(report)),
+            ],
             trip_data=report.trip_data or {},
             days=trip_data.days_of(report),
             money=cash.money_rows(report),
@@ -149,7 +157,7 @@ def form_json(report: TripReport, driver) -> dict:
         "last_currency": last.currency.code if last else "",
         "departed_on": start.isoformat() if start else None,
         "arrived_on": end.isoformat() if end else None,
-        "started": bool(start), "completed": report.trip.status.code == "COMPLETED",
+        "started": bool(start), "completed": report.trip.status.code in ("COMPLETED", "CANCELLED"),
     }  # fmt: skip
 
 

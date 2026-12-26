@@ -1,6 +1,7 @@
 """Рейсовый учёт: расходы рейсов, зарплата и авансы водителей, рейтинг по данным рейсов.
 
-Деньги в учёт не пишутся: расходы читаются из finance.Expense. Зарплата - в payroll.py. Пробег рейса - официальные показания (MileageReading)."""
+Деньги в учёт не пишутся: расходы читаются из finance.Expense. Зарплата - в payroll.py. Пробег
+рейса - официальные показания (MileageReading)."""
 
 from datetime import date, timedelta
 from decimal import Decimal
@@ -121,6 +122,7 @@ def rate_json(driver, rate: DriverRate | None) -> dict:
         "per_km": str(rate.per_km) if rate else "0", "per_day": str(rate.per_day) if rate else "0",
         "per_trip": str(rate.per_trip) if rate else "0",
         "currency": rate.currency.code if rate else "",
+        "since": f"{rate.since:%Y-%m}" if getattr(rate, "since", None) else None,
     }  # fmt: skip
 
 
@@ -129,7 +131,7 @@ def advance_json(a: DriverAdvance) -> dict:
         "id": a.pk, "driver_id": a.driver_id, "driver_name": a.driver.full_name,
         "trip_id": a.trip_id, "trip_number": a.trip.number if a.trip_id else "",
         "amount": str(a.amount), "currency": a.currency.code,
-        "given_on": a.given_on.isoformat(), "note": a.note,
+        "given_on": a.given_on.isoformat(), "note": a.note, "purpose": a.purpose,
     }  # fmt: skip
 
 

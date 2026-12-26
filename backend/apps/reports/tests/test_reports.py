@@ -302,7 +302,8 @@ def test_office_fix_line_and_resolve_check(rc):
     assert fixed.status_code == 200, fixed.content
     assert fixed.json()["lines"][0]["amount"] == "2600.00"
     assert next(c for c in fixed.json()["checks"] if c["code"] == "flagged")["resolved"] is True
-    bad = api.post(f"/api/trip-reports/{rid}/fix/", {"set": {"target": "header", "key": "x", "value": "1"}}, format="json")
+    bad = api.post(f"/api/trip-reports/{rid}/fix/", {"set": {"target": "header", "key": "x", "value": "1"}},
+                   format="json")
     assert bad.status_code == 400
     gone = api.post(f"/api/trip-reports/{rid}/fix/", {"delete_line": line.pk}, format="json")
     assert gone.json()["lines"] == []

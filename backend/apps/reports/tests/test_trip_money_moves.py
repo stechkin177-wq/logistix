@@ -97,7 +97,7 @@ def test_debt_goes_to_salary_and_remaining_to_next_trip(rc):  # noqa: F811
     )  # fmt: skip
     assert office(api, report)["salary"] == {
         "amount": 250000.0, "currency": "KZT", "debts": [{"amount": 13000.0, "currency": "KZT"}],
-        "shortages": [], "to_pay": 263000.0, "km": 0, "days": 1, "issues": [],
+        "shortages": [], "advances": [], "to_pay": 263000.0, "km": 0, "days": 1, "issues": [],
     }  # fmt: skip
     # следующий рейс уже идёт, когда офис принимает отчёт
     after = trip_for(api, company, driver)

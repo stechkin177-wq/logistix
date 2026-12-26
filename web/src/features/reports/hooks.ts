@@ -32,7 +32,7 @@ export function useUploadReportDocument(trip: number) {
   return useMutation({
     meta: { toast: 'toasts.reports.photoAdded' },
     networkMode: 'always',
-    mutationFn: ({ file, name, docType }: { file: Blob; name: string; docType: string }) => uploadReportDocument(trip, file, name, docType),
+    mutationFn: ({ file, name, docType, clientId }: { file: Blob; name: string; docType: string; clientId: string }) => uploadReportDocument(trip, file, name, docType, clientId),
     onSuccess: () => refreshDriverReport(qc, trip),
   })
 }

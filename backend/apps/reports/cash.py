@@ -6,8 +6,10 @@
 Больше нуля - денег не хватает (куда ушли?). Меньше нуля и остатка нет - водитель тратил свои:
 компания должна ему, долг при приёмке сам попадает в зарплату. Меньше нуля, а остаток есть -
 лишние деньги (откуда?). Валюты друг с другом не зачитываются.
-Данные с телефона (moves, trip_data) главнее прочитанных с листа. Решение офиса - запись ReportCashEntry; «расход без чека» - ещё и обычная строка отчёта.
-Авансы здесь не участвуют: они вычитаются при расчёте зарплаты."""
+Данные с телефона (moves, trip_data) главнее прочитанных с листа. Решение офиса - запись
+ReportCashEntry; «расход без чека» - ещё и обычная строка отчёта.
+Деньги, выданные офисом «на рейс», входят в наличные. Авансы в счёт зарплаты здесь не участвуют:
+они вычитаются при расчёте зарплаты."""
 
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -49,7 +51,8 @@ class Balance:
     remaining: Decimal | None = None
     spent: Decimal = Decimal(0)
     carry: Decimal = Decimal(0)  # с прошлого рейса
-    cash: Decimal | None = None  # наличные
+    cash: Decimal | None = None  # наличные, вместе с выданными офисом на рейс
+    issued: Decimal = Decimal(0)  # из них выдано офисом «на рейс»
     transfer: Decimal = Decimal(0)  # переводы на карту водителя
     swap: Decimal = Decimal(0)  # обмен, записанный водителем: пришло минус ушло
     tracked: bool = True  # False - в отчёте нет ни одной записи о деньгах, сверять нечего
@@ -125,8 +128,13 @@ def balances(report: TripReport, lines=None, entries=None) -> dict[str, Balance]
             row.transfer += m.amount
         else:
             typed[row.code] = typed.get(row.code, Decimal(0)) + m.amount
-    for code, value in typed.items():
-        at(code).cash = value
+    for a in money_moves.issued_of(report):
+        at(a.currency.code).issued += a.amount
+    for row in out.values():
+        if row.code in typed:  # водитель записывает только то, чего офис не выдал
+            row.cash = typed[row.code] + row.issued
+        elif row.issued:  # на листе «получено» - всё вместе, второй раз не прибавляем
+            row.cash = max(row.cash or Decimal(0), row.issued)
     for code, value in (data.get("received") or {}).items():  # офис указал, сколько всего получено
         row = at(code)
         row.cash = Decimal(value) - row.carry - row.transfer
@@ -351,17 +359,22 @@ def _formula(row: Balance) -> str:
 
 
 def _carry_twice(row: Balance) -> list[dict]:
-    """Не хватает ровно остатка прошлого рейса: водитель уже включил его в «получено» на листе."""
-    if not row.carry or row.cash is None or abs(row.diff - row.carry) > tolerance(row.code):
-        return []
-    size = f"{money(row.carry)} {row.code}"
-    return [{
-        "text": f"Разница равна остатку прошлого рейса {size}: похоже, водитель уже посчитал его "
-                "в полученных.",
-        "label": f"Да, получено всего {money(row.received - row.carry)} {row.code}",
-        "body": {"set": {"target": "cash", "key": "cash_received", "currency": row.code,
-                         "value": str(row.received - row.carry)}},
-    }]  # fmt: skip
+    """Не хватает ровно остатка прошлого рейса или денег «на рейс»: водитель уже включил их в
+    «получено»."""
+    for part, name in ((row.carry, "остатку прошлого рейса"), (row.issued, "деньгам, выданным на рейс,")):
+        own = (row.cash or Decimal(0)) - row.issued
+        if not part or row.cash is None or abs(row.diff - part) > tolerance(row.code):
+            continue
+        if part == row.issued and part != row.carry and own <= 0:
+            continue  # водитель ничего не записывал: это не повтор, а нехватка
+        size, total = f"{money(part)} {row.code}", row.received - part
+        return [{
+            "text": f"Разница равна {name} {size}: похоже, водитель уже посчитал их в полученных.",
+            "label": f"Да, получено всего {money(total)} {row.code}",
+            "body": {"set": {"target": "cash", "key": "cash_received", "currency": row.code,
+                             "value": str(total)}},
+        }]  # fmt: skip
+    return []
 
 
 def gap_json(row: Balance, hints=()) -> dict:
@@ -523,7 +536,10 @@ def set_header(report: TripReport, key: str, currency: str, value) -> None:
         raise ValidationError({"value": "Введите сумму"})
     code = _currency(currency).code
     data = dict(report.trip_data or {})
-    if key == "cash_received" and report.moves.filter(currency__code=code).exists():
+    if key == "cash_received" and (
+        report.moves.filter(currency__code=code).exists()
+        or any(a.currency.code == code for a in money_moves.issued_of(report))
+    ):
         report.trip_data = {**data, "received": {**(data.get("received") or {}), code: str(amount)}}
         return
     if key == "cash_remaining" and code in (data.get("remaining") or {}):
@@ -627,6 +643,7 @@ def money_rows(report: TripReport) -> list[dict]:
     return [
         {
             "currency": r.code, "carry": text(r.carry), "cash": text(r.cash),
+            "issued": text(r.issued),
             "transfer": text(r.transfer), "exchange": text(r.swap), "spent": text(r.spent),
             "adjust": text(r.adjust), "expected": text(r.expected), "remaining": text(r.remaining),
             "diff": text(r.diff), "state": r.state,

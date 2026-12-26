@@ -226,9 +226,11 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         from apps.finance import hooks  # engine=new: рейс с расходом не удаляется (409)
+        from apps.reports import handover
 
         with transaction.atomic():
             hooks.before_trip_delete(instance)
+            handover.trip_dropped(instance)
             consignment_ids = list(instance.links.values_list("consignment_id", flat=True))
             levels_before = order_levels(trip_order_ids(instance))
             super().perform_destroy(instance)
@@ -243,14 +245,19 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         from apps.finance import hooks  # корректировка расхода перевозчика (только engine=new)
+        from apps.reports import handover
 
         old_price = serializer.instance.carrier_price
+        old_driver = serializer.instance.driver_id
+        if "driver" in serializer.validated_data:
+            handover.check_driver_change(serializer.instance, serializer.validated_data["driver"])
         levels_before = order_levels(trip_order_ids(serializer.instance))
         if "currency" in serializer.validated_data:
             hooks.trip_currency_blocker(
                 serializer.instance, serializer.validated_data["currency"].pk
             )
         super().perform_update(serializer)
+        handover.driver_changed(serializer.instance, old_driver)
         # перевозчика назначили/сняли, сменили «свою машину»: пересчёт уровня заказов рейса
         sync_order_statuses(
             serializer.instance, self.request.user, ip=client_ip(self.request), before=levels_before

@@ -41,10 +41,10 @@ export interface ReportLine {
   confirmed?: boolean
 }
 
-/** Приход и обмен денег рейса. carry - остаток прошлого рейса, его добавляет система. */
+/** Приход и обмен денег рейса. carry (остаток прошлого рейса) и issued (выдал офис «на рейс») ведёт система. */
 export interface ReportMove {
   id?: number
-  kind: 'cash' | 'transfer' | 'exchange' | 'carry'
+  kind: 'cash' | 'transfer' | 'exchange' | 'carry' | 'issued'
   amount: string
   currency: string
   to_amount: string | null
@@ -79,7 +79,10 @@ export interface DriverForm {
 
 /** Валюта в таблице «Деньги рейса»: суммы - строки с двумя знаками. */
 export interface MoneyRow {
-  currency: string; carry: string; cash: string | null; transfer: string; exchange: string; spent: string; adjust: string
+  currency: string; carry: string; cash: string | null
+  /** сколько из наличных выдал офис «на рейс» */
+  issued?: string
+  transfer: string; exchange: string; spent: string; adjust: string
   expected: string; remaining: string | null; diff: string
   state: 'ok' | 'lack' | 'debt' | 'excess' | 'ask_received' | 'ask_remaining'
   /** решение приёмки: сколько ушло в следующий рейс и в кассу */
@@ -89,7 +92,7 @@ export interface MoneyRow {
 }
 export interface TripPay {
   amount: number | null; currency: string | null; to_pay: number | null
-  debts: { amount: number; currency: string }[]; shortages: { amount: number; currency: string }[]
+  debts: { amount: number; currency: string }[]; shortages: { amount: number; currency: string }[]; advances?: { amount: number; currency: string }[]
   km?: number; days?: number; issues?: string[]
 }
 
@@ -251,8 +254,10 @@ export interface TripMoney {
   costs_total: string; profit: string | null; margin_pct: string | null
   issues: { code: 'pending' | 'no_report' | 'no_fx' | 'double_salary' | 'hidden'; sums?: Record<string, string> }[]
 }
-export interface DriverRate { driver_id: number; driver_name: string; per_km: string; per_day: string; per_trip: string; currency: string }
-export interface Advance { id: number; driver_id: number; driver_name: string; trip_id: number | null; trip_number: string; amount: string; currency: string; given_on: string; note: string }
+export interface DriverRate { driver_id: number; driver_name: string; per_km: string; per_day: string; per_trip: string; currency: string; since?: string | null }
+/** salary - вычтется из зарплаты; trip - прибавится к деньгам рейса, водитель за них отчитается. */
+export type AdvancePurpose = 'salary' | 'trip'
+export interface Advance { id: number; driver_id: number; driver_name: string; trip_id: number | null; trip_number: string; amount: string; currency: string; given_on: string; note: string; purpose?: AdvancePurpose }
 export interface RatingRow {
   driver_id: number; driver_name: string; trips: number; km: number; evaluated: number; on_time: number; clean: number
   score: number | null; l_per_100km: number | null

@@ -266,22 +266,26 @@ def _own_trip(request, pk) -> Trip:
     return trip
 
 
+def trip_detail(trip: Trip) -> dict:
+    """Карточка рейса целиком: одна и та же при открытии и в ответе на «Выехал»."""
+    card = trip_card(trip)
+    card["stops"] = _stops_of(trip)
+    card["consignments"] = [
+        {
+            "name": link.consignment.name,
+            "weight_kg": link.weight_kg or link.consignment.weight_kg,
+        }
+        for link in TripConsignment.objects.filter(trip=trip).select_related("consignment")
+    ]
+    return card
+
+
 class TripDetailView(APIView):
     def get_permissions(self):
         return driver_permissions()
 
     def get(self, request, pk):
-        trip = _own_trip(request, pk)
-        card = trip_card(trip)
-        card["stops"] = _stops_of(trip)
-        card["consignments"] = [
-            {
-                "name": link.consignment.name,
-                "weight_kg": link.weight_kg or link.consignment.weight_kg,
-            }
-            for link in TripConsignment.objects.filter(trip=trip).select_related("consignment")
-        ]
-        return Response(card)
+        return Response(trip_detail(_own_trip(request, pk)))
 
 
 class ActionSerializer(serializers.Serializer):
@@ -357,9 +361,7 @@ class TripActionView(APIView):
 
             claim_carry(trip.driver_id)  # деньги, оставшиеся с прошлого рейса, теперь в этом
         trip = my_trips(trip.driver).get(pk=trip.pk)
-        card = trip_card(trip)
-        card["stops"] = _stops_of(trip)
-        return Response(card)
+        return Response(trip_detail(trip))
 
 
 # --- отчёты водителя: фото листа, чеков и документов (модуль ocr) ---

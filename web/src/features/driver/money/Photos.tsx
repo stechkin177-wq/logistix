@@ -15,6 +15,7 @@ import { useDeleteReportDocument, useUploadReportDocument } from '../../reports/
 import type { ReportDocument } from '../../reports/types'
 import { getDriverReportImage } from '../api'
 import { useOffline } from '../offline/context'
+import { newId } from '../offline/store'
 import { enqueueReportPhoto, isOffline } from '../offline/queue'
 
 export interface DocType { code: string; name: string; handler: string }
@@ -30,15 +31,16 @@ function useSendPhoto(tripId: number, flush: () => Promise<void>) {
   const send = async (file: File | undefined, docType: string) => {
     if (!file) return
     setState({})
+    const clientId = newId()
     let shrunk: { blob: Blob; name: string } | undefined
     try {
       shrunk = await prepareUpload(file)
       await flush()
-      await upload.mutateAsync({ file: shrunk.blob, name: shrunk.name, docType })
+      await upload.mutateAsync({ file: shrunk.blob, name: shrunk.name, docType, clientId })
       setState({ done: true })
     } catch (e) {
       if (shrunk && isOffline(e) && session) {
-        await enqueueReportPhoto(session.user.id, tripId, shrunk.blob, shrunk.name, docType)
+        await enqueueReportPhoto(session.user.id, tripId, shrunk.blob, shrunk.name, docType, clientId)
         await offline.refresh()
         setState({ queued: true })
       } else {

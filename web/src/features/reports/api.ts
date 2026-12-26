@@ -1,7 +1,7 @@
 import { api } from '../../shared/api/client'
 import type { FixBody, DriverReportData, Report, ReportField, ReportLine, ReportList, ReportMove, ReportStatus, ReportValues, TripData } from './types'
 import type { CurrencyDoubt, CurrencyFixResult } from './types'
-import type { Advance, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost, TripMoney } from './types'
+import type { Advance, AdvancePurpose, DriverRate, PayrollRow, Period, RatingRow, RatingSettings, TripCost, TripMoney } from './types'
 
 /** known_docs - документы отчёта, которые видел водитель: строки невиденного листа сервер не удалит. */
 export interface ReportDraft { values: ReportValues; lines: ReportLine[]; known_docs?: number[]; moves?: ReportMove[]; trip_data?: TripData }
@@ -13,11 +13,11 @@ export const getDriverReportForm = (trip: number, signal?: AbortSignal) => api.g
 export const saveDriverReport = (trip: number, body: ReportDraft) => api.put<Report>(`/driver/trips/${String(trip)}/report/`, body)
 export const submitDriverReport = (trip: number, body: ReportDraft) => api.post<Report>(`/driver/trips/${String(trip)}/report/submit/`, body)
 
-export const uploadReportDocument = (trip: number, file: Blob, name: string, docType: string, clientId?: string) => {
+export const uploadReportDocument = (trip: number, file: Blob, name: string, docType: string, clientId: string) => {
   const form = new FormData()
   form.append('file', file, name)
   form.append('doc_type', docType)
-  if (clientId) form.append('client_id', clientId)
+  form.append('client_id', clientId)
   return api.upload<Report>(`/driver/trips/${String(trip)}/report/documents/`, form)
 }
 export const deleteReportDocument = (trip: number, docId: number) => api.delete<Report>(`/driver/trips/${String(trip)}/report/documents/${String(docId)}/`)
@@ -43,12 +43,12 @@ export const getPayroll = (month: string, signal?: AbortSignal) => api.get<{ res
 export const addPayout = (body: { driver: number; month: string; amount: string; expected: string; paid_on: string }) => api.post<{ id: number }>('/driver-payouts/', body)
 export const deletePayout = (id: number) => api.delete(`/driver-payouts/${String(id)}/`)
 export const getRates = (signal?: AbortSignal) => api.get<{ results: DriverRate[]; currencies: { code: string; name: string }[] }>('/driver-rates/', undefined, { signal })
-export const saveRate = (body: { driver: number; currency: string; per_km: string; per_day: string; per_trip: string }) => api.put<DriverRate>('/driver-rates/', body)
+export const saveRate = (body: { driver: number; currency: string; per_km: string; per_day: string; per_trip: string; since?: string }) => api.put<DriverRate>('/driver-rates/', body)
 export const getAdvances = (p: Period, signal?: AbortSignal) => api.get<{ results: Advance[] }>('/driver-advances/', q(p), { signal })
 /** Всё выданное водителю по рейсу и отчёт рейса (для экрана рейса на телефоне). */
 export const getTripAdvances = (trip: number, signal?: AbortSignal) => api.get<{ results: Advance[] }>('/driver-advances/', { trip }, { signal })
 export const listTripReports = (trip: number, signal?: AbortSignal) => api.get<{ results: Report[] }>('/trip-reports/', { trip }, { signal })
-export const addAdvance = (body: { driver: number; trip?: number | null; amount: string; currency: string; given_on: string; note: string }) => api.post<Advance>('/driver-advances/', body)
+export const addAdvance = (body: { driver: number; trip?: number | null; amount: string; currency: string; given_on: string; note: string; purpose: AdvancePurpose }) => api.post<Advance>('/driver-advances/', body)
 export const deleteAdvance = (id: number) => api.delete(`/driver-advances/${String(id)}/`)
 export const getRating = (p: Period, signal?: AbortSignal) => api.get<{ results: RatingRow[]; settings: RatingSettings }>('/driver-rating/', q(p), { signal })
 export const getReportSettings = (signal?: AbortSignal) => api.get<RatingSettings>('/driver-rating/settings/', undefined, { signal })

@@ -45,7 +45,9 @@ def _span(points, zone, fallback):
     ends = [p.window_to or p.window_from for p in unloads if p.window_from]
     start = min(starts).astimezone(zone).date() if starts else fallback
     end = max(ends).astimezone(zone).date() if ends else start
-    if end < start:
+    if start is None:  # известна только выгрузка
+        start = end
+    elif end < start:
         end = start
     route = " → ".join(
         c for c in [loads[0].city if loads else "", unloads[-1].city if unloads else ""] if c

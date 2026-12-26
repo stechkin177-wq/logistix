@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.core.handbooks.models import HandbookValue
 
-from .models import ReportCashEntry, ReportMove, TripReport
+from .models import DriverAdvance, ReportCashEntry, ReportMove, TripReport
 
 M = ReportMove
 MAX_MOVES = 60
@@ -22,6 +22,27 @@ def move_json(m: ReportMove) -> dict:
         "to_amount": str(m.to_amount) if m.to_amount is not None else None,
         "to_currency": m.to_currency.code if m.to_currency_id else None,
         "on": m.on.isoformat(), "note": m.note, "source": m.source, "unsure": m.unsure,
+    }  # fmt: skip
+
+
+ISSUED = "issued"  # выдано офисом «на рейс»: показывается среди записей, хранится авансом
+
+
+def issued_of(report: TripReport) -> list[DriverAdvance]:
+    """Деньги, которые офис выдал водителю на этот рейс."""
+    return list(
+        DriverAdvance.objects.filter(
+            trip_id=report.trip_id, purpose=DriverAdvance.TRIP,
+            driver_id=report.driver_id or report.trip.driver_id,
+        ).select_related("currency")
+    )  # fmt: skip
+
+
+def issued_json(a: DriverAdvance) -> dict:
+    return {
+        "id": -a.pk, "kind": ISSUED, "amount": str(a.amount), "currency": a.currency.code,
+        "to_amount": None, "to_currency": None, "on": a.given_on.isoformat(), "note": a.note,
+        "source": M.SYSTEM, "unsure": False,
     }  # fmt: skip
 
 
@@ -50,8 +71,8 @@ def clean(items) -> list[dict]:
         if not isinstance(item, dict):
             raise ValidationError({"moves": "Неверная запись"})
         kind = item.get("kind")
-        if kind == M.CARRY:
-            continue  # остаток прошлого рейса ведёт система
+        if kind in (M.CARRY, ISSUED):
+            continue  # остаток прошлого рейса и деньги «на рейс» ведёт система
         if kind not in DRIVER_KINDS:
             raise ValidationError({"moves": "Неизвестный вид записи"})
         currency = currencies.get(item.get("currency"))
@@ -166,10 +187,30 @@ def _next_report(entry: ReportCashEntry) -> TripReport | None:
     return report
 
 
+def _claim_issued(driver_id) -> None:
+    """Деньги «на рейс», выданные без рейса, достаются рейсу, в котором водитель сейчас."""
+    from apps.drivers.mobile import ACTIVE_CODES
+    from apps.forwarding.models import Trip
+
+    waiting = DriverAdvance.objects.filter(
+        driver_id=driver_id, purpose=DriverAdvance.TRIP, trip__isnull=True
+    )
+    if waiting.exists():
+        trip = (
+            Trip.objects.filter(driver_id=driver_id, status__code__in=ACTIVE_CODES)
+            .exclude(reports__status=TripReport.ACCEPTED)
+            .order_by("-created_at", "-pk")
+            .first()
+        )
+        if trip is not None:
+            waiting.update(trip=trip)
+
+
 def claim_carry(driver_id) -> None:
     """Остатки принятых рейсов, помеченные «на следующий рейс», становятся приходом следующего."""
     if not driver_id:
         return
+    _claim_issued(driver_id)
     waiting = (
         ReportCashEntry.objects.filter(
             Q(report__driver_id=driver_id) | Q(report__driver__isnull=True, report__trip__driver_id=driver_id),

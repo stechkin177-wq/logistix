@@ -29,7 +29,8 @@ class Command(BaseCommand):
         elif other is not None:
             # без имён и номеров: журнал сборки читают люди
             roles = [
-                f"{m.role.name if m.role else 'без роли'} в «{m.company.name}» (id {m.company_id}, активно: {m.is_active})"
+                f"{m.role.name if m.role else 'без роли'} в «{m.company.name}» "
+                f"(id {m.company_id}, активно: {m.is_active})"
                 for m in Membership.objects.filter(user=other).select_related("role", "company")
             ]
             raise CommandError(

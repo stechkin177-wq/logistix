@@ -3,21 +3,24 @@
 from datetime import date
 
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
+from apps.core.audit import services as audit
 from apps.core.handbooks.models import HandbookValue
 from apps.core.tenancy import get_current_company_id
 from apps.drivers.models import Driver
 from apps.forwarding.models import Trip
 
 from . import accounting as acc
-from . import cash
+from . import cash, services
 from . import payroll as pay
-from .models import DriverAdvance, DriverPayout, DriverRate
+from .models import DriverAdvance, DriverPayout, TripReport
+from .moves import claim_carry
 from .trip_money import trip_money
 
 
@@ -131,10 +134,11 @@ class PayoutDetailView(FinanceBase):
 
 
 class RatesView(FinanceBase):
-    """GET - все активные водители со ставками; PUT - сохранить ставки одного водителя."""
+    """GET - все активные водители с нынешними ставками; PUT - ставка одного водителя с месяца
+    since (ГГГГ-ММ, по умолчанию текущий): прошлые месяцы она не пересчитывает."""
 
     def get(self, request):
-        rates = {r.driver_id: r for r in DriverRate.objects.select_related("currency")}
+        rates, today = pay.RateBook(), pay.parse_month(None)
         drivers = Driver.objects.exclude(status=Driver.INACTIVE).order_by("full_name")
         currencies = [
             {"code": v.code, "name": v.name}
@@ -144,21 +148,17 @@ class RatesView(FinanceBase):
         ]
         return Response(
             {
-                "results": [acc.rate_json(d, rates.get(d.pk)) for d in drivers],
+                "results": [acc.rate_json(d, rates.on(d.pk, today)) for d in drivers],
                 "currencies": currencies,
             }
         )
 
     def put(self, request):
         driver = get_object_or_404(Driver, pk=request.data.get("driver"))
-        rate, _ = DriverRate.objects.get_or_create(
-            driver=driver, defaults={"currency": _currency(request.data.get("currency"))}
-        )
-        rate.currency = _currency(request.data.get("currency"))
-        rate.per_km = _decimal(request.data, "per_km")
-        rate.per_day = _decimal(request.data, "per_day")
-        rate.per_trip = _decimal(request.data, "per_trip")
-        rate.save()
+        values = {k: _decimal(request.data, k) for k in ("per_km", "per_day", "per_trip")}
+        values["currency"] = _currency(request.data.get("currency"))
+        since = pay.parse_month(request.data.get("since"))
+        rate = pay.set_rate(driver, since, values, request.user)
         return Response(acc.rate_json(driver, rate))
 
 
@@ -177,28 +177,59 @@ class AdvancesView(FinanceBase):
 
     def post(self, request):
         driver = get_object_or_404(Driver, pk=request.data.get("driver"))
+        purpose = request.data.get("purpose") or DriverAdvance.SALARY
+        if purpose not in dict(DriverAdvance.PURPOSES):
+            raise ValidationError({"purpose": "Выберите: в счёт зарплаты или на рейс"})
         trip = None
         if request.data.get("trip"):
             trip = get_object_or_404(Trip, pk=request.data["trip"])
-        else:  # рейс не указан: аванс уходит в последний рейс водителя, чтобы попасть в его отчёт
-            trip = Trip.objects.filter(driver=driver).order_by("-created_at", "-id").first()
+        elif purpose == DriverAdvance.SALARY:  # к последнему рейсу: аванс виден при приёмке
+            trip = (
+                Trip.objects.filter(driver=driver).exclude(status__code="CANCELLED")
+                .order_by("-created_at", "-id").first()
+            )  # fmt: skip
+        if purpose == DriverAdvance.TRIP and trip is not None:
+            if trip.driver_id != driver.pk:
+                raise ValidationError({"trip": "Этот рейс ведёт другой водитель"})
+            _open_report(trip)
         try:
-            given_on = date.fromisoformat(str(request.data.get("given_on") or date.today().isoformat()))
+            given_on = date.fromisoformat(
+                str(request.data.get("given_on") or timezone.localdate().isoformat())
+            )
         except ValueError:
             raise ValidationError({"given_on": "Формат даты ГГГГ-ММ-ДД"}) from None
         a = DriverAdvance.objects.create(
             driver=driver, trip=trip, amount=_decimal(request.data, "amount", positive=True),
-            currency=_currency(request.data.get("currency")), given_on=given_on,
+            currency=_currency(request.data.get("currency")), given_on=given_on, purpose=purpose,
             note=str(request.data.get("note") or "")[:255], created_by=request.user,
         )  # fmt: skip
+        audit.log("create", a, request.user, audit.diff({}, audit.snapshot(a)))
+        if purpose == DriverAdvance.TRIP and trip is None:
+            claim_carry(driver.pk)  # рейс, в котором водитель сейчас; нет такого - ждёт выезда
+            a.refresh_from_db()
+        if purpose == DriverAdvance.TRIP and a.trip_id:
+            services.issued_changed(a.trip, request.user)
         return Response(acc.advance_json(a), status=201)
+
+
+def _open_report(trip) -> None:
+    """Деньги «на рейс» меняют расчёт отчёта, поэтому после приёмки их уже не правят."""
+    report = TripReport.objects.select_for_update().filter(trip=trip).first()
+    if report is not None and report.status == TripReport.ACCEPTED:
+        raise ValidationError({"trip": f"Отчёт по рейсу {trip.number} уже принят"})
 
 
 class AdvanceDetailView(FinanceBase):
     write_permission = "finance.create"
 
     def delete(self, request, pk):
-        get_object_or_404(DriverAdvance, pk=pk).delete()
+        a = get_object_or_404(DriverAdvance, pk=pk)
+        if a.purpose == DriverAdvance.TRIP and a.trip_id:
+            _open_report(a.trip)
+        audit.log("delete", a, request.user, audit.diff(audit.snapshot(a), {}))
+        a.delete()
+        if a.purpose == DriverAdvance.TRIP and a.trip_id:
+            services.issued_changed(a.trip, request.user)
         return Response(status=204)
 
 
@@ -266,6 +297,7 @@ class ReportingSettingsView(DriversBase):
 
     def put(self, request):
         cfg = acc.get_settings()
+        before = audit.snapshot(cfg)
         for key, lo, hi in (
             ("report_due_days", 1, 60),
             ("weight_on_time", 0, 100),
@@ -291,4 +323,6 @@ class ReportingSettingsView(DriversBase):
         if cfg.weight_on_time + cfg.weight_clean == 0:
             raise ValidationError({"weight_on_time": "Хотя бы один вес должен быть больше нуля"})
         cfg.save()
+        if changes := audit.diff(before, audit.snapshot(cfg)):
+            audit.log("update", cfg, request.user, changes)
         return Response(settings_json(cfg))

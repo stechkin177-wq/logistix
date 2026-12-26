@@ -15,7 +15,8 @@ from .serializers import jsonable
 class OrderReconcileView(APIView):
     """GET /api/finance/reconcile/: заказы, где доход не сошёлся с выставленными счетами,
     а расход - с полученными. Параметры: date_from, date_to (дата заказа), tolerance
-    (допустимая разница), only_diff (по умолчанию 1), expense (по умолчанию 1; 0 - расход не сверяется), page, page_size."""
+    (допустимая разница), only_diff (по умолчанию 1), expense (по умолчанию 1; 0 - расход не сверяется), page,
+    page_size."""
 
     def get_permissions(self):
         return [ModuleRequired("finance")(), permission_required("finance.view")()]

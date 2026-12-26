@@ -4,6 +4,8 @@
 поэтому правка формы позже не ломает старые отчёты. Деньги в учёт попадают только после проверки
 офисом и явного переноса (apps.finance.expenses), вторая бухгалтерия не создаётся."""
 
+import datetime
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -93,6 +95,9 @@ class TripReport(TenantModel):
                 name="tripreport_status_valid",
             ),
         ]
+
+    def __str__(self):
+        return f"Отчёт по рейсу {self.trip.number}"
 
 
 class ReportLine(TenantModel):
@@ -193,6 +198,10 @@ class ReportCashEntry(TenantModel):
                 ),
                 name="reportcash_exchange_pair",
             ),
+            models.UniqueConstraint(
+                fields=["company", "report", "currency", "kind"],
+                condition=Q(kind__in=["carry", "desk"]), name="reportcash_left_once",
+            ),
         ]
 
 
@@ -221,7 +230,7 @@ class ReportMove(TenantModel):
     note = models.CharField(max_length=255, blank=True)
     source = models.CharField(max_length=8, choices=SOURCES, default=MANUAL)
     source_doc = models.ForeignKey(
-        "ocr.ScannedDocument", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+        "ocr.ScannedDocument", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     source_path = models.CharField(max_length=120, blank=True)
     unsure = models.BooleanField(default=False)  # валюта на листе не указана, взята по умолчанию
@@ -289,28 +298,44 @@ class ReportingSettings(TenantModel):
 
 
 class DriverRate(TenantModel):
-    """Ставки водителя для расчёта зарплаты за закрытые рейсы: за километр, за день, за рейс."""
+    """Ставки водителя для расчёта зарплаты за закрытые рейсы: за километр, за день, за рейс.
+    Действуют с месяца since до следующей записи: новая ставка прошлые месяцы не пересчитывает."""
+
+    ALWAYS = datetime.date(2000, 1, 1)  # первая ставка водителя: действует на все прошлые месяцы
 
     driver = models.ForeignKey("drivers.Driver", on_delete=models.CASCADE, related_name="+")
     per_km = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     per_day = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     per_trip = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     currency = models.ForeignKey("core.HandbookValue", on_delete=models.PROTECT, related_name="+")
+    since = models.DateField(default=ALWAYS)  # первое число месяца
 
     class Meta:
+        ordering = ["driver_id", "since"]
         constraints = [
-            models.UniqueConstraint(fields=["company", "driver"], name="driverrate_company_driver"),
+            models.UniqueConstraint(
+                fields=["company", "driver", "since"], name="driverrate_driver_since"
+            ),
+            models.CheckConstraint(condition=Q(since__day=1), name="driverrate_since_month"),
             models.CheckConstraint(
                 condition=Q(per_km__gte=0, per_day__gte=0, per_trip__gte=0),
                 name="driverrate_gte_0",
             ),
         ]
 
+    def __str__(self):
+        return f"Ставка: {self.driver.full_name}"
+
 
 class DriverAdvance(TenantModel):
-    """Аванс водителю (на рейс или в целом): вычитается из начисленной зарплаты за период.
+    """Деньги, выданные водителю. В счёт зарплаты - вычитаются из начисленного за месяц. На рейс -
+    приход его отчёта вместе с наличными: из зарплаты не вычитаются, остаток сдаётся с отчётом.
     Это расчёты с водителем, а не расход: в расходы деньги попадают отдельно."""
 
+    SALARY, TRIP = "salary", "trip"
+    PURPOSES = [(SALARY, "В счёт зарплаты"), (TRIP, "На рейс")]
+
+    purpose = models.CharField(max_length=6, choices=PURPOSES, default=SALARY)
     driver = models.ForeignKey("drivers.Driver", on_delete=models.PROTECT, related_name="+")
     trip = models.ForeignKey(
         "forwarding.Trip", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -327,8 +352,14 @@ class DriverAdvance(TenantModel):
     class Meta:
         ordering = ["-given_on", "-id"]
         constraints = [
-            models.CheckConstraint(condition=Q(amount__gt=0), name="driveradvance_amount_gt_0")
+            models.CheckConstraint(condition=Q(amount__gt=0), name="driveradvance_amount_gt_0"),
+            models.CheckConstraint(
+                condition=Q(purpose__in=["salary", "trip"]), name="driveradvance_purpose_valid"
+            ),
         ]
+
+    def __str__(self):
+        return f"{self.get_purpose_display()}: {self.driver.full_name}, {self.amount} {self.currency.code}"
 
 
 class DriverPayout(TenantModel):

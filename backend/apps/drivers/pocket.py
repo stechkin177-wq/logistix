@@ -41,6 +41,7 @@ from apps.forwarding.trips import services as trip_services
 from apps.ocr import services as ocr_services
 from apps.ocr.api import UploadThrottle
 from apps.ocr.currency import by_price
+from apps.ocr.models import ScannedDocument
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 SERVICE_CATEGORY = {
@@ -365,6 +366,9 @@ class ExpenseView(APIView):
             trip = mobile.my_trips(driver).filter(pk=body["trip"]).first()
             if trip is None:
                 raise serializers.ValidationError({"trip": "Это не ваш рейс"})
+        if body.get("receipt"):
+            expense = self._from_receipt(request, driver, category, amount, currency, when, trip)
+            return Response(expense_data(expense), status=201)
         expense = expense_service.create_expense(
             request.membership.company,
             title=str(body.get("title") or category.name)[:255],
@@ -372,6 +376,50 @@ class ExpenseView(APIView):
             user=request.user, perms=periods.request_perms(request), trip=trip,
         )  # fmt: skip
         return Response(expense_data(expense), status=201)
+
+    @staticmethod
+    @transaction.atomic
+    def _from_receipt(request, driver, category, amount, currency, when, trip):
+        """Расход по проверенному чеку: один чек - один расход; литры становятся заправкой."""
+        body = request.data
+        doc = (
+            ScannedDocument.objects.select_for_update()
+            .filter(pk=body["receipt"] if str(body["receipt"]).isdigit() else None,
+                    uploaded_by=request.user, source=ScannedDocument.DRIVER_APP)
+            .first()
+        )  # fmt: skip
+        if doc is None:
+            raise serializers.ValidationError({"receipt": "Чек не найден"})
+        done = Expense.objects.filter(
+            pk=(doc.review or {}).get("expense") or 0, status="active"
+        ).first()
+        if done is not None:
+            return done  # повтор после потерянного ответа или второе нажатие
+        liters = (
+            _decimal(body["liters"], "liters", positive=True)
+            if body.get("liters") and category.code == "FUEL"
+            else None
+        )
+        title = str(body.get("title") or "")[:255]
+        if not title:
+            title = category.name if category.code != "FUEL" else "Топливо" + (
+                f", {liters:g} л" if liters else ""
+            )  # fmt: skip
+        trip = trip or doc.trip
+        expense = expense_service.create_expense(
+            request.membership.company, title=title, category=category, amount=amount,
+            currency=currency, expense_date=when, user=request.user,
+            perms=periods.request_perms(request), trip=trip,
+        )  # fmt: skip
+        vehicle = trip.vehicle if trip and trip.vehicle_id else default_units(driver)[0]
+        if liters and vehicle is not None and "fleet" in mobile.effective_modules(doc.company_id):
+            FuelFill.objects.create(
+                vehicle=vehicle, filled_at=timezone.make_aware(datetime.combine(when, time(12))),
+                liters=liters, expense=expense,
+            )  # fmt: skip
+        doc.review = {**(doc.review or {}), "expense": expense.pk}
+        doc.save(update_fields=["review"])
+        return expense
 
 
 class ExpenseDetailView(APIView):
@@ -392,7 +440,7 @@ class ExpenseDetailView(APIView):
 
 
 class ReceiptView(APIView):
-    """Фото чека АЗС: распознавание, расход «Топливо» и заправка техники (если литры найдены)."""
+    """Фото чека АЗС: распознавание. Расход создаёт человек, проверив сумму (ExpenseView, receipt)."""
 
     parser_classes = [MultiPartParser, FormParser]
 
@@ -418,66 +466,30 @@ class ReceiptView(APIView):
             driver=driver, trip=trip, vehicle=trip.vehicle if trip else vehicle,
             source="driver_app", route=mobile._route_of(trip),
         )  # fmt: skip
-        fields = doc.fields or {}
-        expense = None
-        try:
-            amount = (
-                _decimal(fields.get("amount"), "amount", positive=True)
-                if fields.get("amount")
-                else None
-            )
-        except serializers.ValidationError:
-            amount = None
-        if amount is not None and doc.status == "done":
-            expense = self._create(request, driver, doc, amount, trip, vehicle)
+        fields = dict(doc.fields or {})
+        amount, liters = fields.get("amount"), fields.get("liters")
+        currency, same = _base_currency(), False
+        if amount:
+            # на чеке валюта не читается: по цене литра видно рубли, юани; не видно - базовая
+            fits = by_price(Decimal(amount), Decimal(liters) if liters else None)
+            currency = HandbookValue.objects.filter(
+                handbook__code="currency", code=fits[0] if len(fits) == 1 else "", is_active=True
+            ).first() or currency
+            same = Expense.objects.filter(
+                status="active", kind="other", category__code="FUEL", amount=Decimal(amount),
+                currency=currency, expense_date=fields.get("date") or timezone.localdate(),
+            ).exists()  # fmt: skip
         return Response(
             {
                 "document": doc.pk,
                 "status": doc.status,
                 "fields": fields,
                 "error": doc.error,
-                "expense": expense_data(expense) if expense else None,
+                "currency": currency.code,
+                "same_exists": same,
             },
             status=201,
         )
-
-    @staticmethod
-    def _create(request, driver, doc, amount, trip, vehicle):
-        fields = doc.fields
-        try:
-            when = date.fromisoformat(fields.get("date", ""))
-        except ValueError:
-            when = timezone.localdate()
-        liters = None
-        try:
-            liters = (
-                _decimal(fields["liters"], "liters", positive=True)
-                if fields.get("liters")
-                else None
-            )
-        except serializers.ValidationError:
-            liters = None
-        category = HandbookValue.objects.get(handbook__code="expense_category", code="FUEL")
-        # на чеке валюта не читается: по цене литра видно рубли, юани; не видно - базовая
-        fits = by_price(amount, liters)
-        currency = HandbookValue.objects.filter(
-            handbook__code="currency", code=fits[0] if len(fits) == 1 else "", is_active=True
-        ).first() or _base_currency()
-        title = "Топливо" + (f", {liters} л" if liters else "")
-        try:
-            expense = expense_service.create_expense(
-                request.membership.company, title=title, category=category, amount=amount,
-                currency=currency, expense_date=when, user=request.user,
-                perms=periods.request_perms(request), trip=trip,
-            )  # fmt: skip
-        except Exception:  # noqa: BLE001 - закрытый период и т.п.: документ сохранён, расход - вручную
-            return None
-        if liters and vehicle is not None and "fleet" in mobile.effective_modules(doc.company_id):
-            FuelFill.objects.create(
-                vehicle=vehicle, filled_at=timezone.make_aware(datetime.combine(when, time(12))),
-                liters=liters, expense=expense,
-            )  # fmt: skip
-        return expense
 
 
 # --- машина -----------------------------------------------------------------------------------

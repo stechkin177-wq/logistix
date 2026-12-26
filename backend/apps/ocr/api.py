@@ -359,7 +359,8 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
             raise ValidationError({"detail": "Модуль финансов не подключён"})
         if "finance.create" not in periods.request_perms(request):
             raise PermissionDenied("Нет права вносить расходы")
-        doc = self.get_object()
+        # вторая одновременная отправка ждёт первую и видит уже перенесённые строки
+        doc = ScannedDocument.objects.select_for_update().get(pk=self.get_object().pk)
         if doc.trip_report_id:
             raise ValidationError(
                 {"detail": "Лист входит в отчёт по рейсу: расходы создаются из отчёта"}
@@ -425,6 +426,10 @@ class DocumentViewSet(SectionPermissionMixin, viewsets.ModelViewSet):
         return Response(self.get_serializer(doc).data, status=status.HTTP_201_CREATED)
 
     def perform_destroy(self, instance):
+        if instance.trip_report_id and instance.removed_from_report_at is None:
+            raise ValidationError(
+                {"detail": "Документ входит в отчёт по рейсу: его можно только отправить в архив"}
+            )
         key = instance.file_key
         instance.delete()
         if key and storage.configured():

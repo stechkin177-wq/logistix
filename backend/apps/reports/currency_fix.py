@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from apps.core.handbooks.models import HandbookValue
 
-from . import cash, checks, services
+from . import cash, checks, history, services
 from .api import OfficeBase
 from .models import ReportLine, TripReport
 from .sheet import expected_lines
@@ -145,7 +145,7 @@ def _apply_report(report_id, wanted: dict, *, company, user, perms):
     report = TripReport.objects.select_for_update().get(pk=report_id)
     if report.status != TripReport.ACCEPTED:
         return 0, None
-    done, fixed = set(report.resolved or []), 0
+    done, fixed, before = set(report.resolved or []), 0, history.state(report)
     for line in report.lines.select_for_update(of=("self",)).filter(pk__in=wanted):
         currency = wanted[line.pk]
         done.add(f"currency:{line.pk}")
@@ -159,6 +159,7 @@ def _apply_report(report_id, wanted: dict, *, company, user, perms):
     report.resolved = sorted(done)
     report.save(update_fields=["resolved", "updated_at"])
     back = _recount_cash(report) if fixed else False
+    history.log(report, before, user)
     return fixed, report.trip.number if back else None
 
 

@@ -687,6 +687,10 @@ def change_trip_status(
 
     notifications.trip_status_changed(locked, user)
     sync_order_statuses(locked, user, ip=ip, before=levels_before)
+    if status.code == "CANCELLED":
+        from apps.reports import handover
+
+        handover.trip_dropped(locked)  # деньги водителя уходят в его следующий рейс
     if status.code == COMPLETED_CODE:  # «Что делать без меня»: черновик счёта, не отправка
         from apps.finance import auto_invoice
 

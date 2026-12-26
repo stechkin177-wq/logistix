@@ -140,7 +140,7 @@ def test_expenses_create_list_delete(solo):
     assert api.get(f"{POCKET}expenses/?month=2020-01").json()["results"] == []
 
 
-def test_receipt_makes_fuel_expense_and_fill(solo, fake_ocr):  # noqa: F811
+def test_receipt_is_checked_by_person_before_expense(solo, fake_ocr):  # noqa: F811
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     company, api, driver, tractor, trailer = solo
@@ -151,8 +151,19 @@ def test_receipt_makes_fuel_expense_and_fill(solo, fake_ocr):  # noqa: F811
     )
     assert r.status_code == 201, r.content
     body = r.json()
-    assert body["status"] == "done" and body["expense"]["amount"] == "37355.00"
-    assert body["expense"]["category"]["code"] == "FUEL"
+    assert body["status"] == "done" and body["fields"]["amount"] == "37355.00"
+    assert body["currency"] == "KZT" and body["same_exists"] is False
+    with tenant_context(company.id):
+        assert not Expense.objects.exists() and not FuelFill.objects.exists()
+    # человек исправил сумму и подтвердил; повторное нажатие второй расход не создаёт
+    send = {"category": "FUEL", "amount": "37000", "liters": body["fields"]["liters"],
+            "receipt": body["document"]}  # fmt: skip
+    first = api.post(f"{POCKET}expenses/", send, format="json")
+    assert first.status_code == 201 and first.json()["amount"] == "37000.00", first.content
+    assert api.post(f"{POCKET}expenses/", send, format="json").json()["id"] == first.json()["id"]
+    assert api.post(
+        f"{POCKET}expenses/", {**send, "receipt": 10**6}, format="json"
+    ).status_code == 400
     with tenant_context(company.id):
         fill = FuelFill.objects.get()
         assert str(fill.liters) == "120.50" and fill.vehicle_id == tractor.pk and fill.expense_id

@@ -185,3 +185,19 @@ def test_other_company_and_no_permission(money, rc, make_company):  # noqa: F811
 
     _, _, other = app_company(make_company, "Other")
     assert other.get(f"/api/trips/{trip.pk}/money/").status_code in (403, 404)
+
+
+def test_small_transport_line_does_not_hide_carrier_price(money):
+    """«Подача» 30 000 с категорией «Перевозка» не заменяет 300 000 перевозчика."""
+    from apps.forwarding.models import Carrier
+
+    _, _, trip, order, get = money
+    carrier = Carrier.objects.create(name="Перевозчик")
+    Trip.objects.filter(pk=trip.pk).update(carrier=carrier, carrier_price=300_000, driver=None)
+    line = OrderService.objects.create(
+        order=order, title="Подача", category="Перевозка", expense=30_000
+    )
+    assert get()["costs_total"] == "330000.00"
+    # строка этого рейса закрывает часть цены: недостающее добавляется, а не пропадает
+    OrderService.objects.filter(pk=line.pk).update(trip=trip)
+    assert get()["costs_total"] == "300000.00"
