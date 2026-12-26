@@ -1351,7 +1351,7 @@ def test_filter_by_order_ignores_deleted_trips_and_cargos(admin_client, company)
 @pytest.mark.parametrize("bad", ["abc", "-1", "1.5", "٣", str(2**70)])
 def test_filter_by_order_bad_value_is_400_naming_order(admin_client, bad):
     r = admin_client.get(TRIPS, {"order": bad})
-    assert r.status_code == 400 and "order" in r.data
+    assert r.status_code == 400 and "order" in r.json()
 
 
 def test_filter_by_order_of_other_company_matches_nothing(two):

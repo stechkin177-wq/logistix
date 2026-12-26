@@ -212,8 +212,13 @@ def test_manual_cash_decision_sends_back_to_review(old):
     review = f"/api/trip-reports/{report.pk}/review/"
     bad = api.post(review, {"decision": "reject", "note": "х"}, format="json")
     assert bad.status_code == 400
-    for key in ("cash:KZT", "cash:RUB"):  # остатки в новых валютах решает офис
-        api.post(f"/api/trip-reports/{report.pk}/fix/", {"resolve": key}, format="json")
+    # разницу в новых валютах решает офис
+    for body in (
+        {"cash": {"kind": "shortage", "currency": "KZT", "amount": "9000"}},
+        {"resolve": "cash_in:RUB"},
+    ):
+        fixed = api.post(f"/api/trip-reports/{report.pk}/fix/", body, format="json")
+        assert fixed.status_code == 200, fixed.content
     ok = api.post(review, {"decision": "accept", "transfer": True}, format="json")
     assert ok.json()["created"] == [] and len(active(report)) == 3
 

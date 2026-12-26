@@ -310,7 +310,7 @@ class MembershipViewSet(
                         {"reason": "attach_refused"}, action="login_failed",
                     )  # fmt: skip
                 # ответом, а не исключением: оно откатило бы запись в журнал
-                return Response({"login": [ATTACH_ERROR]}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"login": ATTACH_ERROR}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 with transaction.atomic():
                     membership = Membership(

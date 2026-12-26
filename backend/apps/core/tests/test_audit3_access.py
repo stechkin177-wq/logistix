@@ -1,5 +1,7 @@
 """Вход, выход, состав сотрудников и параметры адреса."""
 
+import time
+
 import pytest
 from rest_framework.test import APIClient
 
@@ -15,6 +17,7 @@ def test_logout_works_with_refresh_only(make_company):
     tokens = issue_tokens(admin, company.id)
     api = APIClient()
     assert api.post("/api/auth/logout/").status_code == 401
+    time.sleep(1.1)  # время выдачи токена хранится в секундах
     r = api.post("/api/auth/logout/", {"refresh": tokens["refresh"]}, format="json")
     assert r.status_code == 204
     again = api.post("/api/auth/refresh/", {"refresh": tokens["refresh"]}, format="json")
@@ -30,7 +33,8 @@ def test_own_order_visibility_is_not_widened(make_company):
     me = Membership.objects.create(
         user=user, company=company, role=role, orders_scope="departments", department=a
     )
-    me.departments.set([a])
+    with tenant_context(company.id):
+        me.departments.set([a])
     api = APIClient()
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {issue_tokens(user, company.id)['access']}")
     url = f"/api/users/{me.pk}/"

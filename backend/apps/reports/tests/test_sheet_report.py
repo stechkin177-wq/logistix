@@ -477,6 +477,9 @@ def test_draft_without_unknown_sheet_keeps_its_lines(rco):
 # --- этап 3: офис ---
 
 
+LEFT = {"target": "cash", "key": "cash_remaining", "currency": "KZT", "value": "160145"}
+
+
 def test_accept_with_transfer_creates_expenses_once(rco):
     _, api, _, drv, trip = rco
     lines = upload(drv, trip).json()["lines"]
@@ -490,7 +493,7 @@ def test_accept_with_transfer_creates_expenses_once(rco):
     # без ответа об остатке отчёт не принять
     review = f"/api/trip-reports/{rid}/review/"
     assert api.post(review, {"decision": "accept"}, format="json").status_code == 400
-    api.post(f"/api/trip-reports/{rid}/fix/", {"resolve": "cash:KZT"}, format="json")
+    api.post(f"/api/trip-reports/{rid}/fix/", {"set": LEFT}, format="json")
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept", "transfer": True},
                  format="json")  # fmt: skip
     assert r.status_code == 200, r.content
@@ -505,7 +508,7 @@ def test_accept_without_transfer_keeps_old_behaviour(rco):
     upload(drv, trip)
     sent = drv.post(url(trip, "submit/"), {"values": {"cargo_intact": True}}, format="json")
     rid = sent.json()["id"]
-    api.post(f"/api/trip-reports/{rid}/fix/", {"resolve": "cash:KZT"}, format="json")
+    api.post(f"/api/trip-reports/{rid}/fix/", {"set": LEFT}, format="json")
     r = api.post(f"/api/trip-reports/{rid}/review/", {"decision": "accept"}, format="json")
     assert r.json()["status"] == "accepted" and r.json()["created"] == []
 
