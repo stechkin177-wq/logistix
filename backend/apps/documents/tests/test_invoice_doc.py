@@ -165,7 +165,7 @@ def test_permissions(admin_client, company):
         manager.put(f"{I}{doc_id}/content/", {"title": "Правка"}, format="json").status_code == 200
     )
     assert manager.delete(f"{I}{doc_id}/").status_code == 403  # удаление - documents.delete
-    assert dispatcher.get(f"{I}{doc_id}/content/").status_code == 403
+    assert dispatcher.get(f"{I}{doc_id}/content/").status_code == 404  # счёт не его: не виден
     assert (
         dispatcher.post(f"{I}for-invoice/", {"invoice": inv.pk}, format="json").status_code == 403
     )

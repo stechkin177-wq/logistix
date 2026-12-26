@@ -10,6 +10,27 @@ from apps.core.tenancy import get_current_company_id
 
 from .errors import DocumentError
 
+# право на источник документа по его виду: без него документ не виден и не открывается
+SOURCE_PERMISSION = {
+    "contract": "clients.view",
+    "order_request": "orders.view",
+    "carrier_order": "trips.view",
+    "cmr": "trips.view",
+    "act": "finance.view",
+    "invoice_print": "finance.view",
+    "reconcile_act": "finance.view",
+}
+
+
+def denied_kinds(permissions) -> list[str]:
+    return [kind for kind, need in SOURCE_PERMISSION.items() if need not in permissions]
+
+
+def readable(qs, permissions, prefix: str = ""):
+    """Документы, к источнику которых у сотрудника есть право (акты и счета - финансы и т.д.)."""
+    denied = denied_kinds(permissions)
+    return qs.exclude(**{f"{prefix}kind__in": denied}) if denied else qs
+
 
 def effective_modules() -> list[str]:
     """Эффективные модули текущей компании (тариф ∩ CompanyModule)."""

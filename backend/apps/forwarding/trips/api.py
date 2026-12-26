@@ -5,6 +5,7 @@ from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery
 from rest_framework import status as http_status
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.billing.permissions import ModuleRequired
@@ -14,6 +15,7 @@ from apps.core.audit.services import client_ip
 from apps.core.labels import apply_label_filter
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
+from apps.core.visibility import missing_ids, restrict
 from apps.fleet.models import Vehicle
 
 from ..exports import export_trips
@@ -29,6 +31,7 @@ from .serializers import (
     TripOdometerSerializer,
     TripSerializer,
     TripStatusSerializer,
+    sees_price,
 )
 from .services import (
     REVERT_PERMISSION,
@@ -130,8 +133,8 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
             return [ModuleRequired("logistics")(), permission_required("trips.update")()]
         return [ModuleRequired("logistics")(), *super().get_permissions()]
 
-    def get_queryset(self):
-        qs = Trip.objects.select_related("carrier", "status", "currency").prefetch_related(
+    def all_rows(self):
+        return Trip.objects.select_related("carrier", "status", "currency").prefetch_related(
             Prefetch(
                 "consignments",
                 # действующие грузы: груз и его заказ не удалены; одним запросом вместе с заказом
@@ -151,6 +154,9 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 .order_by("consignment_id", "leg_seq", "id"),
             ),
         )
+
+    def get_queryset(self):
+        qs = restrict(self.all_rows(), self.request.membership)
         if self.action in ("list", "export"):
             qs = filter_trips(qs, self.request.query_params)
         return qs
@@ -164,7 +170,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         params = request.query_params.copy()
         for key in ("status", "stage", "only_consolidated", "page", "page_size"):
             params.pop(key, None)
-        qs = filter_trips(Trip.objects.all(), params).order_by()
+        qs = filter_trips(restrict(Trip.objects.all(), request.membership), params).order_by()
         counts = dict(
             qs.values_list("status_id").annotate(n=Count("id")).values_list("status_id", "n")
         )
@@ -222,7 +228,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def export(self, request):
         """Выгрузка рейсов (те же фильтры, что у списка) в .xlsx."""
         zone = zone_from_name(request.membership.company.timezone)
-        return export_trips(self.get_queryset(), zone)
+        return export_trips(self.get_queryset(), zone, with_price=sees_price(request))
 
     def perform_destroy(self, instance):
         from apps.finance import hooks  # engine=new: рейс с расходом не удаляется (409)
@@ -276,12 +282,23 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        self._check_cargo(serializer.validated_data, "consignments")
         with concurrency_guard():
             trip = serializer.save()  # create_trip сам пишет аудит
         return Response(self._output(trip), status=http_status.HTTP_201_CREATED)
 
+    def _check_cargo(self, data, key, trip=None):
+        """Груз скрытого отделами заказа в рейс не поставить; уже стоящие в рейсе остаются."""
+        ids = {*data.get(key, []), *(leg["consignment"] for leg in data.get("legs", []))}
+        missing = set(missing_ids(Consignment, ids, self.request.membership))
+        if trip is not None:
+            missing -= set(trip.links.values_list("consignment_id", flat=True))
+        if missing:
+            listed = ", ".join(map(str, sorted(missing)))
+            raise ValidationError({"consignments": f"Грузы не найдены или удалены: {listed}"})
+
     def _output(self, trip):
-        fresh = self.get_queryset().get(pk=trip.pk)
+        fresh = self.all_rows().get(pk=trip.pk)
         return TripSerializer(fresh, context=self.get_serializer_context()).data
 
     @action(detail=True, methods=["post"], url_path="reassign")
@@ -291,6 +308,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         trip = self.get_object()
         serializer = ReassignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        self._check_cargo(serializer.validated_data, "consignment_ids", trip)
         with concurrency_guard():
             serializer.save(trip, request.user, ip=client_ip(request))
         return Response(self._output(trip))
@@ -301,6 +319,7 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         trip = self.get_object()
         serializer = AddConsignmentsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        self._check_cargo(serializer.validated_data, "consignment_ids", trip)
         with concurrency_guard():
             serializer.save(trip, request.user, ip=client_ip(request))
         return Response(self._output(trip))

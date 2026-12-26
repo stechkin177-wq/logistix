@@ -123,6 +123,29 @@ def parts_with_stock() -> list[tuple[Part, Decimal]]:
     return [(p, sums.get(p.pk) or Decimal(0)) for p in Part.objects.select_related("supplier")]
 
 
+def parts_of(service: ServiceRecord) -> list[dict]:
+    """Запчасти, которые сейчас числятся за ремонтом: списано минус возвращено."""
+    out: dict[int, dict] = {}
+    rows = StockMovement.objects.filter(service=service).select_related("part").order_by("id")
+    for x in rows:
+        row = out.setdefault(x.part_id, {"id": x.part_id, "part": x.part, "quantity": Decimal(0)})
+        row["quantity"] -= x.quantity
+    return [r for r in out.values() if r["quantity"] > 0]
+
+
+def return_parts(service: ServiceRecord, user) -> None:
+    """Ремонт отменили: списанные на него запчасти возвращаются на склад (один раз)."""
+    if service.status != ServiceRecord.CANCELLED:
+        return
+    ServiceRecord.objects.select_for_update().get(pk=service.pk)
+    for row in parts_of(service):
+        add_movement(
+            row["part"], kind=StockMovement.RECEIPT, quantity=row["quantity"],
+            moved_on=services.company_today(), user=user, service=service,
+            vehicle=service.vehicle, note="Возврат: ремонт отменён",
+        )  # fmt: skip
+
+
 def add_movement(
     part, *, kind, quantity, moved_on, user, service=None, vehicle=None, note=""
 ) -> StockMovement:

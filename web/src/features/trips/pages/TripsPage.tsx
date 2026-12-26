@@ -137,7 +137,7 @@ export function TripsPage() {
       ),
     },
     { key: 'cargo', hideOnMobile: true, header: t('trips.cargo'), cell: (trip) => (trip.consignments.length === 0 ? <Badge tone="warning">{t('trips.noCargoBadge')}</Badge> : trip.consignments.map((c) => c.name).join(', ')) },
-    ...(withCarriers ? [{ key: 'carrier_price', hideOnMobile: true, header: t('trips.carrierPrice'), align: 'right' as const, cell: (trip: Trip) => haulOf(trip) === 'own' && Number(trip.carrier_price) === 0 ? <span className="text-muted">—</span> : <Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /> }] : []),
+    ...(withCarriers && (hasPermission('finance.view') || hasPermission('trips.update')) ? [{ key: 'carrier_price', hideOnMobile: true, header: t('trips.carrierPrice'), align: 'right' as const, cell: (trip: Trip) => haulOf(trip) === 'own' && Number(trip.carrier_price) === 0 ? <span className="text-muted">—</span> : <Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /> }] : []),
   ]
 
   // прежние ссылки /trips?open=ID ведут на страницу рейса

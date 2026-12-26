@@ -252,7 +252,7 @@ def test_checklist_saved_and_unsaved(admin_client, company):
     ok = {i["key"]: i["ok"] for i in r.data["items"]}
     assert ok == {"sender": False, "consignee": False, "cargo": True, "carrier": True}
     sender = next(i for i in r.data["items"] if i["key"] == "sender")
-    assert sender["insert"] == "{{company.name}}"
+    assert sender["insert"] == "{{trip.sender.name}}"
     assert r.data["ok_count"] == 2
     r = admin_client.post(f"{T}checklist/", {"kind": "act", "body_html": "<p>____ / ____</p>"},
                           format="json")  # fmt: skip

@@ -121,7 +121,7 @@ def export_consignments(qs, zone) -> HttpResponse:
     )
 
 
-def export_trips(qs, zone) -> HttpResponse:
+def export_trips(qs, zone, *, with_price: bool = True) -> HttpResponse:
     """qs - отфильтрованный набор рейсов (с carrier, status, currency, consignments...)."""
     _check_limit(qs)
     items = list(qs[:EXPORT_LIMIT])
@@ -140,7 +140,7 @@ def export_trips(qs, zone) -> HttpResponse:
                 safe_text(", ".join(orders)),
                 safe_text(", ".join(c.name for c in cargos)),
                 "да" if trip.is_consolidated else "нет",
-                _cell(ws, trip.carrier_price, MONEY_FORMAT),
+                _cell(ws, trip.carrier_price if with_price else None, MONEY_FORMAT),
                 safe_text(trip.currency.code),
                 _cell(ws, _local(trip.created_at, zone), DATETIME_FORMAT),
             ]

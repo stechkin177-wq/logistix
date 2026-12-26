@@ -137,6 +137,7 @@ _EXPECTED_BLOCKS = {
         + ["currency", "vehicle_plate", "trailer_plate", "driver_name"]
         + [f"loading.{x}" for x in _POINT]
         + [f"delivery.{x}" for x in _POINT]
+        + [f"{who}.{x}" for who in ("sender", "consignee") for x in ("name", "address", "contact")]
         + ["orders[].number", "orders[].client"]
         + [f"consignments[].{x}" for x in _CARGO + ["order"]]
         + [f"consignments[].load.{x}" for x in _POINT]

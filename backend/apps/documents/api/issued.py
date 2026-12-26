@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
 from apps.finance.models import Invoice
 from apps.forwarding.orders.filters import date_param, int_param
 
@@ -29,14 +30,7 @@ from .serializers import (
     revision_data,
 )
 
-SOURCE_PERMISSION = {
-    "contract": "clients.view",
-    "order_request": "orders.view",
-    "carrier_order": "trips.view",
-    "cmr": "trips.view",
-    "act": "finance.view",
-    "invoice_print": "finance.view",
-}
+SOURCE_PERMISSION = access.SOURCE_PERMISSION
 PERMISSIONS = {
     "list": "documents.view",
     "retrieve": "documents.view",
@@ -97,6 +91,8 @@ class IssuedViewSet(viewsets.GenericViewSet):
     def get_queryset(self):
         qs = IssuedDocument.objects.select_related(*RELATED, *VERSION).defer(*DEFERRED)
         qs = qs.annotate(**PARTY_NAMES)
+        membership = self.request.membership
+        qs = access.readable(restrict(qs, membership), membership.role.permissions)
         if self.action == "list":
             qs = self.filter(qs)
         return qs
@@ -154,7 +150,7 @@ class IssuedViewSet(viewsets.GenericViewSet):
         # доступ к источнику проверяется раньше разбора id, чтобы не раскрывать чужие записи
         if needed and needed not in request.membership.role.permissions:
             raise PermissionDenied("Нет доступа к источнику документа")
-        ser = IssueSerializer(data=request.data)
+        ser = IssueSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
         choice = {"template_id": v.get("template"), "seal_ids": v.get("seals")}
@@ -234,7 +230,8 @@ class IssuedViewSet(viewsets.GenericViewSet):
         if "finance.view" not in request.membership.role.permissions:
             raise PermissionDenied("Нет доступа к источнику документа")
         raw = request.data.get("invoice") if hasattr(request.data, "get") else None
-        invoice = Invoice.objects.filter(pk=raw).first() if isinstance(raw, int) else None
+        visible = restrict(Invoice.objects.all(), request.membership)
+        invoice = visible.filter(pk=raw).first() if isinstance(raw, int) else None
         if invoice is None:
             raise DocumentError("source_not_ready", "Счёт не найден или удалён.", status_code=404)
         doc, created = invoice_doc.ensure_for_invoice(invoice, request.user)

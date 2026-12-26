@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.billing.permissions import ModuleRequired, company_enabled_modules
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
+from apps.core.visibility import restrict
 from apps.drivers.mobile import _own_trip, current_driver, driver_permissions
 from apps.finance import periods
 from apps.forwarding.trips.plan import trip_routes
@@ -324,9 +325,43 @@ class OfficeBase(APIView):
         ]
 
 
+def _office_report(request, pk) -> TripReport:
+    qs = TripReport.objects.select_related("trip", "driver")
+    return get_object_or_404(restrict(qs, request.membership), pk=pk)
+
+
+MONEY_CHECKS = {
+    "cash", "double_salary", "days", "per_diem", "move_currency", "previous",
+    "cash_debt", "cash_empty", "cash_unreceived", "cash_remaining",
+}  # fmt: skip
+
+
+def _sees_money(request) -> bool:
+    return bool({"finance.view", "ocr.update"} & set(periods.request_perms(request)))
+
+
+def _office_json(request, report: TripReport, *, detail=True) -> dict:
+    """Отчёт для офиса. Выданные деньги, авансы и сверку наличных видят проверяющий отчёты и тот,
+    кто видит финансы; остальным (механику) - рейс, пробег и документы."""
+    out = report_json(report, detail=detail)
+    if _sees_money(request):
+        return out
+    hidden = {"advances": [], "cash_entries": [], "moves": [], "money": []}
+    seen = [c for c in report.checks or [] if c.get("code") not in MONEY_CHECKS]
+    out["warnings"] = sum(1 for c in seen if c.get("level") == "warning" and not c.get("resolved"))
+    out["notes"] = sum(1 for c in seen if c.get("level") != "warning")
+    if detail:
+        out["trip_data"] = {k: v for k, v in out["trip_data"].items() if k != "received"}
+        out.update(hidden)
+    return out
+
+
 class ReportListView(OfficeBase):
     def get(self, request):
-        qs = TripReport.objects.select_related("trip", "driver", "trip__vehicle", "reviewed_by")
+        qs = restrict(
+            TripReport.objects.select_related("trip", "driver", "trip__vehicle", "reviewed_by"),
+            request.membership,
+        )
         status = request.query_params.get("status")
         if status:
             if status not in {s for s, _ in TripReport.STATUSES}:
@@ -340,11 +375,11 @@ class ReportListView(OfficeBase):
             qs = qs.filter(archived_at__isnull=request.query_params.get("archived") != "1")
         rows = qs.order_by("-submitted_at", "-id")[:200]
         counts = dict(
-            TripReport.objects.exclude(status=TripReport.DRAFT)
+            restrict(TripReport.objects.exclude(status=TripReport.DRAFT), request.membership)
             .values_list("status")
             .annotate(n=Count("id"))
         )
-        out = [report_json(r, detail=False) for r in rows]
+        out = [_office_json(request, r, detail=False) for r in rows]
         routes = trip_routes({r.trip_id for r in rows})
         for row in out:
             row["route"] = routes.get(row["trip_id"], "")
@@ -353,10 +388,12 @@ class ReportListView(OfficeBase):
 
 class ReportDetailView(OfficeBase):
     def get(self, request, pk):
-        report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
-        body = report_json(report)
+        report = _office_report(request, pk)
+        body = _office_json(request, report)
         if report.status != TripReport.ACCEPTED:  # офис видит сверку по текущим данным
             body["checks"] = services.checks_for_office(report)
+        if not _sees_money(request):
+            body["checks"] = [c for c in body["checks"] if c.get("code") not in MONEY_CHECKS]
         body["salary"] = _salary(request, report)
         return Response(body)
 
@@ -376,7 +413,7 @@ class ReportFixView(OfficeBase):
     write = True
 
     def post(self, request, pk):
-        report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
+        report = _office_report(request, pk)
         services.apply_fix(report, request.data, request.user)
         body = report_json(report)
         body["checks"] = services.checks_for_office(report)
@@ -388,7 +425,7 @@ class ReportReviewView(OfficeBase):
     write = True
 
     def post(self, request, pk):
-        report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
+        report = _office_report(request, pk)
         decision = request.data.get("decision")
         if decision not in ("accept", "reject"):
             raise ValidationError({"decision": "accept или reject"})
@@ -431,7 +468,7 @@ class ReportArchiveView(OfficeBase):
     write = True
 
     def post(self, request, pk):
-        report = get_object_or_404(TripReport, pk=pk)
+        report = _office_report(request, pk)
         archived = request.data.get("archived")
         if not isinstance(archived, bool):
             raise ValidationError({"archived": "true или false"})
@@ -451,7 +488,7 @@ class ReportToExpensesView(OfficeBase):
         perms = periods.request_perms(request)
         if "finance.create" not in perms:
             raise PermissionDenied("Нет права вносить расходы")
-        report = get_object_or_404(TripReport.objects.select_related("trip", "driver"), pk=pk)
+        report = _office_report(request, pk)
         created = services.transfer_to_expenses(
             report, company=request.membership.company, user=request.user, perms=perms
         )

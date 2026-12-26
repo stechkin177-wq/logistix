@@ -6,6 +6,7 @@ from apps.core.api_permissions import SectionPermissionMixin
 from apps.core.audit import services
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
 
 from ..models import OrderService, ServiceTemplate
 from ..orders.filters import int_param
@@ -42,6 +43,7 @@ class OrderServiceViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelVi
         qs = OrderService.objects.filter(order__deleted_at__isnull=True).select_related(
             "order", "income_vat", "expense_vat"
         )
+        qs = restrict(qs, self.request.membership)
         if self.action == "list":
             if (order := int_param(self.request.query_params, "order")) is not None:
                 qs = qs.filter(order_id=order)

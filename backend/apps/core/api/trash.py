@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from apps.core import audit, purge, trash
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
 
 
 def _permissions(request) -> set[str]:
@@ -68,7 +69,7 @@ def _entries(request, params):
     for code, (model, permission) in trash.registered().items():
         if permission not in granted:
             continue
-        rows = _visible(code, model.trash.all(), granted)
+        rows = _visible(request, code, model.trash.all(), granted)
         if query:
             found = [
                 (obj.deleted_at, code, obj.pk)
@@ -93,7 +94,7 @@ def _find(request, code, pk):
         raise PermissionDenied()
     try:
         pk = model._meta.pk.to_python(pk)
-        obj = _visible(code, model.trash.filter(pk=pk), _permissions(request)).first()
+        obj = _visible(request, code, model.trash.filter(pk=pk), _permissions(request)).first()
     except Exception:  # noqa: BLE001 - нечисловой/некорректный id = нет такого объекта
         raise Http404 from None
     if obj is None:
@@ -107,7 +108,7 @@ def _purge(request, obj) -> None:
         purge.purge(obj)
 
 
-def _visible(code, queryset, granted):
+def _visible(request, code, queryset, granted):
     """Дополнительное сужение по стороне: договор в корзине виден тем, у кого есть право
     документов и право на его сторону (клиента или перевозчика)."""
     if code == "contracts":
@@ -115,7 +116,11 @@ def _visible(code, queryset, granted):
             queryset = queryset.filter(client__isnull=True)
         if "carriers.view" not in granted:
             queryset = queryset.filter(carrier__isnull=True)
-    return queryset
+    if code == "documents":
+        from apps.documents.access import readable
+
+        queryset = readable(queryset, granted)
+    return restrict(queryset, request.membership)
 
 
 class TrashRestoreView(APIView):

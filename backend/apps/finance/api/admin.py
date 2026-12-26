@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
+from apps.core.visibility import restrict
 from apps.forwarding.finance_lines.services import order_totals
 from apps.forwarding.models import Order
 from apps.forwarding.trips.models import Trip
@@ -278,7 +279,8 @@ class OrderFinanceView(APIView):
         return _perm("finance.view")
 
     def get(self, request, pk):
-        order = Order.objects.filter(pk=pk).select_related("currency").first()
+        orders = restrict(Order.objects.filter(pk=pk), request.membership)
+        order = orders.select_related("currency").first()
         if order is None:
             raise NotFound("Заказ не найден")
         incomes = (
@@ -323,7 +325,8 @@ class TripFinanceView(APIView):
         return _perm("finance.view")
 
     def get(self, request, pk):
-        trip = Trip.objects.filter(pk=pk).select_related("currency", "carrier").first()
+        trips = restrict(Trip.objects.filter(pk=pk), request.membership)
+        trip = trips.select_related("currency", "carrier").first()
         if trip is None:
             raise NotFound("Рейс не найден")
         engine = company_engine(request.membership.company_id)
@@ -367,7 +370,7 @@ class CarrierExpenseView(APIView):
         return _perm("finance.create")
 
     def post(self, request, pk):
-        trip = Trip.objects.filter(pk=pk).first()
+        trip = restrict(Trip.objects.filter(pk=pk), request.membership).first()
         if trip is None:
             raise NotFound("Рейс не найден")
         data = request.data if hasattr(request.data, "get") else {}

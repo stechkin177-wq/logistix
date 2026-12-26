@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 
 from apps.billing.permissions import company_enabled_modules
 from apps.core.search import search
-from apps.core.visibility import restrict_orders
+from apps.core.visibility import restrict, restrict_orders
 from apps.finance.periods import request_perms
 
 PER_GROUP = 5
@@ -72,7 +72,7 @@ def _trips(request, q):
         )
 
     qs = search(
-        Trip.objects.select_related("carrier", "vehicle", "driver"), q,
+        restrict(Trip.objects.select_related("carrier", "vehicle", "driver"), request.membership), q,
         fields=("number", "carrier__name", "driver_name", "driver__full_name"),
         plates=("vehicle_plate", "vehicle__plate", "trailer__plate"),
         extra=extra,
@@ -144,7 +144,7 @@ def _invoices(request, q):
     from apps.finance.models import Invoice
 
     qs = search(
-        Invoice.objects.select_related("client", "carrier"), q,
+        restrict(Invoice.objects.select_related("client", "carrier"), request.membership), q,
         fields=("number", "external_number", "client__name", "carrier__name", "order__number"),
     ).order_by("-issue_date", "-id")  # fmt: skip
     return qs, lambda i: {
@@ -159,7 +159,7 @@ def _payments(request, q):
     from apps.finance.models import Payment
 
     qs = search(
-        Payment.objects.select_related("invoice"), q,
+        restrict(Payment.objects.select_related("invoice"), request.membership), q,
         fields=("payment_ref", "invoice__number", "invoice__external_number"),
     ).order_by("-date", "-id")  # fmt: skip
     return qs, lambda p: {
@@ -174,7 +174,7 @@ def _expenses(request, q):
     from apps.finance.models import Expense
 
     qs = search(
-        Expense.objects.select_related("carrier", "trip"), q,
+        restrict(Expense.objects.select_related("carrier", "trip"), request.membership), q,
         fields=("title", "carrier__name", "trip__number"),
     ).order_by("-expense_date", "-id")  # fmt: skip
     return qs, lambda e: {
@@ -212,7 +212,7 @@ def _reports(request, q):
     from apps.reports.models import TripReport
 
     qs = search(
-        TripReport.objects.select_related("trip", "driver"), q,
+        restrict(TripReport.objects.select_related("trip", "driver"), request.membership), q,
         fields=("trip__number", "driver__full_name", "review_note"),
     ).order_by("-updated_at", "-id")  # fmt: skip
     return qs, lambda r: {
@@ -228,10 +228,14 @@ def _reports(request, q):
 def _documents(request, q):
     from urllib.parse import quote
 
+    from apps.documents.access import readable
     from apps.documents.models import IssuedDocument
 
     qs = search(
-        IssuedDocument.objects.select_related("client", "order", "trip"), q,
+        readable(
+            restrict(IssuedDocument.objects.select_related("client", "order", "trip"), request.membership),
+            request_perms(request),
+        ), q,
         fields=("number", "client__name", "order__number", "trip__number"),
     ).order_by("-issue_date", "-id")  # fmt: skip
     return qs, lambda d: {

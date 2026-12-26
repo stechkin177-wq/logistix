@@ -12,7 +12,7 @@ from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
 
-from . import costs, services
+from . import costs, maintenance, services
 from .models import FuelFill, Insurance, MileageReading, ServiceRecord, Vehicle, VehicleDocument
 from .serializers import (
     FuelFillSerializer,
@@ -190,6 +190,11 @@ class ServiceRecordViewSet(_CostViewSet, _OperationsViewSet):
     model = ServiceRecord
     serializer_class = ServiceRecordSerializer
     filter_fields = ("status", "kind")
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        maintenance.return_parts(serializer.instance, self.request.user)
 
     # odometer_km в обслуживании - справочный: официальный пробег не меняется
 

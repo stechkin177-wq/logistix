@@ -79,9 +79,8 @@ class LoginThrottle(SimpleRateThrottle):
 
     def get_cache_key(self, request, view):
         raw = request.data.get("login") if hasattr(request.data, "get") else None
-        if not isinstance(raw, str):
-            return None  # без логина запрос всё равно закончится 400 до проверки пароля
-        value = raw.strip()
+        # число принимает и сериализатор; для прочих типов считается общий счётчик
+        value = str(raw).strip() if isinstance(raw, (str, int, float)) else ""
         if "@" in value:
             value = value.lower()
         else:

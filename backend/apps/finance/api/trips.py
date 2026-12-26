@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
+from apps.core.visibility import restrict
 from apps.forwarding.trips.models import Trip
 
 from .. import periods
@@ -49,7 +50,7 @@ class TripExpenseLinesView(APIView):
         return [ModuleRequired("finance")(), permission_required(code)()]
 
     def get_trip(self, pk):
-        trip = Trip.objects.filter(pk=pk).first()
+        trip = restrict(Trip.objects.filter(pk=pk), self.request.membership).first()
         if trip is None:
             raise NotFound()
         return trip

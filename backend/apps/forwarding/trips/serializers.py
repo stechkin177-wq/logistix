@@ -124,6 +124,15 @@ class DriverField(CurrentTolerantField):
         return Driver.objects.all()
 
 
+def sees_price(request) -> bool:
+    """Цену перевозчика видит тот, кто видит финансы или сам ведёт рейсы (механику - ни к чему)."""
+    membership = getattr(request, "membership", None)
+    if membership is None:
+        return True
+    perms = membership.role.permissions if membership.role is not None else ()
+    return "finance.view" in perms or "trips.update" in perms
+
+
 class TripSerializer(serializers.ModelSerializer):
     """Рейс: чтение и PATCH (перевозчик, госномер, водитель, цена, валюта).
 
@@ -256,6 +265,12 @@ class TripSerializer(serializers.ModelSerializer):
             {"id": c.pk, "name": c.name, "order": c.order_id, "order_number": c.order.number}
             for c in self._cargos(obj)
         ]
+
+    def to_representation(self, instance):
+        out = super().to_representation(instance)
+        if not sees_price(self.context.get("request")):
+            out["carrier_price"] = out["price"] = None
+        return out
 
     def to_internal_value(self, data):
         if isinstance(data, Mapping):

@@ -86,7 +86,7 @@ function Summary({ trip }: { trip: Trip }) {
         <Fact label={t('trips.summaryComposition')}>
           {t('trips.summaryCompositionValue', { cargo: trip.consignments.length, legs: (trip.legs ?? []).length })}
         </Fact>
-        {haul === 'hired' || Number(trip.carrier_price) > 0 ? (
+        {trip.carrier_price !== null && (haul === 'hired' || Number(trip.carrier_price) > 0) ? (
           <Fact label={haul === 'own' ? t('trips.ownPrice') : t('trips.carrierPrice')}><Money value={trip.carrier_price} currency={codeOf(trip.currency) || undefined} /></Fact>
         ) : null}
       </dl>
@@ -162,7 +162,7 @@ function Content({ trip }: { trip: Trip }) {
       <Tabs tabs={tabs} pinned active={active} label={t('trips.tabs')} onChange={(tab) => { setState({ tab: TABS.find((x) => x === tab) ?? 'main' }, { replace: true }) }} />
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
         {active === 'main' ? (
-          <Card><CardBody><TripMainForm key={`${String(trip.id)}-${trip.carrier_price}-${String(trip.carrier)}`} trip={trip} /></CardBody></Card>
+          <Card><CardBody><TripMainForm key={`${String(trip.id)}-${trip.carrier_price ?? ''}-${String(trip.carrier)}`} trip={trip} /></CardBody></Card>
         ) : null}
         {active === 'cargo' ? (
           <Card>

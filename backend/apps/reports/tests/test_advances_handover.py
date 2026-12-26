@@ -11,7 +11,7 @@ from apps.drivers.models import Driver
 from apps.drivers.tests.test_mobile import trip_for
 from apps.forwarding.models import Trip
 from apps.reports import payroll
-from apps.reports.models import DriverAdvance, DriverRate, ReportCashEntry, ReportMove
+from apps.reports.models import DriverAdvance, DriverRate, ReportCashEntry, ReportMove, TripReport
 from apps.reports.tests.test_reports import rc, url  # noqa: F401
 from apps.reports.tests.test_trip_money_moves import finish, move, office, rows, send, spend
 
@@ -192,3 +192,23 @@ def test_trip_money_after_submit_recounts_system_guesses(rc):  # noqa: F811
     assert rows(body)["RUB"]["state"] == "lack"
     assert api.delete(f"/api/driver-advances/{given['id']}/").status_code == 204
     assert [e["kind"] for e in office(api, report)["cash_entries"]] == ["exchange"]
+
+
+def test_mechanic_sees_report_without_money(rc):  # noqa: F811
+    from apps.drivers.tests.test_drivers import client_with_role
+
+    company, api, driver, drv, trip = rc
+    give(api, driver, "100000", "trip", trip=trip["id"])
+    report = send(drv, trip, lines=[spend("20000", "KZT")])
+    assert office(api, report)["money"]
+    _, mechanic = client_with_role(company, "Механик")
+    r = mechanic.get(f"/api/trip-reports/{report['id']}/")
+    assert r.status_code == 200, r.content
+    body = r.json()
+    assert not body["advances"] and not body["money"] and not body["moves"]
+    assert "100000" not in r.content.decode()
+    with tenant_context(company.pk):  # расхождение денег механику не показываем и в списке
+        checks = [{"code": "cash", "level": "warning", "text": "x"}]
+        TripReport.objects.filter(pk=report["id"]).update(checks=checks)
+    for client, count in ((api, 1), (mechanic, 0)):
+        assert client.get("/api/trip-reports/").json()["results"][0]["warnings"] == count

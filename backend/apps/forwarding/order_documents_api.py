@@ -21,10 +21,12 @@ from rest_framework.response import Response
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.audit.mixins import AuditedMixin
+from apps.core.files import open_or_404
 from apps.core.handbooks.models import HandbookValue
 from apps.core.pagination import StandardPagination
 from apps.core.visibility import restrict_orders
 from apps.documents import invoice_doc, order_docs
+from apps.documents.access import denied_kinds
 from apps.documents.errors import DocumentError
 from apps.documents.models import DocumentTemplate
 
@@ -113,6 +115,7 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
             "client", "doc_type", "status", "template", "created_by", "document",
             "document__template_version",
         )  # fmt: skip
+        qs = qs.exclude(document__kind__in=denied_kinds(self.request.membership.role.permissions))
         if self.action == "list":
             order = _visible_order(self.request, self.request.query_params.get("order"))
             return qs.filter(order=order)
@@ -389,5 +392,5 @@ class OrderDocumentViewSet(AuditedMixin, viewsets.ModelViewSet):
         if not contract.file:
             raise ValidationError({"file": "Файл не прикреплён"})
         return FileResponse(
-            contract.file.open("rb"), as_attachment=True, filename=contract.file_name or "document"
+            open_or_404(contract.file), as_attachment=True, filename=contract.file_name or "document"
         )

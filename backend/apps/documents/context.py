@@ -405,11 +405,57 @@ def _trip(trip, language: str, doc_currency: str = "", on: date | None = None) -
         "driver_name": trip.driver_name,
         "loading": _point(loading),
         "delivery": _point(delivery),
+        "sender": _place_party(loads, loading),
+        "consignee": _place_party(unloads, delivery),
         "orders": list(orders.values()),
         "consignments": items,
         "stops": _merged_stops(consignments, language),
         "legs": _legs(trip),
     }
+
+
+def _place_party(points, point) -> dict:
+    """Отправитель или получатель груза: место (компания), контакт и адрес из маршрута груза.
+
+    Грузов несколько - названия через запятую; адрес - того места, что стоит в графе маршрута."""
+    names = list(dict.fromkeys(p.place.strip() for p in points if p.place.strip()))
+    where = [_str(point and point.city), _str(point and point.street)]
+    return {
+        "name": ", ".join(names),
+        "address": ", ".join(x for x in where if x),
+        "contact": _str(point and point.contact),
+    }
+
+
+def _own_carrier(trip) -> bool:
+    """Груз везёт сама компания: перевозчика нет, а машина, водитель или «своя» уже указаны."""
+    return (
+        trip is not None
+        and trip.carrier_id is None
+        and bool(trip.own_transport or trip.vehicle_id or trip.driver_id or trip.vehicle_plate)
+    )
+
+
+def _company_as_carrier(company: dict) -> dict:
+    """Наша компания в графе «Перевозчик» - теми же ключами, что и наёмный перевозчик."""
+    return {
+        **_party(None),
+        **{k: company[k] for k in (
+            "name", "full_name", "address", "bank", "iban", "bic", "inn", "okpo", "kpp", "ogrn",
+            "signer_name", "signer_position",
+        )},
+        "full_name": company["full_name"] or company["name"],
+        "working_name": company["name"],
+        "bin_iin": company["bin"],
+        "main_code": company["bin"],
+        "main_code_label": _MAIN_CODE_LABELS["bin_iin"],
+        "contact": {
+            "name": company["signer_name"],
+            "position": company["signer_position"],
+            "phone": company["phone"],
+            "email": company["email"],
+        },
+    }  # fmt: skip
 
 
 def _invoice(invoice, language: str) -> dict:
@@ -493,6 +539,8 @@ def build_context(
             currency or (_code(trip.currency) if trip is not None else ""),
             strict=bool(currency),
         )
+        if kind == "cmr" and _own_carrier(trip):
+            ctx["carrier"] = _company_as_carrier(ctx["company"])
     if "order" in blocks:
         ctx["order"] = _order(order, language, currency, issue_date)
     if "trip" in blocks:
@@ -514,6 +562,8 @@ def build_context(
                 **{k: "" for k in ("vehicle_plate", "trailer_plate", "driver_name")},
                 "loading": _point(None),
                 "delivery": _point(None),
+                "sender": _place_party([], None),
+                "consignee": _place_party([], None),
                 "orders": [],
                 "consignments": [],
                 "stops": [],

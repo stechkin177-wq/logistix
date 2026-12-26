@@ -6,6 +6,8 @@ from rest_framework.views import APIView
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
+from apps.forwarding.models import Order
 from apps.forwarding.orders.filters import date_param, flag_param
 
 from .. import order_reconcile
@@ -35,6 +37,7 @@ class OrderReconcileView(APIView):
             date_to=date_param(p, "date_to"),
             tolerance=tolerance,
             only_diff=only_diff,
+            orders=restrict(Order.objects.all(), request.membership),
             # расход сверяется с полученными счетами перевозчиков - только у экспедитора
             check_expense=flag_param(p, "expense") if "expense" in p else True,
         )

@@ -3,6 +3,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
+from apps.core.visibility import restrict
+
 from ..fields import ActiveHandbookField
 from ..models import Order, OrderService, ServiceTemplate, Trip, TripConsignment
 
@@ -11,14 +13,18 @@ CARRIER_CATEGORY = "Перевозка"
 BASE_LINE_MESSAGE = "Начальная ставка ведётся автоматически: измените ставку клиента в заказе"
 
 
+def _visible(field, qs):
+    return restrict(qs, getattr(field.context.get("request"), "membership", None))
+
+
 class LineOrderField(serializers.PrimaryKeyRelatedField):
     def get_queryset(self):
-        return Order.objects.all()  # заказы компании без удалённых
+        return _visible(self, Order.objects.all())  # заказы компании без удалённых
 
 
 class LineTripField(serializers.PrimaryKeyRelatedField):
     def get_queryset(self):
-        return Trip.objects.all()  # рейсы компании без удалённых
+        return _visible(self, Trip.objects.all())  # рейсы компании без удалённых
 
 
 class LineTemplateField(serializers.PrimaryKeyRelatedField):

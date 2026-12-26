@@ -122,7 +122,7 @@ DEMO_OWNER_PASSWORD='<придумайте>' DATABASE_URL='<owner direct url>' D
 | `CORS_ALLOWED_ORIGINS` | `https://<web-host>` | |
 | `DJANGO_BEHIND_TLS_PROXY` | `true` (cookie только по https, доверие `X-Forwarded-Proto`) | |
 | `DJANGO_SSL_REDIRECT` | `false` - см. пояснение ниже | |
-| `MEDIA_ROOT` | `/tmp/media` (на serverless доступна запись только в `/tmp`) | |
+| `MEDIA_ROOT` | `/tmp/media` (на serverless доступна запись только в `/tmp`). Временный: в нём только логотипы и фон входа; файлы договоров и вложения писем - в базе или внешнем хранилище (`core/files.py`) | |
 | `TRUST_PROXY_HEADERS` | `false` (IP, который видит API, - инфраструктура Vercel, не пользователь) | |
 | `DJANGO_ADMIN_ENABLED` | `false` | |
 | `THROTTLE_LOGIN` | `10/minute` (по умолчанию) | |

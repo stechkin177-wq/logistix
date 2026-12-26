@@ -269,3 +269,29 @@ def test_trip_trailer_plate(company, full):
         trip.refresh_from_db()
         ctx = build_context("cmr", trip=trip, number="1", issue_date=DAY, language="ru")
     assert ctx["trip"]["trailer_plate"] == "45ABC02"
+
+
+def test_cmr_parties_from_cargo_and_own_carrier(company, full):
+    from apps.forwarding.models import ConsignmentPoint, Trip
+
+    trip = full["trip"]
+    points = ConsignmentPoint.objects.filter(consignment__in=trip.consignments.all())
+    points.filter(kind="load").update(place="ТОО Мельница", contact="Асан")
+    points.filter(kind="unload").update(place="ТОО Магазин")
+    ctx = _build("cmr", full)
+    assert ctx["trip"]["sender"] == {
+        "name": "ТОО Мельница", "address": "Шымкент, ул. Складская, 5", "contact": "Асан",
+    }  # fmt: skip
+    assert ctx["trip"]["consignee"]["name"] == "ТОО Магазин"
+    assert ctx["carrier"]["name"] == "ИП Перевозчик"
+    # везём сами: перевозчик - наша компания
+    Trip.objects.filter(pk=trip.pk).update(carrier=None, own_transport=True)
+    trip.refresh_from_db()
+    own = build_context("cmr", trip=trip, number="1", issue_date=DAY, language="ru")
+    assert own["carrier"]["name"] == own["company"]["name"] != ""
+    assert own["carrier"].keys() == ctx["carrier"].keys()
+    # машина ещё не назначена - перевозчик неизвестен
+    Trip.objects.filter(pk=trip.pk).update(own_transport=False, vehicle_plate="", driver=None)
+    trip.refresh_from_db()
+    empty = build_context("cmr", trip=trip, number="1", issue_date=DAY, language="ru")
+    assert empty["carrier"]["name"] == ""

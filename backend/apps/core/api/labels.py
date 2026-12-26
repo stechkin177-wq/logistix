@@ -77,7 +77,7 @@ class SubjectLabelsView(APIView):
     правит объект."""
 
     def _subject(self, request, kind, pk, need):
-        found = label_service.subject_for(kind, pk)
+        found = label_service.subject_for(kind, pk, request.membership)
         if found is None:
             raise NotFound("Неизвестный тип объекта")
         model_label, section, obj = found

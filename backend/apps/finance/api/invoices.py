@@ -9,6 +9,7 @@ from apps.core.api_permissions import permission_required
 from apps.core.audit import services as audit
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
 from apps.forwarding.finance_lines.models import company_today
 
 from .. import invoices as svc
@@ -63,8 +64,8 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
     def today(self):
         return company_today(self.request.membership.company_id)
 
-    def get_queryset(self):
-        qs = svc.annotate_paid(
+    def all_rows(self):
+        return svc.annotate_paid(
             Invoice.objects.select_related(
                 "client",
                 "carrier",
@@ -78,12 +79,15 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
                 "print_template",
             ).prefetch_related("items__vat_rate")
         )
+
+    def get_queryset(self):
+        qs = restrict(self.all_rows(), self.request.membership)
         if self.action == "list":
             qs = filter_invoices(qs, self.request.query_params, self.today())
         return qs
 
     def respond(self, invoice, code=status.HTTP_200_OK):
-        fresh = self.get_queryset().get(pk=invoice.pk)
+        fresh = self.all_rows().get(pk=invoice.pk)
         return Response(invoice_data(fresh, self.today()), status=code)
 
     def list(self, request):
@@ -95,7 +99,7 @@ class InvoiceViewSet(AuditedMixin, viewsets.GenericViewSet):
         return self.respond(self.get_object())
 
     def create(self, request):
-        ser = InvoiceWriteSerializer(data=request.data)
+        ser = InvoiceWriteSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)
         data = dict(ser.validated_data)
         if data.get("direction") == "in" and "forwarding" not in effective_modules(request):

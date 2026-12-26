@@ -21,7 +21,8 @@ from apps.core.api_permissions import permission_required
 from apps.core.audit import services as audit
 from apps.core.handbooks.models import HandbookValue
 from apps.core.pagination import StandardPagination
-from apps.forwarding.models import Order
+from apps.core.visibility import missing_ids, restrict
+from apps.forwarding.models import Order, Trip
 from apps.forwarding.orders.filters import date_param, int_param
 
 from .. import expenses as exp_svc
@@ -34,6 +35,7 @@ from ..models import (
     ExpenseAllocation,
     ExpenseInvoiceAllocation,
     Income,
+    Invoice,
     InvoiceItem,
 )
 from .serializers import money
@@ -111,6 +113,18 @@ def _int(data, key, required=True):
     return value
 
 
+def _check_targets(request, items, expense=None) -> None:
+    """Долю расхода можно отнести на видимый сотруднику заказ или рейс (прежние доли остаются)."""
+    rows = [i for i in items or [] if isinstance(i, dict)]
+    had = list(expense.allocations.values_list("order_id", "trip_id")) if expense else []
+    for n, (name, model, text) in enumerate(
+        (("order", Order, "Заказ не найден"), ("trip", Trip, "Рейс не найден"))
+    ):
+        ids = {i.get(name, i.get(f"{name}_id")) for i in rows} - {None, *(h[n] for h in had)}
+        if missing_ids(model, ids, request.membership):
+            raise FinanceError("allocation_target", text)
+
+
 def _date(data, key, required=True) -> date | None:
     value = data.get(key)
     if value in (None, ""):
@@ -181,6 +195,7 @@ class IncomeViewSet(viewsets.GenericViewSet):
         qs = Income.objects.select_related(
             "order", "currency", "trip", "fx_base_currency"
         ).annotate(day=Coalesce("recognized_on", TruncDate("created_at")))
+        qs = restrict(qs, self.request.membership)
         if self.action == "list":
             p = self.request.query_params
             if (v := int_param(p, "order")) is not None:
@@ -209,7 +224,9 @@ class IncomeViewSet(viewsets.GenericViewSet):
 
     def create(self, request):
         data = _body(request)
-        order = Order.objects.filter(pk=_int(data, "order")).first()
+        order = restrict(
+            Order.objects.filter(pk=_int(data, "order")), request.membership
+        ).first()
         if order is None:
             raise NotFound("Заказ не найден")
         try:
@@ -227,12 +244,16 @@ class IncomeViewSet(viewsets.GenericViewSet):
         p = request.query_params
         date_from, date_to = date_param(p, "date_from"), date_param(p, "date_to")
         settings = CompanyFinancialSettings.objects.select_related("base_currency").first()
-        incomes = Income.objects.annotate(day=Coalesce("recognized_on", TruncDate("created_at")))
+        incomes = restrict(Income.objects.all(), request.membership).annotate(
+            day=Coalesce("recognized_on", TruncDate("created_at"))
+        )
         if date_from is not None:
             incomes = incomes.filter(day__gte=date_from)
         if date_to is not None:
             incomes = incomes.filter(day__lte=date_to)
-        expenses = visible_expenses(Expense.objects.filter(status="active"))
+        expenses = visible_expenses(
+            restrict(Expense.objects.filter(status="active"), request.membership)
+        )
         if date_from is not None:
             expenses = expenses.filter(expense_date__gte=date_from)
         if date_to is not None:
@@ -373,7 +394,7 @@ class ExpenseViewSet(viewsets.GenericViewSet):
         code = self.PERMISSIONS.get(self.action, "finance.delete")
         return [ModuleRequired("finance")(), permission_required(code)()]
 
-    def get_queryset(self):
+    def all_rows(self):
         active_links = (
             ExpenseInvoiceAllocation.objects.filter(
                 expense=OuterRef("pk"), released_at__isnull=True
@@ -383,11 +404,14 @@ class ExpenseViewSet(viewsets.GenericViewSet):
             .annotate(t=Sum("amount"))
             .values("t")
         )
-        qs = (
+        return (
             Expense.objects.select_related("category", "currency", "trip", "carrier")
             .prefetch_related("allocations__order", "allocations__trip")
             .annotate(linked_total=Subquery(active_links, output_field=_MONEY))
         )
+
+    def get_queryset(self):
+        qs = restrict(self.all_rows(), self.request.membership)
         if self.action == "list":
             qs = visible_expenses(
                 qs, (self.request.query_params.get("scope") or "").strip() or None
@@ -413,7 +437,7 @@ class ExpenseViewSet(viewsets.GenericViewSet):
         return qs.order_by("-expense_date", "-id")
 
     def _respond(self, e, code=status.HTTP_200_OK):
-        return Response(expense_data(self.get_queryset().get(pk=e.pk)), status=code)
+        return Response(expense_data(self.all_rows().get(pk=e.pk)), status=code)
 
     def list(self, request):
         page = self.paginate_queryset(self.get_queryset())
@@ -428,6 +452,7 @@ class ExpenseViewSet(viewsets.GenericViewSet):
         currency = HandbookValue.objects.filter(
             pk=_int(data, "currency"), handbook__code="currency"
         ).first()
+        _check_targets(request, data.get("allocations"))
         c = ctx(request)
         try:
             amount = Decimal(str(data.get("amount")))
@@ -487,8 +512,10 @@ class ExpenseViewSet(viewsets.GenericViewSet):
         items = data.get("allocations")
         if not isinstance(items, list):
             raise FinanceError("field_required", "Поле allocations обязательно (список)")
+        expense = self.get_object()
+        _check_targets(request, items, expense)
         expense = exp_svc.set_allocations(
-            self.get_object(),
+            expense,
             items,
             user=request.user,
             perms=periods.request_perms(request),
@@ -523,7 +550,10 @@ class ExpenseViewSet(viewsets.GenericViewSet):
     @action(detail=True, methods=["post"], url_path="link-invoice-item")
     def link_invoice_item(self, request, pk=None):
         data = _body(request)
-        item = InvoiceItem.objects.filter(pk=_int(data, "invoice_item")).first()
+        item = InvoiceItem.objects.filter(
+            pk=_int(data, "invoice_item"),
+            invoice__in=restrict(Invoice.objects.all(), request.membership),
+        ).first()
         if item is None:
             raise NotFound("Позиция счёта не найдена")
         invoice_links.link_expense_to_item(

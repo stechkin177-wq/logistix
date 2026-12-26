@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 from apps.core.audit import services as audit
 
 from .models import Label, LabelAssignment
+from .visibility import restrict
 
 MAX_LABELS_PER_SUBJECT = 20
 
@@ -99,10 +100,11 @@ def set_labels(subject_type: str, subject, label_ids, user, *, ip=None) -> list[
     return [short_label(found[i]) for i in sorted(wanted, key=lambda i: found[i].name)]
 
 
-def subject_for(kind: str, pk: int):
-    """(метка модели, раздел прав, объект) по короткому имени; объект - только своей компании."""
+def subject_for(kind: str, pk: int, membership=None):
+    """(метка модели, раздел прав, объект) по короткому имени; объект - только своей компании
+    и видимый сотруднику (membership)."""
     if kind not in SUBJECTS:
         return None
     model_label, section = SUBJECTS[kind]
-    obj = apps.get_model(model_label).objects.filter(pk=pk).first()
+    obj = restrict(apps.get_model(model_label).objects.filter(pk=pk), membership).first()
     return model_label, section, obj

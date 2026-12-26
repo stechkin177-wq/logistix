@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
 
 from .. import debts_base, periods
 from .. import payments as pay
@@ -31,6 +32,7 @@ class PaymentViewSet(viewsets.GenericViewSet):
         qs = Payment.objects.select_related(
             "invoice", "invoice__currency", "invoice__client", "invoice__carrier", "invoice__order"
         ).order_by("-date", "-id")
+        qs = restrict(qs, self.request.membership)
         if self.action == "list":
             qs = filter_payments(qs, self.request.query_params)
         return qs

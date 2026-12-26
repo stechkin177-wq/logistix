@@ -31,6 +31,7 @@ from apps.billing.permissions import ModuleRequired, company_enabled_modules, su
 from apps.core.api_permissions import permission_required
 from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Company
+from apps.core.visibility import colleague_ids, restrict_orders
 
 from .finance_lines.models import OrderService, company_zone
 from .finance_lines.services import ZERO, margin_pct
@@ -164,23 +165,25 @@ def _top_carriers(company: Company, since, *, with_finance: bool) -> tuple[list[
 
 
 def dashboard_summary(
-    company: Company, *, with_finance: bool, period=None, with_forwarding: bool = True
+    company: Company, *, with_finance: bool, period=None, with_forwarding: bool = True, orders=None
 ) -> dict:
     """Сводка компании (в её контексте). Деньги - Decimal; сериализует представление.
 
-    period - (первый день, последний день) прибыли включительно; по умолчанию текущий месяц."""
+    period - (первый день, последний день) прибыли включительно; по умолчанию текущий месяц.
+    orders - заказы, которые видит сотрудник (по умолчанию все)."""
+    orders = Order.objects.all() if orders is None else orders
     zone = company_zone(company.pk)
     today = timezone.now().astimezone(zone).date()
-    counts = dict(Order.objects.values_list("status_id").annotate(n=Count("pk")))
+    counts = dict(orders.order_by().values_list("status_id").annotate(n=Count("pk")))
     statuses = list(HandbookValue.objects.filter(handbook__code="order_status"))
-    completed = Order.objects.filter(
+    completed = orders.filter(
         status__handbook__code="order_status", status__code=COMPLETED_CODE
     )
     if company.accounting_start:
         since = datetime.combine(company.accounting_start, time.min, tzinfo=zone)
         completed = completed.filter(completed_at__gte=since)
     unassigned = (
-        Order.objects.filter(status__is_final=False)
+        orders.filter(status__is_final=False)
         .annotate(has_carrier=Exists(carried_with_carrier()))
         .filter(has_carrier=False)
     )
@@ -257,7 +260,10 @@ class DashboardSummaryView(APIView):
 
     def get(self, request):
         membership = request.membership
-        with_finance = "finance.view" in membership.role.permissions
+        # прибыль здесь - всей компании: тому, кто видит только заказы своих отделов, не показываем
+        with_finance = (
+            "finance.view" in membership.role.permissions and colleague_ids(membership) is None
+        )
         period = parse_profit_period(request.query_params) if with_finance else None
         sub, _ = subscription_state(request)
         with_forwarding = "forwarding" in company_enabled_modules(request) and "forwarding" in (
@@ -268,6 +274,7 @@ class DashboardSummaryView(APIView):
             with_finance=with_finance,
             period=period,
             with_forwarding=with_forwarding,
+            orders=restrict_orders(Order.objects.all(), membership),
         )
         for key in ("month_profit", "month_margin_pct"):
             if data[key] is not None:

@@ -42,7 +42,7 @@ class SubjectCommentsView(APIView):
     """GET - комментарии объекта (новые сверху, страницами); POST {text} - добавить."""
 
     def _subject(self, request, kind, pk, need):
-        found = comment_service.subject_for(kind, pk)
+        found = comment_service.subject_for(kind, pk, request.membership)
         if found is None:
             raise NotFound("Неизвестный тип объекта")
         model_label, section, obj = found
@@ -83,7 +83,7 @@ class CommentDetailView(APIView):
     """DELETE - удалить комментарий (автор или <раздел>.delete)."""
 
     def delete(self, request, kind, pk, comment_id):
-        found = comment_service.subject_for(kind, pk)
+        found = comment_service.subject_for(kind, pk, request.membership)
         if found is None:
             raise NotFound("Неизвестный тип объекта")
         model_label, section, obj = found

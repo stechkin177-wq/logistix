@@ -151,6 +151,15 @@ def _point(prefix: str, label: str) -> list[tuple]:
     ]
 
 
+def _cargo_party(prefix: str, label: str, sample: str) -> list[tuple]:
+    """Отправитель или получатель: из маршрута груза (место, адрес, контакт)."""
+    return [
+        (f"{prefix}.name", label, _s(sample, sample)),
+        (f"{prefix}.address", f"{label}: адрес", _s("Алматы, ул. Складская, 5")),
+        (f"{prefix}.contact", f"{label}: контакт", _s("Иванов Иван, +7 700 000 00 00")),
+    ]
+
+
 def _stop(prefix: str, label: str) -> list[tuple]:
     """Остановка маршрута: порядок, вид, город, адрес, окно (с и по)."""
     return [
@@ -306,6 +315,8 @@ def _build_blocks() -> dict[str, list[tuple]]:
             ("trip.driver_name", "ФИО водителя", _s("Сидоров Сидор", "Сидоров Сидор")),
             *_point("trip.loading", "погрузка рейса"),
             *_point("trip.delivery", "доставка рейса"),
+            *_cargo_party("trip.sender", "Отправитель груза", "Склад «Север»"),
+            *_cargo_party("trip.consignee", "Получатель груза", "Магазин «Юг»"),
             ("trip.orders[].number", "Номер заказа в рейсе", _const("З-2026-0042")),
             ("trip.orders[].client", "Клиент заказа в рейсе", _s('ТОО "Пример"', 'ЖШС "Мысал"')),
             *_cargo("trip.consignments"),

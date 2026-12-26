@@ -4,6 +4,7 @@ from django.apps import apps
 from rest_framework.exceptions import ValidationError
 
 from .models import Comment
+from .visibility import restrict
 
 # короткое имя в адресе -> (метка модели, раздел прав объекта)
 SUBJECTS = {
@@ -15,12 +16,13 @@ SUBJECTS = {
 }
 
 
-def subject_for(kind: str, pk: int):
-    """(метка модели, раздел прав, объект) по короткому имени; объект - только своей компании."""
+def subject_for(kind: str, pk: int, membership=None):
+    """(метка модели, раздел прав, объект) по короткому имени; объект - только своей компании
+    и видимый сотруднику (membership)."""
     if kind not in SUBJECTS:
         return None
     model_label, section = SUBJECTS[kind]
-    obj = apps.get_model(model_label).objects.filter(pk=pk).first()
+    obj = restrict(apps.get_model(model_label).objects.filter(pk=pk), membership).first()
     return model_label, section, obj
 
 

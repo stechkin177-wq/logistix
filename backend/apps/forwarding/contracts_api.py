@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from apps.billing.features import FeatureRequired
 from apps.core.audit.mixins import AuditedMixin
+from apps.core.files import open_or_404
 from apps.core.pagination import StandardPagination
 from apps.documents.models import DocumentTemplate
 
@@ -276,8 +277,7 @@ class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
             contract.file_name = upload.name[:255]
         contract.save(update_fields=["file", "file_name", "updated_at"])
         if old and old != (contract.file.name if contract.file else ""):
-            storage = contract.file.storage
-            transaction.on_commit(lambda: storage.delete(old))
+            contract.file.storage.delete(old)
         return Response(ContractSerializer(contract, context={"request": request}).data)
 
     @file.mapping.get
@@ -286,7 +286,7 @@ class ContractViewSet(AuditedMixin, viewsets.ModelViewSet):
         if not contract.file:
             raise ValidationError({"file": "Файл не прикреплён"})
         return FileResponse(
-            contract.file.open("rb"), as_attachment=True, filename=contract.file_name or "document"
+            open_or_404(contract.file), as_attachment=True, filename=contract.file_name or "document"
         )
 
     @action(detail=True, methods=["post"], url_path="issue")

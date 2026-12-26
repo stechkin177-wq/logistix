@@ -120,12 +120,12 @@ class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet)
                     raise ValidationError(
                         {"detail": "Пользователь с этим телефоном уже в компании"}
                     )
-                others = Membership.objects.filter(user=user, is_active=True).exclude(
-                    company_id=company_id
-                )
-                if existing is not None and not others.exists():
-                    # доступ был отозван и выдаётся снова: аккаунт создавала эта компания и он
-                    # больше нигде не используется, поэтому пароль задаётся заново
+                if existing is not None and existing.role is not None:
+                    ensure_can_grant(request.membership, existing.role.permissions)
+                others = Membership.objects.filter(user=user).exclude(company_id=company_id)
+                if existing is not None and not user.is_platform_admin and not others.exists():
+                    # доступ был отозван и выдаётся снова: аккаунт состоит только в этой компании,
+                    # поэтому пароль задаётся заново
                     try:
                         validate_password(password, user=user)
                     except DjangoValidationError as exc:
@@ -146,12 +146,17 @@ class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet)
 
     @action(detail=True, methods=["post"], url_path="revoke-access")
     def revoke_access(self, request, pk=None):
-        """Отзыв доступа: связь снимается, членство водителя в компании отключается."""
+        """Отзыв доступа: связь снимается, вход с ролью «Водитель» отключается. У сотрудника с
+        другой ролью (руководитель сам за рулём) доступ в компанию остаётся - им управляют в
+        разделе «Пользователи»."""
         driver = self.get_object()
         if driver.user_id:
-            Membership.objects.filter(user_id=driver.user_id, company_id=driver.company_id).update(
-                is_active=False
-            )
+            Membership.objects.filter(
+                user_id=driver.user_id,
+                company_id=driver.company_id,
+                role__name="Водитель",
+                role__is_system=True,
+            ).update(is_active=False)
             driver.user = None
             driver.save(update_fields=["user", "updated_at"])
         return Response({"revoked": True})

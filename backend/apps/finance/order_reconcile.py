@@ -31,10 +31,11 @@ def reconcile_orders(
     tolerance: Decimal = ZERO,
     only_diff: bool = True,
     check_expense: bool = True,
+    orders=None,
 ) -> dict:
     """{'rows': [...], 'summary': {...}}; строка - заказ с суммами и расхождениями."""
     qs = (
-        Order.objects.select_related("client", "currency")
+        (Order.objects.all() if orders is None else orders).select_related("client", "currency")
         .exclude(status__code=CANCELLED_CODE)
         .annotate(on_date=_order_date())
     )

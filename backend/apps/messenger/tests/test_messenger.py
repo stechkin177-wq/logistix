@@ -155,7 +155,10 @@ def test_group_conversation(admin_client, admin_user, company):
     left = anna_api.get(f"{CONV}{gid}/").json()
     assert left["left"] and left["unread"] == 0
     assert anna_api.post(msgs(gid), {"text": "я здесь"}, format="json").status_code == 403
-    admin_client.post(msgs(gid), {"text": "после выхода"}, format="json")
+    later = admin_client.post(msgs(gid), {"text": "после выхода"}, format="json").json()["id"]
+    assert anna_api.get(f"{msgs(gid)}{later}/thread/").status_code == 404
+    to = {"conversation_ids": [gid]}
+    assert anna_api.post(f"{msgs(gid)}{later}/forward/", to, format="json").status_code == 404
     assert [m["text"] for m in anna_api.get(msgs(gid)).json()["results"]] == ["Планёрка в 10"]
     assert anna_api.get("/api/messenger/unread/").json()["total"] == 0
 

@@ -64,8 +64,8 @@ export interface Trip {
   vat_rate?: number | null
   note?: string
   forwarder?: number | null
-  /** Стоимость перевозчика: денежная строка API. */
-  carrier_price: string
+  /** Стоимость перевозчика, денежная строка API; null - нет права её видеть (механик) */
+  carrier_price: string | null
   /** Устаревший алиас carrier_price (удаляется отдельным решением); в коде не использовать. */
   price: string
   currency: number

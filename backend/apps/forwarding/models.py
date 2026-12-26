@@ -3,6 +3,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q
 
+from apps.core.files import company_files
 from apps.core.models import SoftDeleteModel, TenantModel
 from apps.core.phone import normalize_phone
 
@@ -353,7 +354,9 @@ class Contract(TenantModel, SoftDeleteModel):
         on_delete=models.SET_NULL,
         related_name="+",
     )
-    file = models.FileField(upload_to=party_document_path, blank=True, max_length=255)
+    file = models.FileField(
+        upload_to=party_document_path, storage=company_files, blank=True, max_length=255
+    )
     file_name = models.CharField(max_length=255, blank=True)
     currency = models.CharField("Валюта документа", max_length=3, blank=True)
     is_default = models.BooleanField("По умолчанию", default=False)
@@ -403,6 +406,11 @@ class Contract(TenantModel, SoftDeleteModel):
     def trash_subtitle(self) -> str:
         party = self.client or self.carrier
         return party.name if party is not None else ""
+
+    def purge_related(self) -> None:
+        """Безвозвратное удаление: вместе с договором уходит его файл."""
+        if self.file:
+            self.file.storage.delete(self.file.name)
 
     def delete(self, using=None, keep_parents=False):
         """Документ заказа уходит в корзину вместе с выданным по нему документом."""

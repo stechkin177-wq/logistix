@@ -316,6 +316,16 @@ class TenantModel(models.Model):
         super().save(*args, **kwargs)
 
 
+class StoredFile(TenantModel):
+    """Байты файла компании (см. ``core.files``): в базе (data) или во внешнем хранилище (key)."""
+
+    name = models.CharField(max_length=255, unique=True)
+    size = models.PositiveIntegerField(default=0)
+    key = models.CharField(max_length=255, blank=True)
+    data = models.BinaryField(default=bytes, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class SoftDeleteModel(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
 

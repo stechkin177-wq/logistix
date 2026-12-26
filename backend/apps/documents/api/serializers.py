@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.core.visibility import restrict
 from apps.finance.models import Invoice
 from apps.forwarding.models import Client, Trip
 from apps.forwarding.orders.models import Order
@@ -195,7 +196,8 @@ class TenantRefField(serializers.PrimaryKeyRelatedField):
         super().__init__(queryset=model._base_manager.none(), **kwargs)
 
     def get_queryset(self):
-        return self.model.objects.all()
+        request = self.context.get("request")
+        return restrict(self.model.objects.all(), getattr(request, "membership", None))
 
 
 class IssueSerializer(serializers.Serializer):

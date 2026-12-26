@@ -7,6 +7,7 @@ import pytest
 from apps.core.module_services import set_company_modules
 from apps.core.tenancy import tenant_context
 from apps.drivers.tests.test_mobile import app_company, driver_with_login, trip_for
+from apps.fleet import maintenance
 from apps.fleet import services as fleet_services
 from apps.fleet.models import Vehicle
 
@@ -132,3 +133,32 @@ def test_driver_breakdown_creates_request_and_notifies(make_company):
     assert repairs[0]["plate"] == "222BBB01" and repairs[0]["reported_by"] == driver.full_name
     with tenant_context(company.id):
         assert Notification.objects.filter(event="fleet.breakdown").exists()
+
+
+def test_cancelled_repair_returns_parts_once(co):
+    company, api, vehicle = co
+    part = api.post(f"{M}parts/", {"name": "Ремень"}, format="json").json()
+    moves = f"{M}parts/{part['id']}/movements/"
+    api.post(moves, {"kind": "receipt", "quantity": 5}, format="json")
+    body = {"vehicle": vehicle.pk, "title": "Двигатель"}
+    rid = api.post(f"{M}repairs/", body, format="json").json()["id"]
+    use = {"part": part["id"], "quantity": 2}
+    for _ in range(2):
+        assert api.post(f"{M}repairs/{rid}/parts/", use, format="json").status_code == 201
+
+    def stock():
+        with tenant_context(company.id):
+            return maintenance.stock_of(part["id"])
+
+    assert stock() == 1
+    for _ in range(2):  # повторная отмена второй раз не возвращает
+        r = api.patch(f"{M}repairs/{rid}/", {"status": "cancelled"}, format="json")
+        assert r.status_code == 200, r.content
+        assert stock() == 5
+    assert api.get(f"{M}repairs/{rid}/").json()["parts"] == []
+    assert api.post(f"{M}repairs/{rid}/parts/", use, format="json").status_code == 400
+    # ремонт открыли снова: списали ещё раз, отмена вернула только это списание
+    api.patch(f"{M}repairs/{rid}/", {"status": "in_progress"}, format="json")
+    assert api.post(f"{M}repairs/{rid}/parts/", use, format="json").status_code == 201
+    api.patch(f"{M}repairs/{rid}/", {"status": "cancelled"}, format="json")
+    assert stock() == 5

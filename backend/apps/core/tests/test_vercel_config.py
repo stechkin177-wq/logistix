@@ -107,7 +107,7 @@ def test_web_vercel_json_security_headers():
     csp = headers["content-security-policy"]
     for directive in (
         "default-src 'self'",
-        "img-src 'self' data: https://*.google.com",  # плитки карты GPS
+        "img-src 'self' data: blob: https://*.google.com",  # плитки карты GPS
         "style-src 'self' 'unsafe-inline'",
         "connect-src 'self'",
         "frame-ancestors 'none'",
@@ -118,7 +118,10 @@ def test_web_vercel_json_security_headers():
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["x-frame-options"] == "DENY"
     assert headers["referrer-policy"]
-    assert "geolocation=()" in headers["permissions-policy"]
+    policy = headers["permissions-policy"]
+    assert "geolocation=(self)" in policy and "microphone=(self)" in policy  # осмотр и голос водителя
+    nginx = (REPO / "deploy" / "nginx-security-headers.conf").read_text()
+    assert policy in nginx
     assert "strict-transport-security" not in headers
 
 

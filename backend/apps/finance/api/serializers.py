@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.core.handbooks.models import HandbookValue
 from apps.core.models import LegalEntity
+from apps.core.visibility import restrict
 from apps.forwarding.fields import CompanyUserField
 from apps.forwarding.finance_lines.models import OrderService
 from apps.forwarding.models import Carrier, Client, Contract, Trip
@@ -39,7 +40,8 @@ class TenantRefField(serializers.PrimaryKeyRelatedField):
         super().__init__(queryset=_empty(model), **kwargs)
 
     def get_queryset(self):
-        return self.model.objects.all()
+        request = self.context.get("request")
+        return restrict(self.model.objects.all(), getattr(request, "membership", None))
 
 
 class ItemSerializer(serializers.Serializer):

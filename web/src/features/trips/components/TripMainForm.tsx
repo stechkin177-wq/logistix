@@ -29,7 +29,7 @@ export function TripMainForm({ trip }: { trip: Trip }) {
     driver: trip.driver ? { id: trip.driver, label: trip.driver_name || `#${String(trip.driver)}` } : null,
     vehicle_plate: trip.vehicle_plate,
     driver_name: trip.driver_name,
-    carrier_price: trip.carrier_price,
+    carrier_price: trip.carrier_price ?? '0',
     currency: String(trip.currency),
     contract: trip.contract ? String(trip.contract) : '',
     ...tripExtraFromApi(trip),
@@ -79,6 +79,7 @@ export function TripMainForm({ trip }: { trip: Trip }) {
         currencies={currencies.values.filter((c) => c.is_active || c.id === trip.currency)}
         disabled={!canUpdate}
         withContract
+        withoutPrice={trip.carrier_price == null}
         onChange={(key, value) => { setForm((f) => ({ ...f, [key]: value })) }}
       />
       <div className="flex justify-end">

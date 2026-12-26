@@ -13,6 +13,7 @@ from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_any, permission_required
 from apps.core.audit.services import client_ip
 from apps.core.pagination import StandardPagination
+from apps.core.visibility import restrict
 
 from ..orders.filters import flag_param, int_param
 from . import services
@@ -110,6 +111,7 @@ class TransferViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = transfers_queryset().filter(consignment__order__deleted_at__isnull=True)
+        qs = restrict(qs, self.request.membership)
         if self.action == "list":
             p = self.request.query_params
             if (v := int_param(p, "consignment")) is not None:

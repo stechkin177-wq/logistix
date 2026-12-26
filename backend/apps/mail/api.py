@@ -13,9 +13,12 @@ from rest_framework.views import APIView
 from apps.core.api_permissions import permission_any, permission_required
 from apps.core.audit import services as audit_services
 from apps.core.audit.mixins import AuditedMixin
+from apps.core.files import open_or_404
 from apps.core.models import Company, Membership
 from apps.core.pagination import StandardPagination
 from apps.core.permissions_catalog import ADMIN_ROLE_NAME
+from apps.core.visibility import restrict
+from apps.documents.access import readable
 from apps.documents.models import IssuedDocument
 from apps.finance.models import Invoice
 from apps.forwarding.models import Carrier, Client, Order, Trip
@@ -261,11 +264,12 @@ class RecipientsView(APIView):
     def get(self, request):
         params = request.query_params
         found = _linked(
-            {k: _as_int(params.get(k), k) for k in ("order", "trip", "client", "carrier")}
+            {k: _as_int(params.get(k), k) for k in ("order", "trip", "client", "carrier")},
+            request.membership,
         )
         document = None
         if raw := params.get("document"):
-            document = IssuedDocument.objects.filter(pk=_as_int(raw, "document")).first()
+            document = _documents(request).filter(pk=_as_int(raw, "document")).first()
             if document is None:
                 raise ValidationError({"document": "Документ не найден"})
             found["client"] = found["client"] or document.client
@@ -306,6 +310,12 @@ def _scope_messages(qs, request):
     if _own_only(request):
         qs = qs.filter(created_by=request.user)
     return qs
+
+
+def _documents(request):
+    """Документы, которые сотрудник вправе открыть (и приложить к письму)."""
+    membership = request.membership
+    return readable(restrict(IssuedDocument.objects.all(), membership), membership.role.permissions)
 
 
 def _visible_messages(request):
@@ -373,7 +383,7 @@ def _context(request, order=None, trip=None, client=None, carrier=None, invoice=
     }
 
 
-def _linked(data):
+def _linked(data, membership):
     """order/trip/client/carrier/invoice из тела запроса (только своей компании); None, если
     не указаны. Значения могут быть уже найденными записями."""
     found = {}
@@ -393,7 +403,7 @@ def _linked(data):
             continue
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValidationError({key: "Ожидается id"})
-        obj = model.objects.filter(pk=value).first()
+        obj = restrict(model.objects.filter(pk=value), membership).first()
         if obj is None:
             raise ValidationError({key: "Запись не найдена"})
         found[key] = obj
@@ -417,7 +427,9 @@ class TemplateViewSet(AuditedMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="render")
     def render(self, request, pk=None):
         template = self.get_object()
-        linked = _linked(request.data if hasattr(request.data, "get") else {})
+        linked = _linked(
+            request.data if hasattr(request.data, "get") else {}, request.membership
+        )
         context = _context(request, **linked)
         return Response(
             {
@@ -514,7 +526,7 @@ class UploadViewSet(viewsets.GenericViewSet):
         storage, name = att.file.storage, att.file.name
         att.delete()
         if name:
-            transaction.on_commit(lambda: storage.delete(name))
+            storage.delete(name)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["get"], url_path="file")
@@ -527,7 +539,7 @@ class UploadViewSet(viewsets.GenericViewSet):
                 raise NotFound("Файл не найден")
         elif not _visible_messages(request).filter(pk=att.message_id).exists():
             raise NotFound("Файл не найден")
-        return FileResponse(att.file.open("rb"), as_attachment=True, filename=att.filename)
+        return FileResponse(open_or_404(att.file), as_attachment=True, filename=att.filename)
 
 
 class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
@@ -617,7 +629,7 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
                 body = html_to_text(body_html)
         if len(body) > 20000:
             raise ValidationError({"body": "Текст письма не длиннее 20 000 знаков"})
-        linked = _linked(data)
+        linked = _linked(data, request.membership)
         linked.pop("invoice")
         account = None
         if (account_id := data.get("account")) not in (None, ""):
@@ -633,7 +645,7 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
         if len(doc_ids) + len(file_ids) > services.MAX_ATTACHMENTS:
             raise ValidationError({"attachments": f"Не больше {services.MAX_ATTACHMENTS} вложений"})
         docs = list(
-            IssuedDocument.objects.filter(pk__in=doc_ids).select_related("template_version")
+            _documents(request).filter(pk__in=doc_ids).select_related("template_version")
         )
         if doc_ids and not _can(request, "documents.view"):
             raise ValidationError({"attachments": "Нет права просмотра документов"})

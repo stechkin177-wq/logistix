@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+from apps.core.files import company_files
 from apps.core.models import TenantModel
 
 
@@ -149,7 +150,9 @@ class MailAttachment(TenantModel):
         "documents.IssuedDocument", null=True, on_delete=models.SET_NULL, related_name="+"
     )
     filename = models.CharField(max_length=255, blank=True)
-    file = models.FileField(upload_to=attachment_upload_path, blank=True, max_length=255)
+    file = models.FileField(
+        upload_to=attachment_upload_path, storage=company_files, blank=True, max_length=255
+    )
     size = models.PositiveIntegerField(default=0)
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

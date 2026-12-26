@@ -299,19 +299,18 @@ class RepairDetailView(Base):
 
     def get(self, request, pk):
         r = self._get(pk)
-        used = StockMovement.objects.filter(service=r).select_related("part")
         return Response(
             {
                 **repair_json(r, request),
                 "photos": [photos.photo_json(p) for p in r.photos.all()],
                 "parts": [
                     {
-                        "id": x.pk,
-                        "part": x.part.name,
-                        "unit": x.part.unit,
-                        "quantity": str(-x.quantity),
+                        "id": x["id"],
+                        "part": x["part"].name,
+                        "unit": x["part"].unit,
+                        "quantity": str(x["quantity"]),
                     }
-                    for x in used
+                    for x in m.parts_of(r)
                 ],
             }
         )
@@ -319,6 +318,7 @@ class RepairDetailView(Base):
     @transaction.atomic
     def patch(self, request, pk):
         r = _fill_repair(self._get(pk), request.data)
+        m.return_parts(r, request.user)
         save_cost(r, request.data, request)
         return Response(repair_json(r, request))
 
@@ -326,8 +326,13 @@ class RepairDetailView(Base):
 class RepairPartsView(Base):
     """Списать запчасть со склада на ремонт."""
 
+    @transaction.atomic
     def post(self, request, pk):
-        repair = get_object_or_404(ServiceRecord, pk=pk, kind=ServiceRecord.REPAIR)
+        repair = get_object_or_404(
+            ServiceRecord.objects.select_for_update(), pk=pk, kind=ServiceRecord.REPAIR
+        )
+        if repair.status == ServiceRecord.CANCELLED:
+            raise ValidationError({"part": "Ремонт отменён: запчасти на него не списываются"})
         part = get_object_or_404(Part, pk=request.data.get("part"))
         move = m.add_movement(
             part,

@@ -73,6 +73,11 @@ def put(key: str, data: bytes, content_type: str) -> None:
     _call("POST", path, data=data, headers={"Content-Type": content_type, "x-upsert": "false"})
 
 
+def get(key: str) -> bytes:
+    path = f"/object/authenticated/{settings.OCR_STORAGE_BUCKET}/{urllib.parse.quote(key)}"
+    return _call("GET", path)
+
+
 def signed_url(key: str, expires: int = 300) -> str:
     path = f"/object/sign/{settings.OCR_STORAGE_BUCKET}/{urllib.parse.quote(key)}"
     raw = _call(

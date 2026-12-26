@@ -103,7 +103,7 @@ const BLANK = { carrier: null, contract: '', carrier_contact: '', carrier_price:
  * Поля, общие для создания и правки рейса. Состав зависит от того, кто везёт: своя машина - техника и
  * водитель; наёмная - перевозчик, его договор и цена. Выбор вида показан только там, где бывает и то и другое.
  */
-export function TripFields({ form, errors, currencies, disabled, withContract = false, withLabels = false, onChange }: {
+export function TripFields({ form, errors, currencies, disabled, withContract = false, withLabels = false, withoutPrice = false, onChange }: {
   form: TripFormState
   errors: Record<string, string>
   currencies: HandbookValue[]
@@ -112,6 +112,8 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
   withContract?: boolean
   /** Выбор меток (только при создании рейса; у существующего метки - на карточке). */
   withLabels?: boolean
+  /** Цену перевозчика этой роли не показываем (сервер её не отдал). */
+  withoutPrice?: boolean
   onChange: <K extends keyof TripFormState>(key: K, value: TripFormState[K]) => void
 }) {
   const { t } = useTranslation()
@@ -144,7 +146,7 @@ export function TripFields({ form, errors, currencies, disabled, withContract = 
   }
   // у своей машины цены перевозчика нет; введённая раньше сумма остаётся видна, чтобы не пропасть молча
   const [hadPrice] = useState(Number(form.carrier_price) > 0)
-  const showPrice = !own || (hadPrice && Number(form.carrier_price || '1') > 0)
+  const showPrice = !withoutPrice && (!own || (hadPrice && Number(form.carrier_price || '1') > 0))
   const carrierId = form.carrier?.id ?? null
   const carrierDetail = useQuery({
     queryKey: ['carriers', 'detail', carrierId],

@@ -199,11 +199,10 @@ def clean_mentions(conversation: Conversation, ids, me: User) -> list[int]:
 
 
 def message_of(member: ConversationMember, pk) -> Message:
-    message = (
-        Message.objects.filter(pk=pk, conversation_id=member.conversation_id)
-        .select_related("author", "reply_to", "reply_to__author")
-        .first()
-    )
+    qs = Message.objects.filter(pk=pk, conversation_id=member.conversation_id)
+    if member.left_at is not None:  # вышедшему доступна переписка только до его выхода
+        qs = qs.filter(created_at__lte=member.left_at)
+    message = qs.select_related("author", "reply_to", "reply_to__author").first()
     if message is None:
         raise NotFound("Сообщение не найдено")
     return message

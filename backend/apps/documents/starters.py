@@ -66,6 +66,7 @@ W = {
     "supplier": _L("Поставщик", "Жеткізуші"),
     "buyer": _L("Покупатель", "Сатып алушы"),
     "sender": _L("Отправитель", "Жөнелтуші"),
+    "consignee": _L("Получатель", "Алушы"),
     "cargo": _L("Груз", "Жүк"),
     "weight": _L("Вес, кг", "Салмағы, кг"),
     "volume": _L("Объём, м3", "Көлемі, м3"),
@@ -88,6 +89,13 @@ def _party(prefix: str, lang: str) -> str:
         f"{W['bank'][lang]}: {{{{{prefix}.bank}}}}, IBAN: {{{{{prefix}.iban}}}}<br>"
         f"{W['contact'][lang]}: {{{{{prefix}.contact.name}}}}, {{{{{prefix}.contact.position}}}}, "
         f"{{{{{prefix}.contact.phone}}}}, {{{{{prefix}.contact.email}}}}"
+    )
+
+
+def _cargo_party(prefix: str, lang: str) -> str:
+    return (
+        f"{{{{{prefix}.name}}}}<br>{W['address'][lang]}: {{{{{prefix}.address}}}}<br>"
+        f"{W['contact'][lang]}: {{{{{prefix}.contact}}}}"
     )
 
 
@@ -350,10 +358,11 @@ def _cmr(lang: str) -> str:
         + "<p>" + t("Дата", "Күні")[lang] + ": {{doc.date}}. "
         + t("Рейс №", "Рейс №")[lang] + " {{trip.number}}</p>\n"
         + "<table>\n"
-        + row.format("1. " + W["sender"][lang], _company(lang))
-        + row.format("2. " + t("Место доставки", "Жеткізу орны")[lang],
+        + row.format("1. " + W["sender"][lang], _cargo_party("trip.sender", lang))
+        + row.format("2. " + W["consignee"][lang], _cargo_party("trip.consignee", lang))
+        + row.format("3. " + t("Место доставки", "Жеткізу орны")[lang],
                      "{{trip.delivery.city}}, {{trip.delivery.address}}<br>{{trip.delivery.date}}")
-        + row.format("3. " + t("Место и дата погрузки", "Тиеу орны мен күні")[lang],
+        + row.format("4. " + t("Место и дата погрузки", "Тиеу орны мен күні")[lang],
                      "{{trip.loading.city}}, {{trip.loading.address}}<br>{{trip.loading.date}}")
         + row.format("16. " + W["carrier"][lang], _party("carrier", lang))
         + row.format("17. " + t("Транспорт", "Көлік")[lang],
@@ -366,7 +375,7 @@ def _cmr(lang: str) -> str:
             "trip.consignments",
             ["{{@n}}", "{{name}}", "{{weight_kg}}", "{{volume_m3}}", "{{pallets}}"],
         )
-        + _signatures(f"{W['sender'][lang]}: {{{{company.name}}}}",
+        + _signatures(f"{W['sender'][lang]}: {{{{trip.sender.name}}}}",
                       f"{W['carrier'][lang]}: {{{{carrier.name}}}}", lang)
     )  # fmt: skip
 
