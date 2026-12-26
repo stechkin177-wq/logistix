@@ -10,6 +10,7 @@ from apps.core.handbooks.services import status_colors
 from apps.core.labels import serialize_labels
 from apps.core.models import LegalEntity
 
+from .. import removal
 from ..consignments.models import Consignment, ConsignmentPoint
 from ..consignments.serializers import NestedConsignmentSerializer
 from ..consignments.services import first_load, last_unload
@@ -316,6 +317,7 @@ class OrderSerializer(serializers.ModelSerializer):
             # полей уже созданного заказа неактивного клиента не блокируется
             ensure_client_active(new_client)
         client = attrs.get("client") or (self.instance.client if self.instance else None)
+        self._check_money(attrs)
         self._apply_contract(attrs, client)
         contact = (
             attrs["contact"] if "contact" in attrs else getattr(self.instance, "contact", None)
@@ -323,6 +325,40 @@ class OrderSerializer(serializers.ModelSerializer):
         if contact is not None and client is not None and contact.client_id != client.pk:
             raise serializers.ValidationError({"contact": "Контакт принадлежит другому клиенту"})
         return attrs
+
+    def _check_money(self, attrs):
+        """Смена валюты не должна переименовать уже записанные суммы, а ставка - изменить
+        закрытый месяц."""
+        order = self.instance
+        if order is None:
+            return
+        currency = attrs.get("currency")
+        if currency is not None and currency.pk != order.currency_id:
+            invoices = removal.active_invoices(order=order)
+            if invoices or order.lines.filter(is_base=False, deleted_at__isnull=True).exists():
+                why = f"счета {', '.join(invoices)}" if invoices else "услуги и расходы"
+                raise serializers.ValidationError(
+                    {
+                        "currency": f"В заказе уже есть {why} в прежней валюте. "
+                        "Сначала уберите их, потом меняйте валюту"
+                    }
+                )
+        rate = attrs.get("client_rate")
+        line = order.lines.filter(is_base=True, deleted_at__isnull=True).first()
+        changed = (rate is not None and rate != order.client_rate) or (
+            currency is not None and currency.pk != order.currency_id
+        )
+        if changed and line is not None:
+            from apps.finance import periods
+
+            request = self.context["request"]
+            periods.assert_finance_writable(order.company_id)
+            periods.check_system_date(
+                order.company_id,
+                line.date,
+                periods.request_perms(request),
+                periods.request_adjust_reason(request),
+            )
 
     def _apply_contract(self, attrs, client):
         """Договор из реестра: принадлежит клиенту заказа; contract_number берётся из него.
@@ -379,6 +415,9 @@ class OrderStatusField(serializers.PrimaryKeyRelatedField):
 
 class StatusChangeSerializer(serializers.Serializer):
     status = OrderStatusField()
+    # отмена заказа с действующими счетами: сотрудник предупреждён и согласен
+    confirm = serializers.BooleanField(required=False, default=False)
 
     def save(self, order, user, ip=None):
+        removal.check_cancel(order, self.validated_data["status"], self.validated_data["confirm"])
         return change_status(order, self.validated_data["status"], user, ip=ip)

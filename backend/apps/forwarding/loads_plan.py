@@ -31,15 +31,20 @@ QUEUE_LIMIT = 8
 MOVING = ("IN_PROGRESS", "UNLOADING")
 
 
+def _by_date(p):
+    """Сначала остановки с датой, по дате; без даты - по порядку маршрута."""
+    return (p.window_from is None, p.window_from.timestamp() if p.window_from else 0, p.seq)
+
+
 def _span(points, zone, fallback):
     """(город погрузки, город выгрузки, первый день, последний день) по остановкам грузов."""
     loads = sorted(
         (p for p in points if p.kind == ConsignmentPoint.LOAD),
-        key=lambda p: (p.window_from is None, p.window_from, p.seq),
+        key=_by_date,
     )
     unloads = sorted(
         (p for p in points if p.kind == ConsignmentPoint.UNLOAD),
-        key=lambda p: (p.window_from is None, p.window_from, p.seq),
+        key=_by_date,
     )
     starts = [p.window_from for p in loads if p.window_from]
     ends = [p.window_to or p.window_from for p in unloads if p.window_from]
@@ -47,7 +52,7 @@ def _span(points, zone, fallback):
     end = max(ends).astimezone(zone).date() if ends else start
     if start is None:  # известна только выгрузка
         start = end
-    elif end < start:
+    elif end is None or end < start:
         end = start
     route = " → ".join(
         c for c in [loads[0].city if loads else "", unloads[-1].city if unloads else ""] if c

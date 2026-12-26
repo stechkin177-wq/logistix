@@ -19,6 +19,7 @@ from apps.core.permission_guard import ensure_can_grant
 from apps.core.phone import normalize_phone
 from apps.core.search import search
 from apps.core.tenancy import get_current_company_id
+from apps.forwarding import removal
 
 from . import reminders
 from .models import Driver, DriverDocument
@@ -29,6 +30,7 @@ DUPLICATE_IIN_MESSAGE = "Водитель с таким ИИН уже есть"
 
 
 class DriverViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
+    removal_check = staticmethod(removal.check_driver)
     permission_section = "drivers"
     serializer_class = DriverSerializer
     pagination_class = StandardPagination

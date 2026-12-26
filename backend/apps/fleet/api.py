@@ -11,6 +11,7 @@ from apps.core.api_permissions import SectionPermissionMixin
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
+from apps.forwarding import removal
 
 from . import costs, maintenance, services
 from .models import FuelFill, Insurance, MileageReading, ServiceRecord, Vehicle, VehicleDocument
@@ -35,6 +36,7 @@ class _FleetPermissions(SectionPermissionMixin):
 
 
 class VehicleViewSet(AuditedMixin, _FleetPermissions, viewsets.ModelViewSet):
+    removal_check = staticmethod(removal.check_vehicle)
     serializer_class = VehicleSerializer
     pagination_class = StandardPagination
 

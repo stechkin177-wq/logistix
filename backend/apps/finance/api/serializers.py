@@ -55,6 +55,10 @@ class ItemSerializer(serializers.Serializer):
     amount_net = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=0, required=False
     )
+    # сумма, введённая «с НДС» (price_mode = gross): главная, сумма без НДС выводится из неё
+    amount_gross = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0, required=False, allow_null=True
+    )
     line = TenantRefField(OrderService, required=False, allow_null=True)
     quantity = serializers.DecimalField(
         max_digits=14, decimal_places=3, min_value=Decimal("0.001"), required=False
@@ -72,6 +76,8 @@ class ItemSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        if attrs.get("amount_gross") is not None:
+            attrs.setdefault("amount_net", attrs["amount_gross"])  # точную считает сервис
         if attrs.get("line") is not None:  # услуга заказа: сумма обязательна, остального нет
             if "amount_net" not in attrs:
                 raise serializers.ValidationError({"amount_net": "Обязательное поле"})
@@ -267,6 +273,7 @@ def invoice_data(invoice: Invoice, today) -> dict:
                 "id": i.pk,
                 "title": i.title,
                 "amount_net": money(i.amount_net),
+                "amount_gross": None if i.amount_gross is None else money(i.amount_gross),
                 "line": i.line_id,
                 "manual": i.is_manual,
                 "quantity": _qty(i.quantity),

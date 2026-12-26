@@ -35,7 +35,7 @@ export const getOrder = (id: number, signal?: AbortSignal) => api.get<Order>(`/o
 export const createOrder = (body: unknown) => api.post<Order>('/orders/', body)
 export const updateOrder = (id: number, body: unknown) => api.patch<Order>(`/orders/${String(id)}/`, body)
 export const deleteOrder = (id: number) => api.delete(`/orders/${String(id)}/`)
-export const changeOrderStatus = (id: number, status: number) => api.post<Order>(`/orders/${String(id)}/status/`, { status })
+export const changeOrderStatus = (id: number, status: number, confirm = false) => api.post<Order>(`/orders/${String(id)}/status/`, { status, ...(confirm ? { confirm } : {}) })
 
 export const createConsignment = (body: unknown) => api.post<unknown>('/consignments/', body)
 export const updateConsignment = (id: number, body: unknown) => api.patch<unknown>(`/consignments/${String(id)}/`, body)

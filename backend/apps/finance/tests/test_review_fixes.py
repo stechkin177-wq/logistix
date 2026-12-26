@@ -10,6 +10,7 @@ from apps.core import trash
 from apps.core.handbooks.models import HandbookValue
 from apps.core.tenancy import tenant_context
 from apps.finance import invoices as svc
+from apps.finance import periods
 from apps.finance import trip_expense as te
 from apps.finance.errors import FinanceError
 from apps.finance.models import Invoice, InvoiceItem, Payment
@@ -58,6 +59,21 @@ def test_restore_payment_cannot_overpay(admin_client, company):
     assert r.status_code == 409, r.content
     with tenant_context(company.id):
         assert Payment.objects.filter(invoice=inv).count() == 1
+
+
+def test_closed_month_keeps_payment_and_rate(admin_client, company):
+    inv = issue_invoice(company, amount="100")
+    p = pay_invoice(company, inv, 40)
+    assert admin_client.delete(f"/api/finance/payments/{p.pk}/").status_code == 204
+    rate = {"currency": cur(company, "USD").pk, "date": "2026-05-10", "rate": "450"}
+    made = admin_client.post("/api/finance/rates/", rate, format="json")
+    assert made.status_code == 201
+    periods.close_period(company, 2026, 5, first_user(company))
+    r = admin_client.post(f"/api/trash/payments/{p.pk}/restore/")
+    assert r.status_code == 409, r.content
+    url = f"/api/finance/rates/{made.data['id']}/"
+    assert admin_client.patch(url, {"rate": "500"}, format="json").status_code >= 400
+    assert admin_client.delete(url).status_code >= 400
 
 
 def test_restore_payment_on_cancelled_invoice_rejected(admin_client, company):

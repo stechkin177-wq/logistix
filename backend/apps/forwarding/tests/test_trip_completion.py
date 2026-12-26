@@ -74,9 +74,9 @@ def api_at(user, company, when):
         yield api
 
 
-def complete(user, company, trip, when=T1):
+def complete(user, company, trip, when=T1, **extra):
     with api_at(user, company, when) as api:
-        r = move(api, trip["id"], st(company, "Завершён"))
+        r = move(api, trip["id"], st(company, "Завершён"), **extra)
     assert r.status_code == 200, r.content
     return r
 
@@ -188,13 +188,24 @@ def test_leaving_completed_by_admin_clears_completed_at_and_audits(
     assert row.changes["reason"] == "Ошибочно закрыт"
 
 
-def test_recompleting_after_revert_sets_new_completed_at(admin_client, admin_user, company, trip):
+def test_recompleting_after_revert_keeps_first_day(admin_client, admin_user, company, trip):
+    """Рейс вернули ради правки: он не переезжает в другой месяц, пока день не указали явно."""
     complete(admin_user, company, trip)
-    move(admin_client, trip["id"], st(company, "В пути"), reason="нужна правка")
+    back = move(admin_client, trip["id"], st(company, "В пути"), reason="нужна правка")
+    assert iso(back.data["last_completed_at"]) == T1
     r = complete(admin_user, company, trip, when=T2)
+    assert iso(r.data["completed_at"]) == T1
+    move(admin_client, trip["id"], st(company, "В пути"), reason="не тот день")
+    r = complete(admin_user, company, trip, when=T2, completed_on="2026-06-02")
+    assert iso(r.data["completed_at"]).astimezone(dt_tz.utc).date().isoformat() == "2026-06-02"
+    move(admin_client, trip["id"], st(company, "В пути"), reason="ещё раз")
+    with api_at(admin_user, company, T2) as api:
+        future = move(api, trip["id"], st(company, "Завершён"), completed_on="2026-07-02")
+    assert future.status_code == 400 and "completed_on" in future.data
+    r = complete(admin_user, company, trip, when=T2, completed_on="2026-06-03")
     assert iso(r.data["completed_at"]) == T2
     history = audit_rows(company, action="update", object_type="forwarding.trip")
-    assert history[-2].changes["completed_at"] == ["2026-06-01T17:00:00Z", None]  # старое сохранено
+    assert history[-2].changes["completed_at"] == ["2026-06-02T07:00:00Z", None]  # старое сохранено
 
 
 def test_cancelling_unfinished_trip_has_no_new_requirements(
@@ -372,7 +383,7 @@ def test_custom_role_with_revert_permission_can_leave_completed(
     assert ok.status_code == 200 and ok.data["completed_at"] is None
 
     # такая же роль без права: 403, статус и completed_at не меняются
-    complete(admin_user, company, trip, when=T2)
+    complete(admin_user, company, trip, when=T2, completed_on="2026-06-03")
     admin_client.post(
         "/api/roles/",
         {"name": "Диспетчер-2", "permissions": ["trips.view", "trips.update"]},

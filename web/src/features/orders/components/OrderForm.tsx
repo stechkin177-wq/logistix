@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../../shared/auth/useSession'
+import { changedOnly } from '../../../shared/forms/changes'
 import { serverErrors, type FormErrors } from '../../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { selectableValues, useHandbookValues } from '../../../shared/handbooks/useHandbook'
@@ -38,6 +39,8 @@ import { LABEL_CLASS } from '../../../shared/ui/fieldStyles'
 interface Props {
   mode: 'create' | 'edit'
   order: Order | null
+  /** updated_at только что сохранённого заказа: форма перечитывает его целиком. */
+  saved?: string
   submitting: boolean
   /** Ошибка мутации (ApiError) - раскладывается по полям формы. */
   error: unknown
@@ -107,7 +110,7 @@ function Collapsible({ title, hint, summary, defaultOpen, forceOpen, children }:
 }
 
 /** Форма заказа из четырёх блоков (создание) либо из двух (правка: грузы меняются на вкладке «Грузы»). */
-export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, formId, onDirtyChange, initialClient }: Props) {
+export function OrderForm({ mode, order, saved, submitting, error, onSubmit, onCancel, formId, onDirtyChange, initialClient }: Props) {
   const { t } = useTranslation()
   const { session, hasFeature } = useSession()
   const tz = session?.company.timezone
@@ -122,8 +125,16 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
     const state = initialOrderState(order, { manager: session?.user.id, currency: undefined })
     return initialClient && !order ? { ...state, client: initialClient } : state
   })
-  const [initialJson] = useState(() => JSON.stringify(form))
-  const dirty = JSON.stringify(form) !== initialJson
+  // какой заказ видел человек, открыв форму: правка отправляет только отличия от него
+  const [opened, setOpened] = useState(() => ({ form, order }))
+  const dirty = JSON.stringify(form) !== JSON.stringify(opened.form)
+  // заказ сохранён или обновился, а в форме ничего не меняли: показываем свежие данные
+  if (mode === 'edit' && order !== null && order.updated_at !== opened.order?.updated_at && (!dirty || saved === order.updated_at)) {
+    const state = initialOrderState(order, { manager: session?.user.id, currency: undefined })
+    const fresh = dirty ? { ...state, labels: form.labels } : state // метки сохраняются отдельным запросом следом
+    setOpened({ form: fresh, order })
+    setForm(fresh)
+  }
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const [local, setLocal] = useState<Record<string, string>>({})
   const formRef = useRef<HTMLFormElement>(null)
@@ -184,7 +195,8 @@ export function OrderForm({ mode, order, submitting, error, onSubmit, onCancel, 
     const problems = validateOrder(form, mode, t)
     setLocal(problems)
     if (Object.keys(problems).length > 0) return
-    onSubmit(orderPayload({ ...form, currency: currencyValue }, mode, tz, { sendManagers: users.allowed }), form.labels)
+    const payload = (f: OrderFormState) => orderPayload({ ...f, currency: f.currency || currencyValue }, mode, tz, { sendManagers: users.allowed })
+    onSubmit(mode === 'edit' && opened.order ? changedOnly(payload(opened.form), payload(form), opened.order) : payload(form), form.labels)
   }
 
   const isCreate = mode === 'create'

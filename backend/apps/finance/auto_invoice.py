@@ -17,8 +17,6 @@ from .models import CompanyFinancialSettings, Invoice, InvoiceItem
 
 logger = logging.getLogger(__name__)
 
-OPEN_TRIP_EXCLUDE = ("COMPLETED", "CANCELLED")
-
 
 def _enabled(company) -> bool:
     from apps.forwarding.trips.resources import effective_modules
@@ -27,11 +25,10 @@ def _enabled(company) -> bool:
 
 
 def _order_done(order) -> bool:
-    """Все действующие рейсы заказа завершены (отменённые не мешают)."""
-    from apps.forwarding.models import Trip
+    """Все действующие рейсы заказа завершены, и каждый груз доехал до выгрузки."""
+    from apps.forwarding.trips.services import order_level
 
-    trips = Trip.objects.filter(consignments__order=order, deleted_at__isnull=True).distinct()
-    return trips.exists() and not trips.exclude(status__code__in=OPEN_TRIP_EXCLUDE).exists()
+    return order_level(order.pk) == 3
 
 
 def _has_active_out_invoice(order) -> bool:

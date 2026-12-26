@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from apps.core.handbooks.models import HandbookValue
 from apps.core.models import Company
 from apps.core.tenancy import get_current_company_id
 from apps.forwarding.dashboard import month_bounds
@@ -10,40 +11,75 @@ from apps.forwarding.orders.services import BASE_CURRENCY_CODE
 
 from . import debts, debts_base, operations
 from .engine import use_new_engine
+from .errors import FinanceError
+from .fx import resolve_rate
 from .models import Payment
-from .money import ZERO
+from .money import ZERO, quantize_money
 from .payments import payment_fx_difference
+from .reports_new import base_currency_code
+
+
+def old_summary(company, first, last) -> dict:
+    """Прежний расчёт за период в основной валюте компании: он всегда считал в тенге, и сложить его
+    с новой частью можно только после перевода (курс последнего дня). Нет курса - суммы в итог не
+    входят, no_rate = {'KZT': прибыль}."""
+    s = operations.journal_summary(
+        company.pk, date_from=first, date_to=last, accounting_start=company.accounting_start
+    )
+    if s.get("currency"):  # новый учёт уже в основной валюте
+        return {**s, "no_rate": {}}
+    out = {**s, "currency": base_currency_code(company), "no_rate": {}}
+    sums = kzt_to_base(company, [s["income_kzt"], s["expense_kzt"]], last)
+    if sums is None:
+        out |= {"income_kzt": ZERO, "expense_kzt": ZERO, "diff_kzt": ZERO}
+        if s["income_kzt"] or s["expense_kzt"]:
+            out["no_rate"] = {BASE_CURRENCY_CODE: s["diff_kzt"]}
+            out["unconverted"] = s["unconverted"] + 1
+        return out
+    income, cost = sums
+    return out | {"income_kzt": income, "expense_kzt": cost, "diff_kzt": income - cost}
+
+
+def kzt_to_base(company, amounts, on):
+    """Суммы в тенге -> основная валюта компании по курсу дня; None - курса нет."""
+    code = base_currency_code(company)
+    if code == BASE_CURRENCY_CODE:
+        return list(amounts)
+    values = HandbookValue.objects.filter(handbook__code="currency")
+    try:  # тенге за единицу основной валюты: точнее, чем обратный курс
+        rate, _source, _on = resolve_rate(
+            company, values.get(code=code), values.get(code=BASE_CURRENCY_CODE), on
+        )
+    except FinanceError:
+        return None
+    return [quantize_money(a / rate) for a in amounts]
 
 
 def period_money(company, first, last) -> dict:
     """Доход, расход и прибыль за [first, last] - одна и та же цифра в сводке и на графике."""
-    month = operations.journal_summary(
-        company.pk,
-        date_from=first,
-        date_to=last,
-        accounting_start=company.accounting_start,
-    )
     from apps.reports.profit_month import period_totals, split_period
 
     full = period_totals(company, first, last)
-    if full is not None:  # с Company.full_profit_from - полная прибыль, раньше - прежний расчёт
-        old, _ = split_period(company, first, last)
-        before = (
-            operations.journal_summary(
-                company.pk, date_from=old[0], date_to=old[1],
-                accounting_start=company.accounting_start,
+    if full is None:  # раньше Company.full_profit_from - прежний расчёт
+        s = old_summary(company, first, last)
+        if s["no_rate"]:  # складывать не с чем: показываем в тенге, как считалось
+            return operations.journal_summary(
+                company.pk, date_from=first, date_to=last, accounting_start=company.accounting_start
             )
-            if old
-            else {"income_kzt": ZERO, "expense_kzt": ZERO, "diff_kzt": ZERO, "unconverted": 0}
-        )  # fmt: skip
-        month = {
-            "currency": full["currency"], "excluded": before.get("excluded"),
-            "income_kzt": before["income_kzt"] + full["income"],
-            "expense_kzt": before["expense_kzt"] + full["cost"],
-            "diff_kzt": before["diff_kzt"] + full["profit"],
-            "unconverted": before["unconverted"] + len(full["no_fx"]),
-        }  # fmt: skip
-    return month
+        return s
+    old, _ = split_period(company, first, last)
+    before = (
+        old_summary(company, *old)
+        if old
+        else {"income_kzt": ZERO, "expense_kzt": ZERO, "diff_kzt": ZERO, "unconverted": 0}
+    )
+    return {
+        "currency": full["currency"], "excluded": before.get("excluded"),
+        "income_kzt": before["income_kzt"] + full["income"],
+        "expense_kzt": before["expense_kzt"] + full["cost"],
+        "diff_kzt": before["diff_kzt"] + full["profit"],
+        "unconverted": before["unconverted"] + len(full["no_fx"]),
+    }  # fmt: skip
 
 
 def finance_summary(today, period=None) -> dict:

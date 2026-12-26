@@ -87,6 +87,13 @@ describe('Полная прибыль', () => {
     expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && text(el as HTMLElement) === '1 556 000 − 240 000')).toBeInTheDocument()
   })
 
+  it('завершённые заказы с незакрытым рейсом видны под итогом', async () => {
+    loggedIn(routes({ ...FULL, waiting: { count: 6, orders: [{ id: 8, number: 'ORD-8' }] } }), session('forwarder_carrier'))
+    renderApp('/finance/profit')
+    expect(await screen.findByText(/6 завершённых заказов ещё не вошли в прибыль/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'ORD-8' })).toHaveAttribute('href', '/orders/8')
+  })
+
   it('заказ: строки расходов и прибыль рейса, пометка до приёмки отчёта', async () => {
     const own = makeTrip({ carrier: null, carrier_name: null, carrier_price: '0.00', vehicle: 3, vehicle_plate: '123ABC02' })
     loggedIn([

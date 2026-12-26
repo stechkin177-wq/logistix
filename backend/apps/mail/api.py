@@ -674,7 +674,8 @@ class MessageViewSet(AuditedMixin, viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="send")
     def send(self, request, pk=None):
-        message = self.get_object()
+        # второе одновременное нажатие ждёт первое и видит, что письмо уже ушло
+        message = MailMessage.objects.select_for_update().get(pk=self.get_object().pk)
         if message.state == MailMessage.SENT:
             raise ValidationError({"detail": "Письмо уже отправлено"})
         visible = visible_accounts(request)

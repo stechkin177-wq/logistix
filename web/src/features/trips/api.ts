@@ -25,7 +25,7 @@ export const getTrip = (id: number, signal?: AbortSignal) => api.get<Trip>(`/tri
 
 export const createTrip = (body: TripCreatePayload) => api.post<Trip>('/trips/', body)
 
-export const patchTrip = (id: number, body: TripPatchPayload) => api.patch<Trip>(`/trips/${String(id)}/`, body)
+export const patchTrip = (id: number, body: Partial<TripPatchPayload>) => api.patch<Trip>(`/trips/${String(id)}/`, body)
 
 /** reason - причина выхода из «Завершён» (нужна только для такого перехода). */
 export interface TripStatusExtra {
@@ -33,13 +33,15 @@ export interface TripStatusExtra {
   /** Официальный пробег (необязательно): только при выезде в рейс и при завершении. */
   vehicle_km?: number
   trailer_km?: number
+  /** День завершения (ГГГГ-ММ-ДД), если рейс закончился не сегодня. */
+  completed_on?: string
 }
 
 export const changeTripStatus = (id: number, status: number, extra: TripStatusExtra = {}) =>
   api.post<Trip>(`/trips/${String(id)}/status/`, { status, ...extra })
 
-export const reassignTrip = (id: number, consignmentIds: number[]) =>
-  api.post<Trip>(`/trips/${String(id)}/reassign/`, { consignment_ids: consignmentIds })
+export const reassignTrip = (id: number, consignmentIds: number[], was: number[]) =>
+  api.post<Trip>(`/trips/${String(id)}/reassign/`, { consignment_ids: consignmentIds, was_ids: was })
 
 /** «Добавить в консолидацию»: добавить грузы к грузам рейса, не трогая прежние. */
 export const addToTrip = (id: number, consignmentIds: number[]) =>

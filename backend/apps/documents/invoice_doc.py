@@ -83,6 +83,34 @@ def fingerprint(invoice: Invoice) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def _print_context(doc: IssuedDocument, invoice: Invoice) -> dict:
+    return build_context(
+        KIND,
+        client=invoice.client,
+        order=invoice.order,
+        invoice=invoice,
+        number=invoice.number,
+        issue_date=doc.issue_date,
+        language=doc.language,
+    )
+
+
+def parties_changed(doc: IssuedDocument, invoice: Invoice) -> bool:
+    """Реквизиты сторон в документе уже не те, что в карточках (название, БИН, адрес, счёт).
+    Сравниваются поля снимка: новые поля шаблонов прежний документ устаревшим не делают."""
+    now = _print_context(doc, invoice)
+    for side in ("company", "client"):
+        was, fresh = (doc.snapshot or {}).get(side) or {}, now.get(side) or {}
+        skip = {"stamp_image", "signature_image"} if invoice.no_stamps else set()
+        if any(k in fresh and fresh[k] != v for k, v in was.items() if k not in skip):
+            return True
+    return False
+
+
+def is_outdated(doc: IssuedDocument, invoice: Invoice) -> bool:
+    return doc.source_fingerprint != fingerprint(invoice) or parties_changed(doc, invoice)
+
+
 # --- сборка текста --------------------------------------------------------------------------
 
 
@@ -225,7 +253,7 @@ def ensure_for_invoice(invoice: Invoice, user, *, language: str | None = None):
         doc.save(update_fields=["custom_content", "title"])
         if not doc.revisions.exists():
             _revision(doc, "created", "Создан по счёту", user)
-    if not doc.manual_edited and doc.source_fingerprint != fingerprint(invoice):
+    if not doc.manual_edited and is_outdated(doc, invoice):
         regenerate(doc, user, invoice=invoice, summary="Обновлён по счёту")
     return doc, False
 
@@ -438,7 +466,7 @@ def status_of(doc: IssuedDocument) -> dict:
     invoice = doc.invoice
     current = fingerprint(invoice) if invoice is not None else ""
     if doc.source_fingerprint:
-        stale = bool(current) and doc.source_fingerprint != current
+        stale = bool(current) and is_outdated(doc, invoice)
     else:  # документ выдан до отпечатков: сверяемся по времени последней правки счёта
         stale = bool(
             invoice is not None and invoice.updated_at and doc.created_at < invoice.updated_at

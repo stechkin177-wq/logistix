@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from rest_framework import serializers
 
 from apps.core.audit.services import client_ip
+from apps.core.edits import EditConflict, lock_row
 from apps.core.handbooks.models import HandbookValue
 from apps.core.handbooks.services import status_colors
 from apps.core.labels import serialize_labels
@@ -216,6 +217,7 @@ class TripSerializer(serializers.ModelSerializer):
             "status_text_color",
             "is_consolidated",
             "completed_at",
+            "last_completed_at",
             "orders",
             "consignments",
             "legs",
@@ -231,6 +233,7 @@ class TripSerializer(serializers.ModelSerializer):
             "status",
             "is_consolidated",
             "completed_at",
+            "last_completed_at",
             "created_by",
             "created_at",
             "updated_at",
@@ -402,6 +405,10 @@ class ReassignSerializer(serializers.Serializer):
         max_length=MAX_CONSIGNMENTS,
     )
     legs = LegInputSerializer(many=True, required=False, max_length=MAX_LEGS)
+    # какие грузы форма видела в рейсе: если набор уже другой, правка отклоняется (409)
+    was_ids = serializers.ListField(
+        child=serializers.IntegerField(), required=False, max_length=MAX_CONSIGNMENTS
+    )
 
     def validate(self, attrs):
         # пустой список consignment_ids допустим (убрать все грузы из рейса); нужен хотя бы ключ
@@ -412,6 +419,11 @@ class ReassignSerializer(serializers.Serializer):
         return attrs
 
     def save(self, trip, user, ip=None):
+        was = self.validated_data.get("was_ids")
+        if was is not None:
+            lock_row(Trip, trip.pk)
+            if set(was) != set(trip.links.values_list("consignment_id", flat=True)):
+                raise EditConflict()
         return reassign(
             trip,
             self.validated_data.get("consignment_ids", []),
@@ -444,6 +456,8 @@ class TripStatusSerializer(serializers.Serializer):
     # официальный пробег по отчёту водителя (необязательно): при выезде и при завершении
     vehicle_km = serializers.IntegerField(required=False, min_value=0, max_value=10_000_000)
     trailer_km = serializers.IntegerField(required=False, min_value=0, max_value=10_000_000)
+    # день завершения: от него зависит месяц прибыли и зарплаты (пусто - прежний или сегодня)
+    completed_on = serializers.DateField(required=False, allow_null=True)
 
     def validate(self, attrs):
         if ("vehicle_km" in attrs or "trailer_km" in attrs) and odometer.phase_for_transition(
@@ -478,6 +492,7 @@ class TripStatusSerializer(serializers.Serializer):
             user,
             ip=ip,
             reason=self.validated_data.get("reason", ""),
+            completed_on=self.validated_data.get("completed_on"),
             can_revert=can_revert,
             perms=perms,
             adjust_reason=adjust_reason,

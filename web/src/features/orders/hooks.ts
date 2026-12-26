@@ -52,7 +52,7 @@ export function useChangeOrderStatus() {
   const invalidate = useInvalidateOrders()
   return useMutation({
     meta: { toast: 'toasts.orders.statusChanged' },
-    mutationFn: ({ id, status }: { id: number; status: number }) => changeOrderStatus(id, status),
+    mutationFn: ({ id, status, confirm }: { id: number; status: number; confirm?: boolean }) => changeOrderStatus(id, status, confirm),
     onSuccess: invalidate,
   })
 }

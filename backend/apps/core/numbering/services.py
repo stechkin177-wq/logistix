@@ -14,6 +14,7 @@ import string
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from django.apps import apps
 from django.db import transaction
 from django.utils import timezone
 
@@ -199,9 +200,30 @@ def next_number(kind: str, **context: str | int) -> str:
         rule = _locked_rule(company, kind)
         number = _render(rule, company.timezone, context)
         if "{index}" in rule.template:
+            # номер мог быть вписан вручную или счётчик уменьшили: занятые пропускаются
+            while _is_taken(kind, number):
+                rule.next_value += 1
+                number = _render(rule, company.timezone, context)
             rule.next_value += 1
             rule.save(update_fields=["next_value"])
         return number
+
+
+def _is_taken(kind: str, number: str) -> bool:
+    if kind in ("order", "consolidated_trip"):
+        name = "Order" if kind == "order" else "Trip"
+        model, where = apps.get_model("forwarding", name), {}
+    elif kind in ("invoice_out", "invoice_in"):
+        model = apps.get_model("finance", "Invoice")
+        where = {"direction": kind.removeprefix("invoice_")}
+    elif kind in ("act", "carrier_order", "cmr", "letter", "reconcile_act"):
+        model, where = apps.get_model("documents", "IssuedDocument"), {"kind": kind}
+    else:
+        return False
+    # номера записей из корзины тоже заняты; компания - по RLS
+    return model._base_manager.filter(
+        company_id=get_current_company_id(), number=number, **where
+    ).exists()
 
 
 def _locked_rule(company: Company, kind: str) -> NumberingRule:

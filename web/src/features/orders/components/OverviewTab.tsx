@@ -61,6 +61,7 @@ export function OverviewTab({ order }: { order: Order }) {
         <OrderForm
           mode="edit"
           order={order}
+          saved={update.data?.updated_at}
           submitting={update.isPending}
           error={update.error}
           onSubmit={(body, labels) => {

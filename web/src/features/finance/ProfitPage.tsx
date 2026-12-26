@@ -111,7 +111,24 @@ function Breakdown({ data, tripsTitle }: { data: FullProfit; tripsTitle: string 
         {data.preliminary > 0 ? <p className="mt-1 text-xs text-muted">{t('finance.profit.preliminaryTrips', { count: data.preliminary })}</p> : null}
         <NoFx sums={data.no_fx} />
       </Card>
+      <Waiting data={data} />
     </>
+  )
+}
+
+/** Заказ завершён, а рейс нет: прибыль появится в месяце, когда рейс закроют. */
+function Waiting({ data }: { data: FullProfit }) {
+  const { t } = useTranslation()
+  if (!data.waiting || data.waiting.count === 0) return null
+  const { count, orders } = data.waiting
+  return (
+    <Banner kind="warning">
+      {t('finance.profit.waiting', { count })}{' '}
+      {orders.map((o, i) => (
+        <span key={o.id}>{i > 0 ? ', ' : ''}<Link to={`/orders/${String(o.id)}`} className="name-link">{o.number}</Link></span>
+      ))}
+      {count > orders.length ? ` ${t('finance.profit.waitingMore', { count: count - orders.length })}` : null}
+    </Banner>
   )
 }
 

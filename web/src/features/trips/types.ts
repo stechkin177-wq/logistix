@@ -78,6 +78,8 @@ export interface Trip {
   is_consolidated: boolean
   /** Время перехода в статус COMPLETED (ISO) или null; только чтение. */
   completed_at: string | null
+  /** Когда рейс был завершён до возврата в работу: эта дата предлагается при повторном завершении. */
+  last_completed_at?: string | null
   orders: { id: number; number: string }[]
   consignments: TripCargo[]
   /** Маршрут и плановые дни (YYYY-MM-DD); late - на сколько дней опаздывает незавершённый рейс. */

@@ -105,6 +105,8 @@ class Trip(TenantModel, SoftDeleteModel):
     # Время перехода в статус с системным кодом COMPLETED; ставит и обнуляет только сервис
     # change_trip_status (в API только чтение).
     completed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # когда рейс завершили в прошлый раз: после правки он возвращается в тот же месяц
+    last_completed_at = models.DateTimeField(null=True, blank=True, editable=False)
     consignments = models.ManyToManyField(
         "forwarding.Consignment", through="forwarding.TripConsignment", related_name="trips"
     )

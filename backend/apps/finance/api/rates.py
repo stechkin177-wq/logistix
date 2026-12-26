@@ -15,6 +15,7 @@ from apps.core.pagination import StandardPagination
 from apps.forwarding.orders.filters import date_param, int_param
 from apps.forwarding.orders.services import BASE_CURRENCY_CODE
 
+from .. import periods
 from ..models import ExchangeRate
 from ..nbrk import NBRK_CODES, fetch_rates
 from .serializers import HandbookField, money
@@ -127,6 +128,30 @@ class RateViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 "results": [RateSerializer(r).data for r in saved],
             }
         )
+
+    # курс закрытого месяца пересчитал бы его доходы: правило то же, что у любых денег
+    def _guard(self, *days):
+        cid = self.request.membership.company_id
+        periods.assert_finance_writable(cid)
+        for day in {d for d in days if d is not None}:
+            periods.check_system_date(
+                cid,
+                day,
+                periods.request_perms(self.request),
+                periods.request_adjust_reason(self.request),
+            )
+
+    def perform_create(self, serializer):
+        self._guard(serializer.validated_data["date"])
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        self._guard(serializer.instance.date, serializer.validated_data.get("date"))
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        self._guard(instance.date)
+        super().perform_destroy(instance)
 
     def get_queryset(self):
         qs = ExchangeRate.objects.select_related("currency").filter(quote_currency__isnull=True)

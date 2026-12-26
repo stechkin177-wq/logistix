@@ -39,7 +39,7 @@ describe('Своя машина и наёмная', () => {
     for (const name of ['Перевозчик', 'К оплате перевозчику', 'Контакт перевозчика', 'Без перевозчика']) expect(screen.queryByText(name)).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Кто везёт' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ carrier: null, carrier_price: '0.00', own_transport: true }) })
+    await waitFor(() => { expect(m.calls.find((c) => c.method === 'PATCH')?.body).not.toHaveProperty('carrier') })
   })
 
   it('смешанная: переключение вида меняет поля и возвращает введённое', async () => {

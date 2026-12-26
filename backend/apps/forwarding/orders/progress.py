@@ -6,7 +6,7 @@
 - «Машина» - есть рейс с исполнителем (перевозчик или своя машина);
 - «Погрузка» - хотя бы один рейс выехал (В пути / Выгрузка / Завершён);
 - «В пути» - все рейсы дошли до выгрузки или завершены;
-- «Выгрузка» - все рейсы завершены (или заказ в статусе «Завершён»);
+- «Выгрузка» - все рейсы завершены и каждый груз доехал до последней выгрузки (или заказ в статусе «Завершён»);
 - «Счёт» - выставлен счёт клиенту (не черновик и не отменённый);
 - «Оплата» - все выставленные счета оплачены.
 
@@ -19,6 +19,7 @@ from collections import defaultdict
 from apps.core.visibility import restrict_orders
 
 from ..models import Order, TripConsignment
+from ..trips.services import undelivered_cargo
 
 STEPS = ["order", "vehicle", "loading", "transit", "unloading", "invoice", "payment"]
 MOVED = {"IN_PROGRESS", "UNLOADING", "COMPLETED"}
@@ -71,6 +72,7 @@ def order_progress(orders, *, with_finance: bool) -> dict[int, dict]:
     trips_of = _trips(ids)
     invoices_of = _invoices(ids) if with_finance else {}
     steps = STEPS if with_finance else STEPS[:5]
+    waiting = undelivered_cargo(ids)  # груз без рейса или доехавший только до перегруза
     result = {}
     for order in orders:
         code = order.status.code if order.status_id else ""
@@ -80,14 +82,17 @@ def order_progress(orders, *, with_finance: bool) -> dict[int, dict]:
         trips = list(trips_of.get(order.pk, {}).values())
         statuses = [t["status"] for t in trips]
         completed_order = code == "completed"
+        left = order.pk in waiting
+        all_done = bool(trips) and all(s == "COMPLETED" for s in statuses)
         done = {
             "order": True,
             "vehicle": any(t["executor"] for t in trips) or completed_order,
             "loading": any(s in MOVED for s in statuses) or completed_order,
-            "transit": (bool(trips) and all(s in PAST_TRANSIT for s in statuses))
+            "transit": (
+                bool(trips) and all(s in PAST_TRANSIT for s in statuses) and not (all_done and left)
+            )
             or completed_order,
-            "unloading": (bool(trips) and all(s == "COMPLETED" for s in statuses))
-            or completed_order,
+            "unloading": (all_done and not left) or completed_order,
         }
         invoices = invoices_of.get(order.pk, [])
         if with_finance:
@@ -121,6 +126,8 @@ def _next(step, trips, invoices) -> dict | None:
         return {"code": "mark_loaded", "step": step, "trip": _ref(_trip_in(trips, "ASSIGNED"))}
     if step == "transit":
         trip = _trip_in(trips, "IN_PROGRESS") or _trip_in(trips, "PLANNED", "ASSIGNED", "")
+        if trip is None:  # все рейсы завершены, а груз ещё не доехал: нужен следующий рейс
+            return {"code": "create_trip", "step": step}
         return {"code": "mark_arrived", "step": step, "trip": _ref(trip)}
     if step == "unloading":
         trip = _trip_in(trips, "UNLOADING") or _trip_in(trips, "IN_PROGRESS", "PLANNED", "ASSIGNED")

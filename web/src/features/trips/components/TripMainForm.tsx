@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCanWrite } from '../../../shared/auth/useCanWrite'
+import { changedOnly } from '../../../shared/forms/changes'
 import { NO_ERRORS, serverErrors, type FormErrors } from '../../../shared/forms/serverErrors'
 import { useFocusInvalid } from '../../../shared/forms/useFocusInvalid'
 import { useHandbookValues } from '../../../shared/handbooks/useHandbook'
@@ -20,21 +21,29 @@ export function TripMainForm({ trip }: { trip: Trip }) {
   const canUpdate = useCanWrite('trips.update')
   const patch = usePatchTrip()
   const { haulOf, mixed } = useHaul()
-  const haul = haulOf(trip)
   const formRef = useRef<HTMLFormElement>(null)
-  const [form, setForm] = useState<TripFormState>({
-    carrier: trip.carrier !== null ? { id: trip.carrier, label: trip.carrier_name ?? `#${String(trip.carrier)}` } : null,
-    vehicle: trip.vehicle ? { id: trip.vehicle, label: trip.vehicle_plate || `#${String(trip.vehicle)}` } : null,
-    trailer: trip.trailer ? { id: trip.trailer, label: `#${String(trip.trailer)}` } : null,
-    driver: trip.driver ? { id: trip.driver, label: trip.driver_name || `#${String(trip.driver)}` } : null,
-    vehicle_plate: trip.vehicle_plate,
-    driver_name: trip.driver_name,
-    carrier_price: trip.carrier_price ?? '0',
-    currency: String(trip.currency),
-    contract: trip.contract ? String(trip.contract) : '',
-    ...tripExtraFromApi(trip),
-    own_transport: haul === 'own' || (haul === null && mixed),
+  const stateOf = (from: Trip): TripFormState => ({
+    carrier: from.carrier !== null ? { id: from.carrier, label: from.carrier_name ?? `#${String(from.carrier)}` } : null,
+    vehicle: from.vehicle ? { id: from.vehicle, label: from.vehicle_plate || `#${String(from.vehicle)}` } : null,
+    trailer: from.trailer ? { id: from.trailer, label: `#${String(from.trailer)}` } : null,
+    driver: from.driver ? { id: from.driver, label: from.driver_name || `#${String(from.driver)}` } : null,
+    vehicle_plate: from.vehicle_plate,
+    driver_name: from.driver_name,
+    carrier_price: from.carrier_price ?? '0',
+    currency: String(from.currency),
+    contract: from.contract ? String(from.contract) : '',
+    ...tripExtraFromApi(from),
+    own_transport: haulOf(from) === 'own' || (haulOf(from) === null && mixed),
   })
+  const [form, setForm] = useState<TripFormState>(() => stateOf(trip))
+  // какой рейс видел человек: правка отправляет только отличия, чужие изменения не затираются
+  const [opened, setOpened] = useState(() => ({ form, trip }))
+  const reopen = (fresh: Trip) => {
+    const state = stateOf(fresh)
+    setOpened({ form: state, trip: fresh })
+    setForm(state)
+  }
+  if (trip.updated_at !== opened.trip.updated_at && !patch.isPending && JSON.stringify(form) === JSON.stringify(opened.form)) reopen(trip)
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   useFocusInvalid(formRef, errors)
 
@@ -45,28 +54,24 @@ export function TripMainForm({ trip }: { trip: Trip }) {
       return
     }
     setErrors(NO_ERRORS)
-    // PATCH несёт только редактируемые поля: номер, статус, грузы и is_consolidated сервер отвергает
+    // номер, статус, грузы и is_consolidated сервер отвергает: их здесь нет
+    const payload = (f: TripFormState) => ({
+      carrier: f.carrier?.id ?? null,
+      vehicle: f.vehicle?.id ?? null,
+      trailer: f.trailer?.id ?? null,
+      driver: f.driver?.id ?? null,
+      ...(f.vehicle === null ? { vehicle_plate: f.vehicle_plate.trim() } : {}),
+      ...(f.driver === null ? { driver_name: f.driver_name.trim() } : {}),
+      contract: f.contract ? Number(f.contract) : null,
+      ...tripExtraPayload(f),
+      // прежняя отметка «свой транспорт» у рейса без машины не теряется при правке других полей
+      ...(f.own_transport && opened.trip.own_transport ? { own_transport: true } : {}),
+      carrier_price: f.carrier_price.trim(),
+      ...(f.currency ? { currency: Number(f.currency) } : {}),
+    })
     patch.mutate(
-      {
-        id: trip.id,
-        body: {
-          carrier: form.carrier?.id ?? null,
-          // ссылки уходят только при изменении: лишняя проверка занятости не нужна
-          ...((form.vehicle?.id ?? null) !== (trip.vehicle ?? null) ? { vehicle: form.vehicle?.id ?? null } : {}),
-          ...((form.trailer?.id ?? null) !== (trip.trailer ?? null) ? { trailer: form.trailer?.id ?? null } : {}),
-          ...((form.driver?.id ?? null) !== (trip.driver ?? null) ? { driver: form.driver?.id ?? null } : {}),
-          ...(form.vehicle === null ? { vehicle_plate: form.vehicle_plate.trim() } : {}),
-          ...(form.driver === null ? { driver_name: form.driver_name.trim() } : {}),
-          // договор уходит только при изменении (смена перевозчика снимает его и на сервере)
-          ...(form.contract !== (trip.contract ? String(trip.contract) : '') ? { contract: form.contract ? Number(form.contract) : null } : {}),
-          ...tripExtraPayload(form),
-          // прежняя отметка «свой транспорт» у рейса без машины не теряется при правке других полей
-          ...(form.own_transport && trip.own_transport ? { own_transport: true } : {}),
-          carrier_price: form.carrier_price.trim(),
-          ...(form.currency ? { currency: Number(form.currency) } : {}),
-        },
-      },
-      { onError: (error) => { setErrors(serverErrors(error, t, (path) => KNOWN.test(path))) } },
+      { id: trip.id, body: changedOnly({ ...payload(opened.form), ...(opened.trip.own_transport === undefined ? {} : { own_transport: opened.trip.own_transport }) }, payload(form), opened.trip) },
+      { onSuccess: reopen, onError: (error) => { setErrors(serverErrors(error, t, (path) => KNOWN.test(path))) } },
     )
   }
 

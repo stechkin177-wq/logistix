@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../../shared/api/errors'
 import { useCanWrite } from '../../../shared/auth/useCanWrite'
 import { useSession } from '../../../shared/auth/useSession'
+import { toInputDateTime } from '../../../shared/format/datetime'
 import { selectableValues, useHandbookValues } from '../../../shared/handbooks/useHandbook'
 import { Badge } from '../../../shared/ui/Badge'
 import { Banner } from '../../../shared/ui/Banner'
 import { StatusMenu, StatusPill } from '../../../shared/ui/StatusMenu'
 import { Button } from '../../../shared/ui/Button'
 import { Dialog } from '../../../shared/ui/Dialog'
+import { DateInput } from '../../../shared/ui/DateInput'
 import { TextArea, TextField } from '../../../shared/ui/TextField'
 import { pushToast } from '../../../shared/ui/toast'
 import { useChangeTripStatus } from '../hooks'
@@ -29,12 +31,12 @@ const ODOMETER_STEPS = ['IN_PROGRESS', 'COMPLETED']
 export function TripStatusControl({ trip, layout, big = false }: {
   /** Кнопка следующего шага во всю ширину, действием: «Отметить прибытие на выгрузку». */
   big?: boolean
-  trip: Pick<Trip, 'id' | 'number' | 'status' | 'status_name' | 'status_bg_color' | 'status_text_color'>
+  trip: Pick<Trip, 'id' | 'number' | 'status' | 'status_name' | 'status_bg_color' | 'status_text_color' | 'last_completed_at'>
   /** Своя раскладка: кнопка следующего шага и список статусов выдаются раздельно (короткая строка на телефоне). */
   layout?: (parts: { next: ReactNode; select: ReactNode }) => ReactNode
 }) {
   const { t } = useTranslation()
-  const { hasPermission } = useSession()
+  const { session, hasPermission } = useSession()
   const canUpdate = useCanWrite('trips.update')
   const statuses = useHandbookValues('trip_status')
   const change = useChangeTripStatus()
@@ -42,6 +44,7 @@ export function TripStatusControl({ trip, layout, big = false }: {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [odo, setOdo] = useState<{ status: number; code: string } | null>(null)
+  const [day, setDay] = useState('')
   const [vehicleKm, setVehicleKm] = useState('')
   const [trailerKm, setTrailerKm] = useState('')
   if (!canUpdate || statuses.all.length === 0) {
@@ -57,21 +60,29 @@ export function TripStatusControl({ trip, layout, big = false }: {
   const nextStatus = flowIndex < 0 ? undefined : FLOW.slice(flowIndex + 1)
     .map((code) => statuses.all.find((s) => s.code === code && s.is_active))
     .find((s) => s !== undefined)
+  const today = toInputDateTime(new Date().toISOString(), session?.company.timezone).slice(0, 10)
+  // рейс уже завершали и вернули в работу: предлагаем прежний день, чтобы он не переехал в другой месяц
+  const openOdo = (status: number, code: string) => {
+    setDay(trip.last_completed_at ? toInputDateTime(trip.last_completed_at, session?.company.timezone).slice(0, 10) : today)
+    setOdo({ status, code })
+  }
   const closeOdo = () => { setOdo(null); setVehicleKm(''); setTrailerKm(''); setError(undefined); change.reset() }
   const submitOdo = () => {
     if (!odo) return
+    const completing = odo.code === COMPLETED
     const km = (v: string) => (v.trim() === '' ? undefined : Number(v))
     const values = { vehicle_km: km(vehicleKm), trailer_km: km(trailerKm) }
     if (Object.values(values).some((v) => v !== undefined && (!Number.isInteger(v) || v < 0))) { setError(t('trips.odometerInvalid')); return }
+    if (completing && !day) { setError(t('errors.invalidDate')); return }
     change.mutate(
-      { id: trip.id, status: odo.status, ...(values.vehicle_km !== undefined ? { vehicle_km: values.vehicle_km } : {}), ...(values.trailer_km !== undefined ? { trailer_km: values.trailer_km } : {}) },
+      { id: trip.id, status: odo.status, ...(completing && (day !== today || trip.last_completed_at) ? { completed_on: day } : {}), ...(values.vehicle_km !== undefined ? { vehicle_km: values.vehicle_km } : {}), ...(values.trailer_km !== undefined ? { trailer_km: values.trailer_km } : {}) },
       { onSuccess: closeOdo, onError: (e) => { setError(errorMessage(e, t)) } },
     )
   }
   const stepForward = () => {
     if (!nextStatus) return
     if (ODOMETER_STEPS.includes(nextStatus.code) && !(nextStatus.code === 'IN_PROGRESS' && current?.code === 'UNLOADING')) {
-      setOdo({ status: nextStatus.id, code: nextStatus.code })
+      openOdo(nextStatus.id, nextStatus.code)
       return
     }
     change.mutate({ id: trip.id, status: nextStatus.id }, { onError: (e) => { pushToast('error', errorMessage(e, t)) } })
@@ -111,6 +122,7 @@ export function TripStatusControl({ trip, layout, big = false }: {
           setPending(next) // причина обязательна: ставим статус только после диалога
           return
         }
+        if (statuses.all.find((s) => s.id === next)?.code === COMPLETED) { openOdo(next, COMPLETED); return }
         change.mutate({ id: trip.id, status: next }, { onError: (e) => { pushToast('error', errorMessage(e, t)) } })
       }}
     />
@@ -140,6 +152,7 @@ export function TripStatusControl({ trip, layout, big = false }: {
       >
         <div className="space-y-3">
           {error ? <Banner kind="error">{error}</Banner> : null}
+          {odo?.code === COMPLETED ? <DateInput label={t('trips.completedOn')} required value={day} max={today} hint={t('trips.completedOnHint')} onChange={setDay} /> : null}
           <p className="text-sm text-muted">{t('trips.odometerHint')}</p>
           <TextField label={t('trips.vehicleKm')} inputMode="numeric" value={vehicleKm} onChange={(e) => { setVehicleKm(e.target.value) }} />
           <TextField label={t('trips.trailerKm')} inputMode="numeric" value={trailerKm} onChange={(e) => { setTrailerKm(e.target.value) }} />

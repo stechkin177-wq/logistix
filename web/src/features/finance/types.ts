@@ -43,6 +43,8 @@ export interface InvoiceItem {
   id: number
   title: string
   amount_net: string
+  /** Сумма, как её ввели «с НДС»; null - позиция введена без НДС. */
+  amount_gross?: string | null
   /** Услуга заказа; null - ручная строка без услуги. */
   line: number | null
   manual: boolean
@@ -120,6 +122,8 @@ export interface InvoiceListFilters {
 export interface InvoiceItemPayload {
   title: string
   amount_net?: string
+  /** При цене «с НДС»: введённая сумма, из неё сервер выводит сумму без НДС. */
+  amount_gross?: string
   /** Услуга заказа; без поля - ручная строка (количество, единица, цена за единицу без НДС). */
   line?: number
   quantity?: string

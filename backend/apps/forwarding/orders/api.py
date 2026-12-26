@@ -9,9 +9,11 @@ from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import SectionPermissionMixin, permission_required
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.audit.services import client_ip
+from apps.core.edits import check_unchanged, lock_row
 from apps.core.pagination import StandardPagination
 from apps.core.visibility import restrict_orders
 
+from .. import removal
 from ..finance_lines.models import zone_from_name
 from ..finance_lines.services import add_full, annotate_order_totals, attach_totals
 from ..models import Order, OrderStatusHistory
@@ -165,12 +167,30 @@ class OrderViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         )
 
     def perform_destroy(self, instance):
-        from apps.finance import hooks  # engine=new: блокировка при деньгах, void плановых доходов
+        from apps.finance import (  # engine=new: блокировка при деньгах, void плановых доходов
+            hooks,
+            periods,
+        )
 
         with transaction.atomic():
             hooks.before_order_delete(instance, self.request.user)  # деньги: 409 раньше рейсов
+            removal.check_order(
+                instance,
+                perms=periods.request_perms(self.request),
+                reason=periods.request_adjust_reason(self.request),
+            )
             ensure_order_not_in_trips(instance)  # грузы заказа в рейсах: сначала убрать из рейсов
             super().perform_destroy(instance)
+
+    def get_object(self):
+        # правка пишет заказ целиком: параллельная смена статуса ждёт и не затирается
+        if self.action in ("update", "partial_update"):
+            lock_row(Order, self.kwargs.get("pk"))
+        return super().get_object()
+
+    def perform_update(self, serializer):
+        check_unchanged(self, serializer.instance)
+        super().perform_update(serializer)
 
     def perform_create(self, serializer):
         serializer.save()  # create_order сам пишет аудит заказа и его грузов

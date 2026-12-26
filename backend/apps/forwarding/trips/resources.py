@@ -113,13 +113,35 @@ def validate_assignment(attrs: dict, instance, company_id: int) -> dict:
     # ресурсы: конфликт проверится при их запуске)
     if instance is not None and instance.status.code in BUSY_CODES:
         assert_free(instance, vehicle=vehicle, trailer=trailer, driver=driver)
-    # свободные поля заполняются из назначенных объектов, если пусты (совместимость документов)
-    if attrs.get("vehicle") is not None and not (
-        attrs.get("vehicle_plate") or getattr(instance, "vehicle_plate", "")
-    ):
-        extra["vehicle_plate"] = attrs["vehicle"].plate
-    if attrs.get("driver") is not None and not (
-        attrs.get("driver_name") or getattr(instance, "driver_name", "")
-    ):
-        extra["driver_name"] = attrs["driver"].full_name
+    # тексты рейса (их показывают списки и печатают документы) следуют за назначенным объектом
+    for field, text, source in TEXTS:
+        if field in attrs:
+            value = _text_for(attrs, instance, field, text, source)
+            if value is not None:
+                extra[text] = value
     return extra
+
+
+# (объект, текстовое поле рейса, откуда текст берётся)
+TEXTS = (
+    ("vehicle", "vehicle_plate", "plate"),
+    ("trailer", "trailer_plate", "plate"),
+    ("driver", "driver_name", "full_name"),
+    ("driver", "driver_phone", "phone"),
+)
+
+
+def _text_for(attrs, instance, field, text, source) -> str | None:
+    """Новый текст поля; None - оставить как есть. Вписанный в этой же правке текст главнее."""
+    new, old = attrs[field], getattr(instance, field, None)
+    stored = getattr(instance, text, "") or ""
+    typed = attrs.get(text)
+    if typed and typed != stored:
+        return None
+    swapped = instance is not None and (new.pk if new else None) != (old.pk if old else None)
+    if new is None:  # объект сняли: уходит и его текст, вписанный руками остаётся
+        own = str(getattr(old, source, "") or "") if old is not None else ""
+        return "" if swapped and own and stored == own else None
+    if swapped or not stored:
+        return str(getattr(new, source, "") or "")
+    return None

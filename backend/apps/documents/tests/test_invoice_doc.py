@@ -125,6 +125,21 @@ def test_unedited_document_follows_invoice_edited_one_does_not(admin_client, com
     assert restored.data["manual_edited"] is True
 
 
+def test_document_follows_party_requisites(admin_client, company):
+    inv = _invoice(company)
+    doc_id = _open(admin_client, inv).data["id"]
+    with tenant_context(company.id):
+        inv.client.name = "ТОО Новое имя"
+        inv.client.save()
+    again = _open(admin_client, inv)
+    assert again.data["id"] == doc_id and again.data["stale"] is False
+    body = admin_client.get(f"{I}{doc_id}/content/").data["body_html"]
+    assert "Новое имя" in body
+    before = len(admin_client.get(f"{I}{doc_id}/revisions/").data)
+    _open(admin_client, inv)  # ничего не менялось: лишней версии нет
+    assert len(admin_client.get(f"{I}{doc_id}/revisions/").data) == before
+
+
 def test_preview_uses_draft_without_saving(admin_client, company):
     doc_id = _open(admin_client, _invoice(company)).data["id"]
     r = admin_client.post(f"{I}{doc_id}/preview/", {"body_html": "<p>Черновик</p>"}, format="json")

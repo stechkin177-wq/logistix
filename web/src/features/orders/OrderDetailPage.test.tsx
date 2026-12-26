@@ -296,7 +296,23 @@ describe('Карточка заказа', () => {
       const m = loggedIn([...routes(), ['POST', '/api/trips/1/status/', { body: { ...TRIP, status: 23, status_name: 'Завершён' } }]])
       renderApp('/orders/5?tab=trips')
       await pickStatus(await screen.findByRole('combobox', { name: /Статус рейса ORD-2026-00005-1/ }), 'Завершён')
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Продолжить' }))
       await waitFor(() => { expect(m.calls.some((c) => c.method === 'POST' && c.path === '/api/trips/1/status/')).toBe(true) })
+    })
+
+    it('отмена заказа со счетами спрашивает подтверждение', async () => {
+      let asked = false
+      const m = loggedIn([...routes(), ['POST', '/api/orders/5/status/', () => {
+        if (asked) return { body: makeOrder() }
+        asked = true
+        return { status: 409, body: { detail: 'По заказу есть счета: СЧ-1', code: 'order_has_invoices' } }
+      }]])
+      renderApp('/orders/5?tab=trips')
+      await pickStatus((await screen.findAllByRole('combobox', { name: /Статус заказа/ }))[0]!, 'В работе')
+      const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getByText('По заказу есть счета: СЧ-1')).toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Отменить заказ' }))
+      await waitFor(() => { expect(m.calls.filter((c) => c.path === '/api/orders/5/status/').at(-1)?.body).toMatchObject({ confirm: true }) })
     })
 
     it('значки в строке: открыть, изменить, удалить (с подтверждением)', async () => {

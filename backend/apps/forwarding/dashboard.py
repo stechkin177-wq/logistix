@@ -66,17 +66,30 @@ MAX_PROFIT_PERIOD_DAYS = 3 * 366
 def _month_finance(company, today, bounds=None) -> dict:
     """Прибыль периода: дни до Company.full_profit_from - прежний расчёт, дальше - полная прибыль
     (reports.profit_month): рейсы, завершённые в периоде, минус расходы без рейса."""
+    from apps.finance.reports_new import base_currency_code
+    from apps.finance.summary import kzt_to_base
     from apps.reports.profit_month import period_totals, split_period
 
     first, nxt = bounds or month_bounds(today)
     old, new = split_period(company, first, nxt - timedelta(days=1))
     if new is None:
-        return _month_finance_lines(company, today, (first, nxt))
+        out = _month_finance_lines(company, today, (first, nxt))
+        base = base_currency_code(company)
+        if out["currency"] != base:  # та же валюта, что в «Финансах»; курса нет - остаётся в тенге
+            sums = kzt_to_base(
+                company, [out["revenue"], out["month_profit"]], nxt - timedelta(days=1)
+            )
+            if sums is not None:
+                out |= {"revenue": sums[0], "month_profit": sums[1], "currency": base}
+        return out
     out = {"excluded_orders": 0, "excluded": None}
     full = period_totals(company, first, nxt - timedelta(days=1))
     income, profit = full["income"], full["profit"]
     if old:
         out |= _month_finance_lines(company, today, (old[0], old[1] + timedelta(days=1)))
+        if out["currency"] != full["currency"]:  # прежний расчёт в тенге, новый - в основной валюте
+            before = kzt_to_base(company, [out["revenue"], out["month_profit"]], old[1])
+            out["revenue"], out["month_profit"] = before or (ZERO, ZERO)
         income, profit = income + out["revenue"], profit + out["month_profit"]
     return {
         **out, "month_profit": profit, "month_margin_pct": margin_pct(income, profit),

@@ -8,10 +8,11 @@
 Сборный путь заказы не блокирует (счётчик сборных рейсов даёт уникальность).
 """
 
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 from rest_framework import status as http_status
 from rest_framework.exceptions import (
@@ -28,6 +29,7 @@ from apps.core.numbering.services import next_number, peek_number
 
 from ..consignments.models import Consignment, ConsignmentPoint
 from ..consignments.services import initial_status
+from ..finance_lines.models import company_zone
 from ..models import Carrier, Order
 from ..orders.services import (
     IN_PROGRESS_CODE,
@@ -380,16 +382,33 @@ def sync_order_statuses(
 
 def _all_trips_completed(order_id: int) -> bool:
     """У заказа есть рейсы, все они (кроме отменённых) завершены, а каждый действующий груз
-    заказа едет хотя бы в одном из них."""
+    заказа доехал до последней выгрузки."""
     live = Trip.objects.filter(
         links__consignment__order_id=order_id, links__consignment__deleted_at__isnull=True
     ).exclude(status__code="CANCELLED")
     if not live.exists() or live.exclude(status__code=COMPLETED_CODE).exists():
         return False
-    carried = TripConsignment.objects.filter(
-        consignment=OuterRef("pk"), trip__in=live, trip__deleted_at__isnull=True
+    return not undelivered_cargo([order_id])
+
+
+def undelivered_cargo(order_ids) -> set[int]:
+    """Заказы, у которых есть груз, не доехавший до последней выгрузки: он ещё без рейса или
+    завершено только первое плечо. Отменённые и удалённые рейсы не считаются."""
+    finish = (
+        ConsignmentPoint.objects.filter(consignment=OuterRef("pk"), kind=ConsignmentPoint.UNLOAD)
+        .order_by("-seq", "-pk")
+        .values("pk")[:1]
     )
-    return not Consignment.objects.filter(order_id=order_id).filter(~Exists(carried)).exists()
+    arrived = TripConsignment.objects.filter(
+        consignment=OuterRef("pk"), trip__deleted_at__isnull=True,
+        trip__status__code=COMPLETED_CODE,
+    ).filter(Q(to_stop__isnull=True) | Q(to_stop=OuterRef("finish")))  # fmt: skip
+    return set(
+        Consignment.objects.filter(order_id__in=list(order_ids))
+        .annotate(finish=Subquery(finish))
+        .filter(~Exists(arrived))
+        .values_list("order_id", flat=True)
+    )
 
 
 def sync_orders_after_consignment_removed(order_id: int, user, *, ip: str | None = None) -> None:
@@ -621,6 +640,31 @@ def add_consignments(
     return reassign(locked, ids, user, ip=ip)
 
 
+def _completion_time(trip: Trip, day: date | None):
+    zone = company_zone(trip.company_id)
+    now = timezone.now()
+    today = now.astimezone(zone).date()
+    before = trip.last_completed_at
+    if day is None:
+        return before or now
+    if day > today:
+        raise ValidationError({"completed_on": "Дата завершения не может быть в будущем"})
+    if day == today:
+        return now
+    if before is not None and before.astimezone(zone).date() == day:
+        return before
+    return datetime.combine(day, time(12), tzinfo=zone)
+
+
+def _check_month(trip: Trip, at, perms, reason) -> None:
+    """Завершённый рейс даёт прибыль и зарплату своего месяца: закрытый месяц так не меняется."""
+    from apps.finance import periods
+
+    if at is not None:
+        day = at.astimezone(company_zone(trip.company_id)).date()
+        periods.check_system_date(trip.company_id, day, perms, reason)
+
+
 @transaction.atomic
 def change_trip_status(
     trip: Trip,
@@ -632,10 +676,13 @@ def change_trip_status(
     can_revert: bool = False,
     perms=(),
     adjust_reason: str | None = None,
+    completed_on: date | None = None,
 ) -> Trip:
     """Переводит рейс в активный статус trip_status компании (любой -> любой, кроме того же).
 
-    Переход В статус с системным кодом COMPLETED ставит completed_at = now() (если ещё пусто).
+    Переход В статус с системным кодом COMPLETED ставит completed_at: день completed_on, если он
+    указан; у рейса, который уже завершали, - прежнее время (правка рейса не переносит прибыль и
+    зарплату в другой месяц); иначе now(). Закрытый месяц защищён, как у любых денег.
     Выход ИЗ COMPLETED требует права trips.revert_completed (can_revert; иначе 403) и
     обязательной причины reason (иначе 400); completed_at обнуляется, а в аудит пишутся статус
     (было, стало), completed_at (было, стало) и reason. Остальные переходы - без новых требований.
@@ -665,10 +712,12 @@ def change_trip_status(
     locked.status = status
     update_fields = ["status", "updated_at"]
     if leaving:
-        locked.completed_at = None
-        update_fields.append("completed_at")
+        _check_month(locked, locked.completed_at, perms, adjust_reason or reason)
+        locked.last_completed_at, locked.completed_at = locked.completed_at, None
+        update_fields += ["completed_at", "last_completed_at"]
     elif status.code == COMPLETED_CODE and locked.completed_at is None:
-        locked.completed_at = timezone.now()  # один раз; повторное завершение не перезаписывает
+        locked.completed_at = _completion_time(locked, completed_on)
+        _check_month(locked, locked.completed_at, perms, adjust_reason or reason)
         update_fields.append("completed_at")
     locked.save(update_fields=update_fields)
     changes = audit.diff(before, audit.snapshot(locked))

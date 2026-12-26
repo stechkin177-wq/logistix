@@ -104,8 +104,23 @@ describe('Рейсы: список', () => {
     renderApp('/trips')
     const select = await screen.findByRole('combobox', { name: 'Статус рейса ORD-2026-00005-1' })
     await pickStatus(select, 'Завершён')
+    // завершение спрашивает только день: по нему рейс попадёт в прибыль месяца
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByLabelText('Причина')).not.toBeInTheDocument()
+    const day = within(dialog).getByLabelText(/^Дата завершения/)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Продолжить' }))
     await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/90/status/')?.body).toEqual({ status: 23 }) })
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(day).not.toHaveValue('')
+  })
+
+  it('повторное завершение предлагает прежний день', async () => {
+    const m = loggedIn([['POST', '/api/trips/90/status/', { body: makeTrip({ status: 23 }) }], ...base([makeTrip({ last_completed_at: '2026-11-05T10:00:00Z' })])])
+    renderApp('/trips')
+    await pickStatus(await screen.findByRole('combobox', { name: 'Статус рейса ORD-2026-00005-1' }), 'Завершён')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText(/^Дата завершения/)).toHaveValue('05.11.2026')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Продолжить' }))
+    await waitFor(() => { expect(m.calls.find((c) => c.path === '/api/trips/90/status/')?.body).toEqual({ status: 23, completed_on: '2026-11-05' }) })
   })
 
   it('без trips.update статус - значок, не список', async () => {
@@ -126,7 +141,7 @@ describe('Рейс: карточка', () => {
     return { m, dialog: await screen.findByRole('main').then(() => document.body) }
   }
 
-  it('PATCH несёт только редактируемые поля', async () => {
+  it('PATCH несёт только изменённое поле и то, каким его видели', async () => {
     const { m, dialog } = await open([['PATCH', '/api/trips/90/', { body: makeTrip({ driver_name: 'Пётр' }) }]])
     const driver = await within(dialog).findByLabelText('Водитель')
     await userEvent.clear(driver)
@@ -134,13 +149,7 @@ describe('Рейс: карточка', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.method === 'PATCH')).toBe(true) })
     const body = m.calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>
-    expect(Object.keys(body).sort()).toEqual([
-      'carrier', 'carrier_contact', 'carrier_price', 'currency', 'driver_name', 'driver_phone', 'forwarder',
-      'load_method', 'note', 'own_transport', 'trailer_plate', 'transport_type', 'unload_method', 'vat_rate', 'vehicle_plate',
-    ])
-    for (const forbidden of ['consignments', 'status', 'number', 'is_consolidated']) expect(body).not.toHaveProperty(forbidden)
-    expect(body).toMatchObject({ driver_name: 'Пётр', carrier: 6, carrier_price: '100000.00' })
-    expect(body).not.toHaveProperty('price') // устаревший алиас не отправляем
+    expect(body).toEqual({ driver_name: 'Пётр', was: { driver_name: makeTrip().driver_name } })
   })
 
   it('поле «К оплате перевозчику» берёт carrier_price, а не устаревший price', async () => {
@@ -178,7 +187,7 @@ describe('Рейс: карточка', () => {
     expect(within(reassign).getByText(/рейс останется без грузов/)).toBeInTheDocument()
     await userEvent.click(within(reassign).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/trips/90/reassign/')).toBe(true) })
-    expect(m.calls.find((c) => c.path === '/api/trips/90/reassign/')!.body).toEqual({ consignment_ids: [] })
+    expect(m.calls.find((c) => c.path === '/api/trips/90/reassign/')!.body).toEqual({ consignment_ids: [], was_ids: [31] })
   })
 
   it('«Изменить грузы»: вернули груз и добавили найденный - POST с обоими id', async () => {
@@ -193,7 +202,7 @@ describe('Рейс: карточка', () => {
     await userEvent.click(await within(reassign).findByRole('checkbox', { name: 'Трубы (ORD-6)' }))
     await userEvent.click(within(reassign).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => { expect(m.calls.some((c) => c.path === '/api/trips/90/reassign/')).toBe(true) })
-    expect(m.calls.find((c) => c.path === '/api/trips/90/reassign/')!.body).toEqual({ consignment_ids: [31, 40] })
+    expect(m.calls.find((c) => c.path === '/api/trips/90/reassign/')!.body).toEqual({ consignment_ids: [31, 40], was_ids: [31] })
   })
 
   it('удаление через подтверждение: DELETE и пояснение про очередь', async () => {

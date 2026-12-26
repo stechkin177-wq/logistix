@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../../shared/api/errors'
 import { useConsignmentListSearch } from './useCargoSearch'
 import { Banner } from '../../../shared/ui/Banner'
+import { FormBanner } from '../../../shared/ui/FormBanner'
 import { Button } from '../../../shared/ui/Button'
 import { Checkbox } from '../../../shared/ui/Checkbox'
 import { Dialog } from '../../../shared/ui/Dialog'
@@ -15,6 +16,8 @@ import type { Trip, TripCargo } from '../types'
 export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<Map<number, TripCargo>>(() => new Map(trip.consignments.map((c) => [c.id, c])))
+  // какие грузы человек видел в рейсе: если их уже поменял другой, сервер откажет
+  const [opened] = useState(() => trip.consignments.map((c) => c.id))
   const [q, setQ] = useState('')
   const [error, setError] = useState<string | undefined>()
   const reassign = useReassignTrip()
@@ -32,7 +35,7 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
   const submit = () => {
     setError(undefined)
     reassign.mutate(
-      { id: trip.id, ids: [...chosen.keys()] },
+      { id: trip.id, ids: [...chosen.keys()], was: opened },
       { onSuccess: onClose, onError: (e) => { setError(errorMessage(e, t)) } },
     )
   }
@@ -61,7 +64,7 @@ export function ReassignDrawer({ trip, onClose }: { trip: Trip; onClose: () => v
       <div className="space-y-3">
         <Banner kind="info">{t('trips.numberNeverChanges')}</Banner>
         {chosen.size === 0 ? <Banner kind="warning">{t('trips.reassignEmptyHint')}</Banner> : null}
-        {error ? <Banner kind="error">{error}</Banner> : null}
+        <FormBanner message={error} />
         <section aria-labelledby="reassign-current">
           <h3 id="reassign-current" className="mb-1 text-xs font-medium">{t('trips.cargoInTrip', { count: chosen.size })}</h3>
           <ul className="divide-y divide-line rounded-control border border-line">

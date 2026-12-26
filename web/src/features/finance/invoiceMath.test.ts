@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, computeTotals, daysBetween, grossToNet, netToGross, toCents, vatPercent, computeTotalsByRate, manualRowAmounts, toMilli } from './invoiceMath'
+import { addDays, computeTotals, daysBetween, grossToNet, netToGross, toCents, vatPercent, computeTotalsByRate, manualRowAmounts, toMilli, toMoneyText } from './invoiceMath'
 
 describe('invoiceMath', () => {
   it('toCents разбирает суммы без потери копеек и отвергает мусор', () => {
@@ -31,6 +31,8 @@ describe('invoiceMath', () => {
   it('grossToNet и netToGross: цена с НДС переводится в цену без НДС и обратно', () => {
     expect(grossToNet('1120.00', 12)).toBe('1000.00')
     expect(netToGross('1000.00', 12)).toBe('1120.00')
+    expect(netToGross('892.8571', 12)).toBe('1000.00') // цена за единицу хранится с 4 знаками
+    expect(toMoneyText('892.8571')).toBe('892.86')
     expect(grossToNet('100.00', 0)).toBe('100.00')
     expect(grossToNet('abc', 12)).toBe('abc')
   })
@@ -56,10 +58,15 @@ describe('ручные строки счёта', () => {
   it('сумма строки = количество * цена; цена «с НДС» переводится в «без НДС» по ставке строки', () => {
     expect(manualRowAmounts('3', '100', 'net', 16)).toEqual({ amountNet: '300.00', unitPrice: '100.0000' })
     expect(manualRowAmounts('1.5', '200.50', 'net', 16)).toEqual({ amountNet: '300.75', unitPrice: '200.5000' })
-    expect(manualRowAmounts('1', '1160', 'gross', 16)).toEqual({ amountNet: '1000.00', unitPrice: '1000.0000' })
-    expect(manualRowAmounts('3', '1000', 'gross', 12)).toEqual({ amountNet: '2678.57', unitPrice: '892.8571' })
+    expect(manualRowAmounts('1', '1160', 'gross', 16)).toEqual({ amountNet: '1000.00', amountGross: '1160.00', unitPrice: '1000.0000' })
+    expect(manualRowAmounts('3', '1000', 'gross', 12)).toEqual({ amountNet: '2678.57', amountGross: '3000.00', unitPrice: '892.8571' })
     expect(manualRowAmounts('x', '1', 'net', 0)).toBeNull()
     expect(manualRowAmounts('1', 'abc', 'net', 0)).toBeNull()
+  })
+
+  it('суммы «с НДС» складываются как введены, НДС выделяется из них', () => {
+    const row = { net: '86.22', gross: '100.01', percent: 16 }
+    expect(computeTotalsByRate([row, row, row])).toEqual({ net: '258.65', vat: '41.38', gross: '300.03' })
   })
 
   it('НДС считается по группам ставок; при одной ставке совпадает с НДС от общей суммы', () => {

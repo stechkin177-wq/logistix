@@ -15,7 +15,7 @@ from apps.core.handbooks.models import HandbookValue
 from apps.core.labels import serialize_labels
 from apps.core.pagination import StandardPagination
 
-from . import requisites
+from . import removal, requisites
 from .fields import ActiveHandbookField, CompanyUserField
 from .filters import filter_parties
 from .models import Carrier, Client, Contact, ContactChannel, Order
@@ -479,6 +479,7 @@ class PartyViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
 
 class ClientViewSet(PartyViewSet):
     permission_section = "clients"
+    removal_check = staticmethod(removal.check_client)
     serializer_class = ClientSerializer
     model = Client
     ordering_fields = ("name", "created_at")
@@ -502,6 +503,7 @@ class ClientViewSet(PartyViewSet):
 class CarrierViewSet(PartyViewSet):
     required_module = "forwarding"  # сторонние перевозчики - экспедиторское направление
     permission_section = "carriers"
+    removal_check = staticmethod(removal.check_carrier)
     serializer_class = CarrierSerializer
     model = Carrier
     ordering_fields = ("name", "created_at", "rating")

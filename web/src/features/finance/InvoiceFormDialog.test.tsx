@@ -149,6 +149,23 @@ describe('Правка черновика', () => {
     })
   })
 
+  it('цена «с НДС»: введённая сумма показана как есть и уходит на сервер', async () => {
+    const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', price_mode: 'gross', items: [
+      { id: 1, title: 'Начальная ставка', amount_net: '86.22', amount_gross: '100.01', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null },
+      { id: 2, title: 'Простой', amount_net: '258.65', amount_gross: '300.03', line: null, manual: true, quantity: '3', unit: 'час', unit_price: '86.2155', vat_rate: null },
+    ] })
+    const m = loggedIn([['GET', '/api/finance/invoices/4/', { body: draft }], ['PATCH', '/api/finance/invoices/4/', { body: draft }], ...orderRoutes, ...hb])
+    renderApp('/finance/invoices/4/edit')
+    await waitFor(() => { expect(screen.getByLabelText('Включить строку Начальная ставка')).toBeChecked() })
+    expect(screen.getByLabelText('Сумма с НДС: Начальная ставка')).toHaveValue('100.01')
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    await waitFor(() => {
+      expect(m.calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ items: [
+        { amount_gross: '100.01', line: 100 }, { amount_net: '258.65', amount_gross: '300.03', unit_price: '86.2155' },
+      ] })
+    })
+  })
+
   it('очищенные срок оплаты и комментарий уходят на сервер явно (null и пустая строка)', async () => {
     const draft = makeInvoice({ id: 4, status: 'draft', display_status: 'draft', number: '', due_date: '2026-12-01', comment: 'старый', items: [{ id: 1, title: 'Начальная ставка', amount_net: '1000.00', line: 100, manual: false, quantity: '1', unit: '', unit_price: null, vat_rate: null }] })
     const m = loggedIn([['GET', '/api/finance/invoices/4/', { body: draft }], ['PATCH', '/api/finance/invoices/4/', { body: draft }], ...orderRoutes, ...hb])

@@ -179,12 +179,19 @@ def _totals(items: list, vat_rate):
     """(без НДС, НДС, всего) по позициям; сумма выше предела хранения - ошибка 400, не 500.
 
     НДС считается от суммы позиций каждой ставки (у позиции может быть своя ставка, иначе - ставка
-    счёта): при единой ставке это НДС от общей суммы, как и раньше."""
+    счёта): при единой ставке это НДС от общей суммы, как и раньше. Позиции, введённые «с НДС»
+    (amount_gross), складываются как введены, а НДС выделяется из их суммы: итог не расходится
+    с договорённостью на копейку."""
     default = vat_percent(vat_rate)
     groups: dict[Decimal, Decimal] = defaultdict(lambda: ZERO)
+    gross_groups: dict[Decimal, Decimal] = defaultdict(lambda: ZERO)
     for it in items:
         own = it.get("vat_rate")
-        groups[vat_percent(own) if own is not None else default] += Decimal(it["amount_net"])
+        percent = vat_percent(own) if own is not None else default
+        if it.get("amount_gross") is not None:
+            gross_groups[percent] += Decimal(it["amount_gross"])
+        else:
+            groups[percent] += Decimal(it["amount_net"])
     net = quantize_money(sum(groups.values(), ZERO))
     vat = sum(
         (
@@ -193,10 +200,29 @@ def _totals(items: list, vat_rate):
         ),
         ZERO,
     )
+    for percent, amount in gross_groups.items():
+        inside = quantize_money(amount * percent / (HUNDRED + percent))
+        vat += inside
+        net += quantize_money(amount) - inside
     gross = net + vat
     if gross > MAX_TOTAL:
         raise FinanceError("amount_too_large", "Сумма счёта слишком велика")
     return net, vat, gross
+
+
+def _settle_gross(items: list[dict], vat_rate, price_mode: str) -> list[dict]:
+    """Сумма без НДС у позиций «с НДС» всегда выводится сервером из суммы с НДС и текущей ставки;
+    при цене «без НДС» сумма с НДС не хранится."""
+    out = []
+    for it in items:
+        gross = it.get("amount_gross") if price_mode == "gross" else None
+        it = {**it, "amount_gross": gross}
+        if gross is not None:
+            own = it.get("vat_rate")
+            percent = vat_percent(own if own is not None else vat_rate)
+            it["amount_net"] = quantize_money(Decimal(gross) * HUNDRED / (HUNDRED + percent))
+        out.append(it)
+    return out
 
 
 def _item_dicts(invoice: Invoice) -> list[dict]:
@@ -205,6 +231,7 @@ def _item_dicts(invoice: Invoice) -> list[dict]:
         {
             "title": i.title,
             "amount_net": i.amount_net,
+            "amount_gross": i.amount_gross,
             "line": i.line,
             "quantity": i.quantity,
             "unit": i.unit,
@@ -236,6 +263,7 @@ def _write_items(invoice: Invoice, items: list[dict]):
             invoice=invoice,
             title=it["title"],
             amount_net=it["amount_net"],
+            amount_gross=it.get("amount_gross"),
             line_id=it["line"].pk if it.get("line") is not None else None,
             trip=invoice.trip,
             quantity=it.get("quantity", 1),
@@ -275,6 +303,7 @@ def create_draft(
     unknown = set(form) - set(FORM_FIELDS)
     if unknown:
         raise ValueError(f"Недопустимые поля счёта: {sorted(unknown)}")
+    items = _settle_gross(items, vat_rate, form.get("price_mode", "net"))
     _check_header(direction, party, order, trip, currency)
     _check_form(direction, party, form.get("contract"), form.get("number", ""))
     _check_manual(items)
@@ -328,6 +357,8 @@ def create_split(*, split: str, suffixes=("", ""), items, **kwargs) -> list[Invo
             amount = _split_amounts(it["amount_net"], shares)[n]
             suffix = f" ({suffixes[n]})" if suffixes[n] else ""
             part = {**it, "amount_net": amount, "title": f"{it['title']}{suffix}"[:255]}
+            if it.get("amount_gross") is not None:
+                part["amount_gross"] = _split_amounts(it["amount_gross"], shares)[n]
             quantity = Decimal(it.get("quantity", 1))
             if it.get("line") is None and it.get("unit_price") is not None and quantity > 0:
                 part["unit_price"] = (amount / quantity).quantize(Decimal("0.0001"))
@@ -358,6 +389,7 @@ def update_draft(invoice: Invoice, *, items=None, **fields) -> Invoice:
     _check_form(invoice.direction, party, invoice.contract, invoice.number, exclude=invoice)
     if items is None:
         items = _item_dicts(invoice)
+    items = _settle_gross(items, invoice.vat_rate, invoice.price_mode)
     _check_manual(items)
     _check_items(
         {"direction": invoice.direction, "order": invoice.order, "trip": invoice.trip},
@@ -397,6 +429,7 @@ def _money_key(it: dict) -> tuple:
     return (
         line.pk if line is not None else None,
         Decimal(it["amount_net"]),
+        it.get("amount_gross"),
         Decimal(it.get("quantity", 1)),
         it.get("unit_price"),
         vat.pk if vat is not None else None,
@@ -444,7 +477,11 @@ def edit_issued(
         if name in fields and fields[name] == getattr(invoice, name):
             del fields[name]
     old_items = _item_dicts(invoice)
-    new_items = old_items if items is None else items
+    new_items = _settle_gross(
+        old_items if items is None else items,
+        fields.get("vat_rate") or invoice.vat_rate,
+        fields.get("price_mode", invoice.price_mode),
+    )
     structural = (
         set(fields) & set(STRUCTURAL_FIELDS)
         or items is not None
@@ -528,7 +565,7 @@ def edit_issued(
         for name, value in fields.items():
             setattr(invoice, name, value)
     invoice.save()
-    if items is not None and (structural or _items_audit(new_items) != _items_audit(old_items)):
+    if (items is not None or structural) and (structural or _items_audit(new_items) != _items_audit(old_items)):
         _write_items(invoice, new_items)
         changes["items"] = [_items_audit(old_items), _items_audit(new_items)]
     new = audit.snapshot(invoice)

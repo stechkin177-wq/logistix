@@ -250,7 +250,7 @@ def test_kzt_base_api_keeps_shape_without_excluded(company, admin_client, admin_
     )
 
 
-def test_legacy_and_shadow_stay_in_kzt_even_if_base_changed(company, admin_client, admin_user):
+def test_legacy_and_shadow_totals_follow_base_when_rate_known(company, admin_client, admin_user):
     kzt, usd = world(company)
     set_engine(company, "legacy")
     switch_base(company, "USD")
@@ -258,9 +258,10 @@ def test_legacy_and_shadow_stay_in_kzt_even_if_base_changed(company, admin_clien
     for engine in ("legacy", "shadow"):
         set_engine(company, engine)
         dash = admin_client.get("/api/dashboard/summary/").json()
-        assert dash["currency"] == "KZT" and dash["excluded"] is None
+        assert dash["currency"] == "USD" and dash["excluded"] is None
+        # журнал операций - построчно, как записан: в тенге
         assert admin_client.get("/api/finance/operations/").json()["summary"]["currency"] == "KZT"
-        assert admin_client.get("/api/finance/summary/").json()["currency"] == "KZT"
+        assert admin_client.get("/api/finance/summary/").json()["currency"] == "USD"
 
 
 # --- изоляция компаний --------------------------------------------------------------------

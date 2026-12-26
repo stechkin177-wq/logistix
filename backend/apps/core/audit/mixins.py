@@ -63,7 +63,11 @@ class AuditedMixin:
         serializer.save()
         self.audit_updated(before, serializer.instance)
 
+    removal_check = None  # проверка перед корзиной: на запись опираются незакрытые дела
+
     def perform_destroy(self, instance):
+        if self.removal_check is not None:
+            self.removal_check(instance)
         before = copy(instance)
         instance.delete()
         self.audit_deleted(before)

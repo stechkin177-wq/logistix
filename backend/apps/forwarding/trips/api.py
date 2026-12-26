@@ -12,12 +12,14 @@ from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import SectionPermissionMixin, permission_required
 from apps.core.audit.mixins import AuditedMixin
 from apps.core.audit.services import client_ip
+from apps.core.edits import check_unchanged, lock_row
 from apps.core.labels import apply_label_filter
 from apps.core.pagination import StandardPagination
 from apps.core.search import search
 from apps.core.visibility import missing_ids, restrict
 from apps.fleet.models import Vehicle
 
+from .. import removal
 from ..exports import export_trips
 from ..finance_lines.models import zone_from_name
 from ..models import Consignment, Trip, TripConsignment
@@ -231,11 +233,16 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
         return export_trips(self.get_queryset(), zone, with_price=sees_price(request))
 
     def perform_destroy(self, instance):
-        from apps.finance import hooks  # engine=new: рейс с расходом не удаляется (409)
+        from apps.finance import hooks, periods  # engine=new: рейс с расходом не удаляется (409)
         from apps.reports import handover
 
         with transaction.atomic():
             hooks.before_trip_delete(instance)
+            removal.check_trip(
+                instance,
+                perms=periods.request_perms(self.request),
+                reason=periods.request_adjust_reason(self.request),
+            )
             handover.trip_dropped(instance)
             consignment_ids = list(instance.links.values_list("consignment_id", flat=True))
             levels_before = order_levels(trip_order_ids(instance))
@@ -249,7 +256,14 @@ class TripViewSet(AuditedMixin, SectionPermissionMixin, viewsets.ModelViewSet):
                 instance, self.request.user, perms=self.request.membership.role.permissions
             )
 
+    def get_object(self):
+        # правка пишет рейс целиком: параллельная смена статуса ждёт и не затирается
+        if self.action in ("update", "partial_update"):
+            lock_row(Trip, self.kwargs.get("pk"))
+        return super().get_object()
+
     def perform_update(self, serializer):
+        check_unchanged(self, serializer.instance)
         from apps.finance import hooks  # корректировка расхода перевозчика (только engine=new)
         from apps.reports import handover
 

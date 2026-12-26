@@ -33,7 +33,7 @@ import { searchActiveCarriers } from '../trips/api'
 import { listTrips } from '../trips/api'
 import { useTrip } from '../trips/hooks'
 import { useInvoice, useInvoiceOptions, useIssueInvoice, useSaveInvoice } from './hooks'
-import { addDays, computeTotalsByRate, daysBetween, grossToNet, manualRowAmounts, netToGross, toCents, vatPercent } from './invoiceMath'
+import { addDays, computeTotalsByRate, daysBetween, grossToNet, manualRowAmounts, netToGross, toCents, toMoneyText, vatPercent } from './invoiceMath'
 import { TripExpenseDialog } from './TripExpenseDialog'
 import type { Invoice, InvoiceDirection, InvoiceItemPayload, InvoiceLanguage, InvoicePayload, PriceMode } from './types'
 import { IconButton } from '../../shared/ui/IconButton'
@@ -43,6 +43,8 @@ interface Pick {
   title: string
   /** Сумма в выбранном «типе расчёта цены»: без НДС или с НДС. */
   amount: string
+  /** Сумма без НДС сохранённой позиции, у которой сумма «с НДС» не записана: пока не правили, остаётся как есть. */
+  keptNet?: string
 }
 
 /** Ручная строка счёта без услуги заказа. price - в выбранном «типе расчёта цены»; vat - id ставки или '' (ставка счёта). */
@@ -55,6 +57,8 @@ interface ManualRow {
   vat: string
   /** Сумма без НДС сохранённой строки: пока строку не правили, остаётся как есть (без пересчёта из цены). */
   keptNet?: string
+  keptGross?: string
+  keptUnit?: string
 }
 
 let manualCounter = 0
@@ -65,12 +69,12 @@ function initialManual(invoice: Invoice | null): ManualRow[] {
   return (invoice?.items ?? []).filter((i) => i.manual).map((i) => {
     const rowPercent = i.vat_rate ? (vatPercent(i.vat_rate.code) ?? percent) : percent
     const net = i.unit_price ?? (Number(i.quantity) === 1 ? i.amount_net : '')
-    const shown = net === '' ? '' : invoice?.price_mode === 'gross' ? netToGross(trimPrice(net), rowPercent) : trimPrice(net)
-    return newManual({ title: i.title, quantity: i.quantity, unit: i.unit, price: shown, vat: i.vat_rate ? String(i.vat_rate.id) : '', keptNet: i.amount_net })
+    const shown = net === '' ? '' : invoice?.price_mode === 'gross' ? trimPrice(netToGross(net, rowPercent)) : trimPrice(toMoneyText(net))
+    return newManual({ title: i.title, quantity: i.quantity, unit: i.unit, price: shown, vat: i.vat_rate ? String(i.vat_rate.id) : '', keptNet: i.amount_net, keptGross: i.amount_gross ?? undefined, keptUnit: i.unit_price ?? undefined })
   })
 }
 
-/** "100.0000" -> "100", "892.8571" -> "892.8571" (в поле цены не показываем хвостовые нули). */
+/** "100.00" -> "100", "892.80" -> "892.8" (в поле цены не показываем хвостовые нули). */
 function trimPrice(value: string): string {
   return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
 }
@@ -87,7 +91,12 @@ function initialPicks(invoice: Invoice | null): Record<number, Pick> {
   const percent = invoice ? (vatPercent(invoice.vat_rate.code) ?? 0) : 0
   for (const item of invoice?.items ?? []) {
     if (item.line !== null) {
-      picks[item.line] = { checked: true, title: item.title, amount: invoice?.price_mode === 'gross' ? netToGross(item.amount_net, percent) : item.amount_net }
+      const gross = invoice?.price_mode === 'gross'
+      picks[item.line] = {
+        checked: true, title: item.title,
+        amount: gross ? (item.amount_gross ?? netToGross(item.amount_net, percent)) : item.amount_net,
+        ...(gross && item.amount_gross == null ? { keptNet: item.amount_net } : {}),
+      }
     }
   }
   return picks
@@ -182,12 +191,25 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   }
   const rowAmounts = (row: ManualRow) => {
     const calc = manualRowAmounts(row.quantity, row.price, priceMode, rowPercent(row))
-    if (row.keptNet !== undefined && calc) return { ...calc, amountNet: row.keptNet }
+    // строку не правили: суммы остаются как сохранены (в том числе у счёта без записанной суммы «с НДС»)
+    if (row.keptNet !== undefined && calc) return { amountNet: row.keptNet, amountGross: priceMode === 'gross' ? row.keptGross : undefined, unitPrice: row.keptUnit ?? calc.unitPrice }
     return calc
   }
+  /** Суммы услуги заказа для сервера: при цене «с НДС» уходит и введённая сумма. */
+  const pickAmounts = (id: number, amount: string) => {
+    const kept = picks[id]?.keptNet
+    if (kept !== undefined) return { amount_net: kept }
+    return { amount_net: netOf(amount), ...(priceMode === 'gross' ? { amount_gross: amount } : {}) }
+  }
   const totals = computeTotalsByRate([
-    ...picked.map((r) => ({ net: netOf(amountOf(r.line)), percent: percent ?? 0 })),
-    ...manualRows.map((row) => ({ net: rowAmounts(row)?.amountNet ?? '0', percent: rowPercent(row) })),
+    ...picked.map((r) => {
+      const sums = pickAmounts(r.line.id, amountOf(r.line))
+      return { net: sums.amount_net, gross: sums.amount_gross, percent: percent ?? 0 }
+    }),
+    ...manualRows.map((row) => {
+      const sums = rowAmounts(row)
+      return { net: sums?.amountNet ?? '0', gross: sums?.amountGross, percent: rowPercent(row) }
+    }),
   ])
   const itemCount = picked.length + manualRows.length
 
@@ -205,7 +227,7 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   }
   // сумма строки по умолчанию - без НДС; при цене «с НДС» показываем её с НДС
   const netOf2 = (net: string) => netToGross(net, percent ?? 0)
-  const patchPick = (id: number, patch: Partial<Pick>) => { setPicks((p) => ({ ...p, [id]: { ...(p[id] ?? { checked: true, title: '', amount: '' }), ...patch } })) }
+  const patchPick = (id: number, patch: Partial<Pick>) => { setPicks((p) => ({ ...p, [id]: { ...(p[id] ?? { checked: true, title: '', amount: '' }), ...('amount' in patch ? { keptNet: undefined } : {}), ...patch } })) }
   /** «Подобрать»: включает все доступные для счёта услуги заказа с их названиями и суммами. */
   const pickAll = () => {
     const next: Record<number, Pick> = {}
@@ -218,17 +240,17 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
   const changePriceMode = (mode: PriceMode) => {
     if (mode === priceMode) return
     const p = percent ?? 0
-    setPicks((prev) => Object.fromEntries(Object.entries(prev).map(([id, pick]) => [id, { ...pick, amount: mode === 'gross' ? netToGross(pick.amount, p) : grossToNet(pick.amount, p) }])))
+    setPicks((prev) => Object.fromEntries(Object.entries(prev).map(([id, pick]) => [id, { ...pick, keptNet: undefined, amount: mode === 'gross' ? netToGross(pick.amount, p) : grossToNet(pick.amount, p) }])))
     setManualRows((rows) => rows.map((row) => {
       const rp = rowPercent(row)
-      return { ...row, price: mode === 'gross' ? netToGross(row.price, rp) : grossToNet(row.price, rp) }
+      return { ...row, keptNet: undefined, keptGross: undefined, keptUnit: undefined, price: mode === 'gross' ? netToGross(row.price, rp) : grossToNet(row.price, rp) }
     }))
     setPriceMode(mode)
   }
   const patchManual = (key: string, patch: Partial<ManualRow>) => {
     // правка количества, цены или ставки отменяет сохранённую сумму: дальше она считается заново
     const recalc = 'quantity' in patch || 'price' in patch || 'vat' in patch
-    setManualRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch, ...(recalc ? { keptNet: undefined } : {}) } : row)))
+    setManualRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch, ...(recalc ? { keptNet: undefined, keptGross: undefined, keptUnit: undefined } : {}) } : row)))
   }
   const changeIssueDate = (value: string) => {
     setIssueDate(value)
@@ -266,12 +288,12 @@ function InvoiceForm({ invoice, direction, orderId: initialOrder, tripId: initia
     }
     setErrors(NO_ERRORS)
     const items: InvoiceItemPayload[] = [
-      ...picked.map((r) => ({ title: (picks[r.line.id]?.title ?? '').trim(), amount_net: netOf((picks[r.line.id]?.amount ?? '').trim()), line: r.line.id })),
+      ...picked.map((r) => ({ title: (picks[r.line.id]?.title ?? '').trim(), ...pickAmounts(r.line.id, (picks[r.line.id]?.amount ?? '').trim()), line: r.line.id })),
       ...manualRows.map((row) => {
         const calc = rowAmounts(row)
         return {
           title: row.title.trim(), quantity: row.quantity.trim(), unit: row.unit.trim(), unit_price: calc?.unitPrice ?? '0',
-          amount_net: calc?.amountNet ?? '0', vat_rate: row.vat === '' ? null : Number(row.vat),
+          amount_net: calc?.amountNet ?? '0', ...(calc?.amountGross !== undefined ? { amount_gross: calc.amountGross } : {}), vat_rate: row.vat === '' ? null : Number(row.vat),
         }
       }),
     ]

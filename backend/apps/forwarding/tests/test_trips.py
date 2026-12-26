@@ -346,7 +346,7 @@ def test_trip_cargo_link_is_unique(company):
             TripConsignment(trip=trip, consignment_id=ids[0], from_stop_id=link.from_stop_id).save()
 
 
-def test_number_conflict_is_409_and_rolls_back(admin_client, company):
+def test_taken_number_is_skipped(admin_client, company):
     _, ids1 = make_cargos(company)
     _, ids2 = make_cargos(company)
     new_trip(admin_client, ids1 + ids2)  # C1
@@ -354,8 +354,8 @@ def test_number_conflict_is_409_and_rolls_back(admin_client, company):
         NumberingRule.objects.filter(kind="consolidated_trip").update(next_value=1)
     before = trip_count(company)
     r = admin_client.post(TRIPS, {"consignments": ids1 + ids2}, format="json")
-    assert r.status_code == 409 and r.data["code"] == "number_conflict"
-    assert trip_count(company) == before and counter(company, "consolidated_trip") == 1
+    assert r.status_code == 201
+    assert trip_count(company) == before + 1 and counter(company, "consolidated_trip") == 3
 
 
 # --- очередь распределения и trips_count ---

@@ -48,6 +48,8 @@ export interface FullProfit {
   parts: { own: Part; hired: Part; rest: Part }
   trips: number
   preliminary: number
+  /** Завершённые заказы с незакрытым рейсом: их прибыль ещё не вошла ни в один месяц. */
+  waiting?: { count: number; orders: { id: number; number: string }[] }
   no_fx: Record<string, string>
   rows?: ProfitRow[]
   hidden?: { count: number; income: string; cost: string; profit: string } | null

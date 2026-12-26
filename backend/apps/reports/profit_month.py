@@ -8,7 +8,7 @@ from collections import defaultdict
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,7 +17,6 @@ from apps.billing.permissions import ModuleRequired
 from apps.core.api_permissions import permission_required
 from apps.core.models import Company
 from apps.core.visibility import colleague_ids, restrict_orders
-from apps.finance import operations
 from apps.finance.engine import use_new_engine
 from apps.finance.models import Expense, ExpenseAllocation, Income
 from apps.fleet.models import FuelFill, Insurance, ServiceRecord
@@ -49,6 +48,7 @@ from .profit import (
 )
 
 DAY = timedelta(days=1)
+WAITING_SHOWN = 5
 
 
 def haul(trip, activity: str) -> str:
@@ -346,10 +346,25 @@ def period_totals(company, first, last) -> dict | None:
 
 
 def old_totals(company, first, last) -> dict:
-    s = operations.journal_summary(
-        company.pk, date_from=first, date_to=last, accounting_start=company.accounting_start
-    )
-    return {"income": s["income_kzt"], "cost": s["expense_kzt"], "profit": s["diff_kzt"]}
+    from apps.finance.summary import old_summary
+
+    s = old_summary(company, first, last)
+    return {
+        "income": s["income_kzt"], "cost": s["expense_kzt"], "profit": s["diff_kzt"],
+        "no_rate": s["no_rate"],
+    }  # fmt: skip
+
+
+def waiting_orders(first, last, membership) -> dict:
+    """Заказы, завершённые в периоде, у которых рейс ещё не закрыт: их прибыль попадёт в месяц
+    завершения рейса, пока её нет ни в одном."""
+    done = live_orders().filter(status__code=COMPLETED_CODE, **_between(first, last))
+    open_trips = live_trips().filter(completed_at__isnull=True, consignments__order=OuterRef("pk"))
+    rows = restrict_orders(done.filter(Exists(open_trips)), membership).order_by("completed_at", "pk")
+    return {
+        "count": rows.count(),
+        "orders": [{"id": o.pk, "number": o.number} for o in rows[:WAITING_SHOWN]],
+    }
 
 
 def _s(value) -> str:
@@ -407,6 +422,8 @@ def profit_data(company, first, last, membership, *, rows: bool = False) -> dict
     if old:
         before = old_totals(company, *old)
         income, profit = income + before["income"], profit + before["profit"]
+        for code, value in before.pop("no_rate").items():
+            t["no_fx"][code] = t["no_fx"].get(code, ZERO) + value
         data["old"] = {"to": old[1].isoformat(), **{k: _s(v) for k, v in before.items()}}
     margin = margin_pct(income, profit)
     data |= {
@@ -426,6 +443,7 @@ def profit_data(company, first, last, membership, *, rows: bool = False) -> dict
             for k, p in s["parts"].items()
         },
         "trips": sum(p["trips"] for p in s["parts"].values()),
+        "waiting": waiting_orders(first, last, membership),
         "preliminary": s["preliminary"], "no_fx": {c: _s(v) for c, v in t["no_fx"].items()},
     }  # fmt: skip
     if rows:
@@ -466,12 +484,22 @@ def months_data(company, today) -> dict:
     from apps.finance.summary import BASE_CURRENCY_CODE, period_money
 
     current = today.replace(day=1)
-    rows, currency = [], BASE_CURRENCY_CODE
+    months, currency = [], BASE_CURRENCY_CODE
     for n in range(MONTHS - 1, -1, -1):
         first = _month_back(current, n)
         month = period_money(company, first, _month_back(first, -1) - DAY)
         currency = month.get("currency") or currency
-        rows.append({"month": first.isoformat()[:7], "profit": _s(month["diff_kzt"])})
+        months.append((first, month))
+    # столбцы в одной валюте; месяц без курса к ней не показываем суммой в тенге
+    rows = [
+        {
+            "month": first.isoformat()[:7],
+            "profit": _s(
+                m["diff_kzt"] if (m.get("currency") or BASE_CURRENCY_CODE) == currency else ZERO
+            ),
+        }
+        for first, m in months
+    ]
     before = _month_back(current, 1)
     same = min(before + (today - current), current - DAY)
     return {

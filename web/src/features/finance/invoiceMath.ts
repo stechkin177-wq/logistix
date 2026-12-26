@@ -48,12 +48,28 @@ export function grossToNet(gross: string, percent: number): string {
   return fromCents((cents * 10000n + base / 2n) / base)
 }
 
-/** Сумма «без НДС» -> «с НДС» для показа в форме при цене «с НДС». */
+const PRICE_RE = /^\d{1,12}(\.\d{1,4})?$/
+
+/** Цена с точностью до 4 знаков -> десятитысячные доли; мусор -> null. */
+function toTenThousandths(value: string): bigint | null {
+  const text = value.trim()
+  if (!PRICE_RE.test(text)) return null
+  const [whole = '0', frac = ''] = text.split('.')
+  return BigInt(whole) * 10000n + BigInt(frac.padEnd(4, '0'))
+}
+
+/** Цена «892.8571» -> «892.86»: в поле показываем копейки. */
+export function toMoneyText(price: string): string {
+  const scaled = toTenThousandths(price)
+  return scaled === null ? price : fromCents((scaled + 50n) / 100n)
+}
+
+/** Сумма или цена (до 4 знаков) «без НДС» -> «с НДС» для показа в форме при цене «с НДС». */
 export function netToGross(net: string, percent: number): string {
-  const cents = toCents(net)
-  if (cents === null) return net
+  const scaled = toTenThousandths(net)
+  if (scaled === null) return net
   const bp = BigInt(Math.round(percent * 100))
-  return fromCents((cents * (10000n + bp) + 5000n) / 10000n)
+  return fromCents((scaled * (10000n + bp) + 500_000n) / 1_000_000n)
 }
 
 /** Дата + N дней (ГГГГ-ММ-ДД, без часовых поясов); некорректное -> пусто. */
@@ -82,12 +98,26 @@ export function toMilli(value: string): bigint | null {
   return milli > 0n ? milli : null
 }
 
-/** НДС по группам ставок: у позиции своя ставка либо ставка счёта; при единой ставке равно НДС от общей суммы. */
-export function computeTotalsByRate(entries: { net: string; percent: number }[]): Totals {
+/**
+ * НДС по группам ставок: у позиции своя ставка либо ставка счёта; при единой ставке равно НДС от общей суммы.
+ * Позиции с суммой «с НДС» (gross) складываются как введены, НДС выделяется из их суммы.
+ */
+export function computeTotalsByRate(entries: { net: string; percent: number; gross?: string | null }[]): Totals {
   const groups = new Map<number, bigint>()
-  for (const { net, percent } of entries) groups.set(percent, (groups.get(percent) ?? 0n) + (toCents(net) ?? 0n))
+  const grossGroups = new Map<number, bigint>()
+  for (const { net, gross, percent } of entries) {
+    const target = gross == null ? groups : grossGroups
+    target.set(percent, (target.get(percent) ?? 0n) + (toCents(gross ?? net) ?? 0n))
+  }
   let netTotal = 0n
   let vatTotal = 0n
+  for (const [percent, cents] of grossGroups) {
+    const bp = BigInt(Math.round(percent * 100))
+    const base = 10000n + bp
+    const inside = (cents * bp + base / 2n) / base
+    netTotal += cents - inside
+    vatTotal += inside
+  }
   for (const [percent, cents] of groups) {
     netTotal += cents
     vatTotal += (cents * BigInt(Math.round(percent * 100)) + 5000n) / 10000n
@@ -104,7 +134,7 @@ function toFixed4(scaled: bigint): string {
  * Ручная строка: количество * цена. Цена задана «без НДС» либо «с НДС» (тип расчёта счёта) - сумма и цена
  * за единицу для сервера всегда без НДС. null - количество или цена не заполнены правильно.
  */
-export function manualRowAmounts(quantity: string, price: string, mode: 'net' | 'gross', percent: number): { amountNet: string; unitPrice: string } | null {
+export function manualRowAmounts(quantity: string, price: string, mode: 'net' | 'gross', percent: number): { amountNet: string; amountGross?: string; unitPrice: string } | null {
   const milli = toMilli(quantity)
   const cents = toCents(price)
   if (milli === null || cents === null) return null
@@ -112,11 +142,11 @@ export function manualRowAmounts(quantity: string, price: string, mode: 'net' | 
   if (mode === 'net') return { amountNet: fromCents(product), unitPrice: toFixed4(cents * 100n) }
   const bp = BigInt(Math.round(percent * 100))
   const base = 10000n + bp
-  return { amountNet: grossToNet(fromCents(product), percent), unitPrice: toFixed4((cents * 100n * 10000n + base / 2n) / base) }
+  return { amountNet: grossToNet(fromCents(product), percent), amountGross: fromCents(product), unitPrice: toFixed4((cents * 100n * 10000n + base / 2n) / base) }
 }
 
 /** Итоги счёта. У черновика на сервере они ещё не зафиксированы (пишутся при выставлении) - считаем из позиций. */
-export function invoiceTotals(invoice: Pick<Invoice, 'status' | 'items' | 'vat_rate' | 'totals'>): Totals {
+export function invoiceTotals(invoice: Pick<Invoice, 'status' | 'items' | 'vat_rate' | 'totals' | 'price_mode'>): Totals {
   if (invoice.status !== 'draft') return invoice.totals
-  return computeTotalsByRate(invoice.items.map((i) => ({ net: i.amount_net, percent: (i.manual && i.vat_rate ? vatPercent(i.vat_rate.code) : null) ?? vatPercent(invoice.vat_rate.code) ?? 0 })))
+  return computeTotalsByRate(invoice.items.map((i) => ({ net: i.amount_net, gross: invoice.price_mode === 'gross' ? i.amount_gross : null, percent: (i.manual && i.vat_rate ? vatPercent(i.vat_rate.code) : null) ?? vatPercent(invoice.vat_rate.code) ?? 0 })))
 }

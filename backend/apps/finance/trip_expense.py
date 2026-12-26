@@ -12,6 +12,7 @@ from apps.forwarding.trips.models import Trip
 
 from . import engine, periods, shadow
 from .errors import FinanceError
+from .models import InvoiceItem
 from .money import CENT, quantize_money
 
 CATEGORY = "Перевозка"
@@ -163,3 +164,61 @@ def create_trip_expense(
         if order.pk in seen:
             shadow.mirror_order(order, "trip_expense")  # только engine=shadow
     return lines
+
+
+def _busy_numbers(lines) -> list[str]:
+    """Номера действующих счетов, в которые вошли строки."""
+    items = InvoiceItem.objects.filter(line__in=lines).exclude(invoice__status="cancelled")
+    return sorted({i.invoice.number or f"черновик #{i.invoice_id}" for i in items.select_related("invoice")})
+
+
+@transaction.atomic
+def follow_price(trip: Trip, old_price, *, user, perms=(), reason: str | None = None) -> None:
+    """Цена рейса изменилась: созданный из неё расход заказов меняется вместе с ней.
+
+    Доли заказов сохраняются. Если суммы строк правили руками (они уже не равны прежней цене),
+    расход не трогается. Строка в счёте перевозчика или в закрытом месяце - отказ 409."""
+    lines = list(OrderService.objects.select_for_update().filter(trip=trip).order_by("pk"))
+    total = sum((ln.expense for ln in lines), Decimal("0"))
+    if not lines or total != quantize_money(old_price):
+        return
+    periods.assert_finance_writable(trip.company_id)
+    if busy := _busy_numbers(lines):
+        raise FinanceError(
+            "trip_price_invoiced",
+            f"Цена рейса уже в счёте перевозчика {', '.join(busy)}. Сначала отмените счёт",
+            status_code=409,
+        )
+    new = quantize_money(trip.carrier_price)
+    if total:
+        parts = [(new * ln.expense / total).quantize(CENT, rounding="ROUND_DOWN") for ln in lines]
+        parts[0] += new - sum(parts)
+    else:
+        parts = split_evenly(new, len(lines))
+    for line, amount in zip(lines, parts, strict=True):
+        if line.expense == amount:
+            continue
+        adjusted = periods.check_system_date(trip.company_id, line.date, perms, reason)
+        changes = {"expense": [str(line.expense), str(amount)]}
+        if adjusted:
+            changes |= periods.adjustment_changes(
+                reason, {"expense": str(line.expense)}, {"expense": str(amount)}
+            )
+        line.expense = amount
+        if line.expense_price is not None:  # подробная услуга: цена тоже идёт за суммой
+            line.expense_price, line.expense_qty, line.expense_rate = amount, 1, 1
+        line.save()
+        audit.log("update", line, user, changes)
+    for order in Order.objects.filter(pk__in={ln.order_id for ln in lines}).order_by("pk"):
+        shadow.mirror_order(order, "trip_expense")  # только engine=shadow
+
+
+def check_currency_change(trip: Trip) -> None:
+    """Сумма расхода записана в прежней валюте рейса: смена валюты её бы только переименовала."""
+    if OrderService.objects.filter(trip=trip).exists():
+        raise FinanceError(
+            "trip_currency_locked",
+            "Нельзя изменить валюту рейса: по нему уже создан расход в заказе. "
+            "Сначала уберите этот расход во вкладке «Финансы» заказа",
+            status_code=409,
+        )

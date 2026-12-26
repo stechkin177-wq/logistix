@@ -505,7 +505,7 @@ def test_dashboard_summary_function_scopes_by_company(two):
 
 # --- запросы ---
 
-DASHBOARD_QUERY_BOUND = 19  # измерено на любой размер данных (+1 запрос режима учёта)
+DASHBOARD_QUERY_BOUND = 20  # измерено на любой размер данных (+1 запрос режима учёта)
 
 
 def test_dashboard_query_count_is_flat(admin_client, company, django_assert_max_num_queries):

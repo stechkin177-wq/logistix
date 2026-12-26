@@ -22,6 +22,11 @@ def _started(report: TripReport) -> bool:
     )
 
 
+def has_started_report(trip) -> bool:
+    report = TripReport.objects.filter(trip_id=trip.pk).first()
+    return report is not None and _started(report)
+
+
 def _release(trip, report: TripReport | None, driver_id: int | None) -> None:
     if report is not None:
         report.moves.filter(kind=ReportMove.CARRY).delete()

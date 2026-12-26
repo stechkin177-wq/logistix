@@ -182,6 +182,9 @@ class InvoiceItem(TenantModel):
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="items")
     title = models.CharField(max_length=255)
     amount_net = models.DecimalField(max_digits=14, decimal_places=2)
+    # сумма, введённая «с НДС» (тип расчёта цены gross): счёт выставляется ровно на неё, а
+    # amount_net получен из неё; пусто - сумму вводили без НДС
+    amount_gross = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     # null у отменённого счёта: строка освобождается (её можно удалить и выставить заново), а
     # название и сумма позиции остаются снимком для истории
     line = models.ForeignKey(
@@ -304,6 +307,14 @@ class Payment(TenantModel, SoftDeleteModel):
         paid = Payment.objects.filter(invoice=invoice).aggregate(t=models.Sum("amount"))["t"] or 0
         if self.amount > invoice.total_gross - paid:
             return "Сумма оплаты больше остатка по счёту: восстановить оплату нельзя"
+        from . import periods
+
+        if periods.is_period_closed(self.company_id, self.date):
+            return "Нельзя восстановить оплату: период её даты закрыт"
+        try:
+            periods.assert_finance_writable(self.company_id)
+        except FinanceError as exc:
+            return str(exc.detail)
         return None
 
     def restore(self):

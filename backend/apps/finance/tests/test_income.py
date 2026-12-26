@@ -236,7 +236,7 @@ def test_revert_from_completed_and_complete_again(company):
     assert (
         final.pk == back.pk
         and final.status == "recognized"
-        and final.recognized_on == date(2026, 6, 5)
+        and final.recognized_on == date(2026, 6, 1)  # повторное завершение не меняет день
     )
     assert len(freight(order)) == 1
 

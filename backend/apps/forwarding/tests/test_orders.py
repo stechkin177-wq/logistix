@@ -216,16 +216,16 @@ def _db_defaults(company):
     }
 
 
-def test_number_conflict_is_409_and_rolls_back(admin_client, company):
+def test_taken_number_is_skipped(admin_client, company):
     client = make_client(company)
-    new_order(admin_client, client)
+    first = new_order(admin_client, client)
     with tenant_context(company.id):
         NumberingRule.objects.filter(kind="order").update(next_value=1)  # владелец сбросил счётчик
     r = admin_client.post(ORDERS, order_payload(client, consignments=[cargo()]), format="json")
-    assert r.status_code == 409 and "нумерац" in str(r.data["detail"]).lower()
+    assert r.status_code == 201 and r.data["number"] != first["number"]
     with tenant_context(company.id):
-        assert Order.objects.count() == 1 and Consignment.objects.count() == 0
-        assert NumberingRule.objects.get(kind="order").next_value == 1
+        assert Order.objects.count() == 2
+        assert NumberingRule.objects.get(kind="order").next_value == 3
 
 
 @pytest.mark.parametrize("field", ["number", "status", "completed_at"])

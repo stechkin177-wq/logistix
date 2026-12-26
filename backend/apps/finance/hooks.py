@@ -1,7 +1,7 @@
 """Хуки существующего кода (заказы, рейсы) в новую финансовую архитектуру.
 
-Активны ТОЛЬКО при settings.engine == 'new'. Для engine legacy/shadow ничего не делают, поэтому
-поведение текущих компаний не меняется. В engine='new' ошибка финансовой записи ПРОБРАСЫВАЕТСЯ
+Активны при settings.engine == 'new'. При прежнем учёте работают только цена и валюта рейса:
+расход «Перевозка» в заказе идёт за ценой рейса (trip_expense). В engine='new' ошибка финансовой записи ПРОБРАСЫВАЕТСЯ
 и откатывает основную операцию (хуки вызываются внутри её транзакции).
 """
 
@@ -86,7 +86,12 @@ def after_trip_price_changed(trip, old_price, user=None, *, perms=(), reason=Non
         return
     cid = current_cid(trip.company_id)
     row = settings_row(cid)
-    if row is None or row.engine != "new" or not row.sync_carrier_price:
+    if row is not None and not row.sync_carrier_price:
+        return
+    if row is None or row.engine != "new":
+        from . import trip_expense
+
+        trip_expense.follow_price(trip, old_price, user=user, perms=perms, reason=reason)
         return
     expenses.sync_trip_expense(
         trip, user=user, can_adjust="finance.adjust_closed" in perms, reason=reason
@@ -208,7 +213,12 @@ def trip_currency_blocker(trip, new_currency_id) -> None:
     """Смена валюты рейса при активном расходе перевозчику запрещена (молчаливой синхронизации
     нет): сначала аннулируйте расход."""
     cid = current_cid(trip.company_id)
-    if not engine_is_new(cid) or trip.currency_id == new_currency_id:
+    if trip.currency_id == new_currency_id:
+        return
+    if not engine_is_new(cid):
+        from . import trip_expense
+
+        trip_expense.check_currency_change(trip)
         return
     with tenant_context(cid):
         if Expense.objects.filter(trip=trip, kind="carrier_transport", status="active").exists():
